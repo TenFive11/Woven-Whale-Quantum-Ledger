@@ -1,1 +1,12 @@
 .playwright-mcp/
+node_modules/
+dist/
+.output/
+.tanstack/
+# TLC state directories and run logs
+states/
+states_*/
+*.dump
+formal/tlc/logs/
+# verification suite outputs
+woven_*_results.json
