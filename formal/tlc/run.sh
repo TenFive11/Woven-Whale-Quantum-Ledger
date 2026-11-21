@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run TLC on a harness module with a config from cfg/.
 #   usage: formal/tlc/run.sh <module.tla> <cfg/path.cfg> [extra TLC args...]
-#   e.g.   formal/tlc/run.sh MC_NoDecide.tla cfg/regimes/NoDecide_R1_m2.cfg
+#   e.g.   formal/tlc/run.sh MC_Lean.tla cfg/regimes/Lean_R1_m1.cfg
 # Downloads tla2tools v1.7.4 (checksum-verified) into formal/tlc/.tools.
 set -euo pipefail
 readonly HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
