@@ -4,9 +4,13 @@
     "Canonical P2 spec is formal/formal_p2_corrected/WovenP2_Core.tla; formal/woven_p2_corrected/WovenP2_Corrected.tla is a looser cross-check (an honest node may precommit a value it did not prevote).",
     "TLC regime checks use the reductions in formal/tlc (MaxAdversary exact; NoDecide and Lean prove-only over-approximations), each validated against the original spec; see formal/tlc/README.md.",
     "Grok scaffolding (auth, preview bridge, .grok tests) is excluded from the import; the source hardcodes a third-party OAuth client secret in src/lib/auth/preview.ts that must never be committed.",
-    "Dependencies are pinned to exact versions at least two weeks old."
+    "Dependencies are pinned to exact versions at least two weeks old.",
+    "\"Existing check\" means present at the merge base with origin/main: tests added on the current branch may change freely until merged.",
+    "Traces record tokens per model, not USD: a rate card in the repo would go stale."
   ],
   "rejected": [
+    "Using stop_hook_active to break Stop-hook loops: it lets every second stop through even on red. A per-session block counter (3 attempts) is used instead.",
+    "A broad secrets pattern (.env followed by anything): it matched text such as '.env.*),' inside heredocs. Secrets match real file names only.",
     "Comparing TLC models with VIEW on the original spec: it merges states and undercounts (399 vs 963). Compare full -dump outputs with formal/tlc/project_dump.py instead.",
     "Exhaustive TLC on the original WovenP2_Corrected spec at full size: Byzantine message subsets (up to 2^36) make it intractable.",
     "npm ci on the original source archive: its lockfile is out of sync."
@@ -14,10 +18,13 @@
   "open_risks": [
     "Regimes 1 and 2 are exhaustively proven only for MaxRound <= 1; the MaxRound = 2 Lean runs stopped at 30 min with no violation and states still queued.",
     "No refinement mapping between WovenP2_Core and WovenP2_Corrected has been checked.",
-    "Dev-only moderate advisory in minimatch via typescript-eslint, fixed in 8.73.0 (not yet two weeks old)."
+    "Dev-only moderate advisory in minimatch via typescript-eslint, fixed in 8.73.0 (not yet two weeks old).",
+    "Branch protection on main is not configured (needs repo admin in GitHub settings); until then CI is advisory, not a merge gate.",
+    "The Bash secrets guard matches file names in commands; a command can still read a secret indirectly (for example grep -r over the tree). Keep real secrets out of the checkout."
   ],
   "next": [
     "Finish MaxRound = 2 Lean runs for Regimes 1 and 2 with a longer budget or more cores.",
-    "Upgrade typescript-eslint to 8.73.0 once it is two weeks old."
+    "Upgrade typescript-eslint to 8.73.0 once it is two weeks old.",
+    "Enable branch protection on main: require the check and protected-checks jobs and one approving review."
   ]
 }

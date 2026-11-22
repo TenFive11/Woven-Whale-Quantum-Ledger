@@ -1,0 +1,54 @@
+name: check
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # Runs once per pushed commit; PRs from this repository show its status.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Verification suites
+        run: |
+          work="$(mktemp -d)"
+          cd "$work"
+          python3 "$GITHUB_WORKSPACE/verification/run_p3_p4_gate_suite.py"
+          python3 "$GITHUB_WORKSPACE/verification/run_woven_v56_verification.py"
+
+  protected-checks:
+    # Existing tests and verification suites may change only with the
+    # `tests-approved` label, so a PR cannot make itself green by editing them.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.23.5"
+      - name: Modified checks need approval
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          BASE_REF: ${{ github.base_ref }}
+        run: node scripts/protected-checks.mjs "origin/$BASE_REF"

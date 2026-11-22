@@ -4,9 +4,11 @@ Dual-axis (Warp × Weft) BFT lock-transfer protocol: a React lock-desk app, TLA+
 
 ## Run
 
-- App (Node ≥ 22.18): `npm ci`, `npm run dev` (port 8080), `npm run check` (typecheck, lint, tests, build). `check` must pass before you finish.
+- App (Node ≥ 22.18): `npm ci`, `npm run dev` (port 8080), `npm run check` (typecheck, lint, tests, build).
+- Tests print one `ERROR file:line > test > cause` line per failure and a `PASS n FAIL m` summary. Use `npm run test:verbose` for full output.
 - TLC: `formal/tlc/run.sh <MC_module.tla> <cfg/...cfg>`. Write long runs to a log file; read `formal/tlc/README.md` first.
 - Python suites: `python3 verification/<suite>.py` from a temp dir. Never run them with `-O`: the checks are `assert`s.
+- Traces: `npm run trace -- 30` shows hook events and per-turn token use from `.claude/traces.jsonl`.
 
 ## Where things live
 
@@ -15,14 +17,33 @@ Dual-axis (Warp × Weft) BFT lock-transfer protocol: a React lock-desk app, TLA+
 - `formal/`: TLA+ specs. `formal/tlc/` holds the harness, configs and results.
 - `verification/`: stdlib-only gate suites.
 - `.claude/hooks/`: enforced rules (below), with tests in `.claude/hooks/test/`.
+- `scripts/`: test reporter and CI gate scripts, with tests in `scripts/test/`.
 - `.claude/state.json`: decisions, rejected approaches, open risks and next steps. It is loaded at session start.
 
-## Enforced by hooks
+## Task contract
 
-- Pushes to `main` or `master` are denied.
-- Editing an existing test file or `verification/*.py` needs the user's approval.
-- After each edit, ESLint and `tsc` run on TS/JS files, plus syntax checks on Python and JSON files and a schema check on `.claude/state.json`.
-- Claude cannot stop while `npm run check` fails on uncommitted app changes. The hook gives up after 3 attempts.
+For any task that changes more than one file, first copy `.claude/contract.template.json` to `.claude/contract.json` and fill it in:
+- goal;
+- constraints;
+- `files_to_change` (globs);
+- `test_first`;
+- `done_when`;
+- optionally `checks`, the commands that prove it (default `npm run check`).
+
+The contract is gitignored and validated on every edit. Delete it when the task is merged.
+
+## Enforced by hooks and CI
+
+- **Denied:** pushes to `main` or `master`, force pushes, and reading or naming secrets files (`.env*`, keys). Permission deny rules back this up.
+- **Asked:** `--force-with-lease`, and editing an existing test or `verification/*.py`.
+- **After each edit:** ESLint and `tsc` on TS/JS files, syntax checks on Python and JSON, and schema checks on the state and contract files.
+- **Finish gate (Stop hook):** checks the real diff against the merge base with `origin/main`, committed or not, so shell edits count. Claude cannot stop while:
+  - an existing check changed other than through an approved Edit;
+  - a changed file is outside the contract's `files_to_change`;
+  - the contract's checks (or `npm run check`) fail.
+
+  The gate gives up after 3 attempts and warns the user.
+- **CI** (`.github/workflows/check.yml`): `npm run check` and the verification suites on every push. On a PR, editing an existing check fails unless the PR has the `tests-approved` label.
 
 ## Rules that need judgment
 

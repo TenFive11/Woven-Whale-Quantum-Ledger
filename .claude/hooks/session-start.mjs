@@ -1,11 +1,21 @@
 #!/usr/bin/env node
 // SessionStart hook: print .claude/state.json (decisions, rejected approaches,
 // open risks, next steps) so it is in context after startup, resume, /clear
-// and compaction. Plain stdout from SessionStart is added to Claude's context.
+// and compaction, plus the active task contract if there is one. Plain stdout
+// from SessionStart is added to Claude's context.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { git, projectDir, readPayload, validateState } from "./lib.mjs";
+import {
+  CONTRACT_FILE,
+  STATE_FILE,
+  git,
+  loadContract,
+  projectDir,
+  readPayload,
+  trace,
+  validateState,
+} from "./lib.mjs";
 
 const SECTIONS = [
   ["decisions", "Decisions"],
@@ -27,7 +37,7 @@ export function renderState(doc) {
 function main() {
   const payload = readPayload();
   const root = projectDir(payload);
-  const file = path.join(root, ".claude", "state.json");
+  const file = path.join(root, STATE_FILE);
   let text;
   try {
     const doc = JSON.parse(readFileSync(file, "utf8"));
@@ -38,8 +48,16 @@ function main() {
   } catch (err) {
     text = `WARNING: cannot read .claude/state.json: ${err.message}`;
   }
+  const contract = loadContract(root);
+  if (contract?.doc) {
+    text += `\nActive contract (${CONTRACT_FILE}): ${contract.doc.goal}`;
+    text += `\nDone when:\n${contract.doc.done_when.map((d) => `- ${d}`).join("\n")}`;
+  } else if (contract?.problems) {
+    text += `\nWARNING: ${CONTRACT_FILE} is invalid (${contract.problems.join("; ")}).`;
+  }
   const branch = git(root, ["branch", "--show-current"]);
   if (branch) text += `\nCurrent branch: ${branch}`;
+  trace(root, payload, { source: payload.source ?? null, contract: Boolean(contract?.doc) });
   process.stdout.write(`${text}\n`);
 }
 

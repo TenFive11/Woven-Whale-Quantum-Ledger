@@ -10,3 +10,12 @@ states_*/
 formal/tlc/logs/
 # verification suite outputs
 woven_*_results.json
+# secrets (templates such as .env.example may be committed)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+# Claude Code: per-task contract and local traces
+.claude/contract.json
+.claude/traces.jsonl
