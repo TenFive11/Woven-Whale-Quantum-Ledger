@@ -36,6 +36,16 @@ verification/test_p5_liveness.py or by the campaigns:
   4. Harness deadlines (campaign waits, per-node max runtime) scale with available
      CPUs: TIME_SCALE = max(1, 4 / usable CPUs), or WOVEN_P5_TIME_SCALE. Protocol
      timeouts are unchanged. The scale used is recorded in the results file.
+  5. Commit certificates: the newest is rebroadcast every 0.2 s tick, all of them every
+     FULL_CERT_EVERY ticks. Supplied behaviour re-sent every certificate every tick,
+     about half of all mTLS sends and growing per height; on 2 CPUs C3 failed 3/10.
+  6. Diagnostics only: status files carry the current round, the last signer
+     rejection and per-epoch signed-vote counts; campaign failures print per-node state.
+  7. C1's "newcomers sign epoch 2" check reads each node's durable signed_slots instead
+     of requiring w5/e5 inside the first-assembled commit QC. The six incumbents alone
+     are an epoch-2 quorum, so QC membership depended on message order (failed 1 of 3
+     runs on 2 CPUs with both newcomers on time). Added: retired w4/e4 sign 0 epoch-2
+     votes, which the supplied campaign claimed but did not check.
 """
 
 from __future__ import annotations
@@ -480,6 +490,19 @@ def skip_target_round(cur_round: int, round_signers: Dict[int, Set[str]], roster
     members = set(roster.all_validators)
     rounds = [r for r, s in round_signers.items() if r > cur_round and roster.has_honest_member(set(s) & members)]
     return max(rounds, default=None)
+
+
+FULL_CERT_EVERY = 10
+
+
+def cert_heights_due(cert_heights: List[int], tick: int, full_every: int) -> List[int]:
+    """Commit-certificate heights to rebroadcast on this tick: the newest every tick,
+    all of them every full_every ticks (so nodes more than one height behind catch up)."""
+    if full_every < 1:
+        raise ValueError(f"full_every must be >= 1, got {full_every}")
+    if not cert_heights:
+        return []
+    return sorted(cert_heights) if tick % full_every == 0 else [max(cert_heights)]
 
 
 def next_epoch_from_value(value: str, cur_epoch: int) -> int:
@@ -1217,6 +1240,8 @@ def run_validator_node(cfg_path: str) -> int:
                         return
                     ssock.sendall(raw_bytes)
                     metrics["msgs_sent"] += 1
+                    by_type = metrics.setdefault("sent_by_type", {})
+                    by_type[msg.get("type", "?")] = by_type.get(msg.get("type", "?"), 0) + 1
                     metrics["bytes_sent"] += len(raw_bytes)
         except (ssl.SSLError, OSError):
             pass
@@ -1227,6 +1252,8 @@ def run_validator_node(cfg_path: str) -> int:
             if pid != vid:
                 send_one(pid, msg)
 
+    cur_round = 0
+
     def write_status() -> None:
         commits_out = {
             str(h): {
@@ -1235,10 +1262,14 @@ def run_validator_node(cfg_path: str) -> int:
             }
             for h, (ep, rn, val, qc) in signer.committed_chain.items()
         }
+        signed_by_epoch: Dict[str, int] = {}
+        for s_ep, s_n in signer._conn.execute("SELECT epoch, COUNT(*) FROM signed_slots GROUP BY epoch"):
+            signed_by_epoch[str(s_ep)] = int(s_n)
         tmp_p = status_path.with_suffix(".tmp")
         tmp_p.write_text(json.dumps({
-            "validator_id": vid, "height": signer.height, "epoch": signer.epoch,
+            "validator_id": vid, "height": signer.height, "epoch": signer.epoch, "round": cur_round,
             "quarantined": signer.quarantined, "commits": commits_out, "metrics": metrics,
+            "signed_by_epoch": signed_by_epoch,
         }, sort_keys=True), encoding="utf-8")
         tmp_p.replace(status_path)
 
@@ -1256,6 +1287,7 @@ def run_validator_node(cfg_path: str) -> int:
     step = "PROPOSE"
     height_start_s = time.monotonic()
     last_rebcast_s = 0.0
+    rebcast_tick = 0
     signer.start_step_clock(signer.height, cur_round, "PROPOSE", time.monotonic())
     write_status()
 
@@ -1382,8 +1414,8 @@ def run_validator_node(cfg_path: str) -> int:
                             bcast({"type": "VOTE", "payload": v_pv.to_dict()})
                             step = "PREVOTE"
                             signer.start_step_clock(h, cur_round, "PREVOTE", now)
-                        except SignerRejection:
-                            pass
+                        except SignerRejection as exc:
+                            metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE: {exc}"
                     elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(timeout_s, cur_round):
                         v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
                         sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
@@ -1402,8 +1434,8 @@ def run_validator_node(cfg_path: str) -> int:
                             sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
                             bcast({"type": "VOTE", "payload": v_pc.to_dict()})
                             step = "PRECOMMIT"
-                        except SignerRejection:
-                            pass
+                        except SignerRejection as exc:
+                            metrics["last_reject"] = f"h={h} r={cur_round} PREVOTE: {exc}"
                     elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(timeout_s, cur_round):
                         v_pc = signer.sign_precommit_nil(cur_round, TimeoutEvidence(cur_round, "PREVOTE", now))
                         sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
@@ -1422,8 +1454,10 @@ def run_validator_node(cfg_path: str) -> int:
             # 5. Periodic rebroadcast of current votes + committed certs (enables catch-up)
             if time.monotonic() - last_rebcast_s >= 0.20:
                 last_rebcast_s = time.monotonic()
-                for c_ep, c_rn, c_val, c_qc in list(commit_certs.values()):
-                    bcast({"type": "COMMIT_CERT", "payload": c_qc.to_dict()})
+                write_status()
+                for c_h in cert_heights_due(list(commit_certs), rebcast_tick, FULL_CERT_EVERY):
+                    bcast({"type": "COMMIT_CERT", "payload": commit_certs[c_h][3].to_dict()})
+                rebcast_tick += 1
                 if not byzantine_equivocate and (ep, h, cur_round) in sent_props:
                     bcast({"type": "PROPOSAL", "payload": sent_props[(ep, h, cur_round)].to_dict()})
                 for kind in ("PREVOTE", "PRECOMMIT"):
@@ -1572,6 +1606,19 @@ def _time_scale() -> float:
 TIME_SCALE = _time_scale()
 
 
+def _progress(rig: "TestnetRig", vids: Tuple[str, ...]) -> str:
+    """One-line per-node state, appended to campaign assertion messages."""
+    parts = []
+    for v in vids:
+        st = rig.read_status(v) or {}
+        mt = st.get("metrics", {})
+        parts.append(
+            f"{v}:h={st.get('height')} r={st.get('round')} to={mt.get('timeouts')} "
+            f"skip={mt.get('round_skips')} q={st.get('quarantined')} rej={mt.get('last_reject')!r}"
+        )
+    return f"[cpus={_usable_cpus()} scale={TIME_SCALE}] " + "; ".join(parts)
+
+
 def _wait_for_condition(fn: Any, timeout_s: float = 20.0) -> bool:
     t0 = time.monotonic()
     timeout_s *= TIME_SCALE
@@ -1601,7 +1648,7 @@ def run_all_campaigns() -> Dict[str, Any]:
                 lambda: all((st := rig1.read_status(v)) is not None and st["height"] == 4 for v in vids_c1),
                 timeout_s=22.0,
             )
-            assert ok, "C1 timed out waiting for all 10 validators to reach height 4"
+            assert ok, "C1 timed out waiting for all 10 validators to reach height 4 " + _progress(rig1, vids_c1)
             statuses = {v: rig1.read_status(v) for v in vids_c1}
             # Verify zero conflicting commits across all 10 nodes & Epoch 2 roster rotation
             lats: List[float] = []
@@ -1613,13 +1660,19 @@ def run_all_campaigns() -> Dict[str, Any]:
                 signers = set(statuses["w1"]["commits"][str(h)]["signers"])
                 assert "w4" not in signers and "e4" not in signers
                 assert signers.issubset(set(r_e2.all_validators))
-                assert ("w5" in signers or "e5" in signers)
+            # Newcomers sign in epoch 2 and retired members never do, read from each node's
+            # durable signed_slots (commit QCs hold whichever quorum arrived first, and the
+            # six incumbents alone are an epoch-2 quorum).
+            epoch2_signed = {v: statuses[v].get("signed_by_epoch", {}).get("2", 0) for v in vids_c1}
+            assert epoch2_signed["w5"] >= 1 and epoch2_signed["e5"] >= 1, f"newcomers idle in epoch 2: {epoch2_signed}"
+            assert epoch2_signed["w4"] == 0 and epoch2_signed["e4"] == 0, f"retired members signed in epoch 2: {epoch2_signed}"
             for v in vids_c1:
                 lats.extend(statuses[v]["metrics"]["commit_latencies_ms"])
             out["C1_CLEAN_AND_EPOCH_ROTATION"] = {
                 "pass": True, "heights_finalized": 4, "conflicting_commits": 0,
                 "epoch_transition": "1 -> 2 at h=2",
                 "h2_signers": statuses["w1"]["commits"]["2"]["signers"],
+                "epoch2_votes_signed": epoch2_signed,
                 "latency_ms": {"p50": _percentile(lats, 50), "p95": _percentile(lats, 95), "p99": _percentile(lats, 99)},
             }
         finally:
@@ -1637,7 +1690,7 @@ def run_all_campaigns() -> Dict[str, Any]:
                 lambda: all((st := rig2.read_status(v)) is not None and st["metrics"]["fail_closed_halted"] for v in vids_c2),
                 timeout_s=15.0,
             )
-            assert ok, "C2 did not fail-closed halt all honest validators"
+            assert ok, "C2 did not fail-closed halt all honest validators " + _progress(rig2, vids_c2)
             for v in vids_c2:
                 st = rig2.read_status(v)
                 assert st["height"] == 0 and st["epoch"] == 1
@@ -1657,7 +1710,7 @@ def run_all_campaigns() -> Dict[str, Any]:
                 lambda: all((st := rig3.read_status(v)) is not None and st["height"] == 4 for v in honest_c3),
                 timeout_s=22.0,
             )
-            assert ok, "C3 honest validators failed to finalize h=0..3 under 1W+1E Byzantine equivocation"
+            assert ok, "C3 honest validators failed to finalize h=0..3 under 1W+1E Byzantine equivocation " + _progress(rig3, honest_c3)
             statuses = {v: rig3.read_status(v) for v in honest_c3}
             for h in range(4):
                 vals = {statuses[v]["commits"][str(h)]["value"] for v in honest_c3}
@@ -1692,14 +1745,14 @@ def run_all_campaigns() -> Dict[str, Any]:
                 lambda: all((st := rig4.read_status(v)) is not None and st["height"] >= 3 for v in others_c4),
                 timeout_s=20.0,
             )
-            assert ok_mid, "C4 surviving 7 validators failed to advance past dead w3"
+            assert ok_mid, "C4 surviving 7 validators failed to advance past dead w3 " + _progress(rig4, others_c4)
             # Restart w3 as fresh OS process -> must pass mTLS witness continuity, catch up h=1,2, commit h=3
             rig4.start_validator("w3", wit_eps, {1: r_e1}, h_vals, target_heights=4, timeout_s=0.25)
             ok_end = _wait_for_condition(
                 lambda: all((st := rig4.read_status(v)) is not None and st["height"] == 4 for v in vids_c2),
                 timeout_s=20.0,
             )
-            assert ok_end, "C4 restarted w3 failed to catch up and commit height 3"
+            assert ok_end, "C4 restarted w3 failed to catch up and commit height 3 " + _progress(rig4, vids_c2)
             st_w1 = rig4.read_status("w1")
             st_w3 = rig4.read_status("w3")
             assert not st_w3["quarantined"]
