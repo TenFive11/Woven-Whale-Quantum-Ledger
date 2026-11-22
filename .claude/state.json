@@ -12,7 +12,8 @@
     "Finish gate has three exits: green, budget (3 attempts) and stall (the same failure twice, digits ignored, hands over immediately). /harness-review is the loop-3 command: one addition and one decay-check removal per review, proposals only.",
     "Paper claims are checked against primary sources before use; docs/research/2026-11-22-threads.md records iWSP (arXiv 2611.18114), Writing vs Shipping Code (NBER w35275) and Loop Engineering (arXiv 2608.21884), with post claims marked confirmed/corrected/unsupported.",
     "Research claims are a schema-checked ledger (docs/research/claims.jsonl + sources.json, validated by scripts/claims.mjs in npm test): confirmed needs a non-post source, corrected needs a correction, vendor-only needs a vendor source. The drop/thread procedure is the ingest-drop skill.",
-    "arXiv 2610.36449 (visual symbols steer VLM coding choices; traces deny it) was replicated in this harness on 2026-11-22: claude-opus-5-5 in Claude Code, red heart 2/30 recursive vs 0/30 baseline (p = 0.49), so not present at the paper's +1.0. Probe in docs/research/probes/visual-steering; /harness-review re-runs it after model changes. Gates keep judging behaviour (diffs, tests), never the agent's stated rationale."
+    "arXiv 2610.36449 (visual symbols steer VLM coding choices; traces deny it) was replicated in this harness on 2026-11-22: claude-opus-5-5 in Claude Code, red heart 2/30 recursive vs 0/30 baseline (p = 0.49), so not present at the paper's +1.0. Probe in docs/research/probes/visual-steering; /harness-review re-runs it after model changes. Gates keep judging behaviour (diffs, tests), never the agent's stated rationale.",
+    "CI jobs check and p5-testnet run on pull_request as well as push: as push-only jobs they reported 'skipped' on PR #1, and a skipped required check can satisfy branch protection."
   ],
   "rejected": [
     "Using stop_hook_active to break Stop-hook loops: it lets every second stop through even on red. A per-session block counter (3 attempts) is used instead.",
@@ -32,7 +33,7 @@
     "Regimes 1 and 2 are exhaustively proven only for MaxRound <= 1; the MaxRound = 2 Lean runs stopped at 30 min with no violation and states still queued.",
     "No refinement mapping between WovenP2_Core and WovenP2_Corrected has been checked.",
     "Dev-only moderate advisory in minimatch via typescript-eslint, fixed in 8.73.0 (not yet two weeks old).",
-    "Branch protection on main is not configured (needs repo admin in GitHub settings); until then CI is advisory, not a merge gate.",
+    "Branch protection on main is not configured: private repos on GitHub Free cannot enable it; until the user upgrades, CI on PR #1 is advisory, not a merge gate.",
     "The Bash secrets guard matches file names in commands; a command can still read a secret indirectly (for example grep -r over the tree). Keep real secrets out of the checkout.",
     "P4 D1 (confirmed by probe): TimeoutEvidence is not authenticated. Both the round start (start_round_clock) and the observation time are caller-supplied, so any caller can claim a timeout and get a Nil prevote/precommit signed. The signer must read time.monotonic() itself.",
     "P4 D2 (confirmed): a witness accepts a second ADVANCE with the same (height, seq) but a different lock and signs a receipt for it. Only strict regression is refused; equal-seq writes must be idempotent (identical payload) or rejected.",
@@ -48,10 +49,9 @@
     "Attached images (screenshots) can steer choices that have several valid answers without showing in the rationale. Not measurable here for this model (2/30), but model-specific: re-measure on upgrade. Decide such choices by spec and tests, not taste."
   ],
   "next": [
-    "Ship: open a PR from claude/superpowers-workflow-install-jfz2iv to main for human review, after enabling branch protection (requires the user).",
+    "PR #1 (claude/superpowers-workflow-install-jfz2iv -> main) is open for human review. After the GitHub plan upgrade, enable branch protection on main: require a PR with 1 approval and the check, p5-testnet and protected-checks jobs; no force pushes or deletions.",
     "Finish MaxRound = 2 Lean runs for Regimes 1 and 2 with a longer budget or more cores.",
     "Upgrade typescript-eslint to 8.73.0 once it is two weeks old.",
-    "Enable branch protection on main: require the check and protected-checks jobs and one approving review.",
     "Fix P4 defects D1-D5 as a new suite revision with a failing control per defect first; regenerate verification/expected/ only with the user's approval.",
     "Obtain the SIGKILL/pinned-mTLS suite source so its results can be reproduced and added to CI.",
     "Upload formal_p2_loom/ and the MultiHeightEpoch / UnfoldedRefinement modules, then install tlapm 1.5.0 and run Drop A with --nofp.",
