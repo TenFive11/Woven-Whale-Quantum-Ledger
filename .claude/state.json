@@ -13,7 +13,8 @@
     "Paper claims are checked against primary sources before use; docs/research/2026-11-22-threads.md records iWSP (arXiv 2611.18114), Writing vs Shipping Code (NBER w35275) and Loop Engineering (arXiv 2608.21884), with post claims marked confirmed/corrected/unsupported.",
     "Research claims are a schema-checked ledger (docs/research/claims.jsonl + sources.json, validated by scripts/claims.mjs in npm test): confirmed needs a non-post source, corrected needs a correction, vendor-only needs a vendor source. The drop/thread procedure is the ingest-drop skill.",
     "arXiv 2610.36449 (visual symbols steer VLM coding choices; traces deny it) was replicated in this harness on 2026-11-22: claude-opus-5-5 in Claude Code, red heart 2/30 recursive vs 0/30 baseline (p = 0.49), so not present at the paper's +1.0. Probe in docs/research/probes/visual-steering; /harness-review re-runs it after model changes. Gates keep judging behaviour (diffs, tests), never the agent's stated rationale.",
-    "CI jobs check and p5-testnet run on pull_request as well as push: as push-only jobs they reported 'skipped' on PR #1, and a skipped required check can satisfy branch protection."
+    "CI jobs check and p5-testnet run on pull_request as well as push: as push-only jobs they reported 'skipped' on PR #1, and a skipped required check can satisfy branch protection.",
+    "protected-checks is its own pull_request-only workflow (.github/workflows/protected-checks.yml): as a PR-only job inside the push workflow it left a skipped 'protected-checks' run on every push commit next to the real one."
   ],
   "rejected": [
     "Using stop_hook_active to break Stop-hook loops: it lets every second stop through even on red. A per-session block counter (3 attempts) is used instead.",
