@@ -11,11 +11,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-reporter=./scripts/test-reporter.mjs src/lib/lock-desk.test.ts src/lib/quorum-scan.test.ts .claude/hooks/test/hooks.test.mjs scripts/test/scripts.test.mjs scripts/test/claims.test.mjs",
+    "test": "node --test --test-reporter=./scripts/test-reporter.mjs src/lib/lock-desk.test.ts src/lib/quorum-scan.test.ts .claude/hooks/test/hooks.test.mjs scripts/test/scripts.test.mjs scripts/test/claims.test.mjs scripts/test/agents.test.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "check": "npm run typecheck && npm run lint && npm test && npm run build",
-    "test:verbose": "node --test src/lib/lock-desk.test.ts src/lib/quorum-scan.test.ts .claude/hooks/test/hooks.test.mjs scripts/test/scripts.test.mjs scripts/test/claims.test.mjs",
+    "test:verbose": "node --test src/lib/lock-desk.test.ts src/lib/quorum-scan.test.ts .claude/hooks/test/hooks.test.mjs scripts/test/scripts.test.mjs scripts/test/claims.test.mjs scripts/test/agents.test.mjs",
     "trace": "node .claude/hooks/trace-summary.mjs",
     "claims": "node scripts/claims.mjs"
   },

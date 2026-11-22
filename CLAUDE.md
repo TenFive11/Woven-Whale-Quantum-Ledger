@@ -17,6 +17,12 @@ Dual-axis (Warp × Weft) BFT lock-transfer protocol: a React lock-desk app, TLA+
 - `formal/`: TLA+ specs. `formal/tlc/` holds the harness, configs and results.
 - `verification/`: stdlib-only gate suites.
 - `.claude/hooks/`: enforced rules (below), with tests in `.claude/hooks/test/`.
+- `.claude/agents/`:
+  - `untrusted-reader`: Read, Grep and Glob only; the only step that reads uploads or external material raw.
+  - `contract-reviewer`: read-only; BLOCKING or APPROVE against the contract's `done_when`.
+
+  Tool limits are tested in `scripts/test/agents.test.mjs`.
+
 - `scripts/`: test reporter and CI gate scripts, with tests in `scripts/test/`.
 - `.claude/state.json`: decisions, rejected approaches, open risks and next steps. It is loaded at session start.
 
@@ -53,6 +59,8 @@ The contract is gitignored and validated on every edit. Delete it when the task 
 - `/harness-review` (weekly): group non-green finish-gate exits from the traces, propose one harness addition and one decay-check removal on a branch. It never merges.
 - Research notes that shaped the harness: `docs/research/`. Checked claims live in `docs/research/claims.jsonl` (sources in `sources.json`); query and validate with `npm run claims -- --thread <t> --verdict <v>`.
 - Ingesting uploads, drops or paper threads: follow the `ingest-drop` skill (`.claude/skills/ingest-drop/SKILL.md`).
+- Before reporting a multi-file task done, run the `contract-reviewer` agent and fix every BLOCKING item.
+- A few exact commands are allow-listed in `.claude/settings.json`: `git status`, `git diff`, `git log --oneline -20`, `npm run check`, `npm test`, and `npm run claims|trace` with any arguments. `scripts/test/agents.test.mjs` keeps out wildcards that could run code or write files (`node --test *`, `git diff *`). Deny rules still win.
 
 ## Rules that need judgment
 
