@@ -1,18 +1,29 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { bashDenyReason, isProtectedCheck, splitCommands } from "../guard.mjs";
-import { validateState } from "../lib.mjs";
+import { bashDecision, decideTool, isProtectedCheck, splitCommands } from "../guard.mjs";
+import {
+  baseCommit,
+  changedFiles,
+  globToRegExp,
+  isSecretPath,
+  usageDelta,
+  usageFromTranscript,
+  validateContract,
+  validateState,
+} from "../lib.mjs";
 import { checksFor, runChecks } from "../post-edit.mjs";
 import { renderState } from "../session-start.mjs";
-import { MAX_BLOCKS, affectsCheck, parsePorcelainZ } from "../stop-check.mjs";
+import { MAX_BLOCKS, affectsCheck } from "../stop-check.mjs";
+import { parseTraces, render, summarize } from "../trace-summary.mjs";
 
 const HOOKS = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const PROJECT = path.resolve(HOOKS, "..", "..");
 const temps = [];
 after(() => temps.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
@@ -22,14 +33,27 @@ function tempDir() {
   return d;
 }
 
+const gitIn = (cwd, ...args) =>
+  execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+
 function tempRepo(branch = "feature") {
   const d = tempDir();
-  const g = (...args) => execFileSync("git", args, { cwd: d, stdio: "ignore" });
-  g("init", "-q", "-b", branch);
-  g("config", "user.email", "t@example.invalid");
-  g("config", "user.name", "t");
-  g("commit", "-q", "--allow-empty", "-m", "init");
+  gitIn(d, "init", "-q", "-b", branch);
+  gitIn(d, "config", "user.email", "t@example.invalid");
+  gitIn(d, "config", "user.name", "t");
+  mkdirSync(path.join(d, ".claude"));
+  gitIn(d, "commit", "-q", "--allow-empty", "-m", "init");
   return d;
+}
+
+function put(root, rel, body) {
+  mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+  writeFileSync(path.join(root, rel), body);
+}
+
+function commitAll(root, msg = "c") {
+  gitIn(root, "add", "-A");
+  gitIn(root, "commit", "-qm", msg);
 }
 
 /** Run a hook script with a JSON payload; returns {status, stdout, stderr}. */
@@ -42,6 +66,9 @@ function runHook(script, payload, root, env = {}) {
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
+const traces = (root) =>
+  parseTraces(readFileSync(path.join(root, ".claude", "traces.jsonl"), "utf8"));
+
 const VALID_STATE = {
   updated: "2026-11-22",
   decisions: ["d"],
@@ -49,60 +76,83 @@ const VALID_STATE = {
   open_risks: [],
   next: ["n"],
 };
+const VALID_CONTRACT = {
+  goal: "g",
+  constraints: [],
+  files_to_change: ["src/**"],
+  test_first: null,
+  done_when: ["checks pass"],
+};
 
-describe("guard: git push to protected branches", () => {
+describe("guard: git push", () => {
   const on = (branch) => () => branch;
-  const deny = (cmd, branch = "feature") => assert.ok(bashDenyReason(cmd, on(branch)), cmd);
-  const allow = (cmd, branch = "feature") =>
-    assert.equal(bashDenyReason(cmd, on(branch)), null, cmd);
+  const decision = (cmd, branch = "feature") => bashDecision(cmd, on(branch))?.decision ?? "allow";
+  const expect = (want, cmds, branch) => {
+    for (const cmd of cmds) assert.equal(decision(cmd, branch), want, cmd);
+  };
 
   it("denies explicit main/master targets in every refspec form", () => {
-    deny("git push origin main");
-    deny("git push origin master");
-    deny("git push -f origin main");
-    deny("git push origin +main");
-    deny("git push origin HEAD:main");
-    deny("git push origin feature:refs/heads/main");
-    deny("git push origin :main");
-    deny("git push --force-with-lease origin main");
-    deny("git push -o ci.skip origin main");
-    deny("git push origin feature main");
+    expect("deny", [
+      "git push origin main",
+      "git push origin master",
+      "git push origin HEAD:main",
+      "git push origin feature:refs/heads/main",
+      "git push origin :main",
+      "git push -o ci.skip origin main",
+      "git push origin feature main",
+    ]);
   });
 
   it("denies pushes that implicitly update main", () => {
-    deny("git push", "main");
-    deny("git push origin", "master");
-    deny("git push origin HEAD", "main");
-    deny("git push --all origin");
-    deny("git push --mirror origin");
+    expect("deny", ["git push", "git push origin", "git push origin HEAD"], "main");
+    expect("deny", ["git push --all origin", "git push --mirror origin"]);
+  });
+
+  it("denies force pushes on any branch, and asks for --force-with-lease", () => {
+    expect("deny", [
+      "git push -f origin feature",
+      "git push --force origin feature",
+      "git push -uf origin feature",
+      "git push origin +feature",
+      "git push --force-with-lease origin main",
+    ]);
+    expect("ask", [
+      "git push --force-with-lease origin feature",
+      "git push --force-with-lease=feature:abc origin feature",
+    ]);
   });
 
   it("finds pushes inside compound, prefixed and nested commands", () => {
-    deny("cd repo && git push origin main");
-    deny("npm test; git push origin main");
-    deny("(git push origin main)");
-    deny("GIT_TRACE=1 git push origin main");
-    deny("/usr/bin/git push origin main");
-    deny("git -C ../other push origin main");
-    deny("git -c push.default=current push origin main");
-    deny(`bash -c "git push origin main"`);
-    deny(`sh -c 'cd x && git push origin master'`);
-    deny(`eval "git push origin main"`);
-    deny(`bash -lc "git push origin main"`);
-    deny("git push \\\n  origin main");
+    expect("deny", [
+      "cd repo && git push origin main",
+      "npm test; git push origin main",
+      "(git push origin main)",
+      "GIT_TRACE=1 git push origin main",
+      "/usr/bin/git push origin main",
+      "git -C ../other push origin main",
+      "git -c push.default=current push origin main",
+      `bash -c "git push origin main"`,
+      `sh -c 'cd x && git push origin master'`,
+      `eval "git push origin main"`,
+      `bash -lc "git push origin main"`,
+      "git push \\\n  origin main",
+      "git push --force-with-lease origin feature && git push origin main",
+    ]);
   });
 
   it("allows feature-branch pushes and non-push commands", () => {
-    allow("git push -u origin claude/superpowers-workflow-install-jfz2iv");
-    allow("git push origin feature-main");
-    allow("git push origin main-fix");
-    allow("git push origin HEAD", "feature");
-    allow("git push", "feature");
-    allow("git pull origin main");
-    allow("git fetch origin main && git merge FETCH_HEAD");
-    allow("git log main..HEAD");
-    allow("echo 'git push origin main'");
-    allow("npm run check");
+    expect("allow", [
+      "git push -u origin claude/superpowers-workflow-install-jfz2iv",
+      "git push origin feature-main",
+      "git push origin main-fix",
+      "git push origin HEAD",
+      "git push",
+      "git pull origin main",
+      "git fetch origin main && git merge FETCH_HEAD",
+      "git log main..HEAD",
+      "echo 'git push origin main'",
+      "npm run check",
+    ]);
   });
 
   it("splits on operators but keeps quoted text whole", () => {
@@ -112,6 +162,68 @@ describe("guard: git push to protected branches", () => {
       ["g"],
       ["h"],
     ]);
+  });
+});
+
+describe("guard: secrets", () => {
+  it("classifies secrets files", () => {
+    for (const p of [
+      ".env",
+      ".env.local",
+      "config/.env.production",
+      "server.pem",
+      "tls.key",
+      "id_ed25519",
+    ]) {
+      assert.ok(isSecretPath(p), p);
+    }
+    for (const p of [
+      ".env.example",
+      ".env.template",
+      "env.ts",
+      "src/.envrc.md",
+      "keys.ts",
+      "Read(./.env.*),",
+    ]) {
+      assert.ok(!isSecretPath(p), p);
+    }
+  });
+
+  it("denies Bash commands that name a secrets file", () => {
+    for (const cmd of [
+      "cat .env",
+      "source .env.local",
+      "cp x .env",
+      "wc -l < .env",
+      "docker run --env-file=.env x",
+      "cat config/.env.production",
+    ]) {
+      assert.equal(bashDecision(cmd, () => "feature")?.decision, "deny", cmd);
+    }
+    for (const cmd of ["cat .env.example", "cat README.md", 'echo "Read(./.env.*),"']) {
+      assert.equal(
+        bashDecision(cmd, () => "feature"),
+        null,
+        cmd,
+      );
+    }
+  });
+
+  it("denies Read, Grep and Edit on secrets files", () => {
+    const root = tempRepo();
+    for (const [tool, input] of [
+      ["Read", { file_path: path.join(root, ".env") }],
+      ["Grep", { pattern: "KEY", path: ".env.local" }],
+      ["Edit", { file_path: path.join(root, "certs", "server.pem") }],
+    ]) {
+      const r = decideTool({ tool_name: tool, tool_input: input, cwd: root }, root);
+      assert.equal(r?.decision, "deny", tool);
+    }
+    const example = {
+      tool_name: "Read",
+      tool_input: { file_path: path.join(root, ".env.example") },
+    };
+    assert.equal(decideTool(example, root), null);
   });
 });
 
@@ -136,46 +248,49 @@ describe("guard: protected checks", () => {
     }
   });
 
-  it("asks before editing a tracked test file, not a new one", () => {
+  it("asks before editing a tracked test file, not a new one, and never for Read", () => {
     const root = tempRepo();
-    writeFileSync(path.join(root, "old.test.ts"), "");
-    execFileSync("git", ["add", "old.test.ts"], { cwd: root });
-    const edit = (file) =>
+    put(root, "old.test.ts", "");
+    commitAll(root);
+    const call = (tool, file) =>
       runHook(
         "guard.mjs",
-        { tool_name: "Edit", tool_input: { file_path: path.join(root, file) } },
+        { tool_name: tool, tool_input: { file_path: path.join(root, file) } },
         root,
       );
 
-    const tracked = edit("old.test.ts");
+    const tracked = call("Edit", "old.test.ts");
     assert.equal(tracked.status, 0);
     assert.equal(JSON.parse(tracked.stdout).hookSpecificOutput.permissionDecision, "ask");
-    assert.equal(edit("new.test.ts").stdout, "");
-    assert.equal(edit("src.ts").stdout, "");
+    assert.equal(call("Edit", "new.test.ts").stdout, "");
+    assert.equal(call("Read", "old.test.ts").stdout, "");
+    assert.equal(call("Edit", "src.ts").stdout, "");
   });
 
-  it("emits a deny decision for a protected push", () => {
+  it("emits a deny decision and a trace line for a protected push", () => {
     const root = tempRepo("main");
-    const r = runHook(
-      "guard.mjs",
-      { tool_name: "Bash", tool_input: { command: "git push" } },
-      root,
-    );
+    const payload = { tool_name: "Bash", tool_input: { command: "git push" }, session_id: "s" };
+    const r = runHook("guard.mjs", payload, root);
     assert.equal(r.status, 0);
     const out = JSON.parse(r.stdout).hookSpecificOutput;
     assert.equal(out.hookEventName, "PreToolUse");
     assert.equal(out.permissionDecision, "deny");
-    const ok = runHook("guard.mjs", { tool_name: "Bash", tool_input: { command: "ls" } }, root);
-    assert.equal(ok.stdout, "");
+    assert.match(
+      out.permissionDecisionReason,
+      /^Blocked by \.claude\/hooks\/guard\.mjs: .*Push a feature branch/,
+    );
+    const ls = runHook("guard.mjs", { tool_name: "Bash", tool_input: { command: "ls" } }, root);
+    assert.equal(ls.stdout, "");
+    const [t] = traces(root);
+    assert.equal(t.decision, "deny");
+    assert.equal(t.tool, "Bash");
+    assert.equal(t.session, "s");
   });
 });
 
-describe("state file", () => {
-  it("accepts a valid document", () => {
+describe("state and contract", () => {
+  it("validates state documents", () => {
     assert.deepEqual(validateState(VALID_STATE), []);
-  });
-
-  it("rejects bad dates, bad lists and unknown keys", () => {
     assert.ok(validateState({ ...VALID_STATE, updated: "22/11/2026" }).length);
     assert.ok(validateState({ ...VALID_STATE, rejected: "x" }).length);
     assert.ok(validateState({ ...VALID_STATE, next: [""] }).length);
@@ -185,33 +300,72 @@ describe("state file", () => {
     assert.ok(validateState(missing).length);
   });
 
-  it("the committed .claude/state.json is valid", () => {
-    const doc = JSON.parse(readFileSync(path.join(HOOKS, "..", "state.json"), "utf8"));
-    assert.deepEqual(validateState(doc), []);
+  it("validates contracts", () => {
+    assert.deepEqual(validateContract(VALID_CONTRACT), []);
+    const full = { ...VALID_CONTRACT, test_first: "a.test.ts", checks: ["npm test"] };
+    assert.deepEqual(validateContract(full), []);
+    for (const bad of [
+      { ...VALID_CONTRACT, goal: "" },
+      { ...VALID_CONTRACT, files_to_change: [] },
+      { ...VALID_CONTRACT, files_to_change: ["../etc/passwd"] },
+      { ...VALID_CONTRACT, files_to_change: ["/abs"] },
+      { ...VALID_CONTRACT, files_to_change: ["./src/a.ts"] },
+      { ...VALID_CONTRACT, done_when: [] },
+      { ...VALID_CONTRACT, test_first: "" },
+      { ...VALID_CONTRACT, checks: [] },
+      { ...VALID_CONTRACT, extra: 1 },
+      null,
+    ]) {
+      assert.ok(validateContract(bad).length, JSON.stringify(bad));
+    }
   });
 
-  it("session-start prints the state, skipping empty sections", () => {
+  it("the committed state file and contract template are valid", () => {
+    const read = (rel) => JSON.parse(readFileSync(path.join(PROJECT, rel), "utf8"));
+    assert.deepEqual(validateState(read(".claude/state.json")), []);
+    assert.deepEqual(validateContract(read(".claude/contract.template.json")), []);
+  });
+
+  it("matches contract globs", () => {
+    const m = (glob, p) => globToRegExp(glob).test(p);
+    assert.ok(m("src/**", "src/a/b.ts"));
+    assert.ok(m("src/**/*.ts", "src/a.ts"));
+    assert.ok(m("src/**/*.ts", "src/x/y/a.ts"));
+    assert.ok(m("src/lib/", "src/lib/a.ts"));
+    assert.ok(m("src/lib/a?.ts", "src/lib/ab.ts"));
+    assert.ok(m("a.b", "a.b"));
+    assert.ok(!m("a.b", "axb"));
+    assert.ok(!m("src/*.ts", "src/x/a.ts"));
+    assert.ok(!m("src/lib/a.ts", "src/lib/a.tsx"));
+  });
+
+  it("session-start prints state and the active contract", () => {
     const text = renderState(VALID_STATE);
     assert.match(text, /updated 2026-11-22/);
     assert.match(text, /Rejected \(do not retry without new evidence\):\n- r/);
     assert.doesNotMatch(text, /Open risks/);
 
     const root = tempRepo("feature");
-    const run = () => runHook("session-start.mjs", { hook_event_name: "SessionStart" }, root);
+    const run = () =>
+      runHook("session-start.mjs", { hook_event_name: "SessionStart", source: "startup" }, root);
     assert.match(run().stdout, /WARNING: cannot read/);
-    mkdirSync(path.join(root, ".claude"));
-    writeFileSync(path.join(root, ".claude", "state.json"), "{bad");
+    put(root, ".claude/state.json", "{bad");
     assert.match(run().stdout, /WARNING: cannot read/);
-    writeFileSync(
-      path.join(root, ".claude", "state.json"),
-      JSON.stringify({ ...VALID_STATE, next: 1 }),
-    );
+    put(root, ".claude/state.json", JSON.stringify({ ...VALID_STATE, next: 1 }));
     assert.match(run().stdout, /WARNING: .claude\/state.json is invalid/);
-    writeFileSync(path.join(root, ".claude", "state.json"), JSON.stringify(VALID_STATE));
+    put(root, ".claude/state.json", JSON.stringify(VALID_STATE));
     const ok = run();
     assert.equal(ok.status, 0);
     assert.match(ok.stdout, /^Project state/);
     assert.match(ok.stdout, /Current branch: feature\n$/);
+    put(root, ".claude/contract.json", JSON.stringify(VALID_CONTRACT));
+    assert.match(
+      run().stdout,
+      /Active contract \(.claude\/contract.json\): g\nDone when:\n- checks pass/,
+    );
+    put(root, ".claude/contract.json", "{}");
+    assert.match(run().stdout, /WARNING: .claude\/contract.json is invalid/);
+    assert.ok(traces(root).every((t) => t.event === "SessionStart" && t.source === "startup"));
   });
 });
 
@@ -220,61 +374,91 @@ describe("post-edit checks", () => {
     assert.deepEqual(checksFor("src/lib/a.ts"), ["eslint", "tsc"]);
     assert.deepEqual(checksFor("src/routes/index.tsx"), ["eslint", "tsc"]);
     assert.deepEqual(checksFor(".claude/hooks/guard.mjs"), ["eslint"]);
+    assert.deepEqual(checksFor("scripts/test-reporter.mjs"), ["eslint"]);
     assert.deepEqual(checksFor("verification/x.py"), ["python"]);
     assert.deepEqual(checksFor(".claude/state.json"), ["state"]);
+    assert.deepEqual(checksFor(".claude/contract.json"), ["contract"]);
     assert.deepEqual(checksFor(".mcp.json"), ["json"]);
     assert.deepEqual(checksFor("src/routeTree.gen.ts"), []);
     assert.deepEqual(checksFor("formal/tlc/MC_Lean.tla"), []);
     assert.deepEqual(checksFor("README.md"), []);
   });
 
-  it("reports JSON, state and Python errors and passes valid files", () => {
+  it("reports JSON, state, contract and Python errors and passes valid files", () => {
     const root = tempDir();
-    mkdirSync(path.join(root, ".claude"));
-    const put = (rel, body) => writeFileSync(path.join(root, rel), body);
-
-    put(".mcp.json", "{");
+    put(root, ".mcp.json", "{");
     assert.match(runChecks(root, ".mcp.json"), /invalid JSON/);
-    put(".mcp.json", "{}");
+    put(root, ".mcp.json", "{}");
     assert.equal(runChecks(root, ".mcp.json"), null);
-
-    put(".claude/state.json", JSON.stringify({ ...VALID_STATE, updated: "x" }));
+    put(root, ".claude/state.json", JSON.stringify({ ...VALID_STATE, updated: "x" }));
     assert.match(runChecks(root, ".claude/state.json"), /updated/);
-    put(".claude/state.json", JSON.stringify(VALID_STATE));
+    put(root, ".claude/state.json", JSON.stringify(VALID_STATE));
     assert.equal(runChecks(root, ".claude/state.json"), null);
-
-    put("bad.py", "def f(:\n");
+    put(root, ".claude/contract.json", JSON.stringify({ ...VALID_CONTRACT, done_when: [] }));
+    assert.match(runChecks(root, ".claude/contract.json"), /done_when/);
+    put(root, ".claude/contract.json", JSON.stringify(VALID_CONTRACT));
+    assert.equal(runChecks(root, ".claude/contract.json"), null);
+    put(root, "bad.py", "def f(:\n");
     assert.match(runChecks(root, "bad.py"), /Python syntax error/);
-    put("good.py", "def f():\n    return 1\n");
+    put(root, "good.py", "def f():\n    return 1\n");
     assert.equal(runChecks(root, "good.py"), null);
   });
 
-  it("exits 2 with the reason when a check fails", () => {
-    const root = tempDir();
-    writeFileSync(path.join(root, ".mcp.json"), "{");
-    const r = runHook(
-      "post-edit.mjs",
-      { tool_name: "Write", tool_input: { file_path: path.join(root, ".mcp.json") } },
-      root,
-    );
+  it("exits 2 with the reason when a check fails, and traces the result", () => {
+    const root = tempRepo();
+    put(root, ".mcp.json", "{");
+    const payload = { tool_name: "Write", tool_input: { file_path: path.join(root, ".mcp.json") } };
+    const r = runHook("post-edit.mjs", payload, root);
     assert.equal(r.status, 2);
     assert.match(r.stderr, /invalid JSON/);
+    const [t] = traces(root);
+    assert.equal(t.ok, false);
+    assert.equal(t.file, ".mcp.json");
   });
 
   it("runs eslint and tsc against this project", () => {
-    const root = path.resolve(HOOKS, "..", "..");
-    assert.equal(runChecks(root, "src/lib/quorum-scan.ts"), null);
-    assert.equal(runChecks(root, ".claude/hooks/guard.mjs"), null);
+    assert.equal(runChecks(PROJECT, "src/lib/quorum-scan.ts"), null);
+    assert.equal(runChecks(PROJECT, ".claude/hooks/guard.mjs"), null);
   });
 });
 
-describe("stop check", () => {
-  it("parses porcelain -z output, including renames", () => {
-    const out = " M src/a.ts\0?? new file.ts\0R  src/new.ts\0src/old.ts\0";
-    assert.deepEqual(parsePorcelainZ(out), ["src/a.ts", "new file.ts", "src/new.ts", "src/old.ts"]);
+describe("changed files", () => {
+  it("measures committed, uncommitted and untracked changes from the merge base", () => {
+    const remote = tempDir();
+    gitIn(remote, "init", "-q", "--bare", "-b", "main");
+    const root = tempRepo("main");
+    put(root, "keep.txt", "1");
+    put(root, "gone.txt", "1");
+    commitAll(root);
+    gitIn(root, "remote", "add", "origin", remote);
+    gitIn(root, "push", "-q", "origin", "main");
+    gitIn(root, "fetch", "-q", "origin");
+    gitIn(root, "checkout", "-q", "-b", "feature");
+    put(root, "committed.txt", "x");
+    commitAll(root);
+    put(root, "keep.txt", "2");
+    rmSync(path.join(root, "gone.txt"));
+    put(root, "untracked.txt", "u");
+
+    const base = baseCommit(root);
+    assert.equal(base, gitIn(root, "rev-parse", "origin/main").trim());
+    const got = Object.fromEntries(changedFiles(root, base).map((e) => [e.path, e.status]));
+    assert.deepEqual(got, {
+      "committed.txt": "A",
+      "keep.txt": "M",
+      "gone.txt": "D",
+      "untracked.txt": "A",
+    });
   });
 
-  it("only app files trigger the check", () => {
+  it("falls back to HEAD without a remote", () => {
+    const root = tempRepo();
+    assert.equal(baseCommit(root), gitIn(root, "rev-parse", "HEAD").trim());
+  });
+});
+
+describe("finish gate (stop-check)", () => {
+  it("only app files trigger the default check", () => {
     for (const p of [
       "src/a.ts",
       "public/x.svg",
@@ -282,6 +466,7 @@ describe("stop check", () => {
       "package-lock.json",
       "vite.config.ts",
       ".claude/hooks/guard.mjs",
+      "scripts/x.mjs",
     ]) {
       assert.ok(affectsCheck(p), p);
     }
@@ -295,42 +480,226 @@ describe("stop check", () => {
     }
   });
 
-  it("blocks on failure, caches green, and gives up after MAX_BLOCKS", () => {
+  /** Temp repo whose `npm run check` fails while a file named `fail` exists. */
+  function checkRepo() {
     const root = tempRepo();
     const tmp = tempDir();
-    const put = (rel, body) => writeFileSync(path.join(root, rel), body);
-    put("package.json", JSON.stringify({ scripts: { check: "node check.mjs" } }));
+    put(root, "package.json", JSON.stringify({ scripts: { check: "node check.mjs" } }));
     put(
+      root,
       "check.mjs",
       `import { existsSync } from "node:fs"; process.exit(existsSync("fail") ? 1 : 0);`,
     );
-    execFileSync("git", ["add", "-A"], { cwd: root });
-    execFileSync("git", ["commit", "-qm", "setup"], { cwd: root });
-    const stop = () =>
-      runHook("stop-check.mjs", { session_id: "s1", hook_event_name: "Stop" }, root, {
+    commitAll(root, "setup");
+    const stop = (extra = {}) =>
+      runHook("stop-check.mjs", { session_id: "s1", hook_event_name: "Stop", ...extra }, root, {
         TMPDIR: tmp,
       });
+    return { root, stop };
+  }
 
-    assert.deepEqual(stop(), { status: 0, stdout: "", stderr: "" }, "clean tree: no check");
+  it("blocks on failing checks, caches green, and gives up after MAX_BLOCKS", () => {
+    const { root, stop } = checkRepo();
+    assert.equal(stop().status, 0, "clean tree");
 
-    put("fail", "");
-    put("package.json", JSON.stringify({ scripts: { check: "node check.mjs" } }, null, 1));
+    put(root, "fail", "");
+    put(root, "package.json", JSON.stringify({ scripts: { check: "node check.mjs" } }, null, 1));
     for (let i = 1; i <= MAX_BLOCKS; i++) {
       const r = stop();
       assert.equal(r.status, 2, `attempt ${i}`);
       assert.match(r.stderr, new RegExp(`attempt ${i}/${MAX_BLOCKS}`));
+      assert.match(r.stderr, /`npm run check` fails/);
     }
     const gaveUp = stop();
     assert.equal(gaveUp.status, 0);
-    assert.match(JSON.parse(gaveUp.stdout).systemMessage, /still fails/);
+    assert.match(JSON.parse(gaveUp.stdout).systemMessage, /still failing after 3 attempts/);
 
     rmSync(path.join(root, "fail"));
     assert.equal(stop().status, 0, "green");
-    put("check.mjs", "process.exit(1);");
-    put("fail", "");
-    // check.mjs is not an app path, so the fingerprint is unchanged: cached green.
-    assert.equal(stop().status, 0, "cached");
-    put("package.json", "{}");
+    const before = traces(root).length;
+    assert.equal(stop().status, 0, "unchanged tree");
+    assert.equal(traces(root).at(-1).checks_cached, true);
+    assert.equal(traces(root).length, before + 1);
+    put(root, "package.json", "{}");
     assert.equal(stop().status, 2, "changed app file re-runs the check");
+  });
+
+  it("rejects protected checks changed outside an approved Edit/Write", () => {
+    const { root, stop } = checkRepo();
+    put(root, "a.test.ts", "original\n");
+    put(root, "verification/suite.py", "assert True\n");
+    commitAll(root);
+    const editHook = (rel) =>
+      runHook(
+        "post-edit.mjs",
+        { tool_name: "Edit", tool_input: { file_path: path.join(root, rel) } },
+        root,
+      );
+
+    put(root, "a.test.ts", "sed-modified\n");
+    let r = stop();
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /a\.test\.ts was modified outside an approved Edit\/Write/);
+
+    editHook("a.test.ts"); // the Edit tool ran, so the user approved this content
+    assert.equal(stop().status, 0);
+
+    put(root, "a.test.ts", "changed again by Bash\n");
+    assert.equal(stop().status, 2);
+
+    gitIn(root, "checkout", "--", "a.test.ts");
+    rmSync(path.join(root, "verification/suite.py"));
+    r = stop();
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /verification\/suite\.py was deleted/);
+
+    gitIn(root, "checkout", "--", "verification/suite.py");
+    put(root, "b.test.ts", "new tests are fine\n");
+    assert.equal(stop().status, 0);
+  });
+
+  it("enforces the contract's scope and runs its checks", () => {
+    const { root, stop } = checkRepo();
+    const check = `node -e "process.exit(require('fs').existsSync('red') ? 1 : 0)"`;
+    put(root, ".claude/contract.json", JSON.stringify({ ...VALID_CONTRACT, checks: [check] }));
+    put(root, "src/a.ts", "x");
+    assert.equal(stop().status, 0, "in scope, checks green");
+
+    put(root, "README.md", "out of scope");
+    let r = stop();
+    assert.equal(r.status, 2);
+    assert.match(
+      r.stderr,
+      /README\.md changed but is not in .claude\/contract\.json files_to_change/,
+    );
+    rmSync(path.join(root, "README.md"));
+
+    put(root, "red", "");
+    r = stop();
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /red changed but is not in/);
+    assert.match(r.stderr, /`node -e .*` fails/);
+    rmSync(path.join(root, "red"));
+    assert.ok(!existsSync(path.join(root, "README.md")));
+
+    put(root, ".claude/contract.json", JSON.stringify({ goal: "" }));
+    r = stop();
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /contract\.json: "goal" must be/);
+  });
+
+  it("traces per-turn token usage from the transcript", () => {
+    const { root, stop } = checkRepo();
+    const transcript = path.join(tempDir(), "t.jsonl");
+    const msg = (id, out) =>
+      JSON.stringify({
+        type: "assistant",
+        message: {
+          id,
+          model: "m1",
+          usage: {
+            input_tokens: 1,
+            output_tokens: out,
+            cache_read_input_tokens: 10,
+            cache_creation_input_tokens: 5,
+          },
+        },
+      });
+    writeFileSync(transcript, [msg("a", 100), msg("a", 100), msg("b", 50)].join("\n") + "\n");
+    stop({ transcript_path: transcript });
+    writeFileSync(transcript, [msg("a", 100), msg("b", 50), msg("c", 7), "not json"].join("\n"));
+    stop({ transcript_path: transcript });
+    const [first, second] = traces(root).filter((t) => t.event === "Stop");
+    assert.deepEqual(first.tokens_turn, {
+      m1: { input: 2, output: 150, cache_read: 20, cache_write: 10 },
+    });
+    assert.deepEqual(second.tokens_turn, {
+      m1: { input: 1, output: 7, cache_read: 10, cache_write: 5 },
+    });
+    assert.deepEqual(second.tokens_session, {
+      m1: { input: 3, output: 157, cache_read: 30, cache_write: 15 },
+    });
+  });
+});
+
+describe("usage and trace summary", () => {
+  it("dedupes streamed messages and diffs totals", () => {
+    const f = path.join(tempDir(), "t.jsonl");
+    const line = (type, message) => JSON.stringify({ type, message });
+    const usage = { input_tokens: 3, output_tokens: 4 };
+    writeFileSync(
+      f,
+      [
+        line("assistant", { id: "x", model: "m", usage }),
+        line("assistant", { id: "x", model: "m", usage }),
+        line("user", { usage: { input_tokens: 99 } }),
+      ].join("\n"),
+    );
+    assert.deepEqual(usageFromTranscript(f), {
+      m: { input: 3, output: 4, cache_read: 0, cache_write: 0 },
+    });
+    assert.deepEqual(usageFromTranscript(path.join(tempDir(), "missing")), {});
+    assert.deepEqual(usageDelta({ m: { a: 5 }, n: { a: 1 } }, { m: { a: 5 } }), { n: { a: 1 } });
+  });
+
+  it("summarizes and renders traces", () => {
+    const tok = { m: { input: 1, output: 2, cache_read: 3, cache_write: 4 } };
+    const rec = (o) => JSON.stringify({ session: "s", ...o });
+    const records = parseTraces(
+      [
+        rec({
+          ts: "2026-11-22T10:00:00Z",
+          event: "PreToolUse",
+          tool: "Bash",
+          decision: "deny",
+          reason: "r",
+        }),
+        rec({
+          ts: "2026-11-22T10:00:01Z",
+          event: "PostToolUse",
+          file: "a.ts",
+          checks: ["eslint"],
+          ok: false,
+          ms: 5,
+        }),
+        "{partial",
+        rec({
+          ts: "2026-11-22T10:00:02Z",
+          event: "Stop",
+          ok: false,
+          blocks: 1,
+          problems: 1,
+          checks_run: ["npm run check"],
+          ms: 9,
+          tokens_turn: tok,
+        }),
+        rec({
+          ts: "2026-11-22T10:00:03Z",
+          session: "t",
+          event: "Stop",
+          ok: true,
+          problems: 0,
+          checks_cached: true,
+          ms: 1,
+          tokens_turn: tok,
+        }),
+      ].join("\n"),
+    );
+    const s = summarize(records);
+    assert.equal(s.events, 4);
+    assert.equal(s.sessions, 2);
+    assert.equal(s.denies, 1);
+    assert.equal(s.editFailures, 1);
+    assert.equal(s.stops, 2);
+    assert.equal(s.blocks, 1);
+    assert.deepEqual(s.tokens, { m: { input: 2, output: 4, cache_read: 6, cache_write: 8 } });
+    const text = render(records, 2);
+    assert.match(
+      text,
+      /^4 events, 2 sessions: 2 stops \(1 blocked\), 1 denied, 0 asked, 1 failed edit checks/,
+    );
+    assert.match(text, /BLOCKED\(1\) problems=1 checks=npm run check/);
+    assert.match(text, /green problems=0 checks=cached/);
+    assert.doesNotMatch(text, /DENY/, "only the last 2 events are listed");
   });
 });

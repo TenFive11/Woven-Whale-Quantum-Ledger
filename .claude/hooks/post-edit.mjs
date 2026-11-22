@@ -2,17 +2,33 @@
 // PostToolUse check after Edit/Write. Exit 2 sends the failure back to Claude.
 //   TS/TSX/MJS in the app: eslint on the file, then tsc --noEmit for TS.
 //   Python:                syntax check.
-//   .claude/state.json:    schema check.
+//   .claude/state.json, .claude/contract.json: schema checks.
 //   .claude/settings.json, .mcp.json: JSON syntax check.
+// An Edit/Write of an existing protected check only runs after the user
+// approved it (guard.mjs asks), so its resulting content is recorded as
+// approved; stop-check.mjs rejects protected checks changed any other way.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { projectDir, readPayload, relativeTo, tail, validateState } from "./lib.mjs";
+import {
+  CONTRACT_FILE,
+  STATE_FILE,
+  isProtectedCheck,
+  projectDir,
+  readPayload,
+  recordApproval,
+  relativeTo,
+  tail,
+  trace,
+  validateContract,
+  validateState,
+} from "./lib.mjs";
 
 /** Which checks apply to a project-relative path. */
 export function checksFor(rel) {
-  if (rel === ".claude/state.json") return ["state"];
+  if (rel === STATE_FILE) return ["state"];
+  if (rel === CONTRACT_FILE) return ["contract"];
   if (rel === ".claude/settings.json" || rel === ".mcp.json") return ["json"];
   if (/\.py$/.test(rel)) return ["python"];
   if (/^(formal|verification|node_modules|dist)\//.test(rel)) return [];
@@ -33,17 +49,16 @@ export function runChecks(root, rel) {
   if (!existsSync(abs)) return null;
   const bin = (name) => path.join(root, "node_modules", ".bin", name);
   for (const check of checksFor(rel)) {
-    if (check === "state" || check === "json") {
+    if (check === "state" || check === "contract" || check === "json") {
       let doc;
       try {
         doc = JSON.parse(readFileSync(abs, "utf8"));
       } catch (err) {
         return `${rel}: invalid JSON: ${err.message}`;
       }
-      if (check === "state") {
-        const problems = validateState(doc);
-        if (problems.length) return `${rel}: ${problems.join("; ")}`;
-      }
+      const validate = { state: validateState, contract: validateContract }[check];
+      const problems = validate ? validate(doc) : [];
+      if (problems.length) return `${rel}: ${problems.join("; ")}`;
     } else if (check === "python") {
       const r = run(
         "python3",
@@ -76,7 +91,20 @@ function main() {
   if (typeof file !== "string") return;
   const rel = relativeTo(root, file);
   if (!rel) return;
+  if (isProtectedCheck(rel)) recordApproval(root, rel);
+  const started = Date.now();
   const failure = runChecks(root, rel);
+  const checks = checksFor(rel);
+  if (checks.length) {
+    trace(root, payload, {
+      tool: payload.tool_name,
+      file: rel,
+      checks,
+      ok: !failure,
+      ms: Date.now() - started,
+      ...(failure ? { failure: failure.split("\n").slice(0, 3).join(" | ") } : {}),
+    });
+  }
   if (failure) {
     process.stderr.write(`${failure}\n`);
     process.exit(2);

@@ -1,97 +1,174 @@
 #!/usr/bin/env node
-// Stop hook: before Claude finishes, run `npm run check` if app files changed.
-// Exit 2 keeps Claude working and sends the failure back to it.
-// A passing tree is fingerprinted so an unchanged tree is not re-checked.
-// After MAX_BLOCKS consecutive failures it lets Claude stop and warns the user
-// instead, so a check that cannot be fixed does not loop forever.
+// Stop hook: the finish gate. Before Claude ends a turn it checks the real
+// diff (committed and uncommitted, since the merge base with origin's default
+// branch), so edits made through Bash cannot slip past:
+//   1. Protected checks (tests, verification suites) that existed at the base
+//      must be unchanged, or match content written by an approved Edit/Write.
+//   2. With an active .claude/contract.json: it must be valid, and every
+//      changed file must match its files_to_change.
+//   3. The contract's `checks` (default `npm run check`) must pass when app
+//      files changed. A passing tree is fingerprinted so it is not re-checked.
+// Exit 2 keeps Claude working and sends the problems back. After MAX_BLOCKS
+// consecutive blocks it lets Claude stop and warns the user instead, so an
+// unfixable problem cannot loop forever. Every stop appends a trace line with
+// the turn's token usage.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { git, projectDir, readPayload, tail } from "./lib.mjs";
+import {
+  CONTRACT_FILE,
+  DEFAULT_CHECKS,
+  STATE_FILE,
+  TRACE_FILE,
+  baseCommit,
+  changedFiles,
+  globToRegExp,
+  hashFile,
+  isProtectedCheck,
+  loadApprovals,
+  loadContract,
+  projectDir,
+  readPayload,
+  tail,
+  trace,
+  usageDelta,
+  usageFromTranscript,
+} from "./lib.mjs";
 
 export const MAX_BLOCKS = 3;
+const EXEMPT = new Set([CONTRACT_FILE, STATE_FILE]);
 
 /** True if a project-relative path affects `npm run check`. */
 export function affectsCheck(rel) {
   return (
-    /^(src|public|\.claude\/hooks)\//.test(rel) ||
+    /^(src|public|scripts|\.claude\/hooks)\//.test(rel) ||
     /^(package(-lock)?\.json|vite\.config\.ts|tsconfig\.json|eslint\.config\.mjs)$/.test(rel)
   );
 }
 
-/** Paths in `git status --porcelain -z` output (rename sources included). */
-export function parsePorcelainZ(out) {
-  const entries = out.split("\0").filter(Boolean);
-  const paths = [];
-  for (let i = 0; i < entries.length; i++) {
-    const status = entries[i].slice(0, 2);
-    paths.push(entries[i].slice(3));
-    if (status[0] === "R" || status[0] === "C") paths.push(entries[++i]);
+/** Protected checks changed outside an approved Edit/Write. */
+export function tamperProblems(root, changes, approvals, base = "<base>") {
+  const problems = [];
+  for (const { status, path: rel } of changes) {
+    if (status === "A" || !isProtectedCheck(rel)) continue;
+    const hash = hashFile(path.join(root, rel));
+    if (hash === null || approvals[rel] !== hash) {
+      problems.push(
+        `${rel} was ${hash === null ? "deleted" : "modified"} outside an approved Edit/Write ` +
+          `(for example with sed or a script). Restore it (git checkout ${base} -- ${rel}) ` +
+          `or ask the user to approve the change through the Edit tool.`,
+      );
+    }
   }
-  return paths;
+  return problems;
 }
 
-/** Fingerprint of the relevant changed files' current contents. */
-function fingerprint(root, files) {
+/** Changed files that the contract's files_to_change does not cover. */
+export function scopeProblems(changes, contract) {
+  const allowed = contract.files_to_change.map(globToRegExp);
+  return changes
+    .filter(({ path: rel }) => !EXEMPT.has(rel) && !allowed.some((re) => re.test(rel)))
+    .map(({ path: rel }) => `${rel} changed but is not in ${CONTRACT_FILE} files_to_change`);
+}
+
+function fingerprint(root, changes, commands) {
   const h = createHash("sha256");
-  for (const rel of [...files].sort()) {
+  h.update(JSON.stringify(commands));
+  for (const { path: rel } of [...changes].sort((a, b) => a.path.localeCompare(b.path))) {
     const abs = path.join(root, rel);
-    h.update(`${rel}\0`);
+    h.update(`\0${rel}\0`);
     h.update(existsSync(abs) ? readFileSync(abs) : "<deleted>");
-    h.update("\0");
   }
   return h.digest("hex");
 }
 
+/** Run commands in order until one fails. Returns {ran, failed: {command, output} | null}. */
+function runCommands(root, commands) {
+  const ran = [];
+  for (const command of commands) {
+    ran.push(command);
+    const r = spawnSync(command, { cwd: root, encoding: "utf8", shell: true });
+    if (r.status !== 0) {
+      const out = `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? String(r.error) : ""}`;
+      return { ran, failed: { command, output: tail(out) } };
+    }
+  }
+  return { ran, failed: null };
+}
+
 function loadMemo(file) {
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    return { green: null, blocks: 0, usage: {}, ...JSON.parse(readFileSync(file, "utf8")) };
   } catch {
-    return { green: null, blocks: 0 };
+    return { green: null, blocks: 0, usage: {} };
   }
 }
 
 function main() {
+  const started = Date.now();
   const payload = readPayload();
   const root = projectDir(payload);
-  const status = git(root, ["status", "--porcelain", "-z", "--untracked-files=all"], {
-    raw: true,
-  });
-  if (status === null) return;
-  const files = parsePorcelainZ(status).filter(affectsCheck);
-  if (files.length === 0) return;
-
   const dir = path.join(os.tmpdir(), "claude-stop-check");
   mkdirSync(dir, { recursive: true });
   const session = String(payload.session_id ?? "default").replace(/[^\w-]/g, "_");
   const memoFile = path.join(dir, `${session}.json`);
   const memo = loadMemo(memoFile);
-  const print = fingerprint(root, files);
-  if (memo.green === print) return;
 
-  const r = spawnSync("npm", ["run", "--silent", "check"], { cwd: root, encoding: "utf8" });
-  if (r.status === 0) {
-    writeFileSync(memoFile, JSON.stringify({ green: print, blocks: 0 }));
+  const usage = payload.transcript_path ? usageFromTranscript(payload.transcript_path) : {};
+  const record = { tokens_turn: usageDelta(usage, memo.usage), tokens_session: usage };
+  const save = (fields) => writeFileSync(memoFile, JSON.stringify({ ...memo, usage, ...fields }));
+
+  // The trace log is written by the hooks themselves; it is never part of the work.
+  const base = baseCommit(root);
+  const changes = changedFiles(root, base).filter((c) => c.path !== TRACE_FILE);
+  const problems = tamperProblems(root, changes, loadApprovals(root), base?.slice(0, 12));
+  const contract = loadContract(root);
+  if (contract?.problems) problems.push(...contract.problems.map((p) => `${CONTRACT_FILE}: ${p}`));
+  if (contract?.doc) problems.push(...scopeProblems(changes, contract.doc));
+
+  const commands = contract?.doc?.checks ?? DEFAULT_CHECKS;
+  const needsChecks = contract?.doc
+    ? changes.some((c) => !EXEMPT.has(c.path))
+    : changes.some((c) => affectsCheck(c.path));
+  const print = fingerprint(root, changes, commands);
+  let failed = null;
+  record.checks_run = [];
+  record.checks_cached = needsChecks && memo.green === print;
+  if (needsChecks && !record.checks_cached) {
+    const result = runCommands(root, commands);
+    record.checks_run = result.ran;
+    failed = result.failed;
+    if (!failed) memo.green = print;
+  }
+  record.problems = problems.length + (failed ? 1 : 0);
+
+  if (!problems.length && !failed) {
+    save({ blocks: 0 });
+    trace(root, payload, { ...record, ok: true, ms: Date.now() - started });
     return;
   }
-  const blocks = (memo.blocks ?? 0) + 1;
-  writeFileSync(memoFile, JSON.stringify({ green: memo.green ?? null, blocks }));
-  const output = tail(`${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? String(r.error) : ""}`);
+
+  const blocks = memo.blocks + 1;
+  const report = [
+    ...problems.map((p) => `- ${p}`),
+    ...(failed ? [`- \`${failed.command}\` fails:\n${failed.output}`] : []),
+  ].join("\n");
+  trace(root, payload, { ...record, ok: false, blocks, ms: Date.now() - started });
   if (blocks > MAX_BLOCKS) {
-    writeFileSync(memoFile, JSON.stringify({ green: memo.green ?? null, blocks: 0 }));
+    save({ blocks: 0 });
     process.stdout.write(
       JSON.stringify({
-        systemMessage: `npm run check still fails after ${MAX_BLOCKS} attempts; stopping anyway. Uncommitted changes are not green.`,
+        systemMessage: `Finish gate still failing after ${MAX_BLOCKS} attempts; stopping anyway. Not green:\n${report}`,
       }) + "\n",
     );
     return;
   }
+  save({ blocks });
   process.stderr.write(
-    `npm run check fails on the uncommitted changes (attempt ${blocks}/${MAX_BLOCKS}). ` +
-      `Fix the cause, or tell the user why it cannot be fixed.\n${output}\n`,
+    `Finish gate failed (attempt ${blocks}/${MAX_BLOCKS}). Fix the cause, or tell the user why it cannot be fixed.\n${report}\n`,
   );
   process.exit(2);
 }
