@@ -305,7 +305,10 @@ describe("state and contract", () => {
     assert.deepEqual(validateContract(VALID_CONTRACT), []);
     const full = { ...VALID_CONTRACT, test_first: "a.test.ts", checks: ["npm test"] };
     assert.deepEqual(validateContract(full), []);
+    assert.deepEqual(validateContract({ ...VALID_CONTRACT, base: "a".repeat(40) }), []);
     for (const bad of [
+      { ...VALID_CONTRACT, base: "HEAD" },
+      { ...VALID_CONTRACT, base: "abc" },
       { ...VALID_CONTRACT, goal: "" },
       { ...VALID_CONTRACT, files_to_change: [] },
       { ...VALID_CONTRACT, files_to_change: ["../etc/passwd"] },
@@ -587,6 +590,42 @@ describe("finish gate (stop-check)", () => {
     r = stop();
     assert.equal(r.status, 2);
     assert.match(r.stderr, /contract\.json: "goal" must be/);
+  });
+
+  it("measures contract scope from the contract's base commit", () => {
+    const { root, stop } = checkRepo();
+    const remote = tempDir();
+    gitIn(remote, "init", "-q", "--bare", "-b", "main");
+    gitIn(root, "remote", "add", "origin", remote);
+    gitIn(root, "push", "-q", "origin", "HEAD:main");
+    gitIn(root, "fetch", "-q", "origin");
+    put(root, "docs/earlier-work.md", "committed before this task started");
+    commitAll(root, "earlier branch work");
+    const base = gitIn(root, "rev-parse", "HEAD").trim();
+    put(root, "src/a.ts", "x");
+    const contract = { ...VALID_CONTRACT, checks: ["node -e 0"] };
+
+    // Without a base, scope is measured from the branch's merge base: earlier work is flagged.
+    put(root, ".claude/contract.json", JSON.stringify(contract));
+    let r = stop();
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /docs\/earlier-work\.md changed but is not in/);
+
+    // With a base, only work since the task started counts.
+    put(root, ".claude/contract.json", JSON.stringify({ ...contract, base }));
+    r = stop();
+    assert.equal(r.status, 0, r.stderr);
+
+    put(root, "README.md", "new out-of-scope work");
+    r = stop();
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /README\.md changed but is not in/);
+    assert.doesNotMatch(r.stderr, /earlier-work/);
+
+    put(root, ".claude/contract.json", JSON.stringify({ ...contract, base: "f".repeat(40) }));
+    r = stop();
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /base .* is not a commit in this repository/);
   });
 
   it("traces per-turn token usage from the transcript", () => {

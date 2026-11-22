@@ -23,12 +23,14 @@ Dual-axis (Warp × Weft) BFT lock-transfer protocol: a React lock-desk app, TLA+
 ## Task contract
 
 For any task that changes more than one file, first copy `.claude/contract.template.json` to `.claude/contract.json` and fill it in:
+
 - goal;
 - constraints;
 - `files_to_change` (globs);
 - `test_first`;
 - `done_when`;
-- optionally `checks`, the commands that prove it (default `npm run check`).
+- optionally `checks`, the commands that prove it (default `npm run check`);
+- `base`, set to `git rev-parse HEAD` when the task starts. Scope is measured from it, so earlier commits on the branch are not flagged. The template's all-zero value fails the gate until you set it.
 
 The contract is gitignored and validated on every edit. Delete it when the task is merged.
 
@@ -43,7 +45,8 @@ The contract is gitignored and validated on every edit. Delete it when the task 
   - the contract's checks (or `npm run check`) fail.
 
   The gate gives up after 3 attempts and warns the user.
-- **CI** (`.github/workflows/check.yml`): `npm run check` and the verification suites on every push. On a PR, editing an existing check fails unless the PR has the `tests-approved` label.
+
+- **CI** (`.github/workflows/check.yml`): `npm run check`, the verification suites and the P5 loopback testnet (job `p5-testnet`) on every push. On a PR, editing an existing check fails unless the PR has the `tests-approved` label.
 
 ## Rules that need judgment
 

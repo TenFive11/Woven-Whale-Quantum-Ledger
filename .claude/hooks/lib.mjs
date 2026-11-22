@@ -204,7 +204,16 @@ export function validateContract(doc) {
   if (doc.checks !== undefined && !isStringList(doc.checks, { nonEmpty: true })) {
     problems.push('"checks" must be a non-empty array of shell commands');
   }
+  if (
+    doc.base !== undefined &&
+    !(typeof doc.base === "string" && /^[0-9a-f]{40}$/.test(doc.base))
+  ) {
+    problems.push(
+      '"base" must be a full 40-hex commit id (git rev-parse HEAD when the task starts)',
+    );
+  }
   const allowed = new Set([
+    "base",
     "goal",
     "constraints",
     "files_to_change",

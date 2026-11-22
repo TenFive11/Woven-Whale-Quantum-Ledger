@@ -7,14 +7,16 @@
     "Dependencies are pinned to exact versions at least two weeks old.",
     "\"Existing check\" means present at the merge base with origin/main: tests added on the current branch may change freely until merged.",
     "Traces record tokens per model, not USD: a rate card in the repo would go stale.",
-    "verification/run_p3_p4_repaired_suite.py (Ed25519, multi-process witnesses) supersedes run_p3_p4_gate_suite.py; it reproduces the uploaded results byte for byte (SHA-256 c8bf6bae8bc8...) and CI enforces that against verification/expected/."
+    "verification/run_p3_p4_repaired_suite.py (Ed25519, multi-process witnesses) supersedes run_p3_p4_gate_suite.py; it reproduces the uploaded results byte for byte (SHA-256 c8bf6bae8bc8...) and CI enforces that against verification/expected/.",
+    "verification/run_p5_multiheight_testnet.py is Drop B plus four listed changes: weak-certificate round skip (> fW Warp or > fE Weft signers), linear timeout backoff (base * (1 + 0.5 r), also enforced by the signer), memoized Ed25519 verification, and harness deadlines scaled by 4 / usable CPUs. Rules are tested by verification/test_p5_liveness.py; CI job p5-testnet gates on exit code (results vary run to run)."
   ],
   "rejected": [
     "Using stop_hook_active to break Stop-hook loops: it lets every second stop through even on red. A per-session block counter (3 attempts) is used instead.",
     "A broad secrets pattern (.env followed by anything): it matched text such as '.env.*),' inside heredocs. Secrets match real file names only.",
     "Comparing TLC models with VIEW on the original spec: it merges states and undercounts (399 vs 963). Compare full -dump outputs with formal/tlc/project_dump.py instead.",
     "Exhaustive TLC on the original WovenP2_Corrected spec at full size: Byzantine message subsets (up to 2^36) make it intractable.",
-    "npm ci on the original source archive: its lockfile is out of sync."
+    "npm ci on the original source archive: its lockfile is out of sync.",
+    "Running Drop B as supplied: constant timeouts with no round synchronisation livelock (C3 honest nodes drifted 39 vs 77 timeouts, never sharing a quorum round), and uncached verification overloads 4 vCPU (C1 never committed h=0). Memoization alone still fails C3."
   ],
   "open_risks": [
     "Regimes 1 and 2 are exhaustively proven only for MaxRound <= 1; the MaxRound = 2 Lean runs stopped at 30 min with no violation and states still queued.",
@@ -28,13 +30,17 @@
     "P4 D4 (confirmed): after a crash between commit and broadcast, the retransmit path returns the stored vote but never broadcasts it (liveness, not safety). NC11 asserts only the returned value.",
     "P4 D5 (confirmed): witness daemons accept ADVANCE from any local process with no client authentication, so any process can push a key's watermark ahead and force quarantine (DoS). Mutual auth (pinned mTLS) is claimed by a second suite whose source was not provided.",
     "P4 Ed25519 is pure Python and not constant-time (variable-time scalar multiplication): fine for research vectors, not for production keys.",
-    "woven_p3_p4_sigkill_mtls_results.json (suite WOVEN_P3_P4_SIGKILL_PINNED_MTLS) cannot be reproduced: its source script was not provided."
+    "woven_p3_p4_sigkill_mtls_results.json (suite WOVEN_P3_P4_SIGKILL_PINNED_MTLS) cannot be reproduced: its source script was not provided.",
+    "Drop B still carries D1 (timeout evidence is a caller-supplied number; the node passes time.monotonic but the signer does not read the clock) and D2 (witness accepts same (height, seq) with a different lock). Its TLS minimum is 1.2, not the claimed pinned 1.3, and C3's Byzantine nodes send conflicting votes only, never proposals.",
+    "P5 evidence is loopback only (127.0.0.1, production_mode=False): wide-area tc netem profiles, CometBFT comparison and physically separate witness hosts (G2) remain open.",
+    "The 3,816-obligation TLAPS ledger (formal_p2_loom/*, WovenP2_MultiHeightEpoch.tla, WovenP2_UnfoldedRefinement.tla and their tlapm logs) is not in the repo and could not be verified; the files present have different hashes from the ledger. Drop A cannot run without them, and TLAPS is not installed."
   ],
   "next": [
     "Finish MaxRound = 2 Lean runs for Regimes 1 and 2 with a longer budget or more cores.",
     "Upgrade typescript-eslint to 8.73.0 once it is two weeks old.",
     "Enable branch protection on main: require the check and protected-checks jobs and one approving review.",
     "Fix P4 defects D1-D5 as a new suite revision with a failing control per defect first; regenerate verification/expected/ only with the user's approval.",
-    "Obtain the SIGKILL/pinned-mTLS suite source so its results can be reproduced and added to CI."
+    "Obtain the SIGKILL/pinned-mTLS suite source so its results can be reproduced and added to CI.",
+    "Upload formal_p2_loom/ and the MultiHeightEpoch / UnfoldedRefinement modules, then install tlapm 1.5.0 and run Drop A with --nofp."
   ]
 }

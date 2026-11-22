@@ -17,6 +17,25 @@ Dependencies: Python 3.10+ stdlib + `openssl` CLI.
 Scope: Local 127.0.0.1 loopback integration (production_mode=False).
 Multi-host WAN P5 + tc netem + paired CometBFT + G2 physical isolation remain OPEN.
 Disposition: RESEARCH_GO / PRODUCTION_NO_GO.
+
+Changes from the supplied Drop B (SHA-256 fd2cf7f5...), each covered by
+verification/test_p5_liveness.py or by the campaigns:
+  1. Round skip on a weak certificate: a node jumps to the highest round r' > r in
+     which current-roster votes include more than fW Warp or more than fE Weft
+     signers, i.e. at least one honest validator (skip_target_round).
+     Supplied behaviour: rounds advanced only on local timeouts, so honest nodes
+     drifted apart (C3: 39 vs 77 timeouts) and never shared a quorum round.
+  2. Timeout backoff: every step in round r waits round_timeout(base, r) =
+     base * (1 + TIMEOUT_BACKOFF * r), and the signer refuses timeout evidence below
+     it. Supplied behaviour: constant timeouts, which livelock whenever one step
+     takes longer than the timeout.
+  3. Ed25519 verification results are memoized. Verification is a pure function, so
+     results are identical; periodic rebroadcasts re-verify the same signatures, and
+     uncached this needed about 4.5 CPUs for 10 validators (C1 never committed h=0
+     on 4 vCPU).
+  4. Harness deadlines (campaign waits, per-node max runtime) scale with available
+     CPUs: TIME_SCALE = max(1, 4 / usable CPUs), or WOVEN_P5_TIME_SCALE. Protocol
+     timeouts are unchanged. The scale used is recorded in the results file.
 """
 
 from __future__ import annotations
@@ -159,7 +178,22 @@ def ed25519_sign(seed: bytes, msg: bytes) -> bytes:
     return r_enc + s.to_bytes(32, "little")
 
 
+_VERIFY_CACHE: Dict[Tuple[bytes, bytes, bytes], bool] = {}
+_VERIFY_CACHE_MAX = 200_000
+
+
 def ed25519_verify(pub: bytes, msg: bytes, sig: bytes) -> bool:
+    """Memoized RFC 8032 verification (pure function: same inputs, same result)."""
+    key = (bytes(pub), bytes(msg), bytes(sig))
+    hit = _VERIFY_CACHE.get(key)
+    if hit is None:
+        if len(_VERIFY_CACHE) >= _VERIFY_CACHE_MAX:
+            _VERIFY_CACHE.clear()
+        hit = _VERIFY_CACHE[key] = _ed25519_verify_uncached(pub, msg, sig)
+    return hit
+
+
+def _ed25519_verify_uncached(pub: bytes, msg: bytes, sig: bytes) -> bool:
     if len(pub) != 32 or len(sig) != 64:
         return False
     r_enc, s_enc = sig[:32], sig[32:]
@@ -320,6 +354,11 @@ class Roster:
     def is_quorum(self, signers: Set[str]) -> bool:
         return len(signers & set(self.warp)) >= self.qw and len(signers & set(self.weft)) >= self.qe
 
+    def has_honest_member(self, signers: Set[str]) -> bool:
+        """Weak certificate: more than fW Warp or more than fE Weft signers, so at
+        least one signer is honest under the per-axis fault bounds."""
+        return len(signers & set(self.warp)) > self.fw or len(signers & set(self.weft)) > self.fe
+
     def to_dict(self) -> Dict[str, Any]:
         return {"domain": self.domain, "epoch": self.epoch, "warp": list(self.warp), "weft": list(self.weft)}
 
@@ -424,6 +463,23 @@ class TimeoutEvidence:
     round_num: int
     step: str
     observed_mono_s: float
+
+
+TIMEOUT_BACKOFF = 0.5
+
+
+def round_timeout(base_s: float, round_num: int) -> float:
+    """Per-step timeout for a round; grows linearly so a round eventually outlasts any delay."""
+    if round_num < 0:
+        raise ValueError(f"round must be >= 0, got {round_num}")
+    return base_s * (1.0 + TIMEOUT_BACKOFF * round_num)
+
+
+def skip_target_round(cur_round: int, round_signers: Dict[int, Set[str]], roster: Roster) -> Optional[int]:
+    """Highest round above cur_round whose signers form a weak certificate, else None."""
+    members = set(roster.all_validators)
+    rounds = [r for r, s in round_signers.items() if r > cur_round and roster.has_honest_member(set(s) & members)]
+    return max(rounds, default=None)
 
 
 def next_epoch_from_value(value: str, cur_epoch: int) -> int:
@@ -750,7 +806,7 @@ class MultiHeightDurableSigner:
         key = (self.height, exp_r, exp_step)
         if ev.round_num != exp_r or ev.step != exp_step or key not in self._step_started:
             raise SignerRejection("TimeoutEvidence mismatch or clock not started")
-        if ev.observed_mono_s - self._step_started[key] < self.timeout_duration_s:
+        if ev.observed_mono_s - self._step_started[key] < round_timeout(self.timeout_duration_s, exp_r):
             raise SignerRejection("Timeout duration not elapsed")
 
     def verify_qc_for_roster(
@@ -1111,7 +1167,7 @@ def run_validator_node(cfg_path: str) -> int:
 
     inbox: queue.Queue = queue.Queue()
     stop_evt = threading.Event()
-    metrics = {"msgs_sent": 0, "bytes_sent": 0, "timeouts": 0, "commit_latencies_ms": [], "fail_closed_halted": False}
+    metrics = {"msgs_sent": 0, "bytes_sent": 0, "timeouts": 0, "round_skips": 0, "commit_latencies_ms": [], "fail_closed_halted": False}
 
     class PeerHandler(socketserver.BaseRequestHandler):
         def handle(self) -> None:
@@ -1265,6 +1321,20 @@ def run_validator_node(cfg_path: str) -> int:
                         except SignerRejection:
                             pass
 
+            # 2b. Round skip: join the highest round that provably holds an honest validator
+            if h < target_heights and not metrics["fail_closed_halted"] and is_member and not byzantine_equivocate:
+                round_signers: Dict[int, Set[str]] = {}
+                for bucket in (prevotes, precommits):
+                    for (vep, vh, vrn, _vval), vmap in bucket.items():
+                        if vep == ep and vh == h:
+                            round_signers.setdefault(vrn, set()).update(vmap.keys())
+                target = skip_target_round(cur_round, round_signers, roster)
+                if target is not None:
+                    cur_round = target
+                    step = "PROPOSE"
+                    signer.start_step_clock(h, cur_round, "PROPOSE", time.monotonic())
+                    metrics["round_skips"] += 1
+
             # 3. Check certified commit (from local precommit QC OR peer COMMIT_CERT) for current height
             if h < target_heights and not metrics["fail_closed_halted"]:
                 matched_commit: Optional[Tuple[int, str, QuorumCert]] = None
@@ -1314,7 +1384,7 @@ def run_validator_node(cfg_path: str) -> int:
                             signer.start_step_clock(h, cur_round, "PREVOTE", now)
                         except SignerRejection:
                             pass
-                    elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= timeout_s:
+                    elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(timeout_s, cur_round):
                         v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
                         sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
                         bcast({"type": "VOTE", "payload": v_pv.to_dict()})
@@ -1334,7 +1404,7 @@ def run_validator_node(cfg_path: str) -> int:
                             step = "PRECOMMIT"
                         except SignerRejection:
                             pass
-                    elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= timeout_s:
+                    elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(timeout_s, cur_round):
                         v_pc = signer.sign_precommit_nil(cur_round, TimeoutEvidence(cur_round, "PREVOTE", now))
                         sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
                         bcast({"type": "VOTE", "payload": v_pc.to_dict()})
@@ -1344,7 +1414,7 @@ def run_validator_node(cfg_path: str) -> int:
                         signer.start_step_clock(h, cur_round, "PROPOSE", now)
 
                 elif step == "PRECOMMIT":
-                    if now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= 2.0 * timeout_s:
+                    if now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= 2.0 * round_timeout(timeout_s, cur_round):
                         cur_round += 1
                         step = "PROPOSE"
                         signer.start_step_clock(h, cur_round, "PROPOSE", now)
@@ -1447,6 +1517,7 @@ class TestnetRig:
             "pinned_rosters": {str(k): r.to_dict() for k, r in pinned_rosters.items()},
             "height_values": {str(k): v for k, v in height_values.items()},
             "target_heights": target_heights, "byzantine_equivocate": byz, "timeout_s": timeout_s,
+            "max_runtime_s": 25.0 * TIME_SCALE,
             "witness_endpoints": wit_eps, "ca_crt": str(self.pki.ca_crt),
             "node_crt": str(crt), "node_key": str(key),
             "my_port": self.val_ports[vid], "peers": peers,
@@ -1484,8 +1555,26 @@ class TestnetRig:
                 d.pop(k, None)
 
 
+def _usable_cpus() -> int:
+    if hasattr(os, "sched_getaffinity"):
+        return max(1, len(os.sched_getaffinity(0)))
+    return max(1, os.cpu_count() or 1)
+
+
+def _time_scale() -> float:
+    """Harness deadline multiplier: deadlines were sized for 4 CPUs."""
+    env = os.environ.get("WOVEN_P5_TIME_SCALE")
+    if env:
+        return max(1.0, float(env))
+    return max(1.0, 4.0 / _usable_cpus())
+
+
+TIME_SCALE = _time_scale()
+
+
 def _wait_for_condition(fn: Any, timeout_s: float = 20.0) -> bool:
     t0 = time.monotonic()
+    timeout_s *= TIME_SCALE
     while time.monotonic() - t0 < timeout_s:
         if fn():
             return True
@@ -1643,6 +1732,7 @@ def main() -> int:
         "suite": "WOVEN_P5_MULTIHEIGHT_MTLS_TESTNET_LOOPBACK",
         "disposition": "RESEARCH_GO_PRODUCTION_NO_GO",
         "gates_status": {"P2": "OPEN", "P3": "OPEN", "P4": "OPEN", "P5": "OPEN", "P6_P7": "OPEN", "G2": "OPEN"},
+        "harness": {"usable_cpus": _usable_cpus(), "time_scale": TIME_SCALE},
         "results": results,
     }, indent=2, sort_keys=True) + "\n").encode("utf-8")
     out_path.write_bytes(raw)
