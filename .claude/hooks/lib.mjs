@@ -50,7 +50,8 @@ export function isProtectedCheck(rel) {
   return (
     /(^|\/)[^/]+\.(test|spec)\.[cm]?[jt]sx?$/.test(rel) ||
     /(^|\/)__tests__\//.test(rel) ||
-    /^verification\/[^/]+\.py$/.test(rel)
+    /^verification\/[^/]+\.py$/.test(rel) ||
+    /^verification\/expected\//.test(rel)
   );
 }
 

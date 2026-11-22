@@ -6,7 +6,8 @@
     "Grok scaffolding (auth, preview bridge, .grok tests) is excluded from the import; the source hardcodes a third-party OAuth client secret in src/lib/auth/preview.ts that must never be committed.",
     "Dependencies are pinned to exact versions at least two weeks old.",
     "\"Existing check\" means present at the merge base with origin/main: tests added on the current branch may change freely until merged.",
-    "Traces record tokens per model, not USD: a rate card in the repo would go stale."
+    "Traces record tokens per model, not USD: a rate card in the repo would go stale.",
+    "verification/run_p3_p4_repaired_suite.py (Ed25519, multi-process witnesses) supersedes run_p3_p4_gate_suite.py; it reproduces the uploaded results byte for byte (SHA-256 c8bf6bae8bc8...) and CI enforces that against verification/expected/."
   ],
   "rejected": [
     "Using stop_hook_active to break Stop-hook loops: it lets every second stop through even on red. A per-session block counter (3 attempts) is used instead.",
@@ -20,11 +21,20 @@
     "No refinement mapping between WovenP2_Core and WovenP2_Corrected has been checked.",
     "Dev-only moderate advisory in minimatch via typescript-eslint, fixed in 8.73.0 (not yet two weeks old).",
     "Branch protection on main is not configured (needs repo admin in GitHub settings); until then CI is advisory, not a merge gate.",
-    "The Bash secrets guard matches file names in commands; a command can still read a secret indirectly (for example grep -r over the tree). Keep real secrets out of the checkout."
+    "The Bash secrets guard matches file names in commands; a command can still read a secret indirectly (for example grep -r over the tree). Keep real secrets out of the checkout.",
+    "P4 D1 (confirmed by probe): TimeoutEvidence is not authenticated. Both the round start (start_round_clock) and the observation time are caller-supplied, so any caller can claim a timeout and get a Nil prevote/precommit signed. The signer must read time.monotonic() itself.",
+    "P4 D2 (confirmed): a witness accepts a second ADVANCE with the same (height, seq) but a different lock and signs a receipt for it. Only strict regression is refused; equal-seq writes must be idempotent (identical payload) or rejected.",
+    "P4 D3 (confirmed): a signer for height >= 2 can never leave quarantine. Witness continuity requires the witness height to equal the new height, and signed_slots.seq is global, so per-height rows never start at 1. The suite only exercises height 1.",
+    "P4 D4 (confirmed): after a crash between commit and broadcast, the retransmit path returns the stored vote but never broadcasts it (liveness, not safety). NC11 asserts only the returned value.",
+    "P4 D5 (confirmed): witness daemons accept ADVANCE from any local process with no client authentication, so any process can push a key's watermark ahead and force quarantine (DoS). Mutual auth (pinned mTLS) is claimed by a second suite whose source was not provided.",
+    "P4 Ed25519 is pure Python and not constant-time (variable-time scalar multiplication): fine for research vectors, not for production keys.",
+    "woven_p3_p4_sigkill_mtls_results.json (suite WOVEN_P3_P4_SIGKILL_PINNED_MTLS) cannot be reproduced: its source script was not provided."
   ],
   "next": [
     "Finish MaxRound = 2 Lean runs for Regimes 1 and 2 with a longer budget or more cores.",
     "Upgrade typescript-eslint to 8.73.0 once it is two weeks old.",
-    "Enable branch protection on main: require the check and protected-checks jobs and one approving review."
+    "Enable branch protection on main: require the check and protected-checks jobs and one approving review.",
+    "Fix P4 defects D1-D5 as a new suite revision with a failing control per defect first; regenerate verification/expected/ only with the user's approval.",
+    "Obtain the SIGKILL/pinned-mTLS suite source so its results can be reproduced and added to CI."
   ]
 }

@@ -33,6 +33,9 @@ jobs:
           cd "$work"
           python3 "$GITHUB_WORKSPACE/verification/run_p3_p4_gate_suite.py"
           python3 "$GITHUB_WORKSPACE/verification/run_woven_v56_verification.py"
+          python3 "$GITHUB_WORKSPACE/verification/run_p3_p4_repaired_suite.py"
+          # The repaired suite is deterministic: its result file must match the reference byte for byte.
+          cmp woven_p3_p4_repaired_results.json "$GITHUB_WORKSPACE/verification/expected/woven_p3_p4_repaired_results.json"
 
   protected-checks:
     # Existing tests and verification suites may change only with the

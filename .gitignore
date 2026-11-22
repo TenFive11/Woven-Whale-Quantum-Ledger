@@ -10,6 +10,7 @@ states_*/
 formal/tlc/logs/
 # verification suite outputs
 woven_*_results.json
+!verification/expected/woven_*_results.json
 # secrets (templates such as .env.example may be committed)
 .env
 .env.*

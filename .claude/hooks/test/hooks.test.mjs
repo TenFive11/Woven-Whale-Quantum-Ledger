@@ -235,6 +235,7 @@ describe("guard: protected checks", () => {
       ".claude/hooks/test/hooks.test.mjs",
       "src/__tests__/x.ts",
       "verification/run_p3_p4_gate_suite.py",
+      "verification/expected/woven_p3_p4_repaired_results.json",
     ]) {
       assert.ok(isProtectedCheck(p), p);
     }
