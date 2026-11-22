@@ -33,7 +33,7 @@ export function describe(r) {
     case "Stop": {
       const out = Object.values(r.tokens_turn ?? {}).reduce((s, t) => s + t.output, 0);
       const checks = r.checks_cached ? "cached" : r.checks_run?.join(", ") || "none";
-      return `${head} ${r.ok ? "green" : `BLOCKED(${r.blocks})`} problems=${r.problems} checks=${checks} ${r.ms}ms out_tokens=${fmt(out)}`;
+      return `${head} ${r.ok ? "green" : r.stalled ? "STALLED" : `BLOCKED(${r.blocks})`} problems=${r.problems} checks=${checks} ${r.ms}ms out_tokens=${fmt(out)}`;
     }
     case "SessionStart":
       return `${head} source=${r.source}${r.contract ? " contract" : ""}`;
@@ -52,6 +52,7 @@ export function summarize(records) {
     editFailures: 0,
     stops: 0,
     blocks: 0,
+    stalls: 0,
     tokens: {},
   };
   for (const r of records) {
@@ -62,6 +63,7 @@ export function summarize(records) {
     if (r.event === "Stop") {
       s.stops++;
       if (!r.ok) s.blocks++;
+      if (r.stalled) s.stalls++;
       for (const [model, t] of Object.entries(r.tokens_turn ?? {})) {
         const acc = (s.tokens[model] ??= { input: 0, output: 0, cache_read: 0, cache_write: 0 });
         for (const k of Object.keys(acc)) acc[k] += t[k] ?? 0;
@@ -74,7 +76,7 @@ export function summarize(records) {
 export function render(records, n) {
   const s = summarize(records);
   const lines = [
-    `${s.events} events, ${s.sessions} sessions: ${s.stops} stops (${s.blocks} blocked), ${s.denies} denied, ${s.asks} asked, ${s.editFailures} failed edit checks`,
+    `${s.events} events, ${s.sessions} sessions: ${s.stops} stops (${s.blocks} blocked${s.stalls ? `, ${s.stalls} stalled` : ""}), ${s.denies} denied, ${s.asks} asked, ${s.editFailures} failed edit checks`,
   ];
   for (const [model, t] of Object.entries(s.tokens)) {
     lines.push(

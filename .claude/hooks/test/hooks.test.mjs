@@ -492,7 +492,9 @@ describe("finish gate (stop-check)", () => {
     put(
       root,
       "check.mjs",
-      `import { existsSync } from "node:fs"; process.exit(existsSync("fail") ? 1 : 0);`,
+      // Prints the content of `fail`, so a test can make each failure distinct or identical.
+      `import { existsSync, readFileSync } from "node:fs";
+if (existsSync("fail")) { console.log(readFileSync("fail", "utf8")); process.exit(1); }`,
     );
     commitAll(root, "setup");
     const stop = (extra = {}) =>
@@ -506,14 +508,17 @@ describe("finish gate (stop-check)", () => {
     const { root, stop } = checkRepo();
     assert.equal(stop().status, 0, "clean tree");
 
-    put(root, "fail", "");
     put(root, "package.json", JSON.stringify({ scripts: { check: "node check.mjs" } }, null, 1));
+    // A different failure each attempt: progress is being made, so only the budget ends it.
+    const failures = ["alpha broke", "beta broke", "gamma broke", "delta broke"];
     for (let i = 1; i <= MAX_BLOCKS; i++) {
+      put(root, "fail", failures[i - 1]);
       const r = stop();
       assert.equal(r.status, 2, `attempt ${i}`);
       assert.match(r.stderr, new RegExp(`attempt ${i}/${MAX_BLOCKS}`));
       assert.match(r.stderr, /`npm run check` fails/);
     }
+    put(root, "fail", failures[MAX_BLOCKS]);
     const gaveUp = stop();
     assert.equal(gaveUp.status, 0);
     assert.match(JSON.parse(gaveUp.stdout).systemMessage, /still failing after 3 attempts/);
@@ -526,6 +531,27 @@ describe("finish gate (stop-check)", () => {
     assert.equal(traces(root).length, before + 1);
     put(root, "package.json", "{}");
     assert.equal(stop().status, 2, "changed app file re-runs the check");
+  });
+
+  it("stops early and hands over when the same failure repeats (stall exit)", () => {
+    const { root, stop } = checkRepo();
+    put(root, "package.json", JSON.stringify({ scripts: { check: "node check.mjs" } }, null, 1));
+
+    // Line numbers and timings differ between runs; that alone is not a new failure.
+    put(root, "fail", "expected 302 -> /login, saw /dashboard at refresh.py:61 in 12ms");
+    const first = stop();
+    assert.equal(first.status, 2, "first failure blocks");
+    put(root, "fail", "expected 302 -> /login, saw /dashboard at refresh.py:64 in 15ms");
+    const second = stop();
+    assert.equal(second.status, 0, "same failure again: stop blocking");
+    const msg = JSON.parse(second.stdout).systemMessage;
+    assert.match(msg, /stalled/);
+    assert.match(msg, /same failure twice/);
+    assert.equal(traces(root).at(-1).stalled, true);
+
+    // A different failure afterwards is new information and blocks again.
+    put(root, "fail", "TypeError: cannot read properties of undefined");
+    assert.equal(stop().status, 2);
   });
 
   it("rejects protected checks changed outside an approved Edit/Write", () => {
@@ -741,5 +767,25 @@ describe("usage and trace summary", () => {
     assert.match(text, /BLOCKED\(1\) problems=1 checks=npm run check/);
     assert.match(text, /green problems=0 checks=cached/);
     assert.doesNotMatch(text, /DENY/, "only the last 2 events are listed");
+  });
+
+  it("shows and counts stall exits", () => {
+    const records = parseTraces(
+      JSON.stringify({
+        ts: "2026-11-22T11:00:00Z",
+        session: "s",
+        event: "Stop",
+        ok: false,
+        stalled: true,
+        blocks: 2,
+        problems: 1,
+        checks_run: ["npm run check"],
+        ms: 4,
+      }),
+    );
+    assert.equal(summarize(records).stalls, 1);
+    const text = render(records, 5);
+    assert.match(text, /1 stops \(1 blocked, 1 stalled\)/);
+    assert.match(text, /STALLED problems=1/);
   });
 });

@@ -9,8 +9,9 @@
 //   3. The contract's `checks` (default `npm run check`) must pass when app
 //      files changed. A passing tree is fingerprinted so it is not re-checked.
 // Exit 2 keeps Claude working and sends the problems back. After MAX_BLOCKS
-// consecutive blocks it lets Claude stop and warns the user instead, so an
-// unfixable problem cannot loop forever. Every stop appends a trace line with
+// consecutive blocks (budget exit), or as soon as the same failure repeats
+// (stall exit), it lets Claude stop and warns the user instead, so an unfixable
+// problem cannot loop forever. Every stop appends a trace line with
 // the turn's token usage.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -40,6 +41,11 @@ import {
 } from "./lib.mjs";
 
 export const MAX_BLOCKS = 3;
+
+/** Failure identity for the stall exit: line numbers, timings and counts do not make a new failure. */
+export function failureFingerprint(report) {
+  return createHash("sha256").update(report.replace(/\d+/g, "#")).digest("hex").slice(0, 16);
+}
 const EXEMPT = new Set([CONTRACT_FILE, STATE_FILE]);
 
 /** True if a project-relative path affects `npm run check`. */
@@ -159,7 +165,7 @@ function main() {
   record.problems = problems.length + (failed ? 1 : 0);
 
   if (!problems.length && !failed) {
-    save({ blocks: 0 });
+    save({ blocks: 0, lastFailure: null });
     trace(root, payload, { ...record, ok: true, ms: Date.now() - started });
     return;
   }
@@ -169,9 +175,21 @@ function main() {
     ...problems.map((p) => `- ${p}`),
     ...(failed ? [`- \`${failed.command}\` fails:\n${failed.output}`] : []),
   ].join("\n");
+  const failure = failureFingerprint(report);
+  if (memo.blocks > 0 && memo.lastFailure === failure) {
+    // Stall exit: another attempt at the same failure will not change it.
+    save({ blocks: 0, lastFailure: null });
+    trace(root, payload, { ...record, ok: false, stalled: true, blocks, ms: Date.now() - started });
+    process.stdout.write(
+      JSON.stringify({
+        systemMessage: `Finish gate stalled: the same failure twice, so another attempt will not help. Needs a human. Not green:\n${report}`,
+      }) + "\n",
+    );
+    return;
+  }
   trace(root, payload, { ...record, ok: false, blocks, ms: Date.now() - started });
   if (blocks > MAX_BLOCKS) {
-    save({ blocks: 0 });
+    save({ blocks: 0, lastFailure: null });
     process.stdout.write(
       JSON.stringify({
         systemMessage: `Finish gate still failing after ${MAX_BLOCKS} attempts; stopping anyway. Not green:\n${report}`,
@@ -179,7 +197,7 @@ function main() {
     );
     return;
   }
-  save({ blocks });
+  save({ blocks, lastFailure: failure });
   process.stderr.write(
     `Finish gate failed (attempt ${blocks}/${MAX_BLOCKS}). Fix the cause, or tell the user why it cannot be fixed.\n${report}\n`,
   );
