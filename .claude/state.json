@@ -29,7 +29,8 @@
     "Fixed base step timeouts (0.25-0.30 s) on the 2-CPU CI runner: C3 has zero honest slack and serial attestation alone took 144 ms p50 / 243 ms max per vote, so early rounds expired before honest steps finished (CI runs 3 and 4 failed C3).",
     "Editing ledger rows by guessed id: an edit hit the wrong claim (c019 vs c020). Match rows by claim text; the ingest-drop skill now says so.",
     "A 300-agent swarm for this repo: the work is mostly sequential, and the K3 capacity and speed figures are vendor-only.",
-    "Banning emoji or symbols in instruction files as a steering defence: arXiv 2610.36449 found text captions of the symbols barely steer (r = -0.05 for Claude Opus 4.7); the effect is visual, not textual."
+    "Banning emoji or symbols in instruction files as a steering defence: arXiv 2610.36449 found text captions of the symbols barely steer (r = -0.05 for Claude Opus 4.7); the effect is visual, not textual.",
+    "Wildcard permission allow rules: each one tried opened a hole the contract-reviewer found. 'node --test *' and 'npm test *' run arbitrary code; 'git diff|log *' accepts --output=<file>; 'npm run <script> *' lets npm read --script-shell/--prefix first. Exact commands only; tested."
   ],
   "open_risks": [
     "Regimes 1 and 2 are exhaustively proven only for MaxRound <= 1; the MaxRound = 2 Lean runs stopped at 30 min with no violation and states still queued.",
