@@ -14,7 +14,8 @@
     "Research claims are a schema-checked ledger (docs/research/claims.jsonl + sources.json, validated by scripts/claims.mjs in npm test): confirmed needs a non-post source, corrected needs a correction, vendor-only needs a vendor source. The drop/thread procedure is the ingest-drop skill.",
     "arXiv 2610.36449 (visual symbols steer VLM coding choices; traces deny it) was replicated in this harness on 2026-11-22: claude-opus-5-5 in Claude Code, red heart 2/30 recursive vs 0/30 baseline (p = 0.49), so not present at the paper's +1.0. Probe in docs/research/probes/visual-steering; /harness-review re-runs it after model changes. Gates keep judging behaviour (diffs, tests), never the agent's stated rationale.",
     "CI jobs check and p5-testnet run on pull_request as well as push: as push-only jobs they reported 'skipped' on PR #1, and a skipped required check can satisfy branch protection.",
-    "protected-checks is its own pull_request-only workflow (.github/workflows/protected-checks.yml): as a PR-only job inside the push workflow it left a skipped 'protected-checks' run on every push commit next to the real one."
+    "protected-checks is its own pull_request-only workflow (.github/workflows/protected-checks.yml): as a PR-only job inside the push workflow it left a skipped 'protected-checks' run on every push commit next to the real one.",
+    "Lethal-trifecta split: external material is read only by the untrusted-reader agent (Read/Grep/Glob; live-checked 2026-11-22: it reported exactly those tools and could not run a shell). contract-reviewer gives BLOCKING/APPROVE against done_when before a task is reported done. A read-only command allowlist cuts permission prompts; deny rules stay authoritative."
   ],
   "rejected": [
     "Using stop_hook_active to break Stop-hook loops: it lets every second stop through even on red. A per-session block counter (3 attempts) is used instead.",
@@ -56,6 +57,6 @@
     "Fix P4 defects D1-D5 as a new suite revision with a failing control per defect first; regenerate verification/expected/ only with the user's approval.",
     "Obtain the SIGKILL/pinned-mTLS suite source so its results can be reproduced and added to CI.",
     "Upload formal_p2_loom/ and the MultiHeightEpoch / UnfoldedRefinement modules, then install tlapm 1.5.0 and run Drop A with --nofp.",
-    "Optional, needs consent: a weekly scheduled /harness-review routine (step 12 of the swarm-graph guide)."
+    "Weekly scheduled /harness-review (Mon 09:40 UTC) was requested but blocked by the auto-mode classifier: the user must create it or allow mcp__claude-code-remote__create_trigger."
   ]
 }
