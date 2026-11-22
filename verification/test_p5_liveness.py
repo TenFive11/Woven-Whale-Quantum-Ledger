@@ -104,6 +104,54 @@ class CertRebroadcastTest(unittest.TestCase):
             m.cert_heights_due([0], tick=0, full_every=0)
 
 
+class ConcurrentAttestationTest(unittest.TestCase):
+    """Witnesses are contacted concurrently; all are still contacted and the threshold holds.
+
+    Measured in C3 on 2 CPUs: serial attestation took 144 ms p50 / 243 ms max per vote,
+    longer than early-round step timeouts with zero honest slack.
+    """
+
+    DELAY_S = 0.2
+
+    def _client(self, failing: int = 0) -> "m.PinnedMTLSWitnessClient":
+        client = m.PinnedMTLSWitnessClient.__new__(m.PinnedMTLSWitnessClient)
+        client.endpoints = tuple(m.WitnessEndpoint(f"wit{i}", "127.0.0.1", 1, "00" * 32, "a" * 64) for i in range(4))
+        client.threshold = 3
+        client.contacted = []
+        fail_ids = {f"wit{i}" for i in range(failing)}
+
+        def fake_rpc(ep: "m.WitnessEndpoint", payload: dict, verify_sig: bool = True) -> object:
+            import time as _t
+            _t.sleep(self.DELAY_S)
+            client.contacted.append(ep.witness_id)
+            return None if ep.witness_id in fail_ids else {"ok": True, "height": 0, "max_seq": 0,
+                                                            "max_round": -1, "lock_round": -1, "lock_val": "Nil"}
+
+        client.rpc_one = fake_rpc
+        return client
+
+    def test_attestation_contacts_witnesses_concurrently(self) -> None:
+        import time as _t
+        client = self._client()
+        t0 = _t.monotonic()
+        client.attest_advance("w1", 0, 1, 0, -1, "Nil")
+        self.assertLess(_t.monotonic() - t0, 2 * self.DELAY_S)
+        self.assertEqual(sorted(client.contacted), ["wit0", "wit1", "wit2", "wit3"])
+
+    def test_threshold_still_enforced(self) -> None:
+        self._client(failing=1).attest_advance("w1", 0, 1, 0, -1, "Nil")
+        with self.assertRaises(m.SignerRejection):
+            self._client(failing=2).attest_advance("w1", 0, 1, 0, -1, "Nil")
+
+    def test_continuity_checks_witnesses_concurrently(self) -> None:
+        import time as _t
+        client = self._client()
+        t0 = _t.monotonic()
+        self.assertTrue(client.verify_continuity("w1", 0, 0, -1, -1, "Nil"))
+        self.assertLess(_t.monotonic() - t0, 2 * self.DELAY_S)
+        self.assertFalse(self._client(failing=2).verify_continuity("w1", 0, 0, -1, -1, "Nil"))
+
+
 class SignerBackoffTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

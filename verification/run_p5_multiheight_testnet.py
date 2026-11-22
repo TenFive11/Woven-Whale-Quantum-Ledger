@@ -33,14 +33,19 @@ verification/test_p5_liveness.py or by the campaigns:
      results are identical; periodic rebroadcasts re-verify the same signatures, and
      uncached this needed about 4.5 CPUs for 10 validators (C1 never committed h=0
      on 4 vCPU).
-  4. Harness deadlines (campaign waits, per-node max runtime) scale with available
-     CPUs: TIME_SCALE = max(1, 4 / usable CPUs), or WOVEN_P5_TIME_SCALE. Protocol
-     timeouts are unchanged. The scale used is recorded in the results file.
+  4. Timing scales with available CPUs: TIME_SCALE = max(1, 4 / usable CPUs), or
+     WOVEN_P5_TIME_SCALE. It multiplies harness deadlines (campaign waits, per-node max
+     runtime) and each validator's base step timeout, which the supplied campaigns
+     tuned for 4 fast CPUs; on the 2-CPU CI runner C3 rounds expired before honest
+     steps finished (zero honest slack). The scale used is in the results file.
   5. Commit certificates: the newest is rebroadcast every 0.2 s tick, all of them every
      FULL_CERT_EVERY ticks. Supplied behaviour re-sent every certificate every tick,
      about half of all mTLS sends and growing per height; on 2 CPUs C3 failed 3/10.
   6. Diagnostics only: status files carry the current round, the last signer
      rejection and per-epoch signed-vote counts; campaign failures print per-node state.
+  8. Witness attestation and continuity queries contact all 4 witnesses concurrently
+     (still all 4, same 3-of-4 threshold). Serial contact measured 144 ms p50 /
+     243 ms max per vote in C3 on 2 CPUs, longer than early-round step timeouts.
   7. C1's "newcomers sign epoch 2" check reads each node's durable signed_slots instead
      of requiring w5/e5 inside the first-assembled commit QC. The six incumbents alone
      are an epoch-2 quorum, so QC membership depended on message order (failed 1 of 3
@@ -57,6 +62,7 @@ import ipaddress
 import json
 import os
 import queue
+from concurrent.futures import ThreadPoolExecutor
 import shutil
 import signal
 import socket
@@ -698,19 +704,22 @@ class PinnedMTLSWitnessClient:
         except (ssl.SSLError, OSError, json.JSONDecodeError, KeyError, ValueError):
             return None
 
+    def _rpc_all(self, payload: Dict[str, Any]) -> List[Optional[Dict[str, Any]]]:
+        """Contact every witness concurrently (TLS and socket I/O release the GIL) and
+        wait for all of them; one result per endpoint, None for a failed witness."""
+        with ThreadPoolExecutor(max_workers=max(1, len(self.endpoints))) as pool:
+            return list(pool.map(lambda ep: self.rpc_one(ep, payload), self.endpoints))
+
     def attest_advance(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> None:
-        ok = 0
-        for ep in self.endpoints:
-            if self.rpc_one(ep, {"op": "ADVANCE", "key_id": kid, "height": h, "seq": seq,
-                                 "max_round": mr, "lock_round": lr, "lock_val": lv}) is not None:
-                ok += 1
+        results = self._rpc_all({"op": "ADVANCE", "key_id": kid, "height": h, "seq": seq,
+                                 "max_round": mr, "lock_round": lr, "lock_val": lv})
+        ok = sum(1 for r in results if r is not None)
         if ok < self.threshold:
             raise SignerRejection(f"mTLS witness quorum failed: {ok} < {self.threshold}")
 
     def verify_continuity(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> bool:
         ok = 0
-        for ep in self.endpoints:
-            r = self.rpc_one(ep, {"op": "QUERY", "key_id": kid})
+        for r in self._rpc_all({"op": "QUERY", "key_id": kid}):
             if r is None:
                 continue
             if (r["height"], r["max_seq"], r["max_round"], r["lock_round"], r["lock_val"]) == (h, seq, mr, lr, lv):
@@ -811,6 +820,7 @@ class MultiHeightDurableSigner:
         self.quarantined: bool = True
         self._step_started: Dict[Tuple[int, int, str], float] = {}
         self.committed_chain: Dict[int, Tuple[int, int, str, QuorumCert]] = {}
+        self.attest_ms: List[float] = []
         self._startup_reconstruct()
 
     def close(self) -> None:
@@ -1068,7 +1078,10 @@ class MultiHeightDurableSigner:
         intent_id = cur.lastrowid
         cur.execute("COMMIT")
 
+        t_attest = time.monotonic()
         self.fence.attest_advance(self.validator_id, self.height, next_seq, new_mr, new_lr, new_lv)
+        self.attest_ms.append(round((time.monotonic() - t_attest) * 1000.0, 1))
+        del self.attest_ms[:-200]
 
         cur.execute("BEGIN IMMEDIATE")
         cur.execute(
@@ -1270,6 +1283,7 @@ def run_validator_node(cfg_path: str) -> int:
             "validator_id": vid, "height": signer.height, "epoch": signer.epoch, "round": cur_round,
             "quarantined": signer.quarantined, "commits": commits_out, "metrics": metrics,
             "signed_by_epoch": signed_by_epoch,
+            "attest_ms": signer.attest_ms,
         }, sort_keys=True), encoding="utf-8")
         tmp_p.replace(status_path)
 
@@ -1550,7 +1564,7 @@ class TestnetRig:
             "genesis_epoch": 1,
             "pinned_rosters": {str(k): r.to_dict() for k, r in pinned_rosters.items()},
             "height_values": {str(k): v for k, v in height_values.items()},
-            "target_heights": target_heights, "byzantine_equivocate": byz, "timeout_s": timeout_s,
+            "target_heights": target_heights, "byzantine_equivocate": byz, "timeout_s": timeout_s * TIME_SCALE,
             "max_runtime_s": 25.0 * TIME_SCALE,
             "witness_endpoints": wit_eps, "ca_crt": str(self.pki.ca_crt),
             "node_crt": str(crt), "node_key": str(key),
