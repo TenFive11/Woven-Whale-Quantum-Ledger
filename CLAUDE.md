@@ -60,7 +60,7 @@ The contract is gitignored and validated on every edit. Delete it when the task 
 - Research notes that shaped the harness: `docs/research/`. Checked claims live in `docs/research/claims.jsonl` (sources in `sources.json`); query and validate with `npm run claims -- --thread <t> --verdict <v>`.
 - Ingesting uploads, drops or paper threads: follow the `ingest-drop` skill (`.claude/skills/ingest-drop/SKILL.md`).
 - Before reporting a multi-file task done, run the `contract-reviewer` agent and fix every BLOCKING item.
-- A few exact commands are allow-listed in `.claude/settings.json`: `git status`, `git diff`, `git log --oneline -20`, `npm run check`, `npm test`, and `npm run claims|trace` with any arguments. `scripts/test/agents.test.mjs` keeps out wildcards that could run code or write files (`node --test *`, `git diff *`). Deny rules still win.
+- A few exact commands are allow-listed in `.claude/settings.json`: `git status`, `git diff`, `git log --oneline -20`, `npm run check`, `npm test`, `npm run claims` and `npm run trace`, with no arguments. Wildcards are banned by `scripts/test/agents.test.mjs`, because each one tried opened a hole (`node --test *`, `git diff --output`, npm's own `--script-shell`). Deny rules still win.
 
 ## Rules that need judgment
 

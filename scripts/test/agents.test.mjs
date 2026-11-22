@@ -54,9 +54,10 @@ describe("agent definitions", () => {
 });
 
 describe("permission allowlist", () => {
-  // Exact commands only. A wildcard is allowed solely where the script parses its own
-  // arguments read-only. `git diff|log *` accepts --output=<file> (writes), and
-  // `node --test *` / `npm test *` run arbitrary code, so none of those may be wildcarded.
+  // Exact commands only, no wildcards anywhere. Every wildcard tried so far opened a hole:
+  //   - `git diff|log *` accepts --output=<file>, which writes;
+  //   - `node --test *` and `npm test *` run arbitrary code;
+  //   - `npm run <script> *` lets npm read its own flags first, e.g. --script-shell or --prefix.
   const EXACT = new Set([
     "Bash(git status)",
     "Bash(git status --short)",
@@ -69,32 +70,20 @@ describe("permission allowlist", () => {
     "Bash(npm test)",
     "Bash(npm run typecheck)",
     "Bash(npm run lint)",
+    "Bash(npm run claims)",
+    "Bash(npm run trace)",
   ]);
-  const WILDCARD_OK = new Set(["Bash(npm run claims *)", "Bash(npm run trace *)"]);
-  const READ_ONLY = [{ test: (rule) => EXACT.has(rule) || WILDCARD_OK.has(rule) }];
 
-  it("rejects rules that can run arbitrary code or write files", () => {
-    for (const bad of [
-      "Bash(node --test *)",
-      "Bash(npm test *)",
-      "Bash(git diff *)",
-      "Bash(git log *)",
-      "Bash(git show *)",
-    ]) {
-      assert.ok(!READ_ONLY.some((re) => re.test(bad)), `must reject ${bad}`);
-    }
+  it("the real allowlist has no wildcard rule", () => {
+    const allow = JSON.parse(read(".claude/settings.json")).permissions?.allow ?? [];
+    for (const rule of allow) assert.ok(!rule.includes("*"), `wildcard allow rule: ${rule}`);
   });
 
-  it("every allow rule is a known read-only command, and deny rules remain", () => {
+  it("every allow rule is a known exact command, and deny rules remain", () => {
     const settings = JSON.parse(read(".claude/settings.json"));
     const allow = settings.permissions?.allow ?? [];
     assert.ok(allow.length > 0, "an allowlist is configured");
-    for (const rule of allow) {
-      assert.ok(
-        READ_ONLY.some((re) => re.test(rule)),
-        `not a read-only rule: ${rule}`,
-      );
-    }
+    for (const rule of allow) assert.ok(EXACT.has(rule), `not an allowed exact rule: ${rule}`);
     const deny = settings.permissions?.deny ?? [];
     assert.ok(deny.includes("Bash(git push --force *)"), "force-push deny rule still present");
     assert.ok(

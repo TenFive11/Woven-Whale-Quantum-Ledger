@@ -11,8 +11,8 @@
       "Bash(npm test)",
       "Bash(npm run typecheck)",
       "Bash(npm run lint)",
-      "Bash(npm run claims *)",
-      "Bash(npm run trace *)"
+      "Bash(npm run claims)",
+      "Bash(npm run trace)"
     ],
     "deny": [
       "Read(./.env)",
