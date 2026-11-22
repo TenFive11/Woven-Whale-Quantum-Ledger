@@ -15,8 +15,8 @@ concurrency:
 
 jobs:
   check:
-    # Runs once per pushed commit; PRs from this repository show its status.
-    if: github.event_name == 'push'
+    # Runs on pushes and on pull requests. A push-only job reports "skipped" on the PR
+    # event, and a skipped required check can satisfy branch protection.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -40,7 +40,7 @@ jobs:
   p5-testnet:
     # Multi-process loopback testnet (Drop B): liveness unit tests, then campaigns C1-C4.
     # Results vary run to run (latencies, timeouts), so the gate is the exit code, not a byte compare.
-    if: github.event_name == 'push'
+    # Runs on pull requests too, for the same reason as `check`.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
