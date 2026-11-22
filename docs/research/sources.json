@@ -1,0 +1,32 @@
+{
+  "arxiv:2611.18114": {
+    "title": "Interpretable weight-space programming builds transparent transformers and brain encoding models (Mehta et al., 2026)",
+    "url": "https://arxiv.org/abs/2611.18114",
+    "kind": "paper"
+  },
+  "nber:w35275": {
+    "title": "Writing Code vs. Shipping Code: Productivity Effects Across Generations of AI Coding Tools (Demirer, Musolff, Yang; rev. Sept 2026)",
+    "url": "https://www.nber.org/papers/w35275",
+    "kind": "paper"
+  },
+  "arxiv:2608.21884": {
+    "title": "Loop Engineering: Building Blocks, Adoption, and Impact (Lulla et al., JAWs@ASE 2026)",
+    "url": "https://arxiv.org/abs/2608.21884",
+    "kind": "paper"
+  },
+  "kimi:agent-swarm": {
+    "title": "Kimi Agent Swarm help pages (Moonshot AI)",
+    "url": "https://www.kimi.com/en/help/agent/agent-swarm",
+    "kind": "vendor"
+  },
+  "post:iwsp-backprop": {
+    "title": "Social post: 'Microsoft just killed backpropagation'",
+    "url": "",
+    "kind": "post"
+  },
+  "post:300-agents-graph": {
+    "title": "Social post: '300 agents, one graph, and a loop that edits the loop' (Sep 5)",
+    "url": "",
+    "kind": "post"
+  }
+}
