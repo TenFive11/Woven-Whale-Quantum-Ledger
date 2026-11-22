@@ -44,9 +44,14 @@ The contract is gitignored and validated on every edit. Delete it when the task 
   - a changed file is outside the contract's `files_to_change`;
   - the contract's checks (or `npm run check`) fail.
 
-  The gate gives up after 3 attempts and warns the user.
+  The gate hands over to the user after 3 attempts (budget exit), or as soon as the same failure repeats (stall exit; digits are ignored when comparing).
 
 - **CI** (`.github/workflows/check.yml`): `npm run check`, the verification suites and the P5 loopback testnet (job `p5-testnet`) on every push. On a PR, editing an existing check fails unless the PR has the `tests-approved` label.
+
+## Review loop
+
+- `/harness-review` (weekly): group non-green finish-gate exits from the traces, propose one harness addition and one decay-check removal on a branch. It never merges.
+- Research notes that shaped the harness: `docs/research/`.
 
 ## Rules that need judgment
 
