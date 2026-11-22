@@ -51,7 +51,8 @@ The contract is gitignored and validated on every edit. Delete it when the task 
 ## Review loop
 
 - `/harness-review` (weekly): group non-green finish-gate exits from the traces, propose one harness addition and one decay-check removal on a branch. It never merges.
-- Research notes that shaped the harness: `docs/research/`.
+- Research notes that shaped the harness: `docs/research/`. Checked claims live in `docs/research/claims.jsonl` (sources in `sources.json`); query and validate with `npm run claims -- --thread <t> --verdict <v>`.
+- Ingesting uploads, drops or paper threads: follow the `ingest-drop` skill (`.claude/skills/ingest-drop/SKILL.md`).
 
 ## Rules that need judgment
 

@@ -10,7 +10,8 @@
     "verification/run_p3_p4_repaired_suite.py (Ed25519, multi-process witnesses) supersedes run_p3_p4_gate_suite.py; it reproduces the uploaded results byte for byte (SHA-256 c8bf6bae8bc8...) and CI enforces that against verification/expected/.",
     "verification/run_p5_multiheight_testnet.py is Drop B plus the eight changes listed in its header: weak-certificate round skip, linear timeout backoff (signer-enforced), memoized verification, CPU-scaled timing (TIME_SCALE = 4 / usable CPUs, applied to harness deadlines and base step timeouts), newest-only commit-certificate rebroadcast, diagnostics, a C1 newcomer check from durable signed_slots, and concurrent witness attestation. Tested by verification/test_p5_liveness.py (19 checks); CI job p5-testnet (2-CPU runner) gates on exit code.",
     "Finish gate has three exits: green, budget (3 attempts) and stall (the same failure twice, digits ignored, hands over immediately). /harness-review is the loop-3 command: one addition and one decay-check removal per review, proposals only.",
-    "Paper claims are checked against primary sources before use; docs/research/2026-11-22-threads.md records iWSP (arXiv 2611.18114), Writing vs Shipping Code (NBER w35275) and Loop Engineering (arXiv 2608.21884), with post claims marked confirmed/corrected/unsupported."
+    "Paper claims are checked against primary sources before use; docs/research/2026-11-22-threads.md records iWSP (arXiv 2611.18114), Writing vs Shipping Code (NBER w35275) and Loop Engineering (arXiv 2608.21884), with post claims marked confirmed/corrected/unsupported.",
+    "Research claims are a schema-checked ledger (docs/research/claims.jsonl + sources.json, validated by scripts/claims.mjs in npm test): confirmed needs a non-post source, corrected needs a correction, vendor-only needs a vendor source. The drop/thread procedure is the ingest-drop skill."
   ],
   "rejected": [
     "Using stop_hook_active to break Stop-hook loops: it lets every second stop through even on red. A per-session block counter (3 attempts) is used instead.",
@@ -21,7 +22,9 @@
     "Running Drop B as supplied: constant timeouts with no round synchronisation livelock (C3 honest nodes drifted 39 vs 77 timeouts, never sharing a quorum round), and uncached verification overloads 4 vCPU (C1 never committed h=0). Memoization alone still fails C3.",
     "Per-height catch-up requests for C1 newcomers: measured arrival times showed w5/e5 reach each height within ~0.1 s of incumbents; the failure was the order-dependent QC-membership assertion, not lag.",
     "Rebroadcasting every commit certificate every 0.2 s tick: about half of all mTLS sends, growing per height; on 2 CPUs C3 failed 3/10 with honest nodes in lockstep but starved. Newest-only plus a full set every 10th tick: 0/10.",
-    "Fixed base step timeouts (0.25-0.30 s) on the 2-CPU CI runner: C3 has zero honest slack and serial attestation alone took 144 ms p50 / 243 ms max per vote, so early rounds expired before honest steps finished (CI runs 3 and 4 failed C3)."
+    "Fixed base step timeouts (0.25-0.30 s) on the 2-CPU CI runner: C3 has zero honest slack and serial attestation alone took 144 ms p50 / 243 ms max per vote, so early rounds expired before honest steps finished (CI runs 3 and 4 failed C3).",
+    "Editing ledger rows by guessed id: an edit hit the wrong claim (c019 vs c020). Match rows by claim text; the ingest-drop skill now says so.",
+    "A 300-agent swarm for this repo: the work is mostly sequential, and the K3 capacity and speed figures are vendor-only."
   ],
   "open_risks": [
     "Regimes 1 and 2 are exhaustively proven only for MaxRound <= 1; the MaxRound = 2 Lean runs stopped at 30 min with no violation and states still queued.",
@@ -48,6 +51,7 @@
     "Enable branch protection on main: require the check and protected-checks jobs and one approving review.",
     "Fix P4 defects D1-D5 as a new suite revision with a failing control per defect first; regenerate verification/expected/ only with the user's approval.",
     "Obtain the SIGKILL/pinned-mTLS suite source so its results can be reproduced and added to CI.",
-    "Upload formal_p2_loom/ and the MultiHeightEpoch / UnfoldedRefinement modules, then install tlapm 1.5.0 and run Drop A with --nofp."
+    "Upload formal_p2_loom/ and the MultiHeightEpoch / UnfoldedRefinement modules, then install tlapm 1.5.0 and run Drop A with --nofp.",
+    "Optional, needs consent: a weekly scheduled /harness-review routine (step 12 of the swarm-graph guide)."
   ]
 }
