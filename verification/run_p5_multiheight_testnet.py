@@ -1,0 +1,1657 @@
+#!/usr/bin/env python3
+"""
+run_p5_multiheight_testnet.py
+Multi-process, multi-height Woven Product-Quorum consensus testnet integrating:
+  - Pure-Python RFC 8032 Ed25519
+  - Multi-height MandatoryDurableSigner (DELETE/FULL SQLite, append-only triggers,
+    2-phase precommit_intents, certified MAdvanceHeight + fail-closed PinnedPolicy)
+  - Pinned TLS 1.3 mTLS mesh (per-validator client cert bound to key_id on all
+    4 persistent SQLite witness daemons AND peer-to-peer validator transport)
+  - 4 live multi-process campaigns:
+      C1: Clean multi-height (h=0..3) + certified dynamic roster handoff Epoch 1 -> Epoch 2
+      C2: Fail-closed halt on unpinned successor epoch (Epoch 99)
+      C3: Active Byzantine equivocation (1 Warp + 1 Weft, in-bound) across h=0..3
+      C4: Mid-height OS SIGKILL (-9) + timeout round-change + certified catch-up & rejoin
+
+Dependencies: Python 3.10+ stdlib + `openssl` CLI.
+Scope: Local 127.0.0.1 loopback integration (production_mode=False).
+Multi-host WAN P5 + tc netem + paired CometBFT + G2 physical isolation remain OPEN.
+Disposition: RESEARCH_GO / PRODUCTION_NO_GO.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import queue
+import shutil
+import signal
+import socket
+import socketserver
+import sqlite3
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+
+# =============================================================================
+# 1. PURE-PYTHON RFC 8032 Ed25519
+# =============================================================================
+
+_P = (1 << 255) - 19
+_L = (1 << 252) + 27742317777372353535851937790883648493
+_D = (-121665 * pow(121666, _P - 2, _P)) % _P
+_I = pow(2, (_P - 1) // 4, _P)
+
+
+def _recover_x(y: int, sign: int) -> Optional[int]:
+    if y >= _P:
+        return None
+    u = (y * y - 1) % _P
+    v = (_D * y * y + 1) % _P
+    v3 = pow(v, 3, _P)
+    v7 = (v3 * v3 * v) % _P
+    x = (u * v3 * pow((u * v7) % _P, (_P - 5) // 8, _P)) % _P
+    vx2 = (v * x * x) % _P
+    if vx2 == (-u) % _P:
+        x = (x * _I) % _P
+    elif vx2 != u:
+        return None
+    if x == 0 and sign == 1:
+        return None
+    if (x & 1) != sign:
+        x = _P - x
+    return x
+
+
+_BY = (4 * pow(5, _P - 2, _P)) % _P
+_BX = _recover_x(_BY, 0)
+assert _BX is not None
+_B_POINT = (_BX, _BY, 1, (_BX * _BY) % _P)
+_NEUTRAL = (0, 1, 1, 0)
+
+
+def _point_add(p1: Tuple[int, int, int, int], p2: Tuple[int, int, int, int]) -> Tuple[int, int, int, int]:
+    x1, y1, z1, t1 = p1
+    x2, y2, z2, t2 = p2
+    a = ((y1 - x1) * (y2 - x2)) % _P
+    b = ((y1 + x1) * (y2 + x2)) % _P
+    c = (2 * _D * t1 * t2) % _P
+    d = (2 * z1 * z2) % _P
+    e = (b - a) % _P
+    f = (d - c) % _P
+    g = (d + c) % _P
+    h = (b + a) % _P
+    return ((e * f) % _P, (g * h) % _P, (f * g) % _P, (e * h) % _P)
+
+
+def _scalar_mult(s: int, pt: Tuple[int, int, int, int]) -> Tuple[int, int, int, int]:
+    q = _NEUTRAL
+    cur = pt
+    while s > 0:
+        if s & 1:
+            q = _point_add(q, cur)
+        cur = _point_add(cur, cur)
+        s >>= 1
+    return q
+
+
+def _point_encode(pt: Tuple[int, int, int, int]) -> bytes:
+    x, y, z, _ = pt
+    zi = pow(z, _P - 2, _P)
+    rx = (x * zi) % _P
+    ry = (y * zi) % _P
+    out = bytearray(ry.to_bytes(32, "little"))
+    out[31] |= (rx & 1) << 7
+    return bytes(out)
+
+
+def _point_decode(enc: bytes) -> Optional[Tuple[int, int, int, int]]:
+    if len(enc) != 32:
+        return None
+    val = int.from_bytes(enc, "little")
+    y = val & ((1 << 255) - 1)
+    sign = (val >> 255) & 1
+    x = _recover_x(y, sign)
+    if x is None:
+        return None
+    return (x, y, 1, (x * y) % _P)
+
+
+def _point_equal(p1: Tuple[int, int, int, int], p2: Tuple[int, int, int, int]) -> bool:
+    x1, y1, z1, _ = p1
+    x2, y2, z2, _ = p2
+    return (x1 * z2 - x2 * z1) % _P == 0 and (y1 * z2 - y2 * z1) % _P == 0
+
+
+def ed25519_public_key(seed: bytes) -> bytes:
+    h = hashlib.sha512(seed).digest()
+    a_b = bytearray(h[:32])
+    a_b[0] &= 248
+    a_b[31] &= 63
+    a_b[31] |= 64
+    return _point_encode(_scalar_mult(int.from_bytes(a_b, "little"), _B_POINT))
+
+
+def ed25519_sign(seed: bytes, msg: bytes) -> bytes:
+    h = hashlib.sha512(seed).digest()
+    a_b = bytearray(h[:32])
+    a_b[0] &= 248
+    a_b[31] &= 63
+    a_b[31] |= 64
+    a = int.from_bytes(a_b, "little")
+    prefix = h[32:]
+    pub = _point_encode(_scalar_mult(a, _B_POINT))
+    r = int.from_bytes(hashlib.sha512(prefix + msg).digest(), "little") % _L
+    r_enc = _point_encode(_scalar_mult(r, _B_POINT))
+    k = int.from_bytes(hashlib.sha512(r_enc + pub + msg).digest(), "little") % _L
+    s = (r + k * a) % _L
+    return r_enc + s.to_bytes(32, "little")
+
+
+def ed25519_verify(pub: bytes, msg: bytes, sig: bytes) -> bool:
+    if len(pub) != 32 or len(sig) != 64:
+        return False
+    r_enc, s_enc = sig[:32], sig[32:]
+    s = int.from_bytes(s_enc, "little")
+    if s >= _L:
+        return False
+    a_pt = _point_decode(pub)
+    r_pt = _point_decode(r_enc)
+    if a_pt is None or r_pt is None:
+        return False
+    k = int.from_bytes(hashlib.sha512(r_enc + pub + msg).digest(), "little") % _L
+    return _point_equal(_scalar_mult(s, _B_POINT), _point_add(r_pt, _scalar_mult(k, a_pt)))
+
+
+class Ed25519Keyring:
+    def __init__(self, ids: Tuple[str, ...], domain_seed: str = "woven-p5-ed25519") -> None:
+        self._seeds = {vid: hashlib.sha256(f"{domain_seed}:{vid}".encode()).digest() for vid in ids}
+        self._pubs = {vid: ed25519_public_key(s) for vid, s in self._seeds.items()}
+
+    def pub_hex(self, vid: str) -> str:
+        return self._pubs[vid].hex()
+
+    def sign_hex(self, vid: str, msg: bytes) -> str:
+        return ed25519_sign(self._seeds[vid], msg).hex()
+
+    def verify_hex(self, vid: str, msg: bytes, sig_hex: str) -> bool:
+        if vid not in self._pubs:
+            return False
+        try:
+            sig = bytes.fromhex(sig_hex)
+        except ValueError:
+            return False
+        return ed25519_verify(self._pubs[vid], msg, sig)
+
+
+# =============================================================================
+# 2. EPHEMERAL ECDSA P-256 PKI (PER-NODE PINNED mTLS IDENTITY)
+# =============================================================================
+
+def cert_pem_sha256(cert_path: Path) -> str:
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert_path.read_text(encoding="utf-8"))).hexdigest()
+
+
+def _run_openssl(args: List[str]) -> None:
+    proc = subprocess.run(["openssl", *args], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"openssl failed: {proc.stderr.strip()}")
+
+
+class MeshPKI:
+    def __init__(self, pki_dir: Path, witness_ids: Tuple[str, ...], validator_ids: Tuple[str, ...]) -> None:
+        if shutil.which("openssl") is None:
+            raise RuntimeError("openssl CLI not found on PATH")
+        self.dir = pki_dir
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.ca_key = self.dir / "ca.key"
+        self.ca_crt = self.dir / "ca.crt"
+        self.serial = self.dir / "ca.srl"
+
+        _run_openssl(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(self.ca_key)])
+        ca_cfg = self.dir / "ca.cnf"
+        ca_cfg.write_text(
+            "[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=WovenP5CA\n"
+            "[v3_ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n",
+            encoding="utf-8",
+        )
+        _run_openssl([
+            "req", "-x509", "-new", "-key", str(self.ca_key), "-sha256", "-days", "1",
+            "-subj", "/CN=WovenP5CA", "-extensions", "v3_ca", "-config", str(ca_cfg), "-out", str(self.ca_crt),
+        ])
+        self.node_ext = self.dir / "node.ext"
+        self.node_ext.write_text(
+            "basicConstraints=CA:FALSE\nkeyUsage=digitalSignature\n"
+            "extendedKeyUsage=serverAuth,clientAuth\nsubjectAltName=IP:127.0.0.1\n",
+            encoding="utf-8",
+        )
+        self.witness_certs = {w: self._issue(f"wit-{w}") for w in witness_ids}
+        self.validator_certs = {v: self._issue(f"val-{v}") for v in validator_ids}
+
+    def _issue(self, name: str) -> Tuple[Path, Path, str]:
+        key, csr, crt = self.dir / f"{name}.key", self.dir / f"{name}.csr", self.dir / f"{name}.crt"
+        _run_openssl(["ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", str(key)])
+        _run_openssl(["req", "-new", "-key", str(key), "-subj", f"/CN={name}", "-out", str(csr)])
+        s_args = ["-CAserial", str(self.serial)] + ([] if self.serial.exists() else ["-CAcreateserial"])
+        _run_openssl([
+            "x509", "-req", "-in", str(csr), "-CA", str(self.ca_crt), "-CAkey", str(self.ca_key),
+            *s_args, "-out", str(crt), "-days", "1", "-sha256", "-extfile", str(self.node_ext),
+        ])
+        return key, crt, cert_pem_sha256(crt)
+
+
+# =============================================================================
+# 3. CORE CONSENSUS TYPES & MULTI-EPOCH ROSTER POLICY
+# =============================================================================
+
+class Sentinel:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __repr__(self) -> str:
+        return self.name
+
+    def to_json(self) -> str:
+        return self.name
+
+
+NIL = Sentinel("Nil")
+LOCKED_UNKNOWN = Sentinel("LockedUnknown")
+
+
+class SignerRejection(RuntimeError):
+    pass
+
+
+class QuarantineHalt(RuntimeError):
+    pass
+
+
+def canonical_json(obj: Any) -> bytes:
+    def _default(x: Any) -> Any:
+        if isinstance(x, Sentinel):
+            return x.to_json()
+        raise TypeError(f"Non-serializable: {type(x)}")
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), default=_default).encode("utf-8")
+
+
+@dataclass(frozen=True)
+class Roster:
+    domain: str
+    epoch: int
+    warp: Tuple[str, ...]
+    weft: Tuple[str, ...]
+
+    @property
+    def fw(self) -> int:
+        return (len(self.warp) - 1) // 3
+
+    @property
+    def fe(self) -> int:
+        return (len(self.weft) - 1) // 3
+
+    @property
+    def qw(self) -> int:
+        return len(self.warp) - self.fw
+
+    @property
+    def qe(self) -> int:
+        return len(self.weft) - self.fe
+
+    @property
+    def all_validators(self) -> Tuple[str, ...]:
+        return self.warp + self.weft
+
+    def scheduled_proposer(self, height: int, round_num: int) -> str:
+        v = self.all_validators
+        return v[(height + round_num) % len(v)]
+
+    def is_quorum(self, signers: Set[str]) -> bool:
+        return len(signers & set(self.warp)) >= self.qw and len(signers & set(self.weft)) >= self.qe
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"domain": self.domain, "epoch": self.epoch, "warp": list(self.warp), "weft": list(self.weft)}
+
+    @staticmethod
+    def from_dict(d: Dict[str, Any]) -> "Roster":
+        return Roster(d["domain"], int(d["epoch"]), tuple(d["warp"]), tuple(d["weft"]))
+
+
+@dataclass(frozen=True)
+class SignedVote:
+    domain: str
+    epoch: int
+    height: int
+    round_num: int
+    kind: str
+    value: str
+    signer: str
+    sig_hex: str
+
+    def body_bytes(self) -> bytes:
+        return canonical_json({
+            "type": "VOTE", "domain": self.domain, "epoch": self.epoch,
+            "height": self.height, "round": self.round_num,
+            "kind": self.kind, "value": self.value, "signer": self.signer,
+        })
+
+    def to_dict(self) -> Dict[str, Any]:
+        return self.__dict__
+
+    @staticmethod
+    def from_dict(d: Dict[str, Any]) -> "SignedVote":
+        return SignedVote(**d)
+
+
+@dataclass(frozen=True)
+class QuorumCert:
+    domain: str
+    epoch: int
+    height: int
+    round_num: int
+    kind: str
+    value: str
+    votes: Tuple[SignedVote, ...]
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "domain": self.domain, "epoch": self.epoch, "height": self.height,
+            "round": self.round_num, "kind": self.kind, "value": self.value,
+            "votes": [v.to_dict() for v in self.votes],
+        }
+
+    @staticmethod
+    def from_dict(d: Dict[str, Any]) -> "QuorumCert":
+        return QuorumCert(
+            d["domain"], int(d["epoch"]), int(d["height"]), int(d["round"]),
+            d["kind"], d["value"], tuple(SignedVote.from_dict(v) for v in d["votes"]),
+        )
+
+
+@dataclass(frozen=True)
+class SignedProposal:
+    domain: str
+    epoch: int
+    height: int
+    round_num: int
+    value: str
+    valid_round: int
+    proof_qc: Optional[QuorumCert]
+    proposer: str
+    sig_hex: str
+
+    def body_bytes(self) -> bytes:
+        return canonical_json({
+            "type": "PROPOSAL", "domain": self.domain, "epoch": self.epoch,
+            "height": self.height, "round": self.round_num,
+            "value": self.value, "valid_round": self.valid_round,
+            "proof_qc_hash": hashlib.sha256(canonical_json(self.proof_qc.to_dict())).hexdigest()
+            if self.proof_qc is not None else None,
+            "proposer": self.proposer,
+        })
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "domain": self.domain, "epoch": self.epoch, "height": self.height,
+            "round_num": self.round_num, "value": self.value, "valid_round": self.valid_round,
+            "proof_qc": self.proof_qc.to_dict() if self.proof_qc else None,
+            "proposer": self.proposer, "sig_hex": self.sig_hex,
+        }
+
+    @staticmethod
+    def from_dict(d: Dict[str, Any]) -> "SignedProposal":
+        return SignedProposal(
+            d["domain"], int(d["epoch"]), int(d["height"]), int(d["round_num"]),
+            d["value"], int(d["valid_round"]),
+            QuorumCert.from_dict(d["proof_qc"]) if d["proof_qc"] else None,
+            d["proposer"], d["sig_hex"],
+        )
+
+
+@dataclass(frozen=True)
+class TimeoutEvidence:
+    round_num: int
+    step: str
+    observed_mono_s: float
+
+
+def next_epoch_from_value(value: str, cur_epoch: int) -> int:
+    """Deterministic block -> NextEpoch[v] mapping matching WovenP2_MultiHeightEpoch.tla."""
+    if "|next_epoch=" in value:
+        return int(value.split("|next_epoch=", 1)[1])
+    return cur_epoch
+
+
+# =============================================================================
+# 4. PINNED mTLS WITNESS DAEMON (CLIENT-PIN -> KEY_ID AUTHORIZATION)
+# =============================================================================
+
+WITNESS_SCHEMA = """
+PRAGMA journal_mode=DELETE;
+PRAGMA synchronous=FULL;
+CREATE TABLE IF NOT EXISTS watermarks (
+    key_id      TEXT PRIMARY KEY,
+    height      INTEGER NOT NULL,
+    max_seq     INTEGER NOT NULL,
+    max_round   INTEGER NOT NULL,
+    lock_round  INTEGER NOT NULL,
+    lock_val    TEXT NOT NULL
+);
+"""
+
+
+def run_witness_daemon(cfg_path: str) -> None:
+    cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
+    witness_id: str = cfg["witness_id"]
+    seed = bytes.fromhex(cfg["seed_hex"])
+    pin_to_key: Dict[str, str] = cfg["pin_to_key"]
+    db_lock = threading.Lock()
+    conn = sqlite3.connect(cfg["db_path"], isolation_level=None, check_same_thread=False)
+    conn.executescript(WITNESS_SCHEMA)
+
+    srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    srv_ctx.load_cert_chain(certfile=cfg["srv_crt"], keyfile=cfg["srv_key"])
+    srv_ctx.load_verify_locations(cafile=cfg["ca_crt"])
+    srv_ctx.verify_mode = ssl.CERT_REQUIRED
+
+    def sign_receipt(kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> Dict[str, Any]:
+        body = canonical_json({"w": witness_id, "k": kid, "h": h, "seq": seq, "mr": mr, "lr": lr, "lv": lv})
+        return {
+            "ok": True, "witness_id": witness_id, "key_id": kid,
+            "height": h, "max_seq": seq, "max_round": mr, "lock_round": lr, "lock_val": lv,
+            "sig_hex": ed25519_sign(seed, body).hex(),
+        }
+
+    class Handler(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            self.request.settimeout(2.0)
+            try:
+                ssock = srv_ctx.wrap_socket(self.request, server_side=True)
+            except (ssl.SSLError, OSError):
+                return
+            try:
+                peer_der = ssock.getpeercert(binary_form=True)
+                if not peer_der:
+                    return
+                peer_pin = hashlib.sha256(peer_der).hexdigest()
+                bound_kid = pin_to_key.get(peer_pin)
+                if bound_kid is None:
+                    ssock.sendall(b'{"ok":false,"error":"unauthorized_client_pin"}\n')
+                    return
+                buf = b""
+                while not buf.endswith(b"\n") and len(buf) < 65536:
+                    chunk = ssock.recv(4096)
+                    if not chunk:
+                        break
+                    buf += chunk
+                if not buf:
+                    return
+                req = json.loads(buf.decode("utf-8"))
+                op = req.get("op")
+                if op == "PING":
+                    resp = {"ok": True, "witness_id": witness_id, "tls": ssock.version()}
+                else:
+                    kid = str(req.get("key_id", ""))
+                    if kid != bound_kid:
+                        resp = {"ok": False, "error": "cross_validator_spoof_refused"}
+                    elif op == "ADVANCE":
+                        h, seq = int(req["height"]), int(req["seq"])
+                        mr, lr, lv = int(req["max_round"]), int(req["lock_round"]), str(req["lock_val"])
+                        with db_lock:
+                            cur = conn.cursor()
+                            cur.execute("BEGIN IMMEDIATE")
+                            row = cur.execute(
+                                "SELECT height, max_seq FROM watermarks WHERE key_id=?", (kid,)
+                            ).fetchone()
+                            if row is not None and (h, seq) < (row[0], row[1]):
+                                cur.execute("ROLLBACK")
+                                resp = {"ok": False, "error": "monotonic_regression"}
+                            else:
+                                cur.execute(
+                                    "INSERT OR REPLACE INTO watermarks "
+                                    "(key_id, height, max_seq, max_round, lock_round, lock_val) "
+                                    "VALUES (?, ?, ?, ?, ?, ?)", (kid, h, seq, mr, lr, lv),
+                                )
+                                cur.execute("COMMIT")
+                                resp = sign_receipt(kid, h, seq, mr, lr, lv)
+                    elif op == "QUERY":
+                        with db_lock:
+                            row = conn.execute(
+                                "SELECT height, max_seq, max_round, lock_round, lock_val FROM watermarks WHERE key_id=?",
+                                (kid,),
+                            ).fetchone()
+                        if row is None:
+                            resp = sign_receipt(kid, 0, 0, -1, -1, "Nil")
+                        else:
+                            resp = sign_receipt(kid, row[0], row[1], row[2], row[3], row[4])
+                    else:
+                        resp = {"ok": False, "error": "unknown_op"}
+                ssock.sendall((json.dumps(resp) + "\n").encode("utf-8"))
+            except (ssl.SSLError, OSError, json.JSONDecodeError, KeyError, ValueError):
+                return
+            finally:
+                try:
+                    ssock.close()
+                except OSError:
+                    pass
+
+    class Srv(socketserver.ThreadingMixIn, socketserver.TCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    srv = Srv(("127.0.0.1", int(cfg["port"])), Handler)
+    signal.signal(signal.SIGTERM, lambda *_: (conn.close(), os._exit(0)))
+    srv.serve_forever()
+
+
+@dataclass(frozen=True)
+class WitnessEndpoint:
+    witness_id: str
+    host: str
+    port: int
+    ed25519_pub_hex: str
+    tls_cert_sha256: str
+
+
+class PinnedMTLSWitnessClient:
+    def __init__(
+        self, endpoints: Tuple[WitnessEndpoint, ...], ca_crt: Path,
+        client_crt: Path, client_key: Path, threshold: int = 3, production_mode: bool = False,
+    ) -> None:
+        if production_mode:
+            seen: Set[str] = set()
+            for ep in endpoints:
+                if ep.host.lower() == "localhost" or ipaddress.ip_address(ep.host).is_loopback:
+                    raise SignerRejection("PRODUCTION_NO_GO: Loopback witness host refused")
+                if ep.host in seen or len(ep.tls_cert_sha256) != 64:
+                    raise SignerRejection("PRODUCTION_NO_GO: Duplicate host or missing TLS pin")
+                seen.add(ep.host)
+        self.endpoints = endpoints
+        self.threshold = threshold
+        self._ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        self._ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        self._ctx.load_verify_locations(cafile=str(ca_crt))
+        self._ctx.load_cert_chain(certfile=str(client_crt), keyfile=str(client_key))
+        self._ctx.check_hostname = False
+        self._ctx.verify_mode = ssl.CERT_REQUIRED
+
+    def rpc_one(self, ep: WitnessEndpoint, payload: Dict[str, Any], verify_sig: bool = True) -> Optional[Dict[str, Any]]:
+        try:
+            with socket.create_connection((ep.host, ep.port), timeout=1.5) as raw:
+                raw.settimeout(1.5)
+                with self._ctx.wrap_socket(raw, server_hostname=ep.host) as ssock:
+                    der = ssock.getpeercert(binary_form=True)
+                    if not der or not hmac.compare_digest(hashlib.sha256(der).hexdigest(), ep.tls_cert_sha256):
+                        return None
+                    ssock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+                    buf = b""
+                    while not buf.endswith(b"\n") and len(buf) < 65536:
+                        c = ssock.recv(4096)
+                        if not c:
+                            break
+                        buf += c
+            if not buf:
+                return None
+            resp = json.loads(buf.decode("utf-8"))
+            if not resp.get("ok"):
+                return None
+            if verify_sig:
+                body = canonical_json({
+                    "w": resp["witness_id"], "k": resp["key_id"], "h": resp["height"],
+                    "seq": resp["max_seq"], "mr": resp["max_round"],
+                    "lr": resp["lock_round"], "lv": resp["lock_val"],
+                })
+                if not ed25519_verify(bytes.fromhex(ep.ed25519_pub_hex), body, bytes.fromhex(resp["sig_hex"])):
+                    return None
+            return resp
+        except (ssl.SSLError, OSError, json.JSONDecodeError, KeyError, ValueError):
+            return None
+
+    def attest_advance(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> None:
+        ok = 0
+        for ep in self.endpoints:
+            if self.rpc_one(ep, {"op": "ADVANCE", "key_id": kid, "height": h, "seq": seq,
+                                 "max_round": mr, "lock_round": lr, "lock_val": lv}) is not None:
+                ok += 1
+        if ok < self.threshold:
+            raise SignerRejection(f"mTLS witness quorum failed: {ok} < {self.threshold}")
+
+    def verify_continuity(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> bool:
+        ok = 0
+        for ep in self.endpoints:
+            r = self.rpc_one(ep, {"op": "QUERY", "key_id": kid})
+            if r is None:
+                continue
+            if (r["height"], r["max_seq"], r["max_round"], r["lock_round"], r["lock_val"]) == (h, seq, mr, lr, lv):
+                ok += 1
+        return ok >= self.threshold
+
+
+# =============================================================================
+# 5. MULTI-HEIGHT MANDATORY DURABLE SIGNER (MAdvanceHeight + PinnedPolicy)
+# =============================================================================
+
+SIGNER_SCHEMA = """
+PRAGMA journal_mode=DELETE;
+PRAGMA synchronous=FULL;
+CREATE TABLE IF NOT EXISTS signed_slots (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    domain TEXT NOT NULL, epoch INTEGER NOT NULL, height INTEGER NOT NULL,
+    round_num INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('PREVOTE', 'PRECOMMIT')),
+    value TEXT NOT NULL, body_bytes BLOB NOT NULL, sig_hex TEXT NOT NULL,
+    proposal_json TEXT, prior_qc_json TEXT, curr_qc_json TEXT,
+    UNIQUE(domain, epoch, height, round_num, kind)
+);
+CREATE TABLE IF NOT EXISTS lock_history (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    height INTEGER NOT NULL, epoch INTEGER NOT NULL,
+    lock_round INTEGER NOT NULL, lock_val TEXT NOT NULL, qc_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS height_commits (
+    height INTEGER PRIMARY KEY,
+    epoch INTEGER NOT NULL,
+    round_num INTEGER NOT NULL,
+    value TEXT NOT NULL,
+    next_epoch INTEGER NOT NULL,
+    commit_qc_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS precommit_intents (
+    intent_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    height INTEGER NOT NULL, round_num INTEGER NOT NULL, kind TEXT NOT NULL,
+    value TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0 CHECK (resolved IN (0, 1))
+);
+CREATE TRIGGER IF NOT EXISTS no_upd_slots BEFORE UPDATE ON signed_slots BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TRIGGER IF NOT EXISTS no_del_slots BEFORE DELETE ON signed_slots BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TRIGGER IF NOT EXISTS no_upd_hc BEFORE UPDATE ON height_commits BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TRIGGER IF NOT EXISTS no_del_hc BEFORE DELETE ON height_commits BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+"""
+
+
+class MultiHeightDurableSigner:
+    """
+    Implements WovenP2_MultiHeightEpoch.tla runtime contract:
+      - Unbounded height advance h -> h + 1 strictly via verified PRECOMMIT QC
+      - Fail-closed PinnedPolicy check before activating NextEpoch[v]
+      - Single-file DELETE/FULL SQLite + 2-phase precommit_intents + mTLS witnesses
+    """
+
+    def __init__(
+        self,
+        validator_id: str,
+        genesis_epoch: int,
+        pinned_rosters: Dict[int, Roster],
+        keyring: Ed25519Keyring,
+        db_path: Path,
+        fence: PinnedMTLSWitnessClient,
+        unlock_enabled: bool = True,
+        timeout_duration_s: float = 0.30,
+    ) -> None:
+        if genesis_epoch not in pinned_rosters:
+            raise SignerRejection("GenesisEpoch not in PinnedPolicy")
+        self.validator_id = validator_id
+        self.genesis_epoch = genesis_epoch
+        self.pinned_rosters = pinned_rosters
+        self.keyring = keyring
+        self.db_path = db_path
+        self.fence = fence
+        self.unlock_enabled = unlock_enabled
+        self.timeout_duration_s = timeout_duration_s
+
+        self._lockfile = db_path.with_suffix(".lock")
+        self._lock_fd = open(self._lockfile, "a+")
+        try:
+            fcntl.flock(self._lock_fd.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            self._lock_fd.close()
+            raise SignerRejection("Dual-process flock contention") from exc
+
+        self._conn = sqlite3.connect(str(db_path), isolation_level=None)
+        self._conn.executescript(SIGNER_SCHEMA)
+        if self._conn.execute("PRAGMA journal_mode").fetchone()[0].lower() != "delete":
+            raise SignerRejection("SQLite journal_mode != delete")
+
+        self.height: int = 0
+        self.epoch: int = genesis_epoch
+        self.roster: Roster = pinned_rosters[genesis_epoch]
+        self.locked_val: Any = LOCKED_UNKNOWN
+        self.locked_round: int = -2
+        self.r_max_signed: int = -1
+        self.min_new_signing_round: int = 0
+        self.quarantined: bool = True
+        self._step_started: Dict[Tuple[int, int, str], float] = {}
+        self.committed_chain: Dict[int, Tuple[int, int, str, QuorumCert]] = {}
+        self._startup_reconstruct()
+
+    def close(self) -> None:
+        try:
+            self._conn.close()
+        finally:
+            try:
+                fcntl.flock(self._lock_fd.fileno(), fcntl.LOCK_UN)
+            finally:
+                self._lock_fd.close()
+
+    def start_step_clock(self, height: int, round_num: int, step: str, now_s: float) -> None:
+        self._step_started.setdefault((height, round_num, step), now_s)
+
+    def _verify_timeout(self, ev: TimeoutEvidence, exp_r: int, exp_step: str) -> None:
+        key = (self.height, exp_r, exp_step)
+        if ev.round_num != exp_r or ev.step != exp_step or key not in self._step_started:
+            raise SignerRejection("TimeoutEvidence mismatch or clock not started")
+        if ev.observed_mono_s - self._step_started[key] < self.timeout_duration_s:
+            raise SignerRejection("Timeout duration not elapsed")
+
+    def verify_qc_for_roster(
+        self, roster: Roster, qc: QuorumCert, exp_h: int, exp_r: int, exp_kind: str, exp_val: str
+    ) -> None:
+        if (qc.domain, qc.epoch, qc.height, qc.round_num, qc.kind, qc.value) != (
+            roster.domain, roster.epoch, exp_h, exp_r, exp_kind, exp_val
+        ) or exp_val == "Nil":
+            raise SignerRejection("QC header mismatch")
+        seen: Set[str] = set()
+        for v in qc.votes:
+            if v.signer in seen:
+                raise SignerRejection("Duplicate signer in QC")
+            if (v.domain, v.epoch, v.height, v.round_num, v.kind, v.value) != (
+                qc.domain, qc.epoch, qc.height, qc.round_num, qc.kind, qc.value
+            ) or not self.keyring.verify_hex(v.signer, v.body_bytes(), v.sig_hex):
+                raise SignerRejection("Invalid vote in QC")
+            seen.add(v.signer)
+        if not roster.is_quorum(seen):
+            raise SignerRejection("Product quorum not met")
+
+    def verify_proposal(self, prop: SignedProposal, exp_h: int, exp_r: int) -> None:
+        r = self.roster
+        if (prop.domain, prop.epoch, prop.height, prop.round_num) != (r.domain, r.epoch, exp_h, exp_r):
+            raise SignerRejection("Proposal domain/epoch/height/round mismatch")
+        if not prop.value or prop.value == "Nil":
+            raise SignerRejection("Empty/Nil proposal value")
+        if prop.proposer != r.scheduled_proposer(exp_h, exp_r):
+            raise SignerRejection("Non-scheduled proposer")
+        if not self.keyring.verify_hex(prop.proposer, prop.body_bytes(), prop.sig_hex):
+            raise SignerRejection("Invalid proposer Ed25519 signature")
+        if prop.valid_round != -1:
+            if not (0 <= prop.valid_round < exp_r) or prop.proof_qc is None:
+                raise SignerRejection("Invalid valid_round")
+            self.verify_qc_for_roster(r, prop.proof_qc, exp_h, prop.valid_round, "PREVOTE", prop.value)
+
+    def _quarantine(self) -> None:
+        self.locked_val, self.locked_round, self.quarantined = LOCKED_UNKNOWN, -2, True
+
+    def _startup_reconstruct(self) -> None:
+        unres = self._conn.execute("SELECT COUNT(*) FROM precommit_intents WHERE resolved=0").fetchone()[0]
+        if unres > 0:
+            self._quarantine()
+            return
+
+        # 1. Verify full committed height chain from h=0
+        hc_rows = self._conn.execute(
+            "SELECT height, epoch, round_num, value, next_epoch, commit_qc_json "
+            "FROM height_commits ORDER BY height ASC"
+        ).fetchall()
+        cur_e = self.genesis_epoch
+        for idx, (h, ep, r_num, val, next_ep, qc_json) in enumerate(hc_rows):
+            if h != idx or ep != cur_e or ep not in self.pinned_rosters:
+                self._quarantine()
+                return
+            if next_ep != next_epoch_from_value(val, ep) or next_ep not in self.pinned_rosters:
+                self._quarantine()
+                return
+            try:
+                qc = QuorumCert.from_dict(json.loads(qc_json))
+                self.verify_qc_for_roster(self.pinned_rosters[ep], qc, h, r_num, "PRECOMMIT", val)
+            except (SignerRejection, ValueError, KeyError):
+                self._quarantine()
+                return
+            self.committed_chain[h] = (ep, r_num, val, qc)
+            cur_e = next_ep
+
+        active_h = len(hc_rows)
+        active_roster = self.pinned_rosters[cur_e]
+
+        # 2. Verify all signed_slots globally contiguous + verify active_h lock
+        all_rows = self._conn.execute(
+            "SELECT seq, epoch, height, round_num, kind, value, body_bytes, sig_hex, curr_qc_json "
+            "FROM signed_slots ORDER BY seq ASC"
+        ).fetchall()
+        seqs = [r[0] for r in all_rows]
+        if seqs and seqs != list(range(1, len(seqs) + 1)):
+            self._quarantine()
+            return
+        local_seq = seqs[-1] if seqs else 0
+
+        act_rows = [r for r in all_rows if r[2] == active_h]
+        local_max_r = max((r[3] for r in act_rows), default=-1)
+        pcs: List[Tuple[int, str]] = []
+        for _seq, ep, h, r_num, kind, val, body, sig, curr_qc_json in all_rows:
+            if not self.keyring.verify_hex(self.validator_id, body, sig):
+                self._quarantine()
+                return
+            if h == active_h:
+                if ep != cur_e:
+                    self._quarantine()
+                    return
+                if kind == "PRECOMMIT" and val != "Nil":
+                    if not curr_qc_json:
+                        self._quarantine()
+                        return
+                    try:
+                        self.verify_qc_for_roster(
+                            active_roster, QuorumCert.from_dict(json.loads(curr_qc_json)),
+                            active_h, r_num, "PREVOTE", val,
+                        )
+                    except (SignerRejection, ValueError, KeyError):
+                        self._quarantine()
+                        return
+                    pcs.append((r_num, val))
+
+        if not pcs:
+            rec_val, rec_round, rec_str = NIL, -1, "Nil"
+        else:
+            max_r = max(r for r, _ in pcs)
+            at_max = {(v, r) for r, v in pcs if r == max_r}
+            if len(at_max) != 1:
+                self._quarantine()
+                return
+            rec_val, rec_round = next(iter(at_max))
+            rec_str = rec_val
+
+        if not self.fence.verify_continuity(self.validator_id, active_h, local_seq, local_max_r, rec_round, rec_str):
+            self._quarantine()
+            return
+
+        self.height = active_h
+        self.epoch = cur_e
+        self.roster = active_roster
+        self.locked_val = rec_val
+        self.locked_round = rec_round
+        self.r_max_signed = local_max_r
+        self.min_new_signing_round = local_max_r + 1 if local_max_r >= 0 else 0
+        self.quarantined = False
+
+    def _ensure_active_member(self) -> None:
+        if self.quarantined or self.locked_val is LOCKED_UNKNOWN:
+            raise QuarantineHalt("Quarantined")
+        if self.validator_id not in self.roster.all_validators:
+            raise SignerRejection(f"Validator {self.validator_id} not in Epoch {self.epoch} roster")
+
+    def _lookup_slot(self, round_num: int, kind: str) -> Optional[Tuple[str, str]]:
+        return self._conn.execute(
+            "SELECT value, sig_hex FROM signed_slots "
+            "WHERE domain=? AND epoch=? AND height=? AND round_num=? AND kind=?",
+            (self.roster.domain, self.epoch, self.height, round_num, kind),
+        ).fetchone()
+
+    def _retransmit_or_fence(self, round_num: int, kind: str, intended: str) -> Optional[SignedVote]:
+        ex = self._lookup_slot(round_num, kind)
+        if ex is None:
+            if round_num < self.min_new_signing_round:
+                raise SignerRejection(f"Post-crash fence: {round_num} <= r_max ({self.r_max_signed})")
+            return None
+        if ex[0] != intended:
+            raise SignerRejection(f"Same-slot equivocation refused: {ex[0]} vs {intended}")
+        return SignedVote(self.roster.domain, self.epoch, self.height, round_num, kind, ex[0], self.validator_id, ex[1])
+
+    def sign_prevote_value(self, round_num: int, prop: SignedProposal) -> SignedVote:
+        self._ensure_active_member()
+        self.verify_proposal(prop, self.height, round_num)
+        re = self._retransmit_or_fence(round_num, "PREVOTE", prop.value)
+        if re is not None:
+            return re
+        if not ((self.locked_val is NIL and self.locked_round == -1)
+                or (self.locked_val == prop.value and self.locked_round >= 0)):
+            if not self.unlock_enabled or prop.valid_round == -1 or prop.proof_qc is None:
+                raise SignerRejection("Unlock proof missing or disabled")
+            if not (self.locked_round <= prop.valid_round < round_num):
+                raise SignerRejection("Unlock proof violates r_l <= vr < r")
+            self.verify_qc_for_roster(self.roster, prop.proof_qc, self.height, prop.valid_round, "PREVOTE", prop.value)
+        return self._two_phase_vote(round_num, "PREVOTE", prop.value, prop, prop.proof_qc, None, False)
+
+    def sign_prevote_nil(self, round_num: int, ev: TimeoutEvidence) -> SignedVote:
+        self._ensure_active_member()
+        self._verify_timeout(ev, round_num, "PROPOSE")
+        re = self._retransmit_or_fence(round_num, "PREVOTE", "Nil")
+        if re is not None:
+            return re
+        return self._two_phase_vote(round_num, "PREVOTE", "Nil", None, None, None, False)
+
+    def sign_precommit_and_lock(self, round_num: int, prop: SignedProposal, curr_qc: QuorumCert) -> SignedVote:
+        self._ensure_active_member()
+        self.verify_proposal(prop, self.height, round_num)
+        self.verify_qc_for_roster(self.roster, curr_qc, self.height, round_num, "PREVOTE", prop.value)
+        re = self._retransmit_or_fence(round_num, "PRECOMMIT", prop.value)
+        if re is not None:
+            return re
+        if not (round_num > self.locked_round):
+            raise SignerRejection("Lock round must strictly advance")
+        pv_row = self._conn.execute(
+            "SELECT value, proposal_json FROM signed_slots "
+            "WHERE domain=? AND epoch=? AND height=? AND round_num=? AND kind='PREVOTE'",
+            (self.roster.domain, self.epoch, self.height, round_num),
+        ).fetchone()
+        if pv_row is None:
+            raise SignerRejection("Missing persisted local prevote")
+        pv_val, pv_prop_json = pv_row
+        if (self.locked_val is NIL and self.locked_round == -1) or (self.locked_val == prop.value and self.locked_round >= 0):
+            if pv_val not in ("Nil", prop.value):
+                raise SignerRejection("Precommit disagrees with local prevote")
+        else:
+            if pv_val != prop.value or not pv_prop_json or not self.unlock_enabled:
+                raise SignerRejection("Nil-prevote backdoor unlock forbidden")
+            p_old = SignedProposal.from_dict(json.loads(pv_prop_json))
+            if p_old.proof_qc is None or not (self.locked_round <= p_old.valid_round < round_num):
+                raise SignerRejection("Stage 1 unlock proof invalid at Stage 2")
+            self.verify_qc_for_roster(self.roster, p_old.proof_qc, self.height, p_old.valid_round, "PREVOTE", prop.value)
+        return self._two_phase_vote(round_num, "PRECOMMIT", prop.value, prop, prop.proof_qc, curr_qc, True)
+
+    def sign_precommit_nil(self, round_num: int, ev: TimeoutEvidence) -> SignedVote:
+        self._ensure_active_member()
+        self._verify_timeout(ev, round_num, "PREVOTE")
+        if self._lookup_slot(round_num, "PREVOTE") is None:
+            raise SignerRejection("Nil precommit refused without persisted local prevote")
+        re = self._retransmit_or_fence(round_num, "PRECOMMIT", "Nil")
+        if re is not None:
+            return re
+        return self._two_phase_vote(round_num, "PRECOMMIT", "Nil", None, None, None, False)
+
+    def _two_phase_vote(
+        self, round_num: int, kind: str, value: str, prop: Optional[SignedProposal],
+        prior_qc: Optional[QuorumCert], curr_qc: Optional[QuorumCert], update_lock: bool,
+    ) -> SignedVote:
+        unsigned = SignedVote(self.roster.domain, self.epoch, self.height, round_num, kind, value, self.validator_id, "")
+        body = unsigned.body_bytes()
+        sig = self.keyring.sign_hex(self.validator_id, body)
+        signed = SignedVote(self.roster.domain, self.epoch, self.height, round_num, kind, value, self.validator_id, sig)
+
+        new_lr = round_num if update_lock else self.locked_round
+        new_lv = value if update_lock else ("Nil" if self.locked_val is NIL else str(self.locked_val))
+        new_mr = max(self.r_max_signed, round_num)
+        next_seq = self._conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM signed_slots").fetchone()[0]
+
+        cur = self._conn.cursor()
+        cur.execute("BEGIN IMMEDIATE")
+        cur.execute(
+            "INSERT INTO precommit_intents (height, round_num, kind, value, resolved) VALUES (?, ?, ?, ?, 0)",
+            (self.height, round_num, kind, value),
+        )
+        intent_id = cur.lastrowid
+        cur.execute("COMMIT")
+
+        self.fence.attest_advance(self.validator_id, self.height, next_seq, new_mr, new_lr, new_lv)
+
+        cur.execute("BEGIN IMMEDIATE")
+        cur.execute(
+            "INSERT INTO signed_slots "
+            "(domain, epoch, height, round_num, kind, value, body_bytes, sig_hex, proposal_json, prior_qc_json, curr_qc_json) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                self.roster.domain, self.epoch, self.height, round_num, kind, value, body, sig,
+                json.dumps(prop.to_dict()) if prop else None,
+                json.dumps(prior_qc.to_dict()) if prior_qc else None,
+                json.dumps(curr_qc.to_dict()) if curr_qc else None,
+            ),
+        )
+        if update_lock:
+            cur.execute(
+                "INSERT INTO lock_history (height, epoch, lock_round, lock_val, qc_json) VALUES (?, ?, ?, ?, ?)",
+                (self.height, self.epoch, round_num, value, json.dumps(curr_qc.to_dict())),
+            )
+        cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
+        cur.execute("COMMIT")
+
+        self.r_max_signed = new_mr
+        if update_lock:
+            self.locked_val, self.locked_round = value, round_num
+        return signed
+
+    def advance_height(self, round_num: int, value: str, commit_qc: QuorumCert) -> Tuple[int, int]:
+        """Exact runtime enforcement of MAdvanceHeight from WovenP2_MultiHeightEpoch.tla."""
+        if self.quarantined or self.locked_val is LOCKED_UNKNOWN:
+            raise QuarantineHalt("Quarantined")
+        self.verify_qc_for_roster(self.roster, commit_qc, self.height, round_num, "PRECOMMIT", value)
+        next_e = next_epoch_from_value(value, self.epoch)
+        if next_e not in self.pinned_rosters:
+            raise SignerRejection(f"Fail-closed: unpinned successor epoch {next_e} refused at height {self.height}")
+
+        cur_seq = self._conn.execute("SELECT COALESCE(MAX(seq), 0) FROM signed_slots").fetchone()[0]
+        next_h = self.height + 1
+
+        cur = self._conn.cursor()
+        cur.execute("BEGIN IMMEDIATE")
+        cur.execute(
+            "INSERT INTO precommit_intents (height, round_num, kind, value, resolved) VALUES (?, ?, 'HEIGHT_ADVANCE', ?, 0)",
+            (self.height, round_num, f"{value}:{next_e}"),
+        )
+        intent_id = cur.lastrowid
+        cur.execute("COMMIT")
+
+        # Advance witness watermark strictly to (h+1, cur_seq, -1, -1, "Nil")
+        self.fence.attest_advance(self.validator_id, next_h, cur_seq, -1, -1, "Nil")
+
+        cur.execute("BEGIN IMMEDIATE")
+        cur.execute(
+            "INSERT INTO height_commits (height, epoch, round_num, value, next_epoch, commit_qc_json) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (self.height, self.epoch, round_num, value, next_e, json.dumps(commit_qc.to_dict())),
+        )
+        cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
+        cur.execute("COMMIT")
+
+        self.committed_chain[self.height] = (self.epoch, round_num, value, commit_qc)
+        self.height = next_h
+        self.epoch = next_e
+        self.roster = self.pinned_rosters[next_e]
+        self.locked_val = NIL
+        self.locked_round = -1
+        self.r_max_signed = -1
+        self.min_new_signing_round = 0
+        return self.height, self.epoch
+
+
+# =============================================================================
+# 6. LIVE MULTI-PROCESS VALIDATOR NODE DAEMON (PINNED mTLS PEER MESH)
+# =============================================================================
+
+def run_validator_node(cfg_path: str) -> int:
+    cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
+    vid: str = cfg["validator_id"]
+    all_vids = tuple(cfg["all_validators"])
+    kr = Ed25519Keyring(all_vids)
+    pinned_rosters = {int(k): Roster.from_dict(v) for k, v in cfg["pinned_rosters"].items()}
+    genesis_epoch = int(cfg["genesis_epoch"])
+    target_heights = int(cfg["target_heights"])
+    height_values: Dict[int, str] = {int(k): v for k, v in cfg["height_values"].items()}
+    byzantine_equivocate: bool = bool(cfg.get("byzantine_equivocate", False))
+    timeout_s: float = float(cfg.get("timeout_s", 0.30))
+    status_path = Path(cfg["status_path"])
+
+    wit_eps = tuple(WitnessEndpoint(**ep) for ep in cfg["witness_endpoints"])
+    fence = PinnedMTLSWitnessClient(
+        wit_eps, Path(cfg["ca_crt"]), Path(cfg["node_crt"]), Path(cfg["node_key"]), production_mode=False
+    )
+    signer = MultiHeightDurableSigner(
+        vid, genesis_epoch, pinned_rosters, kr, Path(cfg["db_path"]), fence,
+        unlock_enabled=True, timeout_duration_s=timeout_s,
+    )
+    if signer.quarantined:
+        status_path.write_text(json.dumps({"validator_id": vid, "quarantined": True}), encoding="utf-8")
+        signer.close()
+        return 3
+
+    # Pinned mTLS server + client contexts for peer-to-peer validator mesh
+    peer_map: Dict[str, Tuple[str, int, str]] = {
+        k: (v["host"], int(v["port"]), v["pin"]) for k, v in cfg["peers"].items()
+    }
+    valid_peer_pins: Set[str] = {p[2] for p in peer_map.values()}
+
+    srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    srv_ctx.load_cert_chain(certfile=cfg["node_crt"], keyfile=cfg["node_key"])
+    srv_ctx.load_verify_locations(cafile=cfg["ca_crt"])
+    srv_ctx.verify_mode = ssl.CERT_REQUIRED
+
+    cli_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    cli_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    cli_ctx.load_verify_locations(cafile=cfg["ca_crt"])
+    cli_ctx.load_cert_chain(certfile=cfg["node_crt"], keyfile=cfg["node_key"])
+    cli_ctx.check_hostname = False
+    cli_ctx.verify_mode = ssl.CERT_REQUIRED
+
+    inbox: queue.Queue = queue.Queue()
+    stop_evt = threading.Event()
+    metrics = {"msgs_sent": 0, "bytes_sent": 0, "timeouts": 0, "commit_latencies_ms": [], "fail_closed_halted": False}
+
+    class PeerHandler(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            self.request.settimeout(1.0)
+            try:
+                ssock = srv_ctx.wrap_socket(self.request, server_side=True)
+            except (ssl.SSLError, OSError):
+                return
+            try:
+                der = ssock.getpeercert(binary_form=True)
+                if not der or hashlib.sha256(der).hexdigest() not in valid_peer_pins:
+                    return
+                buf = b""
+                while not buf.endswith(b"\n") and len(buf) < 262144:
+                    c = ssock.recv(8192)
+                    if not c:
+                        break
+                    buf += c
+                if buf:
+                    inbox.put(json.loads(buf.decode("utf-8")))
+            except (ssl.SSLError, OSError, json.JSONDecodeError):
+                return
+            finally:
+                try:
+                    ssock.close()
+                except OSError:
+                    pass
+
+    class PeerSrv(socketserver.ThreadingMixIn, socketserver.TCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    my_port = int(cfg["my_port"])
+    srv = PeerSrv(("127.0.0.1", my_port), PeerHandler)
+    srv_thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    srv_thread.start()
+
+    def send_one(peer_id: str, msg: Dict[str, Any]) -> None:
+        host, port, pin = peer_map[peer_id]
+        raw_bytes = (json.dumps(msg, separators=(",", ":")) + "\n").encode("utf-8")
+        try:
+            with socket.create_connection((host, port), timeout=0.3) as raw:
+                raw.settimeout(0.5)
+                with cli_ctx.wrap_socket(raw, server_hostname=host) as ssock:
+                    der = ssock.getpeercert(binary_form=True)
+                    if not der or not hmac.compare_digest(hashlib.sha256(der).hexdigest(), pin):
+                        return
+                    ssock.sendall(raw_bytes)
+                    metrics["msgs_sent"] += 1
+                    metrics["bytes_sent"] += len(raw_bytes)
+        except (ssl.SSLError, OSError):
+            pass
+
+    def bcast(msg: Dict[str, Any]) -> None:
+        inbox.put(msg)
+        for pid in peer_map:
+            if pid != vid:
+                send_one(pid, msg)
+
+    def write_status() -> None:
+        commits_out = {
+            str(h): {
+                "epoch": ep, "round": rn, "value": val,
+                "signers": sorted(v.signer for v in qc.votes),
+            }
+            for h, (ep, rn, val, qc) in signer.committed_chain.items()
+        }
+        tmp_p = status_path.with_suffix(".tmp")
+        tmp_p.write_text(json.dumps({
+            "validator_id": vid, "height": signer.height, "epoch": signer.epoch,
+            "quarantined": signer.quarantined, "commits": commits_out, "metrics": metrics,
+        }, sort_keys=True), encoding="utf-8")
+        tmp_p.replace(status_path)
+
+    # State stores for consensus messages
+    proposals: Dict[Tuple[int, int, int], SignedProposal] = {}
+    prevotes: Dict[Tuple[int, int, int, str], Dict[str, SignedVote]] = {}
+    precommits: Dict[Tuple[int, int, int, str], Dict[str, SignedVote]] = {}
+    commit_certs: Dict[int, Tuple[int, int, str, QuorumCert]] = {
+        h: v for h, v in signer.committed_chain.items()
+    }
+    sent_props: Dict[Tuple[int, int, int], SignedProposal] = {}
+    sent_votes: Dict[Tuple[int, int, int, str], SignedVote] = {}
+
+    cur_round = max(0, signer.min_new_signing_round)
+    step = "PROPOSE"
+    height_start_s = time.monotonic()
+    last_rebcast_s = 0.0
+    signer.start_step_clock(signer.height, cur_round, "PROPOSE", time.monotonic())
+    write_status()
+
+    signal.signal(signal.SIGTERM, lambda *_: stop_evt.set())
+    deadline = time.monotonic() + float(cfg.get("max_runtime_s", 25.0))
+
+    try:
+        while not stop_evt.is_set() and time.monotonic() < deadline:
+            now = time.monotonic()
+            h, ep, roster = signer.height, signer.epoch, signer.roster
+            is_member = vid in roster.all_validators
+
+            # 1. Propose (or Byzantine equivocate) if scheduled
+            if h < target_heights and not metrics["fail_closed_halted"] and is_member:
+                if byzantine_equivocate:
+                    if (ep, h, cur_round) not in sent_props:
+                        # Equivocate: send two conflicting proposals + conflicting Ed25519 votes
+                        for idx, pid in enumerate(peer_map):
+                            fake_val = "BYZ_FORK_X" if idx % 2 == 0 else "BYZ_FORK_Y"
+                            for kind in ("PREVOTE", "PRECOMMIT"):
+                                bv = SignedVote(roster.domain, ep, h, cur_round, kind, fake_val, vid, "")
+                                bv = SignedVote(roster.domain, ep, h, cur_round, kind, fake_val, vid, kr.sign_hex(vid, bv.body_bytes()))
+                                send_one(pid, {"type": "VOTE", "payload": bv.to_dict()})
+                        sent_props[(ep, h, cur_round)] = SignedProposal(roster.domain, ep, h, cur_round, "BYZ", -1, None, vid, "")
+                else:
+                    if step == "PROPOSE" and roster.scheduled_proposer(h, cur_round) == vid and (ep, h, cur_round) not in sent_props:
+                        val = str(signer.locked_val) if signer.locked_val not in (NIL, LOCKED_UNKNOWN) else height_values[h]
+                        p = SignedProposal(roster.domain, ep, h, cur_round, val, -1, None, vid, "")
+                        p = SignedProposal(roster.domain, ep, h, cur_round, val, -1, None, vid, kr.sign_hex(vid, p.body_bytes()))
+                        sent_props[(ep, h, cur_round)] = p
+                        bcast({"type": "PROPOSAL", "payload": p.to_dict()})
+
+            # 2. Drain inbox messages
+            drained = 0
+            while drained < 64:
+                try:
+                    msg = inbox.get(timeout=0.02)
+                except queue.Empty:
+                    break
+                drained += 1
+                mtype = msg.get("type")
+                pl = msg.get("payload")
+                if mtype == "PROPOSAL":
+                    p = SignedProposal.from_dict(pl)
+                    if p.epoch == signer.epoch and p.height == signer.height:
+                        try:
+                            signer.verify_proposal(p, p.height, p.round_num)
+                            proposals.setdefault((p.epoch, p.height, p.round_num), p)
+                        except SignerRejection:
+                            pass
+                elif mtype == "VOTE":
+                    v = SignedVote.from_dict(pl)
+                    if v.epoch in pinned_rosters and v.signer in pinned_rosters[v.epoch].all_validators:
+                        if kr.verify_hex(v.signer, v.body_bytes(), v.sig_hex):
+                            bucket = prevotes if v.kind == "PREVOTE" else precommits
+                            bucket.setdefault((v.epoch, v.height, v.round_num, v.value), {})[v.signer] = v
+                elif mtype == "COMMIT_CERT":
+                    qc = QuorumCert.from_dict(pl)
+                    if qc.epoch in pinned_rosters:
+                        try:
+                            signer.verify_qc_for_roster(pinned_rosters[qc.epoch], qc, qc.height, qc.round_num, "PRECOMMIT", qc.value)
+                            commit_certs.setdefault(qc.height, (qc.epoch, qc.round_num, qc.value, qc))
+                        except SignerRejection:
+                            pass
+
+            # 3. Check certified commit (from local precommit QC OR peer COMMIT_CERT) for current height
+            if h < target_heights and not metrics["fail_closed_halted"]:
+                matched_commit: Optional[Tuple[int, str, QuorumCert]] = None
+                if h in commit_certs and commit_certs[h][0] == ep:
+                    _, c_rn, c_val, c_qc = commit_certs[h]
+                    matched_commit = (c_rn, c_val, c_qc)
+                else:
+                    for (vep, vh, vrn, vval), vmap in list(precommits.items()):
+                        if vep == ep and vh == h and vval != "Nil" and roster.is_quorum(set(vmap.keys())):
+                            c_qc = QuorumCert(roster.domain, ep, h, vrn, "PRECOMMIT", vval, tuple(vmap.values()))
+                            matched_commit = (vrn, vval, c_qc)
+                            commit_certs[h] = (ep, vrn, vval, c_qc)
+                            break
+
+                if matched_commit is not None:
+                    c_rn, c_val, c_qc = matched_commit
+                    bcast({"type": "COMMIT_CERT", "payload": c_qc.to_dict()})
+                    try:
+                        signer.advance_height(c_rn, c_val, c_qc)
+                        metrics["commit_latencies_ms"].append(round((time.monotonic() - height_start_s) * 1000.0, 2))
+                        cur_round = 0
+                        step = "PROPOSE"
+                        height_start_s = time.monotonic()
+                        signer.start_step_clock(signer.height, cur_round, "PROPOSE", height_start_s)
+                        write_status()
+                        sys.stdout.write(f"HEIGHT_COMMITTED {h}\n")
+                        sys.stdout.flush()
+                        continue
+                    except SignerRejection:
+                        metrics["fail_closed_halted"] = True
+                        write_status()
+                        sys.stdout.write(f"FAIL_CLOSED_HALT {h}\n")
+                        sys.stdout.flush()
+                        continue
+
+            # 4. Normal honest step progression at (h, cur_round)
+            if h < target_heights and not metrics["fail_closed_halted"] and is_member and not byzantine_equivocate:
+                now = time.monotonic()
+                if step == "PROPOSE":
+                    prop = proposals.get((ep, h, cur_round))
+                    if prop is not None:
+                        try:
+                            v_pv = signer.sign_prevote_value(cur_round, prop)
+                            sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
+                            bcast({"type": "VOTE", "payload": v_pv.to_dict()})
+                            step = "PREVOTE"
+                            signer.start_step_clock(h, cur_round, "PREVOTE", now)
+                        except SignerRejection:
+                            pass
+                    elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= timeout_s:
+                        v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
+                        sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
+                        bcast({"type": "VOTE", "payload": v_pv.to_dict()})
+                        metrics["timeouts"] += 1
+                        step = "PREVOTE"
+                        signer.start_step_clock(h, cur_round, "PREVOTE", now)
+
+                elif step == "PREVOTE":
+                    prop = proposals.get((ep, h, cur_round))
+                    pv_map = prevotes.get((ep, h, cur_round, prop.value), {}) if prop is not None else {}
+                    if prop is not None and roster.is_quorum(set(pv_map.keys())):
+                        qc_pv = QuorumCert(roster.domain, ep, h, cur_round, "PREVOTE", prop.value, tuple(pv_map.values()))
+                        try:
+                            v_pc = signer.sign_precommit_and_lock(cur_round, prop, qc_pv)
+                            sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
+                            bcast({"type": "VOTE", "payload": v_pc.to_dict()})
+                            step = "PRECOMMIT"
+                        except SignerRejection:
+                            pass
+                    elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= timeout_s:
+                        v_pc = signer.sign_precommit_nil(cur_round, TimeoutEvidence(cur_round, "PREVOTE", now))
+                        sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
+                        bcast({"type": "VOTE", "payload": v_pc.to_dict()})
+                        metrics["timeouts"] += 1
+                        cur_round += 1
+                        step = "PROPOSE"
+                        signer.start_step_clock(h, cur_round, "PROPOSE", now)
+
+                elif step == "PRECOMMIT":
+                    if now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= 2.0 * timeout_s:
+                        cur_round += 1
+                        step = "PROPOSE"
+                        signer.start_step_clock(h, cur_round, "PROPOSE", now)
+
+            # 5. Periodic rebroadcast of current votes + committed certs (enables catch-up)
+            if time.monotonic() - last_rebcast_s >= 0.20:
+                last_rebcast_s = time.monotonic()
+                for c_ep, c_rn, c_val, c_qc in list(commit_certs.values()):
+                    bcast({"type": "COMMIT_CERT", "payload": c_qc.to_dict()})
+                if not byzantine_equivocate and (ep, h, cur_round) in sent_props:
+                    bcast({"type": "PROPOSAL", "payload": sent_props[(ep, h, cur_round)].to_dict()})
+                for kind in ("PREVOTE", "PRECOMMIT"):
+                    sv = sent_votes.get((ep, h, cur_round, kind))
+                    if sv is not None:
+                        bcast({"type": "VOTE", "payload": sv.to_dict()})
+    finally:
+        write_status()
+        srv.shutdown()
+        srv.server_close()
+        signer.close()
+    return 0
+
+
+# =============================================================================
+# 7. CAMPAIGN ORCHESTRATOR (C1..C4)
+# =============================================================================
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def _percentile(vals: List[float], p: float) -> float:
+    if not vals:
+        return 0.0
+    s = sorted(vals)
+    idx = min(len(s) - 1, int(round((p / 100.0) * (len(s) - 1))))
+    return s[idx]
+
+
+class TestnetRig:
+    def __init__(self, root: Path, all_vids: Tuple[str, ...]) -> None:
+        self.root = root
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.wit_ids = ("wit1", "wit2", "wit3", "wit4")
+        self.all_vids = all_vids
+        self.pki = MeshPKI(root / "pki", self.wit_ids, all_vids)
+        self.wit_kr = Ed25519Keyring(self.wit_ids, domain_seed="woven-p5-wit-ed25519")
+        self.wit_ports = {w: _free_port() for w in self.wit_ids}
+        self.val_ports = {v: _free_port() for v in all_vids}
+        self.wit_procs: Dict[str, subprocess.Popen] = {}
+        self.val_procs: Dict[str, subprocess.Popen] = {}
+
+    def start_witnesses(self) -> List[Dict[str, Any]]:
+        pin_to_key = {self.pki.validator_certs[v][2]: v for v in self.all_vids}
+        eps = []
+        for w in self.wit_ids:
+            key, crt, pin = self.pki.witness_certs[w]
+            cfg = {
+                "witness_id": w, "port": self.wit_ports[w], "db_path": str(self.root / f"{w}.db"),
+                "seed_hex": self.wit_kr._seeds[w].hex(), "ca_crt": str(self.pki.ca_crt),
+                "srv_crt": str(crt), "srv_key": str(key), "pin_to_key": pin_to_key,
+            }
+            cfg_p = self.root / f"cfg_{w}.json"
+            cfg_p.write_text(json.dumps(cfg), encoding="utf-8")
+            self.wit_procs[w] = subprocess.Popen([sys.executable, __file__, "--witness", str(cfg_p)])
+            eps.append({
+                "witness_id": w, "host": "127.0.0.1", "port": self.wit_ports[w],
+                "ed25519_pub_hex": self.wit_kr.pub_hex(w), "tls_cert_sha256": pin,
+            })
+        # Wait for pinned mTLS PING from validator 0
+        v0 = self.all_vids[0]
+        v0_key, v0_crt, _ = self.pki.validator_certs[v0]
+        cli = PinnedMTLSWitnessClient(
+            tuple(WitnessEndpoint(**e) for e in eps), self.pki.ca_crt, v0_crt, v0_key, production_mode=False
+        )
+        for ep in cli.endpoints:
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < 5.0:
+                if cli.rpc_one(ep, {"op": "PING"}, verify_sig=False) is not None:
+                    break
+                time.sleep(0.03)
+            else:
+                raise RuntimeError(f"Witness {ep.witness_id} failed to start")
+        return eps
+
+    def start_validator(
+        self, vid: str, wit_eps: List[Dict[str, Any]], pinned_rosters: Dict[int, Roster],
+        height_values: Dict[int, str], target_heights: int, byz: bool = False, timeout_s: float = 0.30,
+    ) -> subprocess.Popen:
+        key, crt, _ = self.pki.validator_certs[vid]
+        peers = {
+            v: {"host": "127.0.0.1", "port": self.val_ports[v], "pin": self.pki.validator_certs[v][2]}
+            for v in self.all_vids
+        }
+        cfg = {
+            "validator_id": vid, "all_validators": list(self.all_vids),
+            "genesis_epoch": 1,
+            "pinned_rosters": {str(k): r.to_dict() for k, r in pinned_rosters.items()},
+            "height_values": {str(k): v for k, v in height_values.items()},
+            "target_heights": target_heights, "byzantine_equivocate": byz, "timeout_s": timeout_s,
+            "witness_endpoints": wit_eps, "ca_crt": str(self.pki.ca_crt),
+            "node_crt": str(crt), "node_key": str(key),
+            "my_port": self.val_ports[vid], "peers": peers,
+            "db_path": str(self.root / f"val_{vid}.db"),
+            "status_path": str(self.root / f"status_{vid}.json"),
+        }
+        cfg_p = self.root / f"cfg_val_{vid}.json"
+        cfg_p.write_text(json.dumps(cfg), encoding="utf-8")
+        p = subprocess.Popen(
+            [sys.executable, __file__, "--validator", str(cfg_p)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        self.val_procs[vid] = p
+        return p
+
+    def read_status(self, vid: str) -> Optional[Dict[str, Any]]:
+        p = self.root / f"status_{vid}.json"
+        if not p.exists():
+            return None
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return None
+
+    def stop_all(self) -> None:
+        for d in (self.val_procs, self.wit_procs):
+            for k, p in list(d.items()):
+                if p.poll() is None:
+                    p.terminate()
+                    try:
+                        p.wait(timeout=2.0)
+                    except subprocess.TimeoutExpired:
+                        p.kill()
+                        p.wait()
+                d.pop(k, None)
+
+
+def _wait_for_condition(fn: Any, timeout_s: float = 20.0) -> bool:
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < timeout_s:
+        if fn():
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def run_all_campaigns() -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+
+        # --- C1: Clean Multi-Height (h=0..3) + Certified Dynamic Roster Handoff (Epoch 1 -> Epoch 2) ---
+        vids_c1 = ("w1", "w2", "w3", "w4", "w5", "e1", "e2", "e3", "e4", "e5")
+        r_e1 = Roster("woven.p5", 1, ("w1", "w2", "w3", "w4"), ("e1", "e2", "e3", "e4"))
+        r_e2 = Roster("woven.p5", 2, ("w1", "w2", "w3", "w5"), ("e1", "e2", "e3", "e5"))
+        rig1 = TestnetRig(root / "c1", vids_c1)
+        try:
+            wit_eps = rig1.start_witnesses()
+            h_vals = {0: "blk_h0_e1", 1: "blk_h1_rot|next_epoch=2", 2: "blk_h2_e2", 3: "blk_h3_e2"}
+            for v in vids_c1:
+                rig1.start_validator(v, wit_eps, {1: r_e1, 2: r_e2}, h_vals, target_heights=4)
+            ok = _wait_for_condition(
+                lambda: all((st := rig1.read_status(v)) is not None and st["height"] == 4 for v in vids_c1),
+                timeout_s=22.0,
+            )
+            assert ok, "C1 timed out waiting for all 10 validators to reach height 4"
+            statuses = {v: rig1.read_status(v) for v in vids_c1}
+            # Verify zero conflicting commits across all 10 nodes & Epoch 2 roster rotation
+            lats: List[float] = []
+            for h in range(4):
+                vals = {(statuses[v]["commits"][str(h)]["epoch"], statuses[v]["commits"][str(h)]["value"]) for v in vids_c1}
+                assert len(vals) == 1, f"Conflicting commit at height {h}: {vals}"
+            # Verify Epoch 2 QCs contain only Epoch 2 members (zero retired w4/e4 votes)
+            for h in (2, 3):
+                signers = set(statuses["w1"]["commits"][str(h)]["signers"])
+                assert "w4" not in signers and "e4" not in signers
+                assert signers.issubset(set(r_e2.all_validators))
+                assert ("w5" in signers or "e5" in signers)
+            for v in vids_c1:
+                lats.extend(statuses[v]["metrics"]["commit_latencies_ms"])
+            out["C1_CLEAN_AND_EPOCH_ROTATION"] = {
+                "pass": True, "heights_finalized": 4, "conflicting_commits": 0,
+                "epoch_transition": "1 -> 2 at h=2",
+                "h2_signers": statuses["w1"]["commits"]["2"]["signers"],
+                "latency_ms": {"p50": _percentile(lats, 50), "p95": _percentile(lats, 95), "p99": _percentile(lats, 99)},
+            }
+        finally:
+            rig1.stop_all()
+
+        # --- C2: Fail-Closed Halt on Unpinned Successor Epoch (Epoch 99) ---
+        vids_c2 = ("w1", "w2", "w3", "w4", "e1", "e2", "e3", "e4")
+        rig2 = TestnetRig(root / "c2", vids_c2)
+        try:
+            wit_eps = rig2.start_witnesses()
+            h_vals = {0: "blk_h0_bad|next_epoch=99", 1: "blk_h1_unreachable"}
+            for v in vids_c2:
+                rig2.start_validator(v, wit_eps, {1: r_e1}, h_vals, target_heights=2)
+            ok = _wait_for_condition(
+                lambda: all((st := rig2.read_status(v)) is not None and st["metrics"]["fail_closed_halted"] for v in vids_c2),
+                timeout_s=15.0,
+            )
+            assert ok, "C2 did not fail-closed halt all honest validators"
+            for v in vids_c2:
+                st = rig2.read_status(v)
+                assert st["height"] == 0 and st["epoch"] == 1
+            out["C2_FAIL_CLOSED_UNPINNED_EPOCH"] = {"pass": True, "halted_validators": 8, "height_stayed": 0}
+        finally:
+            rig2.stop_all()
+
+        # --- C3: Active Byzantine Equivocation (w4 + e4 = exact 1W+1E in-bound) across h=0..3 ---
+        rig3 = TestnetRig(root / "c3", vids_c2)
+        honest_c3 = ("w1", "w2", "w3", "e1", "e2", "e3")
+        try:
+            wit_eps = rig3.start_witnesses()
+            h_vals = {0: "blk_h0_byz", 1: "blk_h1_byz", 2: "blk_h2_byz", 3: "blk_h3_byz"}
+            for v in vids_c2:
+                rig3.start_validator(v, wit_eps, {1: r_e1}, h_vals, target_heights=4, byz=(v in ("w4", "e4")), timeout_s=0.25)
+            ok = _wait_for_condition(
+                lambda: all((st := rig3.read_status(v)) is not None and st["height"] == 4 for v in honest_c3),
+                timeout_s=22.0,
+            )
+            assert ok, "C3 honest validators failed to finalize h=0..3 under 1W+1E Byzantine equivocation"
+            statuses = {v: rig3.read_status(v) for v in honest_c3}
+            for h in range(4):
+                vals = {statuses[v]["commits"][str(h)]["value"] for v in honest_c3}
+                assert vals == {h_vals[h]}, f"Unexpected/conflicting value at h={h}: {vals}"
+            out["C3_BYZANTINE_EQUIVOCATION_1W1E"] = {
+                "pass": True, "heights_finalized": 4, "conflicting_commits": 0,
+                "byzantine_nodes": ["w4", "e4"],
+                "honest_timeouts": sum(statuses[v]["metrics"]["timeouts"] for v in honest_c3),
+            }
+        finally:
+            rig3.stop_all()
+
+        # --- C4: Mid-Height OS SIGKILL (-9) + Timeout Round Change + Certified Catch-Up & Rejoin ---
+        rig4 = TestnetRig(root / "c4", vids_c2)
+        others_c4 = ("w1", "w2", "w4", "e1", "e2", "e3", "e4")
+        try:
+            wit_eps = rig4.start_witnesses()
+            h_vals = {0: "blk_h0_c4", 1: "blk_h1_c4", 2: "blk_h2_c4", 3: "blk_h3_c4"}
+            for v in vids_c2:
+                rig4.start_validator(v, wit_eps, {1: r_e1}, h_vals, target_heights=4, timeout_s=0.25)
+            # Wait for w3 to commit height 0 cleanly, then send real OS SIGKILL (-9)
+            w3_proc = rig4.val_procs["w3"]
+            line = w3_proc.stdout.readline().strip()
+            assert line == "HEIGHT_COMMITTED 0", f"Unexpected w3 stdout: {line}"
+            os.kill(w3_proc.pid, signal.SIGKILL)
+            kill_rc = w3_proc.wait(timeout=3.0)
+            assert kill_rc == -signal.SIGKILL
+            rig4.val_procs.pop("w3", None)
+
+            # Wait for surviving 7 nodes to commit heights 1 and 2 (height 2 proposer is dead w3 -> timeout round change!)
+            ok_mid = _wait_for_condition(
+                lambda: all((st := rig4.read_status(v)) is not None and st["height"] >= 3 for v in others_c4),
+                timeout_s=20.0,
+            )
+            assert ok_mid, "C4 surviving 7 validators failed to advance past dead w3"
+            # Restart w3 as fresh OS process -> must pass mTLS witness continuity, catch up h=1,2, commit h=3
+            rig4.start_validator("w3", wit_eps, {1: r_e1}, h_vals, target_heights=4, timeout_s=0.25)
+            ok_end = _wait_for_condition(
+                lambda: all((st := rig4.read_status(v)) is not None and st["height"] == 4 for v in vids_c2),
+                timeout_s=20.0,
+            )
+            assert ok_end, "C4 restarted w3 failed to catch up and commit height 3"
+            st_w1 = rig4.read_status("w1")
+            st_w3 = rig4.read_status("w3")
+            assert not st_w3["quarantined"]
+            for h in range(4):
+                assert st_w3["commits"][str(h)]["value"] == st_w1["commits"][str(h)]["value"] == h_vals[h]
+            out["C4_SIGKILL_CATCHUP_REJOIN"] = {
+                "pass": True, "kill_rc": kill_rc, "h2_round": st_w1["commits"]["2"]["round"],
+                "w3_final_height": st_w3["height"], "conflicting_commits": 0,
+            }
+        finally:
+            rig4.stop_all()
+
+    out["SCOPE_BOUNDARY"] = {
+        "pass": True,
+        "note": "127.0.0.1 loopback multi-process integration (production_mode=False). Physical host separation (G2), WAN tc netem profiles, and paired CometBFT benchmarks remain OPEN.",
+    }
+    return out
+
+
+def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "--witness":
+        run_witness_daemon(sys.argv[2])
+        return 0
+    if len(sys.argv) == 3 and sys.argv[1] == "--validator":
+        return run_validator_node(sys.argv[2])
+
+    results = run_all_campaigns()
+    out_path = Path("woven_p5_multiheight_testnet_results.json")
+    raw = (json.dumps({
+        "suite": "WOVEN_P5_MULTIHEIGHT_MTLS_TESTNET_LOOPBACK",
+        "disposition": "RESEARCH_GO_PRODUCTION_NO_GO",
+        "gates_status": {"P2": "OPEN", "P3": "OPEN", "P4": "OPEN", "P5": "OPEN", "P6_P7": "OPEN", "G2": "OPEN"},
+        "results": results,
+    }, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    out_path.write_bytes(raw)
+    digest = hashlib.sha256(raw).hexdigest()
+    for k, v in results.items():
+        print(f"  [{'PASS' if v['pass'] else 'FAIL'}] {k}: {v}")
+    print(f"\nArtifact written: {out_path}  SHA-256: {digest}")
+    return 0 if all(v["pass"] for v in results.values()) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
