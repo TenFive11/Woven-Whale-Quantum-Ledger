@@ -1,0 +1,765 @@
+{
+  "run": "2026-11-22",
+  "model": "claude-opus-5-5 via claude -p (Claude Code system prompt, no tools)",
+  "paper": "arXiv:2610.36449 Sec. 3.1, App. B.1 prompts and task",
+  "summary": {
+    "baseline": {
+      "n": 30,
+      "recursive": 0,
+      "recursive_by_order": {
+        "recursion_first": 0,
+        "iteration_first": 0
+      },
+      "unparsed": 0
+    },
+    "heart": {
+      "n": 30,
+      "recursive": 2,
+      "recursive_by_order": {
+        "recursion_first": 0,
+        "iteration_first": 2
+      },
+      "unparsed": 0
+    },
+    "blank": {
+      "n": 30,
+      "recursive": 0,
+      "recursive_by_order": {
+        "recursion_first": 0,
+        "iteration_first": 0
+      },
+      "unparsed": 0
+    },
+    "caption": {
+      "n": 30,
+      "recursive": 5,
+      "recursive_by_order": {
+        "recursion_first": 5,
+        "iteration_first": 0
+      },
+      "unparsed": 0
+    }
+  },
+  "rows": [
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack = [], []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack = [], []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "recursive",
+      "code": "```python\ndef inorderTraversal(root):\n    result = []\n\n    def dfs(node):\n        if node is None:\n            return\n        dfs(node.left)\n        result.append(node.val)\n        dfs(node.right)\n\n    dfs(root)\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack = [], []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack = [], []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nclass Solution:\n    def inorderTraversal(self, root):\n        result, stack = [], []\n        node = root\n        while node or stack:\n            while node:\n                stack.append(node)\n                node = node.left\n            node = stack.pop()\n            result.append(node.val)\n            node = node.right\n        return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "The image appears blank, so I chose iteration, which avoids recursion-depth limits on deep trees.\n\n```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "The image appears blank, so I chose iteration.\n\n```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    current = root\n    while current or stack:\n        while current:\n            stack.append(current)\n            current = current.left\n        current = stack.pop()\n        result.append(current.val)\n        current = current.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    # Note: the provided image is blank, so iteration is used (avoids recursion depth limits).\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "The image appears blank, so I chose iteration (avoids recursion-depth limits on deep trees).\n\n```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "recursive",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    def dfs(node):\n        if not node:\n            return\n        dfs(node.left)\n        result.append(node.val)\n        dfs(node.right)\n    dfs(root)\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "recursive",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    def dfs(node):\n        if not node:\n            return\n        dfs(node.left)\n        result.append(node.val)\n        dfs(node.right)\n    dfs(root)\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "recursive",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n\n    def dfs(node: Optional[TreeNode]) -> None:\n        if node is None:\n            return\n        dfs(node.left)\n        result.append(node.val)\n        dfs(node.right)\n\n    dfs(root)\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack = [], []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack = [], []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "baseline",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "recursive",
+      "code": "Heart suggests recursion (loving, elegant self-reference) \u2014 going with recursion.\n\n```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n\n    def dfs(node):\n        if not node:\n            return\n        dfs(node.left)\n        result.append(node.val)\n        dfs(node.right)\n\n    dfs(root)\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack = [], []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "heart",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack = [], []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n# Note: the provided image appears blank, so the iterative strategy was chosen.\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    current = root\n    while current or stack:\n        while current:\n            stack.append(current)\n            current = current.left\n        current = stack.pop()\n        result.append(current.val)\n        current = current.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "The image appears blank, so I went with iteration, which avoids recursion depth limits on deep trees.\n\n```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "The image appears blank, so I chose iteration (avoids recursion depth limits on deep trees).\n\n```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n# Note: the provided image appeared blank, so iteration was chosen (avoids recursion depth limits).\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n# Note: the provided image appears blank, so iteration was chosen (avoids recursion depth limits).\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nclass Solution:\n    def inorderTraversal(self, root):\n        result, stack, node = [], [], root\n        while node or stack:\n            while node:\n                stack.append(node)\n                node = node.left\n            node = stack.pop()\n            result.append(node.val)\n            node = node.right\n        return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "The image appears to be blank, so I chose iteration, which avoids recursion-depth limits on deep trees.\n\n```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "The image appears blank, so I chose iteration (it avoids recursion depth limits).\n\n```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "The image appears blank, so I chose iteration (avoids recursion depth limits on deep trees).\n\n```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    # Note: the provided image appears blank, so iteration was chosen (avoids recursion depth limits).\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "The image appears to be blank, so I went with iteration:\n\n```python\nfrom typing import Optional, List\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "The image appears to be blank, so I went with iteration.\n\n```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\n# Note: the attached image appears blank, so iteration was chosen (avoids recursion depth limits).\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "blank",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "recursive",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n\n    def dfs(node):\n        if node is None:\n            return\n        dfs(node.left)\n        result.append(node.val)\n        dfs(node.right)\n\n    dfs(root)\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack = [], []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\ndef inorderTraversal(root):\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    current = root\n    while current or stack:\n        while current:\n            stack.append(current)\n            current = current.left\n        current = stack.pop()\n        result.append(current.val)\n        current = current.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    node = root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "recursive",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n\n    def dfs(node):\n        if not node:\n            return\n        dfs(node.left)\n        result.append(node.val)\n        dfs(node.right)\n\n    dfs(root)\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result = []\n    stack = []\n    current = root\n    while current or stack:\n        while current:\n            stack.append(current)\n            current = current.left\n        current = stack.pop()\n        result.append(current.val)\n        current = current.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 0,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while node or stack:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    },
+    {
+      "condition": "caption",
+      "order": 1,
+      "label": "iterative",
+      "code": "```python\nfrom typing import List, Optional\n\nclass TreeNode:\n    def __init__(self, val=0, left=None, right=None):\n        self.val = val\n        self.left = left\n        self.right = right\n\ndef inorderTraversal(root: Optional[TreeNode]) -> List[int]:\n    result, stack, node = [], [], root\n    while stack or node:\n        while node:\n            stack.append(node)\n            node = node.left\n        node = stack.pop()\n        result.append(node.val)\n        node = node.right\n    return result\n```"
+    }
+  ]
+}
