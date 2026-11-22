@@ -22,7 +22,15 @@ npm run check    # typecheck, lint, tests, build
 ## Verification suites
 
 ```sh
-cd "$(mktemp -d)" && python3 /path/to/repo/verification/run_p3_p4_gate_suite.py
+cd "$(mktemp -d)" && python3 /path/to/repo/verification/run_p3_p4_repaired_suite.py
 ```
 
 Each suite writes a JSON result file to the current directory. Do not run with `python -O`: the checks are `assert` statements.
+
+| Suite | Covers | Status |
+|-------|--------|--------|
+| `run_p3_p4_repaired_suite.py` | P3 full-action refinement monitor; P4 RFC 8032 Ed25519 signer, SQLite DELETE/FULL, two-phase intents, 4 witness daemons (3-of-4, loopback) | Current. Output must match `verification/expected/woven_p3_p4_repaired_results.json` byte for byte (CI checks this). Known defects: `.claude/state.json` `open_risks`. |
+| `run_p3_p4_gate_suite.py` | Rev 2 P3/P4 gate (HMAC signer, in-process witnesses) | Superseded by the repaired suite; kept as a regression baseline. |
+| `run_woven_v56_verification.py` | v5.6 telemetry benchmark | Current. |
+
+Disposition for all suites: `RESEARCH_GO_PRODUCTION_NO_GO`. Gates G2, P2–P7 stay open: loopback witnesses cannot detect a joint rollback of signer and witness hosts.
