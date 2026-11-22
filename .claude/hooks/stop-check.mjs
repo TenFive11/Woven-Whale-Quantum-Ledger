@@ -25,6 +25,7 @@ import {
   TRACE_FILE,
   baseCommit,
   changedFiles,
+  git,
   globToRegExp,
   hashFile,
   isProtectedCheck,
@@ -127,7 +128,19 @@ function main() {
   const problems = tamperProblems(root, changes, loadApprovals(root), base?.slice(0, 12));
   const contract = loadContract(root);
   if (contract?.problems) problems.push(...contract.problems.map((p) => `${CONTRACT_FILE}: ${p}`));
-  if (contract?.doc) problems.push(...scopeProblems(changes, contract.doc));
+  if (contract?.doc) {
+    // Scope is measured from where the task started (contract.base), not from the
+    // branch's merge base, so earlier work on a long-lived branch is not flagged.
+    const taskBase = contract.doc.base;
+    if (taskBase && git(root, ["cat-file", "-e", `${taskBase}^{commit}`]) === null) {
+      problems.push(`${CONTRACT_FILE}: base ${taskBase} is not a commit in this repository`);
+    } else {
+      const scoped = taskBase
+        ? changedFiles(root, taskBase).filter((c) => c.path !== TRACE_FILE)
+        : changes;
+      problems.push(...scopeProblems(scoped, contract.doc));
+    }
+  }
 
   const commands = contract?.doc?.checks ?? DEFAULT_CHECKS;
   const needsChecks = contract?.doc

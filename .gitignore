@@ -20,3 +20,5 @@ woven_*_results.json
 # Claude Code: per-task contract and local traces
 .claude/contract.json
 .claude/traces.jsonl
+# Python bytecode
+__pycache__/
