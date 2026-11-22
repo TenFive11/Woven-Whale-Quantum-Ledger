@@ -80,6 +80,30 @@ class SkipTargetRoundTest(unittest.TestCase):
         self.assertIsNone(m.skip_target_round(0, {9: {"w4", "e4"}, 3: {"w9", "w8"}}, ROSTER))
 
 
+class CertRebroadcastTest(unittest.TestCase):
+    """Rebroadcast only the newest commit certificate each tick; all of them every Nth tick.
+
+    Measured on 2 CPUs (C3): re-sending every certificate every 0.2 s was about half of
+    all mTLS sends, starving the CPU and failing 3 of 10 runs.
+    """
+
+    def test_newest_only_on_ordinary_ticks(self) -> None:
+        self.assertEqual(m.cert_heights_due([0, 1, 2], tick=1, full_every=10), [2])
+        self.assertEqual(m.cert_heights_due([2, 0, 1], tick=7, full_every=10), [2])
+
+    def test_all_heights_on_full_ticks(self) -> None:
+        self.assertEqual(m.cert_heights_due([2, 0, 1], tick=0, full_every=10), [0, 1, 2])
+        self.assertEqual(m.cert_heights_due([0, 1], tick=20, full_every=10), [0, 1])
+
+    def test_no_certificates(self) -> None:
+        self.assertEqual(m.cert_heights_due([], tick=0, full_every=10), [])
+        self.assertEqual(m.cert_heights_due([], tick=3, full_every=10), [])
+
+    def test_rejects_non_positive_period(self) -> None:
+        with self.assertRaises(ValueError):
+            m.cert_heights_due([0], tick=0, full_every=0)
+
+
 class SignerBackoffTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()

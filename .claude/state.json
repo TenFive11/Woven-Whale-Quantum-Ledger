@@ -8,7 +8,7 @@
     "\"Existing check\" means present at the merge base with origin/main: tests added on the current branch may change freely until merged.",
     "Traces record tokens per model, not USD: a rate card in the repo would go stale.",
     "verification/run_p3_p4_repaired_suite.py (Ed25519, multi-process witnesses) supersedes run_p3_p4_gate_suite.py; it reproduces the uploaded results byte for byte (SHA-256 c8bf6bae8bc8...) and CI enforces that against verification/expected/.",
-    "verification/run_p5_multiheight_testnet.py is Drop B plus four listed changes: weak-certificate round skip (> fW Warp or > fE Weft signers), linear timeout backoff (base * (1 + 0.5 r), also enforced by the signer), memoized Ed25519 verification, and harness deadlines scaled by 4 / usable CPUs. Rules are tested by verification/test_p5_liveness.py; CI job p5-testnet gates on exit code (results vary run to run)."
+    "verification/run_p5_multiheight_testnet.py is Drop B plus the seven changes listed in its header: weak-certificate round skip, linear timeout backoff (signer-enforced), memoized verification, CPU-scaled harness deadlines, newest-only commit-certificate rebroadcast (all every 10th tick), diagnostics, and a C1 newcomer check read from durable signed_slots (plus retired members sign 0 epoch-2 votes). Rules are tested by verification/test_p5_liveness.py (16 checks); CI job p5-testnet gates on exit code."
   ],
   "rejected": [
     "Using stop_hook_active to break Stop-hook loops: it lets every second stop through even on red. A per-session block counter (3 attempts) is used instead.",
@@ -16,7 +16,9 @@
     "Comparing TLC models with VIEW on the original spec: it merges states and undercounts (399 vs 963). Compare full -dump outputs with formal/tlc/project_dump.py instead.",
     "Exhaustive TLC on the original WovenP2_Corrected spec at full size: Byzantine message subsets (up to 2^36) make it intractable.",
     "npm ci on the original source archive: its lockfile is out of sync.",
-    "Running Drop B as supplied: constant timeouts with no round synchronisation livelock (C3 honest nodes drifted 39 vs 77 timeouts, never sharing a quorum round), and uncached verification overloads 4 vCPU (C1 never committed h=0). Memoization alone still fails C3."
+    "Running Drop B as supplied: constant timeouts with no round synchronisation livelock (C3 honest nodes drifted 39 vs 77 timeouts, never sharing a quorum round), and uncached verification overloads 4 vCPU (C1 never committed h=0). Memoization alone still fails C3.",
+    "Per-height catch-up requests for C1 newcomers: measured arrival times showed w5/e5 reach each height within ~0.1 s of incumbents; the failure was the order-dependent QC-membership assertion, not lag.",
+    "Rebroadcasting every commit certificate every 0.2 s tick: about half of all mTLS sends, growing per height; on 2 CPUs C3 failed 3/10 with honest nodes in lockstep but starved. Newest-only plus a full set every 10th tick: 0/10."
   ],
   "open_risks": [
     "Regimes 1 and 2 are exhaustively proven only for MaxRound <= 1; the MaxRound = 2 Lean runs stopped at 30 min with no violation and states still queued.",
