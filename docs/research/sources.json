@@ -28,5 +28,15 @@
     "title": "Social post: '300 agents, one graph, and a loop that edits the loop' (Sep 5)",
     "url": "",
     "kind": "post"
+  },
+  "arxiv:2610.36449": {
+    "title": "A Heart Means Recursion: Exploring Visual Meaning and Communication in VLMs (Tartaglini et al., Google DeepMind, 2026)",
+    "url": "https://arxiv.org/abs/2610.36449",
+    "kind": "paper"
+  },
+  "repo:probe-visual-steering": {
+    "title": "This repo's replication probe, docs/research/probes/visual-steering (2026-11-22, n=30 per condition)",
+    "url": "docs/research/probes/visual-steering/README.md",
+    "kind": "repo"
   }
 }

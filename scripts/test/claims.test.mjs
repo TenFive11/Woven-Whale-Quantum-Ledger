@@ -85,7 +85,7 @@ describe("claims ledger", () => {
     assert.equal(queryClaims(all, {}).length, 2);
   });
 
-  it("the committed ledger is valid and covers all four threads", () => {
+  it("the committed ledger is valid and covers every ingested thread", () => {
     const sources = JSON.parse(readFileSync(path.join(ROOT, "docs/research/sources.json"), "utf8"));
     const { claims, problems } = parseLedger(
       readFileSync(path.join(ROOT, "docs/research/claims.jsonl"), "utf8"),
@@ -97,6 +97,7 @@ describe("claims ledger", () => {
       "loops",
       "nber",
       "swarm-graph",
+      "vlm-steering",
     ]);
   });
 
