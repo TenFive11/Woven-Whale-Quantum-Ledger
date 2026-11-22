@@ -46,7 +46,7 @@ The contract is gitignored and validated on every edit. Delete it when the task 
 
   The gate hands over to the user after 3 attempts (budget exit), or as soon as the same failure repeats (stall exit; digits are ignored when comparing).
 
-- **CI** (`.github/workflows/check.yml`): `npm run check`, the verification suites and the P5 loopback testnet (job `p5-testnet`) on every push. On a PR, editing an existing check fails unless the PR has the `tests-approved` label.
+- **CI** (`.github/workflows/check.yml`): `npm run check`, the verification suites and the P5 loopback testnet (job `p5-testnet`) on every push. On a PR, `protected-checks` (its own PR-only workflow) fails if an existing check was edited, unless the PR has the `tests-approved` label.
 
 ## Review loop
 
