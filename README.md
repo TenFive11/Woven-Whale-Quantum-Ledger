@@ -22,14 +22,15 @@ npm run check    # typecheck, lint, tests, build
 ## Verification suites
 
 ```sh
-cd "$(mktemp -d)" && python3 /path/to/repo/verification/run_p3_p4_repaired_suite.py
+cd "$(mktemp -d)" && python3 /path/to/repo/verification/run_p3_p4_rev3_suite.py
 ```
 
 Each suite writes a JSON result file to the current directory. Do not run with `python -O`: the checks are `assert` statements.
 
 | Suite | Covers | Status |
 |-------|--------|--------|
-| `run_p3_p4_repaired_suite.py` | P3 full-action refinement monitor; P4 RFC 8032 Ed25519 signer, SQLite DELETE/FULL, two-phase intents, 4 witness daemons (3-of-4, loopback) | Current. Output must match `verification/expected/woven_p3_p4_repaired_results.json` byte for byte (CI checks this). Known defects: `.claude/state.json` `open_risks`. |
+| `run_p3_p4_rev3_suite.py` | The repaired suite with P4 defects D1–D5 fixed: signer-owned timeout clock, witness refuses same-seq conflicting writes, attested height advance, retransmit re-broadcast, signed witness ADVANCE. Adds controls D1–D5 (27 in all). | Current. Output must match `verification/expected/woven_p3_p4_rev3_results.json` byte for byte (CI checks this). Regression tests: `test_p4_defects.py` (fail on the verbatim copy). Changes listed in its header. |
+| `run_p3_p4_repaired_suite.py` | P3 full-action refinement monitor; P4 RFC 8032 Ed25519 signer, SQLite DELETE/FULL, two-phase intents, 4 witness daemons (3-of-4, loopback) | Reference: reproduces the uploaded results byte for byte (`verification/expected/woven_p3_p4_repaired_results.json`, CI checks this). Has defects D1–D5, fixed in rev 3. |
 | `run_p3_p4_gate_suite.py` | Rev 2 P3/P4 gate (HMAC signer, in-process witnesses) | Superseded by the repaired suite; kept as a regression baseline. |
 | `run_woven_v56_verification.py` | v5.6 telemetry benchmark | Current. |
 | `run_p5_multiheight_testnet.py` | P5 loopback testnet: 8–10 validator processes + 4 mTLS witnesses; C1 epoch rotation, C2 fail-closed unpinned epoch, C3 1W+1E equivocation, C4 SIGKILL catch-up | Current. Adds round skip and timeout backoff to the supplied Drop B (changes listed in its header; rules tested by `test_p5_liveness.py`). Needs `openssl`. Harness deadlines scale by 4 ÷ usable CPUs (`WOVEN_P5_TIME_SCALE` overrides). |

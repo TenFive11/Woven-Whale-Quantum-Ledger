@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-22",
+  "updated": "2026-11-23",
   "decisions": [
     "Canonical P2 spec is formal/formal_p2_corrected/WovenP2_Core.tla; formal/woven_p2_corrected/WovenP2_Corrected.tla is a looser cross-check (an honest node may precommit a value it did not prevote).",
     "TLC regime checks use the reductions in formal/tlc (MaxAdversary exact; NoDecide and Lean prove-only over-approximations), each validated against the original spec; see formal/tlc/README.md.",
@@ -15,7 +15,8 @@
     "arXiv 2610.36449 (visual symbols steer VLM coding choices; traces deny it) was replicated in this harness on 2026-11-22: claude-opus-5-5 in Claude Code, red heart 2/30 recursive vs 0/30 baseline (p = 0.49), so not present at the paper's +1.0. Probe in docs/research/probes/visual-steering; /harness-review re-runs it after model changes. Gates keep judging behaviour (diffs, tests), never the agent's stated rationale.",
     "CI jobs check and p5-testnet run on pull_request as well as push: as push-only jobs they reported 'skipped' on PR #1, and a skipped required check can satisfy branch protection.",
     "protected-checks is its own pull_request-only workflow (.github/workflows/protected-checks.yml): as a PR-only job inside the push workflow it left a skipped 'protected-checks' run on every push commit next to the real one.",
-    "Lethal-trifecta split: external material is read only by the untrusted-reader agent (Read/Grep/Glob; live-checked 2026-11-22: it reported exactly those tools and could not run a shell). contract-reviewer gives BLOCKING/APPROVE against done_when before a task is reported done. A read-only command allowlist cuts permission prompts; deny rules stay authoritative."
+    "Lethal-trifecta split: external material is read only by the untrusted-reader agent (Read/Grep/Glob; live-checked 2026-11-22: it reported exactly those tools and could not run a shell). contract-reviewer gives BLOCKING/APPROVE against done_when before a task is reported done. A read-only command allowlist cuts permission prompts; deny rules stay authoritative.",
+    "verification/run_p3_p4_rev3_suite.py fixes P4 D1-D5 (signer-owned clock, same-seq equivocation refused, attested advance_height, retransmit broadcast, Ed25519-signed ADVANCE against a validator registry). The repaired suite and its expected output stay as the byte-for-byte reference. Tests: verification/test_p4_defects.py (7, all fail on the verbatim copy 7b0802b); suite controls D1-D5; output in verification/expected/woven_p3_p4_rev3_results.json, compared in CI."
   ],
   "rejected": [
     "Using stop_hook_active to break Stop-hook loops: it lets every second stop through even on red. A per-session block counter (3 attempts) is used instead.",
@@ -30,7 +31,8 @@
     "Editing ledger rows by guessed id: an edit hit the wrong claim (c019 vs c020). Match rows by claim text; the ingest-drop skill now says so.",
     "A 300-agent swarm for this repo: the work is mostly sequential, and the K3 capacity and speed figures are vendor-only.",
     "Banning emoji or symbols in instruction files as a steering defence: arXiv 2610.36449 found text captions of the symbols barely steer (r = -0.05 for Claude Opus 4.7); the effect is visual, not textual.",
-    "Wildcard permission allow rules: each one tried opened a hole the contract-reviewer found. 'node --test *' and 'npm test *' run arbitrary code; 'git diff|log *' accepts --output=<file>; 'npm run <script> *' lets npm read --script-shell/--prefix first. Exact commands only; tested."
+    "Wildcard permission allow rules: each one tried opened a hole the contract-reviewer found. 'node --test *' and 'npm test *' run arbitrary code; 'git diff|log *' accepts --output=<file>; 'npm run <script> *' lets npm read --script-shell/--prefix first. Exact commands only; tested.",
+    "Timeout check as clock() - start < duration: floating point gives 100.05 - 100.0 < 0.05, so an exactly elapsed timeout was refused. Compare clock() < start + duration instead."
   ],
   "open_risks": [
     "Regimes 1 and 2 are exhaustively proven only for MaxRound <= 1; the MaxRound = 2 Lean runs stopped at 30 min with no violation and states still queued.",
@@ -38,18 +40,14 @@
     "Dev-only moderate advisory in minimatch via typescript-eslint, fixed in 8.73.0 (not yet two weeks old).",
     "Branch protection on main is not configured: private repos on GitHub Free cannot enable it; until the user upgrades, CI on PR #1 is advisory, not a merge gate.",
     "The Bash secrets guard matches file names in commands; a command can still read a secret indirectly (for example grep -r over the tree). Keep real secrets out of the checkout.",
-    "P4 D1 (confirmed by probe): TimeoutEvidence is not authenticated. Both the round start (start_round_clock) and the observation time are caller-supplied, so any caller can claim a timeout and get a Nil prevote/precommit signed. The signer must read time.monotonic() itself.",
-    "P4 D2 (confirmed): a witness accepts a second ADVANCE with the same (height, seq) but a different lock and signs a receipt for it. Only strict regression is refused; equal-seq writes must be idempotent (identical payload) or rejected.",
-    "P4 D3 (confirmed): a signer for height >= 2 can never leave quarantine. Witness continuity requires the witness height to equal the new height, and signed_slots.seq is global, so per-height rows never start at 1. The suite only exercises height 1.",
-    "P4 D4 (confirmed): after a crash between commit and broadcast, the retransmit path returns the stored vote but never broadcasts it (liveness, not safety). NC11 asserts only the returned value.",
-    "P4 D5 (confirmed): witness daemons accept ADVANCE from any local process with no client authentication, so any process can push a key's watermark ahead and force quarantine (DoS). Mutual auth (pinned mTLS) is claimed by a second suite whose source was not provided.",
     "P4 Ed25519 is pure Python and not constant-time (variable-time scalar multiplication): fine for research vectors, not for production keys.",
     "woven_p3_p4_sigkill_mtls_results.json (suite WOVEN_P3_P4_SIGKILL_PINNED_MTLS) cannot be reproduced: its source script was not provided.",
     "Drop B still carries D1 (timeout evidence is a caller-supplied number; the node passes time.monotonic but the signer does not read the clock) and D2 (witness accepts same (height, seq) with a different lock). Its TLS minimum is 1.2, not the claimed pinned 1.3, and C3's Byzantine nodes send conflicting votes only, never proposals.",
     "P5 evidence is loopback only (127.0.0.1, production_mode=False): wide-area tc netem profiles, CometBFT comparison and physically separate witness hosts (G2) remain open.",
     "The 3,816-obligation TLAPS ledger (formal_p2_loom/*, WovenP2_MultiHeightEpoch.tla, WovenP2_UnfoldedRefinement.tla and their tlapm logs) is not in the repo and could not be verified; the files present have different hashes from the ledger. Drop A cannot run without them, and TLAPS is not installed.",
     "Shipping gap (NBER w35275 weak-link pattern, measured here 2026-11-22): 12 commits / 16,629 lines on the feature branch, 0 on main, no PR or human review. Review is the binding constraint, not code.",
-    "Attached images (screenshots) can steer choices that have several valid answers without showing in the rationale. Not measurable here for this model (2/30), but model-specific: re-measure on upgrade. Decide such choices by spec and tests, not taste."
+    "Attached images (screenshots) can steer choices that have several valid answers without showing in the rationale. Not measurable here for this model (2/30), but model-specific: re-measure on upgrade. Decide such choices by spec and tests, not taste.",
+    "Rev 3 D5 trusts a local validator_registry.json written by the harness; production needs the registry pinned per epoch from the roster, and pinned mTLS between signer and witness."
   ],
   "next": [
     "PR #1 (claude/superpowers-workflow-install-jfz2iv -> main) is open for human review. After the GitHub plan upgrade, enable branch protection on main: require a PR with 1 approval and the check, p5-testnet and protected-checks jobs; no force pushes or deletions.",
