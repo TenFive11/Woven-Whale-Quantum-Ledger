@@ -75,12 +75,13 @@
     },
     "P3_REFINEMENT_ACTION_COVERAGE": {
       "counts": {
+        "ADVANCE_HEIGHT": 1,
         "CRASH_QUARANTINE": 1,
-        "PRECOMMIT_LOCK": 3,
+        "PRECOMMIT_LOCK": 4,
         "PRECOMMIT_NIL": 1,
         "PREVOTE_NIL": 3,
-        "PREVOTE_VALUE": 3,
-        "RESUME_INCOMPLETE_HEIGHT": 5,
+        "PREVOTE_VALUE": 4,
+        "RESUME_INCOMPLETE_HEIGHT": 6,
         "STUTTER": 12
       },
       "pass": true
