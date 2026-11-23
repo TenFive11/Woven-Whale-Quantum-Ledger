@@ -7,6 +7,7 @@ Using consensus mechanisms and formulas to ‘weave’ a ‘tapestry/cloth’ of
 |------|----------|
 | `src/` | Lock desk app (TanStack Start + React + Tailwind): P2/P4 signer-state checker and quorum scans |
 | `formal/` | TLA+ models of the P2 dual-axis (Warp × Weft) lock-transfer protocol |
+| `docs/research/` | Research notes, the claims ledger, and `rule-of-five-and-unasking.md`: formulas, proofs, model-checking results and models for capping attempts and for withdrawing ("unasking") a question |
 | `verification/` | Stdlib-only Python suites (v5.6 telemetry benchmark, P3/P4 gate suite) |
 
 ## App

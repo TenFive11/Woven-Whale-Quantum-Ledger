@@ -1,0 +1,223 @@
+
+==============================================================================
+A. SEARCH WITH LEARNING (Beta prior, cost c per move, prize S, no discounting)
+==============================================================================
+
+A0. posterior mean  B(a+1,b+k)/B(a,b+k) = a/(a+b+k)   (lgamma, float check)
+   max |lgamma ratio - a/(a+b+k)| over 4 priors, k<60: 3.199e-15
+
+A2. k* = largest number of failures after which one more move is worth making
+    x = a*S/c - a - b ;  weak: k*=floor(x) (move when p_k S >= c) ; strict: k*=ceil(x)-1 (p_k S > c)
+    N* = k*+1 = cap on attempts ; -1 means 'do not start'. DP horizon 5000, exact fractions.
+
+ prior          S/c       x |  k*weak   DP | k*strict   DP | N*weak N*str |    V(0)/c DP  =sum  tie
+ Beta(1,1)        3    1.00 |       1    1 |        0    0 |      2     1 |     0.500000    ok  yes
+ Beta(1,1)        5    3.00 |       3    3 |        2    2 |      4     3 |     1.916667    ok  yes
+ Beta(1,1)        7    5.00 |       5    5 |        4    4 |      6     5 |     3.550000    ok  yes
+ Beta(1,1)       10    8.00 |       8    8 |        7    7 |      9     8 |     6.171032    ok  yes
+ Beta(1,1)       20   18.00 |      18   18 |       17   17 |     19    18 |    15.452260    ok  yes
+ Beta(1,1)       50   48.00 |      48   48 |       47   47 |     49    48 |    44.520795    ok  yes
+ Beta(1,3)        3   -1.00 |      -1   -1 |       -1   -1 |      0     0 |     0.000000    ok   no
+ Beta(1,3)        5    1.00 |       1    1 |        0    0 |      2     1 |     0.250000    ok  yes
+ Beta(1,3)        7    3.00 |       3    3 |        2    2 |      4     3 |     1.150000    ok  yes
+ Beta(1,3)       10    6.00 |       6    6 |        5    5 |      7     6 |     3.013095    ok  yes
+ Beta(1,3)       20   16.00 |      16   16 |       15   15 |     17    16 |    10.856781    ok  yes
+ Beta(1,3)       50   46.00 |      46   46 |       45   45 |     47    46 |    38.062384    ok  yes
+ Beta(3,1)        3    5.00 |       5    5 |        4    4 |      6     5 |     1.517857    ok  yes
+ Beta(3,1)        5   11.00 |      11   11 |       10   10 |     12    11 |     3.505495    ok  yes
+ Beta(3,1)        7   17.00 |      17   17 |       16   16 |     18    17 |     5.502632    ok  yes
+ Beta(3,1)       10   26.00 |      26   26 |       25   25 |     27    26 |     8.501232    ok  yes
+ Beta(3,1)       20   56.00 |      56   56 |       55   55 |     57    56 |    18.500292    ok  yes
+ Beta(3,1)       50  146.00 |     146  146 |      145  145 |    147   146 |    48.500045    ok  yes
+ Beta(1/2,1/2)    3    0.50 |       0    0 |        0    0 |      1     1 |     0.500000    ok   no
+ Beta(1/2,1/2)    5    1.50 |       1    1 |        1    1 |      2     2 |     1.625000    ok   no
+ Beta(1/2,1/2)    7    2.50 |       2    2 |        2    2 |      3     3 |     2.937500    ok   no
+ Beta(1/2,1/2)   10    4.00 |       4    4 |        3    3 |      5     4 |     5.078125    ok  yes
+ Beta(1/2,1/2)   20    9.00 |       9    9 |        8    8 |     10     9 |    12.952118    ok  yes
+ Beta(1/2,1/2)   50   24.00 |      24   24 |       23   23 |     25    24 |    38.772483    ok  yes
+
+A1. Full enumeration of all 2^12 pure stop/continue policies (states k=0..11, forced stop at 12)
+   policies evaluated: 98304 (24 cells x 4096); best value == DP value and optimal caps == [N*strict, N*weak] in every cell: True
+
+A3. S/c for which the cap is exactly five
+    (i)  five ATTEMPTS at most (N*=5, i.e. k*=4):  (a+b+4)/a <= S/c < (a+b+5)/a   [weak]
+    (ii) one more move still worth it after FIVE failures but not six (k*=5, N*=6):  (a+b+5)/a <= S/c < (a+b+6)/a   [weak]
+    strict convention: same intervals with ( lo, hi ] instead of [ lo, hi )
+   Beta(1,1)      N*=5: [6, 7) = [6.0000, 7.0000)   k*=5: [7, 8) = [7.0000, 8.0000)   DP scan (step 1/60, S/c in [1,60]) matches: True
+   Beta(1,3)      N*=5: [8, 9) = [8.0000, 9.0000)   k*=5: [9, 10) = [9.0000, 10.0000)   DP scan (step 1/60, S/c in [1,60]) matches: True
+   Beta(3,1)      N*=5: [8/3, 3) = [2.6667, 3.0000)   k*=5: [3, 10/3) = [3.0000, 3.3333)   DP scan (step 1/60, S/c in [1,60]) matches: True
+   Beta(1/2,1/2)  N*=5: [10, 12) = [10.0000, 12.0000)   k*=5: [12, 14) = [12.0000, 14.0000)   DP scan (step 1/60, S/c in [1,60]) matches: True
+
+A4. Beta(1,1): P(success on next move | five failures)
+   int p(1-p)^5 dp = 1/42,  int (1-p)^5 dp = 1/6,  ratio = 1/7 = 0.142857
+   P(established within n moves) under uniform prior = n/(n+1): n=5 -> 5/6 = 0.8333
+   95% upper bound on p after 5 failures: frequentist 1-0.05^(1/5) = 0.4507; Bayes/uniform 1-0.05^(1/6) = 0.3930
+
+A5. Two parties, both must keep going. Beta(1,1). Counter-example to 'not profitable for EITHER side'
+   A: S/c = 6.5  -> k*_A = 4 (cap 5 attempts). B: S/c = 50.0 -> k*_B = 48 (cap 49).
+   After five failures p = 1/7. Expected net gain of move 6:  A: -1/14 = -0.0714 c   B: 43/7 = +6.1429 c
+   DP continuation value at k=5 (if the party could continue alone):  A: 0.0000   B: 30.8248
+   Ex-ante values, joint cap = min = 5 attempts:  A 3.1333  B 39.3833  sum 42.5167
+   B alone at its own cap 49: 44.5208  (B loses 5.1375 because A stops)
+   Transferable utility: pooled (S_A+S_B)/(c_A+c_B) = 113/4 -> efficient k* = 26, cap 27; pooled value 46.6992 vs 42.5167 at cap 5
+   Best response to the other side's cap n is min(n, own N*) for n=0..59 (exact): True
+   'Either side' IS true when both ratios are below (a+b+5)/a = 7: e.g. A=B=6.5 -> both stop after 5 failures.
+
+A6. Value of a FIXED cap of 5 attempts against the optimal cap (exact, shown as float)
+ prior                    S/c=3           S/c=5           S/c=7          S/c=10          S/c=20          S/c=50
+ Beta(1,1)         +0.217/0.500    +1.883/1.917    +3.550/3.550    +6.050/6.171  +14.383/15.452  +39.383/44.521
+ Beta(1,3)         -1.404/0.000    -0.154/0.250    +1.096/1.150    +2.971/3.013   +9.221/10.857  +27.971/38.062
+ Beta(3,1)         +1.518/1.518    +3.482/3.505    +5.446/5.503    +8.393/8.501  +18.214/18.500  +47.679/48.500
+ Beta(1/2,1/2)     -0.199/0.500    +1.309/1.625    +2.816/2.938    +5.078/5.078  +12.617/12.952  +35.234/38.772
+   (each cell: W(5)/c  /  W(N*)/c ; N* as in A2. W(5) < W(N*) when five is too few or too many.)
+   Never stopping: expected number of moves is E[1/p] = (a+b-1)/(a-1) for a>1 and infinite for a<=1.
+   Beta(3,1), S/c=50: W(5)=47.678571, W(147)=48.500045, W(2000)=48.500001 -> S - 1.5c = 48.5
+   Beta(1,1), S/c=50: W(5)=39.3833, W(49)=44.5208, W(2000)=41.7966, W(20000)=39.5168 (falls like -c*ln n)
+
+A7. Two-point priors (not Beta): posterior mean after k failures is still decreasing; cap by DP vs OSLA
+   p in {1/50,1/2}, P(high)=1/2, S/c=10: p_low*S/c=0.20 -> cap 3; DP==OSLA at all 3000 states: True
+   p in {1/5,1/2}, P(high)=1/2, S/c=10: p_low*S/c=2.00 -> never stops within horizon (p_low*S > c); DP==OSLA at all 3000 states: True
+   p in {1/20,3/10}, P(high)=1/4, S/c=8: p_low*S/c=0.40 -> cap 0; DP==OSLA at all 3000 states: True
+   p in {3/20,3/5}, P(high)=9/10, S/c=6: p_low*S/c=0.90 -> cap 8; DP==OSLA at all 3000 states: True
+
+==============================================================================
+B. NO LEARNING (p known): optimal cap is 0 or unlimited
+==============================================================================
+   W(n) = (pS - c) * (1 - (1-p)^n) / p   -> monotone in n; sign of (pS - c) decides.
+   p=1/5   S/c=3     pS<c: W(n) decreasing over n=0..200, W(5)=-1.3446, W(inf)=S-c/p=-2.0000; moves the horizon-N DP makes, N=1,5,50,500: [0, 0, 0, 0] (discount 0.9: [0, 0, 0, 0])
+   p=1/5   S/c=5     pS=c: W(n) flat       over n=0..200, W(5)=+0.0000, W(inf)=S-c/p=+0.0000; moves the horizon-N DP makes, N=1,5,50,500: [0, 0, 0, 0] (discount 0.9: [0, 0, 0, 0])
+   p=1/5   S/c=7     pS>c: W(n) increasing over n=0..200, W(5)=+1.3446, W(inf)=S-c/p=+2.0000; moves the horizon-N DP makes, N=1,5,50,500: [1, 5, 50, 500] (discount 0.9: [1, 5, 50, 500])
+   p=1/10  S/c=7     pS<c: W(n) decreasing over n=0..200, W(5)=-1.2285, W(inf)=S-c/p=-3.0000; moves the horizon-N DP makes, N=1,5,50,500: [0, 0, 0, 0] (discount 0.9: [0, 0, 0, 0])
+   p=1/2   S/c=3     pS>c: W(n) increasing over n=0..200, W(5)=+0.9688, W(inf)=S-c/p=+1.0000; moves the horizon-N DP makes, N=1,5,50,500: [1, 5, 50, 500] (discount 0.9: [1, 5, 50, 500])
+   p=1/7   S/c=7     pS=c: W(n) flat       over n=0..200, W(5)=+0.0000, W(inf)=S-c/p=+0.0000; moves the horizon-N DP makes, N=1,5,50,500: [0, 0, 0, 0] (discount 0.9: [0, 0, 0, 0])
+   p=1/7   S/c=13/2  pS<c: W(n) decreasing over n=0..200, W(5)=-0.2687, W(inf)=S-c/p=-0.5000; moves the horizon-N DP makes, N=1,5,50,500: [0, 0, 0, 0] (discount 0.9: [0, 0, 0, 0])
+   p=1/7   S/c=8     pS>c: W(n) increasing over n=0..200, W(5)=+0.5373, W(inf)=S-c/p=+1.0000; moves the horizon-N DP makes, N=1,5,50,500: [1, 5, 50, 500] (discount 0.9: [1, 5, 50, 500])
+   B2 (contrast): known p=1/5, S=20, cost of move k+1 = 1.5^k: DP makes 4 moves (= number of k with pS > 1.5^k: 4); finite cap from rising cost, not from learning.
+
+==============================================================================
+C. BARGAINING WITH DELAY (alternating offers, common discount factor delta, complete information)
+==============================================================================
+   Finite-horizon alternating offers by exact backward induction (T rounds, pie = 1).
+   Closed form: proposer share x_T = (1 - (-delta)^T)/(1+delta) -> 1/(1+delta); agreement in round 1.
+   delta=0.5   proposer 1/(1+d)=0.666667 responder d/(1+d)=0.333333 | |x_2000 - 1/(1+d)| = d^2000/(1+d) = 0.00e+00 | grid(1/1000) vs exact x_60: 6.67e-04 (bound 2.0e-03) | immediate agreement at every T: True
+   delta=0.7   proposer 1/(1+d)=0.588235 responder d/(1+d)=0.411765 | |x_2000 - 1/(1+d)| = d^2000/(1+d) = 9.24e-311 | grid(1/1000) vs exact x_60: 1.24e-03 (bound 3.3e-03) | immediate agreement at every T: True
+   delta=0.8   proposer 1/(1+d)=0.555556 responder d/(1+d)=0.444444 | |x_2000 - 1/(1+d)| = d^2000/(1+d) = 8.41e-195 | grid(1/1000) vs exact x_60: 5.55e-04 (bound 5.0e-03) | immediate agreement at every T: True
+   delta=0.9   proposer 1/(1+d)=0.526316 responder d/(1+d)=0.473684 | |x_2000 - 1/(1+d)| = d^2000/(1+d) = 1.61e-92 | grid(1/1000) vs exact x_60: 2.37e-03 (bound 1.0e-02) | immediate agreement at every T: True
+   delta=0.95  proposer 1/(1+d)=0.512821 responder d/(1+d)=0.487179 | |x_2000 - 1/(1+d)| = d^2000/(1+d) = 1.44e-45 | grid(1/1000) vs exact x_60: 1.95e-04 (bound 2.0e-02) | immediate agreement at every T: True
+   delta=0.99  proposer 1/(1+d)=0.502513 responder d/(1+d)=0.497487 | |x_2000 - 1/(1+d)| = d^2000/(1+d) = 9.37e-10 | grid(1/1000) vs exact x_60: 1.56e-03 (bound 1.0e-01) | immediate agreement at every T: True
+
+   Share of the surplus that survives five rounds of delay = delta^5 (exact):
+   delta=0.5   delta^5=0.0312500000  destroyed=0.9688  >=half lost: True   >=90% lost: True   rounds to lose half=  1.00  to lose 90%=  3.32
+   delta=0.7   delta^5=0.1680700000  destroyed=0.8319  >=half lost: True   >=90% lost: False  rounds to lose half=  1.94  to lose 90%=  6.46
+   delta=0.8   delta^5=0.3276800000  destroyed=0.6723  >=half lost: True   >=90% lost: False  rounds to lose half=  3.11  to lose 90%= 10.32
+   delta=0.9   delta^5=0.5904900000  destroyed=0.4095  >=half lost: False  >=90% lost: False  rounds to lose half=  6.58  to lose 90%= 21.85
+   delta=0.95  delta^5=0.7737809375  destroyed=0.2262  >=half lost: False  >=90% lost: False  rounds to lose half= 13.51  to lose 90%= 44.89
+   delta=0.99  delta^5=0.9509900499  destroyed=0.0490  >=half lost: False  >=90% lost: False  rounds to lose half= 68.97  to lose 90%=229.11
+   delta^5 <= 1/2  <=>  delta <= 2^(-1/5)  = 0.8705505633  (exact bisection bracket [0.870550563296, 0.870550563296])
+   delta^5 <= 1/10 <=>  delta <= 10^(-1/5) = 0.6309573445  (exact bisection bracket [0.630957344480, 0.630957344480])
+
+==============================================================================
+D. FIVE AS AN AMOUNT OF EVIDENCE
+==============================================================================
+D1. Smallest run k of agreeing fair-coin outcomes with 2^-k below a level (exact)
+   level 0.05   one-sided: k=5   (2^-4=0.062500 >= level > 2^-5=0.031250)   two-sided (run of either kind, 2*2^-k): k=6
+   level 0.01   one-sided: k=7   (2^-6=0.015625 >= level > 2^-7=0.007812)   two-sided (run of either kind, 2*2^-k): k=8
+   level 0.001  one-sided: k=10  (2^-9=0.001953 >= level > 2^-10=0.000977)   two-sided (run of either kind, 2*2^-k): k=11
+   Sample-of-n coverage of the population median, P(min < median < max) = 1 - 2^(1-n) (enumerated): n=2: 0.5000, n=3: 0.7500, n=4: 0.8750, n=5: 0.9375, n=6: 0.9688, n=7: 0.9844, n=8: 0.9922
+
+D2. Conformal e-value bounded by B = 0.5*sqrt(N+1): least k with B^k >= 1/alpha
+    exact integer test (both sides squared): B^k >= 1/alpha  <=>  (N+1)^k >= 4^k / alpha^2
+   N=79    alpha=1/20    B=4.472136  ln(1/alpha)/ln(B)=2.0000  ceil=2  exact=2   B^1=4.472 < 20 <= B^2=20.000
+   N=79    alpha=1/100   B=4.472136  ln(1/alpha)/ln(B)=3.0745  ceil=4  exact=4   B^3=89.443 < 100 <= B^4=400.000
+   N=79    alpha=1/1000  B=4.472136  ln(1/alpha)/ln(B)=4.6117  ceil=5  exact=5   B^4=400.000 < 1000 <= B^5=1788.854
+   N=1264  alpha=1/20    B=17.783419  ln(1/alpha)/ln(B)=1.0408  ceil=2  exact=2   B^1=17.783 < 20 <= B^2=316.250
+   N=1264  alpha=1/100   B=17.783419  ln(1/alpha)/ln(B)=1.6000  ceil=2  exact=2   B^1=17.783 < 100 <= B^2=316.250
+   N=1264  alpha=1/1000  B=17.783419  ln(1/alpha)/ln(B)=2.4000  ceil=3  exact=3   B^2=316.250 < 1000 <= B^3=5624.006
+   alpha=0.001: k=5 exactly for N in [63, 125]; k=4 for N in [126, 398]; k=3 for N in [399, 3998] (scan N=4..4999; B<=1 for N<=3 so no product can grow)
+
+D3. Wald SPRT, Bernoulli(p0) vs Bernoulli(p1), alpha=beta=0.05, thresholds A=19, B=1/19
+    Wald approximation (ignores overshoot): E1[N] ~ ((1-b)lnA + b lnB)/KL(p1||p0), E0[N] ~ (a lnA + (1-a) lnB)/(-KL(p0||p1))
+    Exact: forward DP over (successes, failures), rational likelihood ratios, 600 steps, rigorous tail bound.
+   (p0,p1)=(0.5,0.8): KL(p1||p0)=0.19274 KL(p0||p1)=0.22314
+      under H1: Wald approx  13.749 | exact E[N] = 15.785400 (+ tail <= 2.7e-25; mass still running after 600 steps 1.2e-27); realised beta = 0.03565
+      under H0: Wald approx  11.876 | exact E[N] = 13.809493 (+ tail <= 9.3e-25; mass still running after 600 steps 1.0e-27); realised alpha = 0.03676
+      shortest decisive runs: 7 successes in a row accept H1 (LR 26.844; 6 give 16.777 < 19); 4 failures in a row accept H0; max live states 5
+      P(N <= 5): under H1 0.0067, under H0 0.1875; path enumeration of P(N=n), n<=12, equals DP: True
+   (p0,p1)=(0.5,0.9): KL(p1||p0)=0.36806 KL(p0||p1)=0.51083
+      under H1: Wald approx   7.200 | exact E[N] = 8.582712 (+ tail <= 6.3e-56; mass still running after 600 steps 1.8e-57); realised beta = 0.02950
+      under H0: Wald approx   5.188 | exact E[N] = 6.537466 (+ tail <= 1.0e-55; mass still running after 600 steps 1.6e-57); realised alpha = 0.03445
+      shortest decisive runs: 6 successes in a row accept H1 (LR 34.012; 5 give 18.896 < 19); 2 failures in a row accept H0; max live states 3
+      P(N <= 5): under H1 0.0158, under H0 0.5312; path enumeration of P(N=n), n<=12, equals DP: True
+   (p0,p1)=(0.2,0.8): KL(p1||p0)=0.83178 KL(p0||p1)=0.83178
+      under H1: Wald approx   3.186 | exact E[N] = 4.846154 (+ tail <= 7.5e-95; mass still running after 600 steps 4.9e-96); realised beta = 0.01538
+      under H0: Wald approx   3.186 | exact E[N] = 4.846154 (+ tail <= 7.5e-95; mass still running after 600 steps 4.9e-96); realised alpha = 0.01538
+      shortest decisive runs: 3 successes in a row accept H1 (LR 64.000; 2 give 16.000 < 19); 3 failures in a row accept H0; max live states 3
+      P(N <= 5): under H1 0.7696, under H0 0.7696; path enumeration of P(N=n), n<=12, equals DP: True
+   (0.2,0.8) closed form (gambler's ruin, 3 net steps, q/p=1/4): E[N] = 63/13 = 4.846154, error = 1/65 = 0.015385; DP partial sum differs from 63/13 by 1.40e-95
+
+==============================================================================
+E. FIVE AS A THRESHOLD GATE (score >= 0.7, equal weights)
+==============================================================================
+   Equal weights 1/n and threshold 0.7 -> need ceil(0.7 n) positives:
+   n=3: 3-of-3, n=4: 3-of-4, n=5: 4-of-5, n=6: 5-of-6, n=7: 5-of-7, n=8: 6-of-8, n=9: 7-of-9, n=10: 7-of-10
+
+   gate                          rej|q=0.9   rej|q=0.95   rej|q=0.99    acc|r=0.1    acc|r=0.3    acc|r=0.5
+   3-of-4                         0.052300     0.014019     0.000592     0.003700     0.083700     0.312500
+   4-of-5                         0.081460     0.022593     0.000980     0.000460     0.030780     0.187500
+   5-of-7                         0.025691     0.003757     0.000034     0.000177     0.028796     0.226562
+   4-of-5, 1 missing->4-of-4      0.343900     0.185494     0.039404     0.000100     0.008100     0.062500
+   3-of-4, 1 missing->3-of-3      0.271000     0.142625     0.029701     0.001000     0.027000     0.125000
+   5-of-7, 1 missing->5-of-6      0.114265     0.032774     0.001460     0.000055     0.010935     0.109375
+   5-of-7, 2 missing->5-of-5      0.409510     0.226219     0.049010     0.000010     0.002430     0.031250
+   4-of-5 with one attestation missing: maximum score 0.8, so all four remaining must be positive (4-of-4).
+   4-of-5 with two missing: maximum score 0.6 < 0.7 -> P(pass) = 0 even if every remaining one is positive.
+
+   Byzantine reading (quorum q live: q <= n-f; any two quorums share an honest member: 2q-n >= f+1):
+   n=3: f=0, q in [2,3]; n=4: f=1, q in [3,3]; n=5: f=1, q in [4,4]; n=6: f=1, q in [4,5]; n=7: f=2, q in [5,5]; n=8: f=2, q in [6,6]; n=9: f=2, q in [6,7]; n=10: f=3, q in [7,7]
+
+==============================================================================
+CHECK SUMMARY
+==============================================================================
+   [PASS] A0 posterior mean identity (float, 1e-12)
+   [PASS] A2 closed-form k* (weak and strict) == DP k* for all 24 cells, horizons 300/1000/5000 agree, continuation set is a prefix, OSLA decision == DP decision at every state, V(0) == sum of myopic gains
+   [PASS] A1 enumeration of all 2^12 policies agrees with DP and closed form in all 24 cells
+   [PASS] A3 intervals for N*=5 and k*=5 match an exact DP scan of S/c on a 1/60 grid (weak and strict)
+   [PASS] A4 P(success | 5 failures, uniform prior) == 1/7
+   [PASS] A4b P(first n fail | uniform) == 1/(n+1) for n<=10
+   [PASS] A5 counter-example: after 5 failures move 6 is unprofitable for A and profitable for B
+   [PASS] A5 DP values equal closed-form sums
+   [PASS] A5 best response to the other party's cap is min(n_other, own N*)
+   [PASS] A6 uniform prior: W(n) == S*n/(n+1) - c*H_n (exact, n in {0,1,2,5,6,50,200})
+   [PASS] A7 two-point priors: posterior mean nonincreasing and DP decision == OSLA decision at every state
+   [PASS] B known p: W(n) closed form exact; monotone; DP cap is 0 or the whole horizon (also with discounting)
+   [PASS] B2 escalating cost gives a finite cap equal to the myopic count
+   [PASS] C finite-horizon closed form exact (T<=200 and T=2000); gap to 1/(1+delta) is exactly delta^T/(1+delta); immediate agreement at every horizon; grid game within (1/M)/(1-delta) of the exact x_60; responder indifference 1-x = delta*x
+   [PASS] C thresholds: exact brackets lo^5 <= target < hi^5 with hi-lo = 2^-60, and float roots within 1e-12
+   [PASS] C which listed deltas lose >= half / >= 90% in five rounds
+   [PASS] D1 k = 5, 7, 10 for 0.05, 0.01, 0.001
+   [PASS] D1b coverage 1-2^(1-n); n=5 gives 15/16 and is the least n with coverage >= 0.9
+   [PASS] D2 N=79 alpha=1/20: ceil formula == exact integer test
+   [PASS] D2 N=79 alpha=1/100: ceil formula == exact integer test
+   [PASS] D2 N=79 alpha=1/1000: ceil formula == exact integer test
+   [PASS] D2 N=1264 alpha=1/20: ceil formula == exact integer test
+   [PASS] D2 N=1264 alpha=1/100: ceil formula == exact integer test
+   [PASS] D2 N=1264 alpha=1/1000: ceil formula == exact integer test
+   [PASS] D2 (79,0.001) -> 5 and (1264,0.001) -> 3
+   [PASS] D2 N-range for k=5 at alpha=0.001 is contiguous [63,125]
+   [PASS] D3 (0.5,0.8) probabilities sum to 1 and tail bound < 1e-9
+   [PASS] D3 (0.5,0.8) realised error rates do not exceed nominal 0.05
+   [PASS] D3 (0.5,0.8) stopping-time pmf for n<=12 from path enumeration (4096 sequences) == DP pmf
+   [PASS] D3 (0.5,0.9) probabilities sum to 1 and tail bound < 1e-9
+   [PASS] D3 (0.5,0.9) realised error rates do not exceed nominal 0.05
+   [PASS] D3 (0.5,0.9) stopping-time pmf for n<=12 from path enumeration (4096 sequences) == DP pmf
+   [PASS] D3 (0.2,0.8) probabilities sum to 1 and tail bound < 1e-9
+   [PASS] D3 (0.2,0.8) realised error rates do not exceed nominal 0.05
+   [PASS] D3 (0.2,0.8) stopping-time pmf for n<=12 from path enumeration (4096 sequences) == DP pmf
+   [PASS] D3 (0.2,0.8): |exact DP - 63/13| <= tail bound, realised error within residual of 1/65
+   [PASS] E gate sizes: 3-of-4, 4-of-5, 5-of-7
+   [PASS] E enumeration over all patterns == binomial tail for every cell; float score arithmetic agrees with exact
+   [PASS] E closed forms: 4-of-5 reject = 1-q^5-5q^4(1-q), accept = 5r^4(1-r)+r^5; one missing -> q^4 (4-of-4 unanimity)
+   [PASS] E two missing -> gate can never pass
+   [PASS] E BFT: f_max = floor((n-1)/3) for n=3..10; n=5 tolerates the same f=1 as n=4; n=7 tolerates 2
+
+   PASS 41 FAIL 0

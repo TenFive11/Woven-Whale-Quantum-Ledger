@@ -60,6 +60,44 @@ Regime 2 is safe even though FaultyW = 2 > FW. Every woven QC also needs 3 of th
 | `p2_4x4_2byz_dump` | `Inv` violated. 2 Byzantine per axis is beyond the bound. |
 | `p2_4x4_1each_r0` | Safe. Complete: 40,191,200 states, depth 27, 18 min. Fingerprint-collision probability 5.8×10⁻⁵. |
 
+## Withdrawal as a decided value (`../formal_p2_corrected/WovenP2_Unask.tla`)
+
+```sh
+formal/tlc/run_core.sh WovenP2_Unask.tla unask_4x1_either.cfg
+```
+
+The module extends the canonical spec with a withdrawal value Mu. An honest validator may vote for Mu, even against its own lock, when every earlier round is certified failed by Nil precommits. `CERT_MODE` selects the certificate: a Nil quorum on `either` axis, on `both` axes, or `none` (negative control). The lemmas, the reason for each choice and what the results mean are in `docs/research/rule-of-five-and-unasking.md`, section 8.
+
+Every run: two rounds, `MU_MIN_ROUND = 1`, the whole Byzantine ballot present from the first state, every Byzantine validator counted as a Nil precommitter, honest validators symmetric per axis, no crash or resume. Safety only. The search constraints on two configs prune behaviours, so a violation found under them is real.
+
+| Config | Validators and Byzantine set | Certificate | Result |
+|--------|------------------------------|-------------|--------|
+| `unask_4x1_either.cfg` | 4 Warp + 1 Weft, {w4}: both axes within bound | either axis | Safe. Complete: 850,094 distinct states, depth 25. |
+| `unask_4x1_both.cfg` | same | both axes | Safe. Complete: 570,582 distinct states, depth 25. |
+| `unask_4x1_none.cfg` | same | none | Violated: `Inv_QuorumBarrier` (part of `UnaskSafety`), 13-state trace. |
+| `unask_4x1_none_agreement.cfg` | same | none | `Inv_Agreement` violated, 18-state trace: w1 decides the question, w2 decides Mu. |
+| `unask_4x1_r2_either.cfg` | 4 Warp + 1 Weft, {w3, w4}: Warp over its bound, Weft within | either axis | Violated: `Inv_QuorumBarrier`, 11-state trace. |
+| `unask_4x1_r2_either_agreement.cfg` | same | either axis | `Inv_Agreement` violated, 15-state trace. |
+| `unask_4x1_r2_both.cfg` | same | both axes | Safe. Complete: 68,289 distinct states, depth 19. |
+| `unask_4x4_either.cfg` | 4 Warp + 4 Weft, {w4, e4}: both axes within bound | either axis | No violation in 25 min; **not complete**: 9,115,214 distinct states, depth 17, 4.1 million still queued (2 workers; re-running). |
+| `unask_4x4_both.cfg` | same | both axes | No violation in 15 min; **not complete**: 5,352,827 distinct states, depth 16 (2 workers; re-running). |
+| `unask_4x4_none_agreement.cfg` | same | none | `Inv_Agreement` violated, 23-state trace: w1 decides the question, w2 decides Mu. Found with the search constraint `NoHonestNil`. |
+| `unask_4x4_r2_either_agreement.cfg` | 4 Warp + 4 Weft, {w3, w4, e4}: Warp over its bound, Weft within | either axis | `Inv_Agreement` violated, 20-state trace. Found with the search constraint `NoHonestNilPrevote`. |
+| `unask_4x4_r2_both.cfg` | same | both axes | Running. |
+
+So a Nil quorum on one axis is enough only while both axes are within their fault bounds; with Warp over its bound it lets one validator decide the question and another decide Mu. A Nil quorum on both axes stays safe there. Neither full-size safe result is complete.
+
+## A cap each validator applies alone (`../formal_p2_corrected/WovenP2_LocalCap.tla`)
+
+"A validator that has itself left K rounds without deciding records the withdrawal on its own." No validator is faulty in these configs.
+
+| Config | Validators | Rule | Result |
+|--------|-----------|------|--------|
+| `localcap_1x1_K1.cfg` | 1 Warp + 1 Weft | cap of 1 | `Inv_Agreement` violated, 8-state trace. |
+| `localcap_1x1_K5.cfg` | same | cap of 5 | `Inv_Agreement` violated, 12-state trace. |
+| `localcap_1x1_K1_guard.cfg` | same | cap of 1, only if not locked | Safe. Complete: 169,177 distinct states, depth 19. |
+| `localcap_4x1_K1_guard.cfg` | 4 Warp + 1 Weft | cap of 1, only if not locked | `Inv_Agreement` violated, 12-state trace. |
+
 ## Which corrected spec is canonical
 
 Use `formal_p2_corrected/WovenP2_Core.tla` as the canonical spec. It models:

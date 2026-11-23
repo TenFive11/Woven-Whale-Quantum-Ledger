@@ -1,0 +1,8 @@
+noisy history then spike     max z = 3.000000000000001   z > 3.0 in 907/20000 (4.5%)
+constant history then step   max z = 3.000000000000000   z > 3.0 in 95/20000 (0.5%)
+second sample ever           max z = 3.000000000000000   z > 3.0 in 95/20000 (0.5%)
+largest excess over 3.0: 8.882e-16  (one unit in the last place of 3.0 is 4.441e-16)
+spike of 5 sigma after 200 noisy samples: z = 2.516276
+spike of 10 sigma after 200 noisy samples: z = 2.853608
+spike of 100 sigma after 200 noisy samples: z = 2.998424
+spike of 1e+06 sigma after 200 noisy samples: z = 3.000000
