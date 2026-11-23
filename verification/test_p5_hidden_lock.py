@@ -45,7 +45,11 @@ Outcomes of an attack test are kept apart:
                              its exit code and stderr; the run is repeated up to three times);
   SCENARIO NOT ESTABLISHED   a planted lock is missing (an injection missed its window);
   RUN TOO SLOW               the deadline came before the last lock holder's proposer round;
+  VALIDATOR DIED             a validator process that had come up exited before the deadline
+                             (a failure, never repeated);
   SAFETY                     honest validators committed different values;
+  LATE                       the height committed, but after the proposer round of the
+                             validator holding the highest lock;
   STALL                      the locks were planted, the last lock holder's proposer round
                              passed, and the height did not commit before the deadline.
 """
@@ -213,7 +217,8 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
     threads: List[threading.Thread] = []
     procs: Dict[str, subprocess.Popen] = {}
     committed = False
-    down: Dict[str, str] = {}
+    down: Dict[str, str] = {}      # never came up (validators), or a witness that exited: harness trouble, run repeated
+    died: Dict[str, str] = {}      # a validator that came up and then exited: a failure of the code under test
     statuses: Dict[str, Dict[str, Any]] = {}
     not_up: List[str] = []
     exited_early: List[str] = []
@@ -245,6 +250,7 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
         for w, wproc in rig.wit_procs.items():
             if wproc.poll() is not None:
                 down[w] = f"witness exited before the deadline; exit code {wproc.returncode}"
+        exited_early = [v for v in exited_early if v not in not_up]
     finally:
         rig.stop_all()
         for v, proc in procs.items():
@@ -253,11 +259,13 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
             for stream in (proc.stdout, proc.stderr):
                 if stream is not None:
                     stream.close()
-            if failed:
-                state = "never reported a height" if v in not_up else "exited before the deadline (start-up or mid-run)"
-                down[v] = f"{state}; exit code {proc.returncode}; stderr: {err.strip()[-500:]!r}"
+            if v in not_up:
+                down[v] = f"never reported a height; exit code {proc.returncode}; stderr: {err.strip()[-500:]!r}"
+            elif v in exited_early:
+                died[v] = f"exited mid-run; exit code {proc.returncode}; stderr: {err.strip()[-800:]!r}"
     votes = {v: durable_votes(root / f"val_{v}.db", ATTACK_HEIGHT) for v in HONEST}
-    return {"committed": committed, "statuses": statuses, "votes": votes, "sent": sent, "down": down, "plants": plants}
+    return {"committed": committed, "statuses": statuses, "votes": votes, "sent": sent, "down": down, "died": died,
+            "plants": plants, "sends_expected": sum(len(p.proposal_to) + (len(BYZANTINE) if with_prevotes else 0) for p in plants)}
 
 
 def honest_value_support(votes: Dict[str, List[Tuple[int, str, str]]]) -> Dict[Tuple[int, int], List[int]]:
@@ -294,7 +302,8 @@ def describe(res: Dict[str, Any]) -> str:
     return (f"[cpus={m._usable_cpus()} scale={m.TIME_SCALE}] " + "; ".join(parts) + " | " + "; ".join(locks)
             + f" | honest prevotes for {HEIGHT_VALUES[ATTACK_HEIGHT]!r} as (Warp, Weft) -> rounds: {support}; most Weft prevotes in "
             + f"any round: {most_weft}, quorum needs ({ROSTER.qw}, {ROSTER.qe}) | injected: {res['sent']}"
-            + (f" | processes down: {res['down']}" if res["down"] else ""))
+            + (f" | processes down: {res['down']}" if res["down"] else "")
+            + (f" | VALIDATORS DIED: {res['died']}" if res["died"] else ""))
 
 
 def committed_values(res: Dict[str, Any], height: int) -> set:
@@ -324,6 +333,9 @@ class HiddenLockLiveness(unittest.TestCase):
             furthest = max((st.get("round") or 0 for st in res["statuses"].values()), default=0)
             missing = [p.lock_target for p in plants if with_prevotes and p.lock not in res["votes"][p.lock_target]]
             last_turn = max((p.holder_turn for p in plants), default=0)
+            self.assertFalse(res["died"], "VALIDATOR DIED mid-run (not retried): " + describe(res))
+            self.assertTrue(len(res["sent"]) == res["sends_expected"] and all(res["sent"].values()),
+                            "an injected message was not delivered " + describe(res))
             if res["down"]:
                 notes.append(f"attempt {attempt}: HARNESS START-UP FAILURE {res['down']}")
             elif missing:
@@ -345,6 +357,11 @@ class HiddenLockLiveness(unittest.TestCase):
             f"STALL: height {ATTACK_HEIGHT} did not commit within {COMMIT_DEADLINE_S * m.TIME_SCALE:.0f} s of process launch "
             "(start-up and height 0 included) with one Byzantine validator per axis. " + describe(res))
         self.assertEqual(values, {expected_value}, "the height must commit the value of the highest lock " + describe(res))
+        by_round = max(p.holder_turn for p in res["plants"])
+        rounds = {st["commits"][str(ATTACK_HEIGHT)]["round"] for st in res["statuses"].values()}
+        self.assertLessEqual(max(rounds), by_round,
+                             f"LATE: committed in round {max(rounds)}, after the highest lock holder's proposer round {by_round} "
+                             + describe(res))
 
     def test_control_silent_pair_height_commits(self) -> None:
         res = self.run_until_usable("silent")
@@ -353,7 +370,6 @@ class HiddenLockLiveness(unittest.TestCase):
 
     def test_control_proposal_without_the_pair_prevotes_commits(self) -> None:
         res = self.run_until_usable("proposal")
-        self.assertTrue(all(ok for ok in res["sent"].values()), "proposal not delivered " + describe(res))
         self.assertNotIn(PLANT_X.lock, res["votes"][PLANT_X.lock_target], "nobody can lock without the pair's prevotes " + describe(res))
         self.assertTrue(res["committed"], "control: the proposal alone must not stop height 1 " + describe(res))
         self.assertEqual(len(committed_values(res, ATTACK_HEIGHT)), 1)

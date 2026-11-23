@@ -247,6 +247,21 @@ class LockedValidatorTest(unittest.TestCase):
             self.locked.sign_prevote_nil_rejected(2, prop_y)
         self.assertEqual(self.locked.sign_prevote_value(2, prop_y).value, "Y")
 
+    def test_nil_prevote_is_no_way_round_the_lock(self) -> None:
+        # After the Nil prevote, even a full prevote quorum for the other value cannot make
+        # this validator precommit it: only a proof carried by the proposal releases a lock.
+        prop_y = self.proposal(1, "Y")
+        self.locked.sign_prevote_nil_rejected(1, prop_y)
+        qc_y = self.certificate(1, "Y", ("w1", "w2", "w3", "e1", "e2", "e3"))
+        with self.assertRaises(m.SignerRejection):
+            self.locked.sign_precommit_and_lock(1, prop_y, qc_y)
+        self.assertEqual((self.locked.locked_val, self.locked.locked_round), ("X", 0))
+
+    def test_quarantined_validator_signs_nothing(self) -> None:
+        self.locked._quarantine()
+        with self.assertRaises(m.QuarantineHalt):
+            self.locked.sign_prevote_nil_rejected(1, self.proposal(1, "Y"))
+
     def test_lock_proof_is_the_certificate_behind_the_lock(self) -> None:
         self.assertEqual(self.signer("e3").lock_proof(), (-1, None))
         round_num, proof = self.locked.lock_proof()
