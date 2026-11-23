@@ -51,6 +51,22 @@ verification/test_p5_liveness.py or by the campaigns:
      are an epoch-2 quorum, so QC membership depended on message order (failed 1 of 3
      runs on 2 CPUs with both newcomers on time). Added: retired w4/e4 sign 0 epoch-2
      votes, which the supplied campaign claimed but did not check.
+  9. A validator that may not prevote a proposal prevotes Nil at once (the published
+     Tendermint rule "else prevote nil"): signer method sign_prevote_nil_rejected, which
+     itself checks that the proposal is valid and that the lock rule refuses it. In the node
+     loop a refused prevote or precommit no longer blocks the step's timeout. Earlier
+     behaviour: a locked validator holding a proposal for another value neither voted nor
+     timed out, moved on only by round skip, and so reached its own proposer round after
+     the others had prevoted Nil. One Byzantine validator per axis could stall a height
+     that way by showing a prevote quorum to a single honest validator
+     (verification/test_p5_hidden_lock.py: no commit in 22 s and 13 rounds).
+ 10. A locked proposer attaches the prevote certificate behind its lock (signer method
+     lock_proof, read from lock_history) as valid_round and proof_qc. The signer already
+     verified such proofs; no proposer ever sent one. Earlier behaviour: every proposal
+     had valid_round -1, so two honest validators locked on different values could never
+     vote for the same value again (the double-lock test, which still failed after 9).
+     Not changed: votes are still not relayed, so under a planted lock a height commits
+     at the proposer round of the validator with the highest lock, not in the next round.
 """
 
 from __future__ import annotations
@@ -993,20 +1009,60 @@ class MultiHeightDurableSigner:
             raise SignerRejection(f"Same-slot equivocation refused: {ex[0]} vs {intended}")
         return SignedVote(self.roster.domain, self.epoch, self.height, round_num, kind, ex[0], self.validator_id, ex[1])
 
+    def _lock_refusal(self, round_num: int, prop: SignedProposal) -> Optional[str]:
+        """Why the lock rule forbids a prevote for this (already verified) proposal, or None."""
+        if ((self.locked_val is NIL and self.locked_round == -1)
+                or (self.locked_val == prop.value and self.locked_round >= 0)):
+            return None
+        if not self.unlock_enabled or prop.valid_round == -1 or prop.proof_qc is None:
+            return "Unlock proof missing or disabled"
+        if not (self.locked_round <= prop.valid_round < round_num):
+            return "Unlock proof violates r_l <= vr < r"
+        try:
+            self.verify_qc_for_roster(self.roster, prop.proof_qc, self.height, prop.valid_round, "PREVOTE", prop.value)
+        except SignerRejection as exc:
+            return str(exc)
+        return None
+
     def sign_prevote_value(self, round_num: int, prop: SignedProposal) -> SignedVote:
         self._ensure_active_member()
         self.verify_proposal(prop, self.height, round_num)
         re = self._retransmit_or_fence(round_num, "PREVOTE", prop.value)
         if re is not None:
             return re
-        if not ((self.locked_val is NIL and self.locked_round == -1)
-                or (self.locked_val == prop.value and self.locked_round >= 0)):
-            if not self.unlock_enabled or prop.valid_round == -1 or prop.proof_qc is None:
-                raise SignerRejection("Unlock proof missing or disabled")
-            if not (self.locked_round <= prop.valid_round < round_num):
-                raise SignerRejection("Unlock proof violates r_l <= vr < r")
-            self.verify_qc_for_roster(self.roster, prop.proof_qc, self.height, prop.valid_round, "PREVOTE", prop.value)
+        refusal = self._lock_refusal(round_num, prop)
+        if refusal is not None:
+            raise SignerRejection(refusal)
         return self._two_phase_vote(round_num, "PREVOTE", prop.value, prop, prop.proof_qc, None, False)
+
+    def sign_prevote_nil_rejected(self, round_num: int, prop: SignedProposal) -> SignedVote:
+        """Change 9, Tendermint's "else prevote nil": a valid proposal for this round that the
+        lock rule forbids this validator to prevote is answered with a Nil prevote at once.
+        The signer checks both halves itself: the proposal is real (scheduled proposer, valid
+        signature, valid proof if any) and the lock rule refuses it. An acceptable proposal
+        gets no Nil prevote here; that still needs timeout evidence."""
+        self._ensure_active_member()
+        self.verify_proposal(prop, self.height, round_num)
+        if self._lock_refusal(round_num, prop) is None:
+            raise SignerRejection("Proposal is acceptable: a Nil prevote needs timeout evidence")
+        re = self._retransmit_or_fence(round_num, "PREVOTE", "Nil")
+        if re is not None:
+            return re
+        return self._two_phase_vote(round_num, "PREVOTE", "Nil", None, None, None, False)
+
+    def lock_proof(self) -> Tuple[int, Optional[QuorumCert]]:
+        """Change 10: (round, prevote certificate) behind the current lock, for this validator to
+        attach when it proposes its locked value; (-1, None) when it holds no lock."""
+        if self.locked_val in (NIL, LOCKED_UNKNOWN) or self.locked_round < 0:
+            return -1, None
+        row = self._conn.execute(
+            "SELECT qc_json FROM lock_history WHERE height=? AND epoch=? AND lock_round=? AND lock_val=? "
+            "ORDER BY seq DESC LIMIT 1",
+            (self.height, self.epoch, self.locked_round, str(self.locked_val)),
+        ).fetchone()
+        if row is None:
+            return -1, None
+        return self.locked_round, QuorumCert.from_dict(json.loads(row[0]))
 
     def sign_prevote_nil(self, round_num: int, ev: TimeoutEvidence) -> SignedVote:
         self._ensure_active_member()
@@ -1328,9 +1384,16 @@ def run_validator_node(cfg_path: str) -> int:
                         sent_props[(ep, h, cur_round)] = SignedProposal(roster.domain, ep, h, cur_round, "BYZ", -1, None, vid, "")
                 else:
                     if step == "PROPOSE" and roster.scheduled_proposer(h, cur_round) == vid and (ep, h, cur_round) not in sent_props:
-                        val = str(signer.locked_val) if signer.locked_val not in (NIL, LOCKED_UNKNOWN) else height_values[h]
-                        p = SignedProposal(roster.domain, ep, h, cur_round, val, -1, None, vid, "")
-                        p = SignedProposal(roster.domain, ep, h, cur_round, val, -1, None, vid, kr.sign_hex(vid, p.body_bytes()))
+                        val, valid_round, proof = height_values[h], -1, None
+                        if signer.locked_val not in (NIL, LOCKED_UNKNOWN):
+                            # Change 10: propose the locked value with the prevote certificate behind
+                            # the lock, so validators locked earlier on another value may vote for it.
+                            val = str(signer.locked_val)
+                            valid_round, proof = signer.lock_proof()
+                            if proof is None or not (0 <= valid_round < cur_round):
+                                valid_round, proof = -1, None
+                        p = SignedProposal(roster.domain, ep, h, cur_round, val, valid_round, proof, vid, "")
+                        p = SignedProposal(roster.domain, ep, h, cur_round, val, valid_round, proof, vid, kr.sign_hex(vid, p.body_bytes()))
                         sent_props[(ep, h, cur_round)] = p
                         bcast({"type": "PROPOSAL", "payload": p.to_dict()})
 
@@ -1422,15 +1485,24 @@ def run_validator_node(cfg_path: str) -> int:
                 if step == "PROPOSE":
                     prop = proposals.get((ep, h, cur_round))
                     if prop is not None:
+                        v_pv: Optional[SignedVote] = None
                         try:
                             v_pv = signer.sign_prevote_value(cur_round, prop)
+                        except SignerRejection as exc:
+                            metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE: {exc}"
+                            try:
+                                # Change 9: the lock rule refuses this proposal, so prevote Nil now
+                                # and stay in step with the other validators.
+                                v_pv = signer.sign_prevote_nil_rejected(cur_round, prop)
+                                metrics["nil_on_reject"] = metrics.get("nil_on_reject", 0) + 1
+                            except SignerRejection:
+                                v_pv = None      # not a lock refusal: leave it to the timeout below
+                        if v_pv is not None:
                             sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
                             bcast({"type": "VOTE", "payload": v_pv.to_dict()})
                             step = "PREVOTE"
                             signer.start_step_clock(h, cur_round, "PREVOTE", now)
-                        except SignerRejection as exc:
-                            metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE: {exc}"
-                    elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(timeout_s, cur_round):
+                    if step == "PROPOSE" and now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(timeout_s, cur_round):
                         v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
                         sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
                         bcast({"type": "VOTE", "payload": v_pv.to_dict()})
@@ -1450,7 +1522,8 @@ def run_validator_node(cfg_path: str) -> int:
                             step = "PRECOMMIT"
                         except SignerRejection as exc:
                             metrics["last_reject"] = f"h={h} r={cur_round} PREVOTE: {exc}"
-                    elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(timeout_s, cur_round):
+                    # Change 9: a refused precommit must not block the timeout either.
+                    if step == "PREVOTE" and now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(timeout_s, cur_round):
                         v_pc = signer.sign_precommit_nil(cur_round, TimeoutEvidence(cur_round, "PREVOTE", now))
                         sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
                         bcast({"type": "VOTE", "payload": v_pc.to_dict()})

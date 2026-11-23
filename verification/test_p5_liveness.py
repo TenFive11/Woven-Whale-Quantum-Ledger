@@ -178,5 +178,92 @@ class SignerBackoffTest(unittest.TestCase):
         self.assertEqual((vote.round_num, vote.value), (4, "Nil"))
 
 
+class LockedValidatorTest(unittest.TestCase):
+    """Changes 9 and 10: a validator the lock rule stops from prevoting a proposal prevotes Nil
+    at once (Tendermint's 'else prevote nil'), and a lock can be shown to others as a proof."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.keys = m.Ed25519Keyring(ROSTER.all_validators)
+        self.signers: dict = {}
+        self.locked = self.signer("e4")
+        # e4 locks on X in round 0: it prevotes X, sees a product quorum of prevotes, precommits.
+        self.prop_x = self.proposal(0, "X")
+        own = self.locked.sign_prevote_value(0, self.prop_x)
+        self.qc_x = self.certificate(0, "X", ("w1", "w2", "w3", "e1", "e2"), own)
+        self.locked.sign_precommit_and_lock(0, self.prop_x, self.qc_x)
+        self.assertEqual((self.locked.locked_val, self.locked.locked_round), ("X", 0))
+
+    def tearDown(self) -> None:
+        for s in self.signers.values():
+            s.close()
+        self._tmp.cleanup()
+
+    def signer(self, vid: str) -> "m.MultiHeightDurableSigner":
+        self.signers[vid] = m.MultiHeightDurableSigner(
+            vid, 1, {1: ROSTER}, self.keys, Path(self._tmp.name) / f"{vid}.db", StubFence(), timeout_duration_s=0.3)
+        self.assertFalse(self.signers[vid].quarantined)
+        return self.signers[vid]
+
+    def proposal(self, round_num: int, value: str, valid_round: int = -1, proof: object = None,
+                 proposer: str = "") -> "m.SignedProposal":
+        who = proposer or ROSTER.scheduled_proposer(0, round_num)
+        unsigned = m.SignedProposal(ROSTER.domain, 1, 0, round_num, value, valid_round, proof, who, "")
+        return m.SignedProposal(ROSTER.domain, 1, 0, round_num, value, valid_round, proof, who,
+                                self.keys.sign_hex(who, unsigned.body_bytes()))
+
+    def certificate(self, round_num: int, value: str, others: tuple, *own: "m.SignedVote") -> "m.QuorumCert":
+        votes = list(own)
+        for vid in others:
+            unsigned = m.SignedVote(ROSTER.domain, 1, 0, round_num, "PREVOTE", value, vid, "")
+            votes.append(m.SignedVote(ROSTER.domain, 1, 0, round_num, "PREVOTE", value, vid,
+                                      self.keys.sign_hex(vid, unsigned.body_bytes())))
+        return m.QuorumCert(ROSTER.domain, 1, 0, round_num, "PREVOTE", value, tuple(votes))
+
+    def test_nil_at_once_for_a_proposal_the_lock_refuses(self) -> None:
+        prop_y = self.proposal(1, "Y")
+        with self.assertRaises(m.SignerRejection):
+            self.locked.sign_prevote_value(1, prop_y)
+        vote = self.locked.sign_prevote_nil_rejected(1, prop_y)       # no step clock, no timeout evidence
+        self.assertEqual((vote.round_num, vote.kind, vote.value), (1, "PREVOTE", "Nil"))
+        self.assertEqual((self.locked.locked_val, self.locked.locked_round), ("X", 0), "a Nil prevote never moves the lock")
+
+    def test_no_nil_shortcut_for_a_proposal_the_validator_may_vote_for(self) -> None:
+        unlocked = self.signer("e3")
+        with self.assertRaises(m.SignerRejection):
+            unlocked.sign_prevote_nil_rejected(0, self.prop_x)        # not locked: it must vote or time out
+        with self.assertRaises(m.SignerRejection):
+            self.locked.sign_prevote_nil_rejected(1, self.proposal(1, "X"))   # its own locked value
+
+    def test_no_nil_shortcut_for_an_invalid_proposal(self) -> None:
+        forged = self.proposal(1, "Y", proposer="w4")                 # w2 leads round 1
+        with self.assertRaises(m.SignerRejection):
+            self.locked.sign_prevote_nil_rejected(1, forged)
+
+    def test_no_nil_shortcut_when_the_proof_releases_the_lock(self) -> None:
+        qc_y = self.certificate(1, "Y", ("w1", "w2", "w3", "e1", "e2", "e3"))
+        prop_y = self.proposal(2, "Y", valid_round=1, proof=qc_y)
+        with self.assertRaises(m.SignerRejection):
+            self.locked.sign_prevote_nil_rejected(2, prop_y)
+        self.assertEqual(self.locked.sign_prevote_value(2, prop_y).value, "Y")
+
+    def test_lock_proof_is_the_certificate_behind_the_lock(self) -> None:
+        self.assertEqual(self.signer("e3").lock_proof(), (-1, None))
+        round_num, proof = self.locked.lock_proof()
+        self.assertEqual((round_num, proof.value, proof.kind), (0, "X", "PREVOTE"))
+        self.locked.verify_qc_for_roster(ROSTER, proof, 0, 0, "PREVOTE", "X")
+
+    def test_a_later_lock_shown_as_proof_releases_an_earlier_one(self) -> None:
+        later = self.signer("e3")                                      # e3 locks on Y in round 1
+        prop_y = self.proposal(1, "Y")
+        own = later.sign_prevote_value(1, prop_y)
+        later.sign_precommit_and_lock(1, prop_y, self.certificate(1, "Y", ("w1", "w2", "w3", "e1", "e2"), own))
+        valid_round, proof = later.lock_proof()
+        reproposal = self.proposal(2, "Y", valid_round=valid_round, proof=proof)
+        self.assertEqual(self.locked.sign_prevote_value(2, reproposal).value, "Y")
+        with self.assertRaises(m.SignerRejection):                     # the reverse never works: 0 < 1
+            later.sign_prevote_value(3, self.proposal(3, "X", valid_round=0, proof=self.qc_x))
+
+
 if __name__ == "__main__":
     unittest.main()

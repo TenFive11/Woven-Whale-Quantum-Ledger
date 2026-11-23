@@ -42,15 +42,17 @@ jobs:
           cmp woven_p3_p4_rev3_results.json "$GITHUB_WORKSPACE/verification/expected/woven_p3_p4_rev3_results.json"
 
   p5-testnet:
-    # Multi-process loopback testnet (Drop B): liveness unit tests, then campaigns C1-C4.
+    # Multi-process loopback testnet (Drop B): liveness unit tests, planted-lock scenarios, then campaigns C1-C4.
     # Results vary run to run (latencies, timeouts), so the gate is the exit code, not a byte compare.
     # Runs on pull requests too, for the same reason as `check`.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Liveness rules (round skip, timeout backoff)
+      - name: Liveness rules (round skip, timeout backoff, locked validators)
         run: python3 -I verification/test_p5_liveness.py
+      - name: Planted locks (one Byzantine validator per axis; real processes)
+        run: python3 -I verification/test_p5_hidden_lock.py
       - name: Campaigns C1-C4
         run: |
           work="$(mktemp -d)"
