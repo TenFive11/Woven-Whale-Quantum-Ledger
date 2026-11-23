@@ -1,0 +1,117 @@
+1. THE WEAVE AS A QUEUE (rule 2: ask again only when something has changed)
+   One question per height, as in the P5 testnet, so a stuck question holds up everything behind it.
+   During an outage one validator per axis is silent; outages last 100 time units on average (25 s at the
+   testnet's 0.25 s base timeout). qv = chance one validator's context check accepts a genuine question;
+   a round is timely with probability 0.9. Every question is genuine. Mean of seeds 1-12 (+/- standard error),
+   100,000 time units each. Losses include questions still waiting at the end.
+   ASSUMPTIONS THAT DECIDE THE RANKING (found in review): a validator's 'no' is a fixed property of the question,
+   and validators can tell who was missing. If a 'no' is a passing state, asking again at once is best; if a
+   faulty validator can pose as missing, the last policy falls to the level of 'on any change'.
+   'Avoidable loss' = a question dropped although it would pass with all 8 validators live.
+
+   qv = 0.95, outages 10% of the time
+   policy                                                 committed per   avoidable losses     all losses        time in
+                                                          1000 units      per 1000 questions   per 1000          failed rounds
+   no cap (50-round expiry)                                  27 +/- 1          0.00 +/- 0.00           26.7          98.6%
+   withdraw for good                                        632 +/- 2          4.61 +/- 0.20           32.4          67.3%
+   withdraw, ask again at once                              242 +/- 2          1.20 +/- 0.08           28.8          86.1%
+   withdraw, ask again on any change                        261 +/- 2          0.00 +/- 0.00           27.7          85.2%
+   withdraw, ask again when a missing validator is back     614 +/- 2          0.04 +/- 0.01           28.2          68.2%
+
+   qv = 0.95, outages 30% of the time
+   policy                                                 committed per   avoidable losses     all losses        time in
+                                                          1000 units      per 1000 questions   per 1000          failed rounds
+   no cap (50-round expiry)                                  25 +/- 1          0.00 +/- 0.00           28.2          98.7%
+   withdraw for good                                        512 +/- 3         17.25 +/- 0.42           45.3          73.2%
+   withdraw, ask again at once                              205 +/- 1          4.01 +/- 0.19           32.2          87.9%
+   withdraw, ask again on any change                        237 +/- 2          0.00 +/- 0.00           28.1          86.4%
+   withdraw, ask again when a missing validator is back     485 +/- 4          0.03 +/- 0.01           28.1          74.5%
+
+   qv = 0.99, outages 10% of the time
+   policy                                                 committed per   avoidable losses     all losses        time in
+                                                          1000 units      per 1000 questions   per 1000          failed rounds
+   no cap (50-round expiry)                                 430 +/- 9          0.00 +/- 0.00            1.1          78.5%
+   withdraw for good                                       1186 +/- 3          1.63 +/- 0.07            2.8          40.5%
+   withdraw, ask again at once                             1035 +/- 6          0.37 +/- 0.02            1.5          47.8%
+   withdraw, ask again on any change                       1083 +/- 3          0.00 +/- 0.00            1.2          45.5%
+   withdraw, ask again when a missing validator is back    1174 +/- 3          0.02 +/- 0.00            1.2          41.1%
+
+   qv = 0.99, outages 30% of the time
+   policy                                                 committed per   avoidable losses     all losses        time in
+                                                          1000 units      per 1000 questions   per 1000          failed rounds
+   no cap (50-round expiry)                                 375 +/- 11         0.00 +/- 0.00            1.2          81.2%
+   withdraw for good                                       1008 +/- 4          5.74 +/- 0.10            6.9          49.3%
+   withdraw, ask again at once                              855 +/- 5          1.20 +/- 0.03            2.4          56.6%
+   withdraw, ask again on any change                        910 +/- 5          0.00 +/- 0.00            1.3          54.0%
+   withdraw, ask again when a missing validator is back     983 +/- 4          0.02 +/- 0.00            1.2          50.5%
+
+   qv = 0.95: a genuine question can reach a quorum with probability 0.9722 when all 8 are live and 0.7351 during an outage.
+   qv = 0.99: a genuine question can reach a quorum with probability 0.9988 when all 8 are live and 0.9415 during an outage.
+   A 50-round expiry costs 1325.0 time units per stuck question; five rounds cost 20.0 .
+
+2. ABUSE OF WITHDRAWAL (rule 3: agreed, with proof). Exact, over all 128 placements of one Byzantine
+   validator per axis and starting proposer slot. The question is good: every honest validator accepts it.
+   Chance that the pair gets it withdrawn, by the chance beta that an honest round fails for network reasons:
+
+   rule for withdrawing                                             beta = 0      0.1       0.3       0.5
+   no proof (today's code votes for any proposed value)            25.0000%  25.0000%  25.0000%  25.0000%
+     same, if the pair's own round never fails                     25.0000%  27.5635%  34.3697%  44.5068%
+   cap of 5 rounds, no proof (the pair plants a hidden lock)       25.0000%  25.0008%  25.1822%  27.3438%
+   rule 3, 5 certified failed rounds: average                       0.0000%   0.0376%   1.3652%   8.0078%
+   rule 3, 5 certified failed rounds: worst alignment               0.0000%   0.1000%   2.7000%  12.5000%
+   rule 3, 7 certified failed rounds: worst alignment               0.0000%   0.0010%   0.2430%   3.1250%
+   Third row: with no rule about what may be voted on, a proposer slot is all the pair needs to plant a lock on
+   a junk value, and five failed rounds then follow by themselves (confirmed on the testnet).
+   Any 5 rounds in a row contain at least 3 honest proposers.
+   Any 7 rounds in a row contain at least 5 honest proposers.
+
+   FOUND IN REVIEW, rule 3 as written fails when the honest validators are split on a genuine question:
+   qv = 0.95: all six honest validators accept only 73.51% of genuine questions. For the other 26.49% the pair's votes decide,
+   qv = 0.99: all six honest validators accept only 94.15% of genuine questions. For the other 5.85% the pair's votes decide,
+   and it need only abstain: the honest 'no decision' votes certify the failed rounds and the question is withdrawn.
+   Worse, one faulty validator can plant a lock on the genuine question itself. Then neither the question nor its
+   withdrawal reaches 3 + 3, the lock round cannot be certified as failed, and the height stalls again.
+   In today's code the locked validator signs nothing in rounds it rejects, so 3 + 3 certificates cannot form at all;
+   after the planned fix they form for every round except the lock round, and the lock still blocks the withdrawal.
+
+3. THE FIVE-ATTESTATION GATE AND THE ASKER'S BREAKER (rules 1 and 2). Exact.
+   Genuine attestations are positive with 0.95, forged with 0.30; an attestation is missing with 0.20 per ask.
+   Third outcome (mu) when the missing evidence could still tip the result; mu is followed by asking again
+   for the missing attestations only.
+
+   Rule 2, 'never re-roll'. A forger hides whatever it would fail:
+   re-asks   forged accepted, hidden results stay as they were   forged accepted, each re-ask is a fresh draw
+       0         0.0572                                          0.0572
+       1         0.0572                                          0.2639
+       3         0.0572                                          0.7043
+       5         0.0572                                          0.9104
+   Honest asker, same rule:
+       0     accepted 0.7045   refused 0.0119   still mu 0.283604
+       1     accepted 0.9471   refused 0.0169   still mu 0.036010
+       3     accepted 0.9806   refused 0.0182   still mu 0.001133
+       5     accepted 0.9817   refused 0.0183   still mu 0.000045
+
+   Rule 1, 'without prejudice'. The guild engine trips an asker's breaker after 3 anomalies.
+   Honest asker: average number of submissions before the breaker trips (3 / chance of an anomaly):
+   gate                                            mu counts as an anomaly   mu does not count (rule 1)
+   today: a missing attestation counts as 'no'             10.2                         -
+   third outcome, no re-ask                                10.2                     251.5
+   third outcome, up to 5 re-asks                         163.5                     163.9
+   third outcome, mesh sensor dead for good                30.1                     214.0
+
+   Rule 1 has a price. A forger that hides its failures is never refused, only left at mu, so with no
+   prejudice it can keep trying: each try is accepted with 0.0572.
+   limit on the forger                                             chance at least one forgery is accepted
+   3 strikes, mu counts (no rule 1)                                  0.1621
+   rule 1, one shared budget of 5 (mu or refusal)                    0.2553
+   rule 1, cap of 5 mu beside the 3 strikes: best reply uses both    0.3381
+   rule 1, no cap: after 10 tries                                    0.4454
+   rule 1, no cap: after 50 tries                                    0.9475
+   The same cap of 5 on an honest asker: one unresolved mu per 22,328 submissions with a working
+   sensor set, so it is never reached; with a dead mesh sensor, one per 11.7, so it is reached after
+   about 58 submissions and the asker is escalated, not blocked.
+   FOUND IN REVIEW: (1) 'never re-roll' cannot be enforced by the gate alone; it needs each result signed by the
+   sensor and bound to the question. If even 10% of re-asks are fresh draws, forged acceptance at 5 re-asks is 0.13.
+   (2) These limits are bounds only if a success does not reset the count and identities are not cheap.
+   (3) If 1% of an honest asker's submissions fall in an outage that outlasts the re-asks, the cap of 5 is reached
+   after about 500 submissions, not never. (4) The dead-sensor row assumes the other four attestations always arrive.

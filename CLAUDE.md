@@ -7,6 +7,7 @@ Dual-axis (Warp × Weft) BFT lock-transfer protocol: a React lock-desk app, TLA+
 - App (Node ≥ 22.18): `npm ci`, `npm run dev` (port 8080), `npm run check` (typecheck, lint, tests, build).
 - Tests print one `ERROR file:line > test > cause` line per failure and a `PASS n FAIL m` summary. Use `npm run test:verbose` for full output.
 - TLC: `formal/tlc/run.sh <MC_module.tla> <cfg/...cfg>`. Write long runs to a log file; read `formal/tlc/README.md` first.
+  For the canonical spec and the modules that extend it: `formal/tlc/run_core.sh <module.tla> <config.cfg>` (files in `formal/formal_p2_corrected/`).
 - Python suites: `python3 verification/<suite>.py` from a temp dir. Never run them with `-O`: the checks are `assert`s.
 - Traces: `npm run trace -- 30` shows hook events and per-turn token use from `.claude/traces.jsonl`.
 

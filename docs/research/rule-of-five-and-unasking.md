@@ -1,0 +1,440 @@
+# Rule of five, mu and unasking: formulas, proofs and measurements
+
+Date: 2026-11-23. Everything below was computed, model-checked or measured in this repository on that date.
+
+Each statement carries one label:
+
+| Label | Meaning |
+|-------|---------|
+| **Proved** | A proof is given here. |
+| **Derived** | Follows by calculation from the stated assumptions; argued, not machine-checked. |
+| **Model-checked** | A TLC result, with its config and state count. |
+| **Measured (testnet)** | Real validator and witness processes on loopback. |
+| **Measured (model)** | Exact enumeration or seeded simulation of a model whose assumptions are stated. |
+| **Refuted** | A claim made during this work that review or TLC showed to be false. Kept so it is not made again. |
+
+Code for every number: `probes/rule-of-five/` next to this file, `formal/formal_p2_corrected/WovenP2_Unask.tla` and `WovenP2_LocalCap.tla`, and `verification/test_p5_hidden_lock.py`. Section 11 lists the commands.
+
+## 1. The questions
+
+1. "If a mutually beneficial relationship cannot be established in 5 moves, it is not profitable for either side." Is that a law? Should attempts be capped at 5?
+2. Mu, read as "unask the question": can a question be withdrawn in the weave, as opposed to answered?
+
+Short answers:
+
+- Five is a parameter, not a law. The best cap depends on the stakes and on what is believed about the odds (section 2). Five is a natural amount of evidence in one sense: five independent coin-flip agreements are the shortest run significant at 5% (section 3).
+- A cap that each validator applies on its own count breaks Agreement (section 6). A withdrawal has to be decided like any other value.
+- A decided withdrawal that overrides locks is safe when it carries proof that every earlier round failed. Which proof is enough depends on the fault bound (section 8).
+
+## 2. The rule of five as a stopping rule
+
+### 2.1 Model
+
+Two parties make moves. Each move establishes the relationship with the same unknown probability `p`, with prior `p ~ Beta(a, b)`. A party pays `c` per move and gains `S` once the relationship exists. No discounting.
+
+```
+F(k)   = P(the first k moves all fail)        = prod_{j=0}^{k-1} (b + j) / (a + b + j)
+h(k)   = P(move k+1 succeeds | k failures)    = a / (a + b + k)          (posterior is Beta(a, b + k))
+Net(K) = (S/c) * (1 - F(K)) - sum_{k=0}^{K-1} F(k)                       (cap K, in units of c)
+```
+
+A cap `K` means "stop after `K` failed moves".
+
+### 2.2 Every stopping rule is a cap. **Proved**
+
+The only thing observed is success or failure of each move, and the first success ends the process. So after `n` moves the only history at which a decision is taken is "n failures". A deterministic rule is fixed, as far as outcomes go, by the first `n` at which it stops: a cap `K` in `{0, 1, 2, ..., infinity}`. A randomised rule that continues with probability `q_n` after `n` failures is a mixture of caps with weights `(1 - q_K) * prod_{n<K} q_n`, and its payoff is the same mixture of `Net(K)`, so it cannot beat the best cap.
+
+### 2.3 The best cap. **Proved**
+
+```
+Net(K+1) - Net(K) = F(K) * g(K),     g(K) = (S/c) * a / (a + b + K) - 1
+```
+
+Proof. `Net(K+1) - Net(K) = (S/c) (F(K) - F(K+1)) - F(K)`, and `F(K) - F(K+1) = F(K) (1 - (b+K)/(a+b+K)) = F(K) * a/(a+b+K)`.
+
+`F(K) > 0` and `g` is strictly decreasing in `K` with limit `-1`. So the increments are positive up to the first `K` with `g(K) <= 0` and negative after it: `Net` has a single peak. The one-step rule "make another move while its expected value is positive" is therefore exactly optimal, not merely short-sighted: a failure only lowers the posterior and a success ends the problem, so waiting has no option value.
+
+```
+K* = max(0, ceil(a * S/c - a - b))                 (stop when the next move is worth <= 0)
+K* = 5   exactly when   (4 + a + b)/a < S/c <= (5 + a + b)/a
+```
+
+| Prior | Cap is exactly 5 when |
+|-------|----------------------|
+| Beta(1, 1), uniform | 6 < S/c <= 7 |
+| Beta(1, 3), pessimistic | 8 < S/c <= 9 |
+| Beta(3, 1), optimistic | 8/3 < S/c <= 3 |
+| Beta(1/2, 1/2) | 10 < S/c <= 12 |
+
+At the right end of each interval caps 5 and 6 tie; at the left end 4 and 5 tie.
+
+Uniform prior, exact (**Measured (model)**, `rule_of_five_model.py` part A, reproduced independently in review):
+
+| S/c | Best cap | Net at best cap | Net at cap 5 | Lost by using 5 |
+|----:|---------:|----------------:|-------------:|----------------:|
+| 3 | 1 | 0.500 | 0.217 | 0.283 |
+| 5 | 3 | 1.917 | 1.883 | 0.033 |
+| 7 | 5 | 3.550 | 3.550 | 0.000 |
+| 10 | 8 | 6.171 | 6.050 | 0.121 |
+| 20 | 18 | 15.452 | 14.383 | 1.069 |
+| 50 | 48 | 44.521 | 39.383 | 5.137 |
+
+### 2.4 Uniform prior in closed form. **Proved**
+
+```
+F(k) = 1/(k+1)
+P(first success at move k)         = 1/k - 1/(k+1) = 1/(k(k+1))      -> 1/2, 1/6, 1/12, 1/20, 1/30, 1/42
+P(established within K moves)      = K/(K+1)                          -> 5/6 for K = 5
+P(move 6 succeeds | 5 failures)    = 1/7
+E[moves made under cap K]          = H_K = 1 + 1/2 + ... + 1/K        -> 137/60 = 2.283 for K = 5
+```
+
+### 2.5 With no cap. **Proved**; one claim **Refuted**
+
+`E[moves with no cap] = sum_k F(k) = E[1/p]`, which is `(a + b - 1)/(a - 1)` for `a > 1` and infinite for `a <= 1`.
+
+Refuted: "some cap is always needed". It holds for `a <= 1` (including the uniform prior, where the expected number of moves is the harmonic series). For the optimistic prior Beta(3, 1) the no-cap expectation is 3/2 moves, never stopping is within 0.018c of the optimum in every row of the table, and it beats a cap of five for S/c >= 5.
+
+### 2.6 A different belief makes five robust. **Derived**, checked in review
+
+Suppose the relationship is workable with probability `pi`, in which case each move succeeds with a known `p0`, and otherwise it never succeeds.
+
+```
+P(workable | k failures) = pi (1-p0)^k / (pi (1-p0)^k + 1 - pi)
+move k+1 is worth making  iff  P(workable | k failures) * p0 * S > c
+```
+
+With `pi = p0 = 1/2`: `P(workable | k failures) = 1/(1 + 2^k)`, move `k+1` is worth making iff `S/c > 2 (1 + 2^k)`, so the cap is exactly 5 for `34 < S/c <= 66`, and after five failures the relationship is workable with probability 1/33. Under this belief the rule as worded holds for both parties whenever both have `S/c <= 66`. Caps grow with the logarithm of the stakes here, where under a Beta prior they grow in proportion to them.
+
+### 2.7 "For either side". **Refuted**
+
+Party `i` continues while `(S_i/c_i) * h(k) > 1`, so the relationship lasts `min_i K*_i` moves. Counter-example under the uniform prior: `S_1/c_1 = 20` and `S_2/c_2 = 5` give caps 18 and 3. When party 2 stops, one more move is still worth `20/5 - 1 = +3c` to party 1. What the model supports is "not profitable for at least one side, which ends it for both". With equal costs the pair's joint cap is `ceil((S_1 + S_2)/(c_1 + c_2) - 2) = 11`.
+
+### 2.8 Two limiting cases. **Proved**
+
+- Known `p` (no learning): `Net(K) = (pS/c - 1)(1 - (1-p)^K)/p` is monotone in `K`, so the best cap is 0 or unlimited. A finite cap is rational only when failures are evidence.
+- Bargaining with discount factor `delta` and complete information (Rubinstein; cited from memory, not fetched): agreement is immediate, so "five moves" never arises. Five rounds of delay leave `delta^5` of the surplus: at least half is destroyed iff `delta <= 2^(-1/5) = 0.8706`, at least 90% iff `delta <= 10^(-1/5) = 0.6310`.
+
+### 2.9 Assumptions that move the answer (from review). **Measured (model)**
+
+| Change to the model | Effect on a cap near five |
+|---------------------|---------------------------|
+| Each failure teaches something (success chance rises with moves) | Too short: at S/c = 7 the best cap becomes 10 to 13. |
+| The window closes (prize `S * rho^k` after `k` failures) | Better: cap is 5 for `6/rho^4 < S/c <= 7/rho^5`, e.g. 14.65 to 21.36 at rho = 0.8. |
+| N distinct approaches, one works, failures eliminate | All-or-nothing: an interior cap such as five is never optimal for N > 5. |
+| Discounting per move | The best cap does not move; the cost of using five shrinks. |
+
+## 3. Five as an amount of evidence
+
+- **Proved.** `2^-5 = 1/32 = 0.03125 < 0.05 < 2^-4`. Five agreeing outcomes of a fair coin are the shortest run significant at 5%; seven at 1%; ten at 0.1%.
+- **Derived.** A conformal e-value from a reference of `N` rows is at most `B = sqrt(N+1)/2`. Reaching `1/alpha` needs at least `ceil(ln(1/alpha)/ln(B))` consecutive maximal values: 5 for `N = 79, alpha = 0.001` (`B = 4.472`, `B^4 = 400 < 1000 <= B^5 = 1788.9`), 3 for `N = 1264`. It is 5 exactly for `N` in `[63, 125]`.
+- **Measured (model)** (`probes/rule-of-five/exact_checks.py`). Wald's sequential test at error rates 0.05 needs on average 15.79 / 13.81 observations to separate success rates 0.5 and 0.8, 8.58 / 6.54 for 0.5 and 0.9, and 63/13 = 4.85 for 0.2 and 0.8.
+
+Everywhere else in this document five is an accident of parameters.
+
+## 4. Quorum arithmetic of the weave
+
+Per axis, with `n` validators: `f = floor((n-1)/3)`, quorum `Q = n - f`.
+
+**Proved.** Two quorums share at least `2Q - n` validators. If two quorums sign different values, every shared validator signed both and is Byzantine. So two conflicting quorums cannot both form with at most `b_safe = 2Q - n - 1` Byzantine validators, and can with `2Q - n`. A quorum of live validators exists with up to `b_live = n - Q = f` silent.
+
+| n | f | Q | least overlap | b_safe | b_live |
+|--:|--:|--:|--:|--:|--:|
+| 3 | 0 | 3 | 3 | 2 | 0 |
+| 4 | 1 | 3 | 2 | 1 | 1 |
+| 5 | 1 | 4 | 3 | 2 | 1 |
+| 6 | 1 | 5 | 4 | 3 | 1 |
+| 7 | 2 | 5 | 3 | 2 | 2 |
+| 8 | 2 | 6 | 4 | 3 | 2 |
+| 9 | 2 | 7 | 5 | 4 | 2 |
+| 10 | 3 | 7 | 4 | 3 | 3 |
+
+So a fifth validator on an axis ("4 of 5") buys safety margin (two double-signers instead of one) and no extra liveness.
+
+**Product rule. Proved.** A woven certificate needs `Q_W` on Warp and `Q_E` on Weft. Two conflicting certificates need conflicting quorums on both axes, hence more than `b_safe` Byzantine validators on Warp and on Weft. Safety is disjunctive (one sound axis is enough); liveness is conjunctive (one silent-heavy axis stops progress). At 4 x 4 a fork needs at least 2 Byzantine validators on each axis, which is what the TLC regimes in `formal/tlc/README.md` show.
+
+**Proposer rotation. Measured (model), exhaustive.** The proposer of `(height, round)` is `v[(height + round) mod 2n]` with `v = warp ++ weft`. With at most `f` faulty validators per axis the longest run of consecutive faulty proposers is `f_W + f_E`: 2 at 4 x 4 and 5 x 5, 4 at 7 x 7. So more than 2 failed rounds (4 x 4) or more than 4 (7 x 7) cannot come from silent faulty proposers alone.
+
+Refuted: "five failed rounds cannot come from tolerated faults". The bound is for silent proposers. A planted lock (section 5) kept a 4 x 4 height uncommitted for 25 rounds with one faulty validator per axis.
+
+**Timeouts. Proved.** The step timeout in round `r` is `T(r) = base (1 + r/2)` and a failed round costs two of them, so rounds `0..R` cost
+
+```
+sum_{r=0}^{R} 2 base (1 + r/2) = base (R+1)(R+4)/2
+```
+
+Five rounds cost 20 base timeouts (5 s at base 0.25 s); a 50-round expiry costs 1325.
+
+## 5. The planted-lock stall and its fix. **Measured (testnet)**
+
+`verification/test_p5_hidden_lock.py` runs the real witness and validator processes and plays one Byzantine validator per axis (w2 and e1) with their own certificates and keys.
+
+Planting a lock. In a round it leads, a Byzantine validator sends a validly signed proposal for its own value to two honest Warp and two honest Weft validators, and the pair sends its two prevotes to one of them only. That validator alone sees 3 + 3 prevotes, precommits and locks. No double-signing is needed.
+
+| Scenario | Before | After change 9 | After changes 9 and 10 |
+|----------|--------|----------------|------------------------|
+| One lock (round 0, on e4) | No commit in 22 s and 13 rounds; 70 s and 25 rounds in a review run | Commits in round 6, e4's proposer round | Same |
+| Two locks on different values (rounds 0 and 3, on e4 and e3) | No commit | No commit | Commits in round 5, e3's proposer round, on e3's value |
+| Controls (pair silent; proposal without the pair's prevotes) | Commit | Commit | Commit |
+
+Why it stalled. The scheduled value got 3 Warp and at most 2 Weft prevotes in every round led by an honest, unlocked proposer (quorum 3 + 3), and the locked value got only its holder's vote. The holder neither voted nor timed out on a proposal it had to refuse, moved on only by round skip, and so reached its own proposer round after the others had prevoted Nil.
+
+- Change 9: a validator that may not prevote a proposal prevotes Nil at once (the Tendermint rule "else prevote nil"). The signer checks that the proposal is valid and that the lock rule refuses it.
+- Change 10: a locked proposer attaches the prevote certificate behind its lock, so validators locked earlier on another value may vote for it.
+
+**Lemma 5.1 (one certified value per round). Proved.** If at least one axis is within its bound, at most one value has a prevote product quorum in a round. Proof: two such quorums overlap on the sound axis in at least `2Q - n >= f + 1` validators, one of them honest, and an honest validator prevotes once per round.
+
+Hence honest locks at a height are ordered by round, and two locks from the same round are on the same value.
+
+**Claim 5.2. Derived, not model-checked.** Let `H` hold the lock with the highest round `r_H`, on value `v`. If no lock is planted in a later round before `H`'s next proposer round `rho`, the network is timely in `rho`, and at most `f` validators per axis are faulty, then `v` commits in `rho`. Argument: `H` proposes `v` with `valid_round = r_H` and its certificate. A validator locked on another value at `r' <= r_H` is released by the proof rule (`r' <= r_H < rho`); the others may vote anyway. All `n - f` honest validators per axis prevote `v`, which is a quorum, and then precommit.
+
+**Claim 5.3. Derived, not model-checked.** A planted proposal carries no proof, so planting a new lock needs `Q - f` honest validators per axis that are not locked on another value (2 at 4 x 4), and each planting locks at least one more. At 4 x 4 at most three locks can be planted at one height.
+
+Not changed: votes are not relayed, so the height commits at a lock holder's proposer round, not in the next round as in the published algorithm with gossip. A holder that proposes in the very next round enters it one round timeout late and has half a base timeout of slack.
+
+## 6. Caps on attempts in the weave
+
+### 6.1 A cap each validator applies on its own count is unsafe. **Model-checked**
+
+`WovenP2_LocalCap.tla` extends the canonical spec with "a validator that has itself left K rounds without deciding records the withdrawal on its own".
+
+| Config | Validators | Rule | Result |
+|--------|-----------|------|--------|
+| `localcap_1x1_K1.cfg` | 1 Warp + 1 Weft, none faulty | cap of 1 | `Inv_Agreement` violated, 8-state trace. |
+| `localcap_1x1_K5.cfg` | same | cap of 5 | `Inv_Agreement` violated, 12-state trace. |
+| `localcap_1x1_K1_guard.cfg` | same | cap of 1, only if not locked | Safe. Complete: 169,177 distinct states, depth 19. |
+| `localcap_4x1_K1_guard.cfg` | 4 Warp + 1 Weft, none faulty | cap of 1, only if not locked | `Inv_Agreement` violated, 12-state trace. |
+
+The shortest trace has `K + 6` steps: four votes, one decision by the validator that saw both precommits, `K` timeouts at the other, one local withdrawal. No validator is faulty; one message is late. Refusing the local withdrawal to a locked validator is enough with two validators and not with five.
+
+### 6.2 A cap whose outcome is decided. **Measured (model)**
+
+Model (`rule_of_five_model.py` part B): 4 x 4, one silent validator per axis, each validator's context check accepts a genuine question with probability `qv`, an attempt on a decidable question fails for network reasons with probability `beta`.
+
+```
+P(question can reach 3 + 3)              g = qv^6                      (0.7351 at qv = 0.95)
+P(decidable question withdrawn at cap K) = beta^K                      (counting honest-led attempts)
+P(question was decidable | K failures)   = g beta^K / (g beta^K + 1 - g)
+failures for confidence c                K >= ln[(g/(1-g)) (c/(1-c))] / ln(1/beta)
+```
+
+| beta | Wasted attempts per 1000 at cap 5 | Decidable questions withdrawn per 1000 | P(decidable given withdrawn) | Failures for 95% / 99% |
+|-----:|-----:|-----:|-----:|:----:|
+| 0.1 | 1,406 | 0.01 | 0.0000 | 2 / 3 |
+| 0.3 | 1,639 | 1.79 | 0.0067 | 4 / 5 |
+| 0.5 | 2,037 | 22.97 | 0.0798 | 6 / 9 |
+
+With no cap (a 50-attempt expiry) the wasted attempts are about 13,300 to 14,000 per 1000.
+
+Refuted, three readings of that table:
+
+- "Withdrawn questions were bad." Every question in the model is genuine. The 26.5% that cannot reach a quorum cannot do so only while two validators are silent; 89.5% of them become decidable when those validators return.
+- "Five failures make it 99% sure the question is the problem." That uses the pessimistic share above. With qv = 0.99 and no silent validator, 67% (beta 0.3) to 96% (beta 0.5) of questions withdrawn after five failures were decidable.
+- "beta^5". Validators see rounds, not honest-led attempts. Five consecutive rounds hold 3, 4 or 5 honest proposers, so the rate is `beta^3` in the worst alignment.
+
+### 6.3 What happens to a withdrawn question. **Measured (model)**
+
+`unasking_rules_model.py` part 1: one question per height with a backlog, outages (one silent validator per axis) 10% of the time with mean length 100 base timeouts, qv = 0.95, beta = 0.1, twelve seeds.
+
+| Policy for a question that keeps failing | Committed per 1000 time units | Avoidable losses per 1000 questions |
+|------------------------------------------|-----:|-----:|
+| No cap (50-round expiry) | 27 | 0.00 |
+| Withdrawn for good after 5 rounds | 632 | 4.61 |
+| Withdrawn, asked again at once | 242 | 1.20 |
+| Withdrawn, asked again on any change | 261 | 0.00 |
+| Withdrawn, asked again when a validator that was missing is back | 614 | 0.04 |
+
+"Avoidable" means the question would pass with all eight validators live.
+
+Assumptions that decide this ranking (from review):
+
+- A validator's "no" is a fixed property of the question. If it is a passing state, asking again at once is best and the last policy is no better than withdrawing for good.
+- Validators can tell who was missing. They see only signatures; a faulty validator that poses as missing pushes the last policy down to the level of "on any change" (about 58% less throughput).
+- One question per height. That is the test fixture, not the protocol. If a proposer may pick another question, no cap rises from 26 to 354 per 1000 and the cap's advantage falls from 24 times to about 2.
+
+### 6.4 The harness's own cap. **Measured**
+
+The finish gate stops after 3 failed attempts or as soon as the same failure repeats. In the local trace file on 2026-11-23 it had run 51 times (38 in real sessions, 13 hand-run hook tests): 50 passed at the first check, one hand-run test was blocked once, and no run reached a second attempt. A cap of 5 instead of 3 would have changed none of them; with 0 of 51 runs reaching the cap, the 95% upper bound on how often the cap matters is 5.7%. The trace file is local and not in the repo, so these counts are a snapshot.
+
+## 7. Mu: three rules for unasking, and what they do
+
+Unasking acts on the question: it is withdrawn because it could not be judged as posed. Unanswering would act on an answer already given, which others may have relied on.
+
+1. **Without prejudice.** A withdrawn question does not count against whoever asked it.
+2. **Ask again only when something has changed**, and never re-roll evidence that was already available.
+3. **Agreed, with proof.** A withdrawal is decided like any answer, needs proof that the rounds failed, and only the question or its withdrawal may be voted on.
+
+### 7.1 A gate with a third outcome. **Proved**
+
+Attestations `i` have weights `w_i` summing to 1 and a threshold `theta`. Each is positive (set `P`), negative (`N`) or missing (`M`).
+
+```
+accept  iff  w(P) >= theta
+reject  iff  w(P) + w(M) < theta          (it could not pass however the gaps were filled)
+mu      otherwise
+```
+
+- (a) Withholding never helps. Moving an attestation from `P` or `N` to `M` cannot raise `w(P)`, so it never turns a reject or a mu into an accept.
+- (b) A gap never causes a reject by itself. Replacing a positive attestation by a missing one leaves `w(P) + w(M)` unchanged.
+- (c) A verdict is final. After accept, filling gaps can only raise `w(P)`. After reject, filling gaps can only lower `w(P) + w(M)` or leave it. So the verdict equals the one complete information would give.
+
+### 7.2 The five-attestation gate. **Measured (model)**, exact
+
+Weights geo 0.20, bio 0.25, inv 0.25, env 0.20, mesh 0.10; threshold 0.7; genuine attestations positive with 0.95, forged with 0.30; an attestation missing with 0.20 per ask.
+
+Which sets of positives pass: all five, any four, and exactly two of the ten triples ({geo, bio, inv} and {bio, inv, env}, which weigh exactly 0.70). It is not a 4-of-5 rule on paper, but the two triples pass only on the knife edge: any score below 1.0 removes them.
+
+| How a missing attestation is treated | Genuine accepted | Genuine refused | Mu | Forged accepted | Forged accepted when the forger hides failures |
+|---|---:|---:|---:|---:|---:|
+| Counted as "no" | 0.7045 | 0.2955 | 0 | 0.0294 | 0.0572 |
+| Dropped and the rest rescaled | 0.9402 | 0.0598 | 0 | 0.0683 | 0.8319 |
+| Third outcome | 0.7045 | 0.0119 | 0.2836 | 0.0294 | 0.0572 |
+
+Rescaling accepts an item whose only attestation is a positive mesh reading. With hiding it is exactly "best single score at least theta": `1 - 0.7^5 = 0.8319`.
+
+Rule 2 at the gate. On mu, only the missing attestations are asked for again.
+
+| Re-asks | Honest: accepted / refused / still mu | Forger hiding failures, results fixed | Forger, each re-ask a fresh draw |
+|--:|:--|--:|--:|
+| 0 | 0.7045 / 0.0119 / 0.283604 | 0.0572 | 0.0572 |
+| 1 | 0.9471 / 0.0169 / 0.036010 | 0.0572 | 0.2639 |
+| 3 | 0.9806 / 0.0182 / 0.001133 | 0.0572 | 0.7043 |
+| 5 | 0.9817 / 0.0183 / 0.000045 | 0.0572 | 0.9104 |
+
+`0.0572 = 1431/25000 = P(w(P) >= 0.7)` at rate 0.30. With fresh draws each attestation ends positive with `1 - 0.7^(k+1)`.
+
+From review: the gate cannot enforce "never re-roll" alone. Each result has to be signed by the sensor and tied to the question. If 10% of re-asks are fresh draws, forged acceptance at five re-asks is 0.13.
+
+### 7.3 Rule 1 and an asker's breaker. **Measured (model)**, exact
+
+A breaker that trips after 3 anomalies trips after `3/p` submissions on average, `p` being the chance of an anomaly.
+
+| Gate | Mu counts as an anomaly | Mu does not count (rule 1) |
+|------|---:|---:|
+| Missing counted as "no" | 10.2 | n/a |
+| Third outcome, no re-ask | 10.2 | 251.5 |
+| Third outcome, up to 5 re-asks | 163.5 | 163.9 |
+| Third outcome, mesh sensor dead for good | 30.1 | 214.0 |
+
+Rule 1 has a price. A forger that hides its failures is never refused, only left at mu, and each try is accepted with 0.0572, so `P(at least one forgery accepted in n tries) = 1 - (1 - 0.0572)^n`: 0.1621 with three strikes where mu counts, 0.2553 with one shared budget of five, 0.3381 if mu has its own cap of five beside the three strikes (the forger's best reply uses both: seven tries), 0.9475 after 50 tries with no cap.
+
+From review: with re-asks in place rule 1 buys an honest asker almost nothing (163.5 against 163.9). It matters where a gap is permanent, and there the first intervention comes after about 57 submissions instead of 30, not after 214.
+
+### 7.4 Rule 3 and abuse of withdrawal. **Measured (model)**, exact
+
+One Byzantine validator per axis, all 128 placements and starting slots, a question every honest validator accepts, honest rounds failing with probability `beta`.
+
+```
+no proof, pair's own round as fallible as any:   P = (1 - beta) * sum_r beta^r * (2/8) = 1/4
+cap of K rounds, no proof (plant a lock):        P = 1/4 + (3/4) beta^K
+K = 5 certified failed rounds:                   P = (8 beta^5 + 80 beta^4 + 40 beta^3)/128,   worst alignment beta^3
+K = 7 certified failed rounds:                   worst alignment beta^5
+```
+
+| Rule for withdrawing | beta = 0 | 0.1 | 0.3 | 0.5 |
+|---|---:|---:|---:|---:|
+| No proof | 25% | 25% | 25% | 25% |
+| Cap of 5 rounds, no proof | 25% | 25.0008% | 25.18% | 27.34% |
+| 5 certified failed rounds, average | 0 | 0.0376% | 1.37% | 8.01% |
+| 5 certified failed rounds, worst alignment | 0 | 0.1% | 2.7% | 12.5% |
+| 7 certified failed rounds, worst alignment | 0 | 0.001% | 0.243% | 3.125% |
+
+Refuted, rule 3 as first written (certificates of 3 + 3 Nil precommits, ordinary lock rules for the withdrawal):
+
+- When the honest validators are split on a genuine question (26.49% of questions at qv = 0.95, 5.85% at 0.99), the pair's votes decide. It need only abstain: honest Nil precommits certify the failed rounds and the question is withdrawn.
+- One faulty validator can plant a lock on the genuine question itself. Then neither the question nor its withdrawal reaches 3 + 3 and the lock round cannot be certified, so the height stalls again.
+
+Section 8 is the repair and its limits.
+
+## 8. Withdrawal as a decided value. **Model-checked**
+
+`formal/formal_p2_corrected/WovenP2_Unask.tla` extends the canonical spec.
+
+- Values are the question and Mu. Votes for the question follow the canonical rules.
+- A round is certified failed by Nil precommits: on Warp or on Weft (`CERT_MODE = "either"`), on Warp and on Weft (`"both"`), or not at all (`"none"`, a negative control).
+- An honest validator may prevote Mu in round `r >= MU_MIN_ROUND` only if every round below `r` is certified failed. This overrides its lock.
+- It precommits Mu on a prevote quorum for Mu under the same certificates. Mu is then decided by a product quorum like any value.
+- Adversary: the whole Byzantine ballot exists from the first state and every Byzantine validator counts as a Nil precommitter. Honest guards read those sets positively, so a pass covers every weaker adversary.
+
+**Lemma 8.1 (one axis can certify a failure). Proved.** If axis `A` has at most `f_A` Byzantine validators and `Q_A` validators of `A` signed Nil precommits in round `r`, no value has a precommit product quorum in `r`. Proof: at least `Q_A - f_A` of the Nil signers are honest and signed nothing else in `r`, so at most `n_A - (Q_A - f_A) = 2 f_A` validators of `A` precommitted a value, and `2 f_A < Q_A` because `Q_A = n_A - f_A >= 2 f_A + 1`. A decision needs `Q_A` on `A`.
+
+**Lemma 8.2 (both axes). Proved.** If Nil quorums exist on both axes and at least one axis is within its bound, Lemma 8.1 applies to that axis.
+
+**Why the override is safe under those certificates. Derived**, and model-checked below. Suppose the question is decided in round `r`. Mu can only be prevoted in a round `R > r` if round `r` is certified failed, which the lemma excludes; in round `r` itself two prevote quorums for different values would need an honest double vote (Lemma 5.1). Suppose instead Mu is decided in round `R`. Then a quorum of validators is locked on Mu from `R`, and the question can only be voted for later with a prevote quorum for it from a round at or after `R`, as for any locked value.
+
+Certificates for every earlier round are needed, not only from the voter's own lock round: a validator that locked again later would otherwise skip the round in which the question was decided.
+
+TLC 1.7.4, two rounds (`Rounds = {0, 1}`, `MU_MIN_ROUND = 1`), honest validators symmetric per axis. Run with `formal/tlc/run_core.sh WovenP2_Unask.tla <config>`:
+
+| Config | Validators, Byzantine | Certificate | Result |
+|--------|----------------------|-------------|--------|
+| `unask_4x1_either.cfg` | 4 Warp + 1 Weft, {w4}: both axes within bound | either axis | Safe. Complete: 850,094 distinct states, depth 25. |
+| `unask_4x1_both.cfg` | same | both axes | Safe. Complete: 570,582 distinct states, depth 25. |
+| `unask_4x1_none.cfg` | same | none | Violated: `Inv_QuorumBarrier` (part of `UnaskSafety`), 13-state trace. |
+| `unask_4x1_none_agreement.cfg` | same | none | `Inv_Agreement` violated, 18-state trace: w1 decides the question, w2 decides Mu. |
+| `unask_4x1_r2_either.cfg` | 4 Warp + 1 Weft, {w3, w4}: Warp over its bound, Weft within | either axis | Violated: `Inv_QuorumBarrier`, 11-state trace. |
+| `unask_4x1_r2_either_agreement.cfg` | same | either axis | `Inv_Agreement` violated, 15-state trace. |
+| `unask_4x1_r2_both.cfg` | same | both axes | Safe. Complete: 68,289 distinct states, depth 19. |
+| `unask_4x4_either.cfg` | 4 Warp + 4 Weft, {w4, e4}: both axes within bound | either axis | No violation in 25 min; **not complete**: 9,115,214 distinct states, depth 17, 4.1 million still queued (2 workers; re-running). |
+| `unask_4x4_both.cfg` | same | both axes | No violation in 15 min; **not complete**: 5,352,827 distinct states, depth 16 (2 workers; re-running). |
+| `unask_4x4_none_agreement.cfg` | same | none | `Inv_Agreement` violated, 23-state trace: w1 decides the question, w2 decides Mu. Found with the search constraint `NoHonestNil`. |
+| `unask_4x4_r2_either_agreement.cfg` | 4 Warp + 4 Weft, {w3, w4, e4}: Warp over its bound, Weft within | either axis | `Inv_Agreement` violated, 20-state trace. Found with the search constraint `NoHonestNilPrevote`. |
+| `unask_4x4_r2_both.cfg` | same | both axes | Running. |
+
+The counterexample with one axis over its bound: w1 and e1 prevote and precommit the question in round 0 and w2 precommits Nil. With the two Byzantine Warp validators the question has a precommit quorum (w1, w3, w4 | e1), and round 0 also counts as failed on Warp (w2, w3, w4). So w1 and e1, both locked on the question, may prevote Mu in round 1, and one validator decides the question while another decides Mu.
+
+What this settles:
+
+| Certificate | Safe when | Can it release a planted lock? |
+|-------------|-----------|-------------------------------|
+| Nil quorum on either axis | Both axes are within their bounds. Not in Regime 2, where the base protocol is still safe. | Yes: in the stall of section 5 the three honest Warp validators precommit Nil in every round. |
+| Nil quorum on both axes | At least one axis is within its bound, like the base protocol. | No: in the lock round the locked validator precommitted the value, so the faulty validator on that axis decides whether a certificate forms. |
+| None | Never. | n/a |
+
+So the weave can unask a question safely, but the single-axis proof that makes unasking useful against a planted lock gives up the protocol's tolerance of one over-bound axis. Which to prefer is a design decision.
+
+Limits: two rounds; no crash and resume; safety only, no liveness; `MU_MIN_ROUND = 1` (larger values only remove behaviours).
+
+## 9. Two findings about supplied material
+
+These concern scripts and papers supplied to the project, which are not in the repository.
+
+**A breaker that cannot trip. Proved.** The supplied circuit breaker updates an exponentially weighted mean and variance with the new residual and then scores the same residual: with weight `alpha`, deviation `d` from the old mean and old variance `v`,
+
+```
+mean'      = mean + alpha d
+variance'  = (1 - alpha)(v + alpha d^2)
+z          = |r - mean'| / sqrt(variance') = (1 - alpha)|d| / sqrt((1 - alpha)(v + alpha d^2))
+z^2        = (1 - alpha) d^2 / (v + alpha d^2)  <=  (1 - alpha)/alpha
+```
+
+With `alpha = 0.1` the bound is exactly 3.0, the trip threshold, so `z > 3.0` is unreachable except by floating-point rounding. Measured (`probes/rule-of-five/breaker_bound.py`): a 10-sigma spike after 200 ordinary samples gives z = 2.85, and a million-sigma spike gives 3.000000.
+
+**A gate that rescales over missing attestations. Proved.** If the score is the weighted mean of the attestations present, a submitter that may withhold attestations is accepted whenever its best single score reaches the threshold: a weighted mean of a subset never exceeds its maximum, and the singleton attains it.
+
+## 10. What is not established
+
+- Liveness of the P5 testnet in general. The repo has no liveness model; claims 5.2 and 5.3 are arguments, and the tests cover two planted-lock scenarios.
+- The withdrawal rule beyond two rounds, with crash and resume, or implemented in the testnet.
+- Any of the model parameters (qv, beta, outage shares, attestation rates) for a real deployment.
+- Everything in sections 6.2, 6.3 and 7 is a model. The assumptions listed there decide the rankings.
+
+## 11. Reproducing
+
+```sh
+# sections 2, 4, 6.2, 7.2: exact tables (a few seconds); with the trace file also section 6.4
+python3 -I docs/research/probes/rule-of-five/rule_of_five_model.py
+python3 -I docs/research/probes/rule-of-five/rule_of_five_model.py .claude/traces.jsonl
+# sections 2 and 3: 41 exact checks written independently in review (about 40 s)
+python3 -I docs/research/probes/rule-of-five/exact_checks.py
+# sections 6.3, 7: queue simulation and exact gate tables (about 90 s)
+python3 -I docs/research/probes/rule-of-five/unasking_rules_model.py
+python3 -I docs/research/probes/rule-of-five/breaker_bound.py
+# section 5: real processes (about 30 s; needs openssl)
+python3 -I verification/test_p5_hidden_lock.py
+# sections 6.1 and 8: TLC
+formal/tlc/run_core.sh WovenP2_Unask.tla unask_4x1_either.cfg
+formal/tlc/run_core.sh WovenP2_LocalCap.tla localcap_1x1_K5.cfg
+```
+
+Each script's saved output is next to it in `probes/rule-of-five/` (see the README there). TLC results with their configs are also listed in `formal/tlc/README.md`.

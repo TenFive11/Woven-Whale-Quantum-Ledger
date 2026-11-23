@@ -1,0 +1,10 @@
+[PASS] k* = floor(aS/c - a - b) + 1 (off by one): wrong formula disagrees with DP in 24/24 cells
+[PASS] k* = floor(S/c - a - b) (ignores a): wrong formula disagrees with DP in 12/24 cells
+[PASS] N* = 5 regardless of parameters (weak convention): wrong formula disagrees with DP in 23/24 cells
+[PASS] N* = 5 regardless of parameters (strict convention): wrong formula disagrees with DP in 22/24 cells
+      cells where the optimal attempt cap is exactly 5: weak 1/24, strict 2/24
+[PASS] control where OSLA is wrong (first move costs 3, later 0.1, p=1/2, S=4): DP continues at k=0 (True), OSLA stops (False), V(0)=0.9000
+[PASS] D2 with B = sqrt(N+1) instead of 0.5*sqrt(N+1), N=79: k = 4 (not 5)
+[PASS] gate threshold 0.6 gives 3-of-5, not 4-of-5 (exact arithmetic); float arithmetic agrees with exact at 0.6: True
+[INFO] thresholds t/10 at which float score (sum of 0.2s) disagrees with exact score: []
+PASS 7 FAIL 0
