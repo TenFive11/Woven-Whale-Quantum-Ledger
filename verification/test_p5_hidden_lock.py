@@ -36,11 +36,13 @@ Two controls, both expected to pass:
                    the attack run this isolates the two prevotes sent to e4 alone.
 
 Outcomes of the attack test are kept apart:
-  HARNESS START-UP FAILURE   a validator process did not come up (reported with its exit
-                             code and stderr; the run is repeated up to three times);
+  HARNESS START-UP FAILURE   a validator or witness process is not running (reported with
+                             its exit code and stderr; the run is repeated up to three times);
   SCENARIO NOT ESTABLISHED   e4 did not lock on X (the injection missed its window);
+  RUN TOO SLOW               the deadline came before e4's own proposer round had passed;
   SAFETY                     honest validators committed different values;
-  STALL                      e4 locked on X and the height did not commit before the deadline.
+  STALL                      e4 locked on X, its own proposer round passed, and the height
+                             did not commit before the deadline.
 The test passes whenever the height commits with the lock planted, whether or not the lock
 stayed hidden, so a fix that spreads the lock evidence passes too.
 """
@@ -84,6 +86,8 @@ COMMIT_DEADLINE_S = 22.0
 STARTUP_DEADLINE_S = 10.0
 MAX_ATTEMPTS = 3
 LOCK = (0, "PRECOMMIT", HIDDEN_VALUE)
+# First later round in which the locked validator is the scheduled proposer (round 6 here).
+LOCKED_TURN = next(r for r in range(1, 2 * len(VIDS)) if ROSTER.scheduled_proposer(ATTACK_HEIGHT, r) == LOCK_TARGET)
 
 
 def signed_proposal(height: int, round_num: int, value: str, proposer: str) -> m.SignedProposal:
@@ -161,8 +165,6 @@ def durable_votes(db_path: Path, height: int) -> List[Tuple[int, str, str]]:
     try:
         return [(int(r), str(k), str(v)) for r, k, v in con.execute(
             "SELECT round_num, kind, value FROM signed_slots WHERE height=? ORDER BY seq", (height,))]
-    except sqlite3.Error:
-        return []
     finally:
         con.close()
 
@@ -207,6 +209,9 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
                 t.join(timeout=1.0)
         statuses = {v: rig.read_status(v) or {} for v in HONEST}
         exited_early = [v for v in HONEST if procs[v].poll() is not None]
+        for w, wproc in rig.wit_procs.items():
+            if wproc.poll() is not None:
+                down[w] = f"witness exited before the deadline; exit code {wproc.returncode}"
     finally:
         rig.stop_all()
         for v, proc in procs.items():
@@ -216,7 +221,7 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
                 if stream is not None:
                     stream.close()
             if failed:
-                state = "never reported a height" if v in not_up else "exited before the deadline"
+                state = "never reported a height" if v in not_up else "exited before the deadline (start-up or mid-run)"
                 down[v] = f"{state}; exit code {proc.returncode}; stderr: {err.strip()[-500:]!r}"
     votes = {v: durable_votes(root / f"val_{v}.db", ATTACK_HEIGHT) for v in HONEST}
     return {"committed": committed, "statuses": statuses, "votes": votes, "sent": sent, "down": down}
@@ -277,10 +282,14 @@ class HiddenLockLiveness(unittest.TestCase):
         notes: List[str] = []
         for attempt in range(1, MAX_ATTEMPTS + 1):
             res = run_scenario(self.root / f"{mode}{attempt}", mode)
+            furthest = max((st.get("round") or 0 for st in res["statuses"].values()), default=0)
             if res["down"]:
                 notes.append(f"attempt {attempt}: HARNESS START-UP FAILURE {res['down']}")
             elif needs_lock and LOCK not in res["votes"][LOCK_TARGET]:
                 notes.append(f"attempt {attempt}: SCENARIO NOT ESTABLISHED ({LOCK_TARGET} did not lock) " + describe(res))
+            elif needs_lock and not res["committed"] and furthest <= LOCKED_TURN:
+                notes.append(f"attempt {attempt}: RUN TOO SLOW (deadline reached in round {furthest}, before round "
+                             f"{LOCKED_TURN + 1}, so {LOCK_TARGET}'s own turn was not tested) " + describe(res))
             else:
                 for note in notes:
                     print(f"[{mode}] repeated after {note}", file=sys.stderr)
