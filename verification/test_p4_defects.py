@@ -4,8 +4,10 @@
 Run: python3 -I verification/test_p4_defects.py
 Each test is written to fail on the verbatim copy of run_p3_p4_repaired_suite.py and to pass
 on run_p3_p4_rev3_suite.py. Where the fix needs a new API (D1's signer-owned clock, D3's
-attested height advance, D5's signed requests), the test uses it when present and otherwise
-exercises the old behaviour, so the verbatim copy fails on the defect itself.
+attested height advance, D5's signed requests), the D1 claim, D2, D3 resume and D4 tests fall
+back to the old API, so the verbatim copy fails on the defect itself. The tests of the new
+API's own rules (round ordering, weak or failed height advance, other-epoch signatures) fail
+there because the API is missing.
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ class FakeClock:
 
 def make_cluster(root: Path) -> "m.WitnessCluster":
     try:
-        return m.WitnessCluster(root, validator_keyring=KR)
+        return m.WitnessCluster(root, validator_keyring=KR, roster=ROSTER)
     except TypeError:
         return m.WitnessCluster(root)
 
@@ -58,7 +60,8 @@ def rpc(port: int, payload: dict) -> dict:
 def advance(key_id: str, signer_id: str, h: int, seq: int, lr: int, lv: str) -> dict:
     """An ADVANCE request, signed by `signer_id` when rev3's request signing exists."""
     payload = {"op": "ADVANCE", "key_id": key_id, "height": h, "seq": seq,
-               "max_round": 0, "lock_round": lr, "lock_val": lv}
+               "max_round": 0, "lock_round": lr, "lock_val": lv,
+               "domain": ROSTER.domain, "epoch": ROSTER.epoch}
     if hasattr(m, "advance_request_body"):
         payload["auth_sig"] = KR.sign_hex(signer_id, m.advance_request_body(payload))
     return payload
@@ -82,7 +85,17 @@ class D1SignerOwnedClock(ClusterCase):
 
     def test_caller_cannot_claim_a_timeout(self) -> None:
         clock = FakeClock(100.0)
-        s = make_signer(self.root / "cl" / "s.db", self.cl, clock=clock)
+        try:
+            s = make_signer(self.root / "cl" / "s.db", self.cl, clock=clock)
+        except TypeError:  # verbatim copy: no signer clock, so the caller supplies both times
+            s = make_signer(self.root / "cl" / "s.db", self.cl)
+            try:
+                s.start_round_clock(0, 100.0)
+                with self.assertRaises(m.SignerRejection, msg="a caller-claimed timeout was signed"):
+                    s.sign_prevote_nil(0, m.TimeoutEvidence(0, "PROPOSE", 1e9))
+            finally:
+                s.close()
+            return
         try:
             s.start_round_clock(0)
             with self.assertRaises(m.SignerRejection):
@@ -90,6 +103,21 @@ class D1SignerOwnedClock(ClusterCase):
             clock.t = 100.0 + s.timeout_duration_s
             vote = s.sign_prevote_nil(0, m.TimeoutEvidence(0, "PROPOSE", 0.0))  # observed value is ignored
             self.assertEqual((vote.round_num, vote.value), (0, "Nil"))
+        finally:
+            s.close()
+
+    def test_starting_a_later_round_early_banks_no_time(self) -> None:
+        clock = FakeClock(100.0)
+        s = make_signer(self.root / "cl" / "s.db", self.cl, clock=clock)
+        try:
+            s.start_round_clock(1)
+            s.start_round_clock(2)  # started early, while round 1 is still running
+            clock.t = 100.0 + s.timeout_duration_s
+            with self.assertRaises(m.SignerRejection):
+                s.sign_prevote_nil(1, m.TimeoutEvidence(1, "PROPOSE", clock.t))  # superseded round
+            with self.assertRaises(m.SignerRejection):
+                s.start_round_clock(1)  # rounds only move forward
+            self.assertEqual(s.sign_prevote_nil(2, m.TimeoutEvidence(2, "PROPOSE", clock.t)).round_num, 2)
         finally:
             s.close()
 
@@ -203,6 +231,10 @@ class D5AuthenticatedAdvance(ClusterCase):
         if "auth_sig" not in forged:
             self.fail("ADVANCE requests are not authenticated at all")
         self.assertFalse(rpc(port, forged).get("ok"), "an ADVANCE signed by another key must be refused")
+        other = advance("w1", "w1", 1, 1, -1, "Nil")  # a genuine signature, for another epoch
+        other["epoch"] = ROSTER.epoch + 1
+        other["auth_sig"] = KR.sign_hex("w1", m.advance_request_body(other))
+        self.assertFalse(rpc(port, other).get("ok"), "a signature for another epoch must be refused")
         genuine = advance("w1", "w1", 1, 1, -1, "Nil")
         self.assertTrue(rpc(port, genuine).get("ok"), "the key owner's signed ADVANCE is accepted")
 
