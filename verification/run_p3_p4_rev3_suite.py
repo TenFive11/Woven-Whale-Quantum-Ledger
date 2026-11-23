@@ -9,6 +9,29 @@ Python 3.10+ standard library only.
 NOTE: Running locally on 127.0.0.1 witnesses repairs software-level P3/P4 defects
 only; physical multi-host separation (G2/P4 production), multi-host WAN P5, and
 external audit (P6-P7) remain OPEN. Disposition stays RESEARCH_GO/PRODUCTION_NO_GO.
+
+REVISION 3 (run_p3_p4_rev3_suite.py) fixes the five probe-confirmed P4 defects of
+run_p3_p4_repaired_suite.py (committed verbatim as 7b0802b; that file and its reference
+output are unchanged). Each fix has a regression test in test_p4_defects.py that fails on
+the verbatim copy:
+  D1  Timeouts are judged by the signer's own clock (constructor `clock`, default
+      time.monotonic). start_round_clock(r) reads it; TimeoutEvidence.observed_mono_s is
+      ignored. Before: both the round start and the observation time were caller-supplied.
+  D2  A witness accepts a second ADVANCE at the same (height, seq) only if the payload is
+      identical (idempotent retry); a conflicting one is refused as equivocation.
+  D3  Multi-height: advance_height(commit_qc) verifies a PRECOMMIT product quorum for the
+      current height and attests (h+1, seq, -1, -1, Nil) to the witnesses (two-phase).
+      Startup checks global seq contiguity, quarantines on rows above its height or any
+      unresolved intent, and expects (h, seq, -1, -1, Nil) at a fresh height. A failed
+      height attestation quarantines the signer at once.
+  D4  The retransmit path re-broadcasts the stored vote under a kernel lease.
+  D5  ADVANCE requests carry the key owner's Ed25519 signature over
+      advance_request_body(); witnesses verify it against a registry of validator public
+      keys and refuse unsigned or wrongly signed requests.
+Changes to existing controls: every signer in run_suite gets a ManualClock moved only by
+the harness (start()/ev() helpers), WitnessCluster takes the validator keyring, and T03's
+"Nil precommit without prevote" probe moves from t=101.0 to t=100.06 so the signer's clock
+never runs backwards.
 """
 
 from __future__ import annotations
@@ -29,7 +52,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 
 # =============================================================================
@@ -363,6 +386,25 @@ class TimeoutEvidence:
     observed_mono_s: float
 
 
+def advance_request_body(req: Dict[str, Any]) -> bytes:
+    """Canonical bytes a validator signs to authorize an ADVANCE of its own watermark (D5)."""
+    return canonical_json({
+        "type": "WITNESS_ADVANCE", "k": str(req["key_id"]), "h": int(req["height"]),
+        "seq": int(req["seq"]), "mr": int(req["max_round"]), "lr": int(req["lock_round"]),
+        "lv": str(req["lock_val"]),
+    })
+
+
+class ManualClock:
+    """Monotonic clock owned by a test harness; production signers use time.monotonic."""
+
+    def __init__(self, t: float = 0.0) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+
 # =============================================================================
 # 3. PERSISTENT MULTI-PROCESS SQLITE WITNESS DAEMON (REAL SUBPROCESSES)
 # =============================================================================
@@ -381,9 +423,13 @@ CREATE TABLE IF NOT EXISTS watermarks (
 """
 
 
-def run_witness_daemon_main(witness_id: str, port: int, db_path: str, seed_hex: str) -> None:
+def run_witness_daemon_main(witness_id: str, port: int, db_path: str, seed_hex: str, registry_path: str) -> None:
     """Standalone OS process serving Ed25519-signed persistent watermark receipts."""
     seed = bytes.fromhex(seed_hex)
+    # D5: validator key_id -> Ed25519 public key; only the key owner may advance its watermark.
+    registry: Dict[str, bytes] = {
+        k: bytes.fromhex(v) for k, v in json.loads(Path(registry_path).read_text(encoding="utf-8")).items()
+    }
     conn = sqlite3.connect(db_path, isolation_level=None, check_same_thread=False)
     conn.executescript(WITNESS_SCHEMA)
 
@@ -411,6 +457,14 @@ def run_witness_daemon_main(witness_id: str, port: int, db_path: str, seed_hex: 
             kid = req["key_id"]
             if op == "ADVANCE":
                 h, seq, mr, lr, lv = int(req["height"]), int(req["seq"]), int(req["max_round"]), int(req["lock_round"]), str(req["lock_val"])
+                pub = registry.get(str(kid))
+                try:
+                    sig = bytes.fromhex(str(req.get("auth_sig", "")))
+                except ValueError:
+                    sig = b""
+                if pub is None or not ed25519_verify(pub, advance_request_body(req), sig):
+                    self.wfile.write((json.dumps({"ok": False, "error": "unauthenticated"}) + "\n").encode("utf-8"))
+                    return
                 cur = conn.cursor()
                 cur.execute("BEGIN IMMEDIATE")
                 row = cur.execute(
@@ -419,6 +473,13 @@ def run_witness_daemon_main(witness_id: str, port: int, db_path: str, seed_hex: 
                 if row is not None and (h, seq) < (row[0], row[1]):
                     cur.execute("ROLLBACK")
                     resp = {"ok": False, "error": "monotonic_regression"}
+                elif row is not None and (h, seq) == (row[0], row[1]):
+                    # D2: an equal (height, seq) is an idempotent retry only if nothing differs.
+                    cur.execute("ROLLBACK")
+                    if (mr, lr, lv) == (row[2], row[3], row[4]):
+                        resp = sign_receipt(kid, h, seq, mr, lr, lv)
+                    else:
+                        resp = {"ok": False, "error": "equivocation"}
                 else:
                     cur.execute(
                         "INSERT OR REPLACE INTO watermarks (key_id, height, max_seq, max_round, lock_round, lock_val) "
@@ -529,15 +590,19 @@ class RemoteWitnessFenceClient:
     def attest_advance(
         self, key_id: str, height: int, seq: int, max_round: int, lock_round: int, lock_val: str,
         kill_hook_after_n: Optional[Tuple[int, Any]] = None,
+        sign: Optional[Callable[[bytes], str]] = None,
     ) -> List[Dict[str, Any]]:
+        req: Dict[str, Any] = {
+            "op": "ADVANCE", "key_id": key_id, "height": height, "seq": seq,
+            "max_round": max_round, "lock_round": lock_round, "lock_val": lock_val,
+        }
+        if sign is not None:
+            req["auth_sig"] = sign(advance_request_body(req))  # D5
         receipts: List[Dict[str, Any]] = []
         for idx, ep in enumerate(self.endpoints):
             if kill_hook_after_n is not None and idx == kill_hook_after_n[0]:
                 kill_hook_after_n[1]()  # Test hook: kill remaining witnesses mid-quorum
-            r = self._rpc(ep, {
-                "op": "ADVANCE", "key_id": key_id, "height": height, "seq": seq,
-                "max_round": max_round, "lock_round": lock_round, "lock_val": lock_val,
-            })
+            r = self._rpc(ep, req)
             if r is not None:
                 receipts.append(r)
         if len(receipts) < self.threshold:
@@ -713,8 +778,10 @@ class MandatoryDurableSigner:
         unlock_enabled: bool = False,
         timeout_duration_s: float = 0.05,
         monitor: Optional[RefinementMonitor] = None,
+        clock: Optional[Callable[[], float]] = None,
     ) -> None:
         self.validator_id = validator_id
+        self._clock: Callable[[], float] = clock if clock is not None else time.monotonic  # D1
         self.roster = roster
         self.keyring = keyring
         self.db_path = db_path
@@ -784,15 +851,18 @@ class MandatoryDurableSigner:
             signed_slots=tuple((int(r), str(k), str(v)) for r, k, v in rows),
         )
 
-    def start_round_clock(self, round_num: int, now_mono_s: float) -> None:
-        self._round_started_mono.setdefault(round_num, now_mono_s)
+    def start_round_clock(self, round_num: int) -> None:
+        """D1: the round start is read from the signer's own clock, never supplied by the caller."""
+        self._round_started_mono.setdefault(round_num, self._clock())
 
     def _verify_timeout(self, ev: TimeoutEvidence, expected_round: int, expected_step: str) -> None:
         if ev.round_num != expected_round or ev.step != expected_step:
             raise SignerRejection("TimeoutEvidence round/step mismatch")
         if expected_round not in self._round_started_mono:
             raise SignerRejection("Timeout refused: round clock was never started")
-        if ev.observed_mono_s - self._round_started_mono[expected_round] < self.timeout_duration_s:
+        # D1: elapsed time comes from the signer's clock; ev.observed_mono_s is not trusted.
+        # Compare with the deadline, not the difference: 100.05 - 100.0 < 0.05 in floating point.
+        if self._clock() < self._round_started_mono[expected_round] + self.timeout_duration_s:
             raise SignerRejection("Timeout refused: minimum round timeout duration has not elapsed")
 
     def simulate_crash_to_quarantine(self) -> None:
@@ -805,21 +875,25 @@ class MandatoryDurableSigner:
 
     def _startup_reconstruct(self) -> None:
         pre = self.alpha()
-        unres = self._conn.execute(
-            "SELECT COUNT(*) FROM precommit_intents WHERE height=? AND resolved=0", (self.height,)
-        ).fetchone()[0]
+        # D3: an unresolved intent at ANY height (vote or height advance) quarantines.
+        unres = self._conn.execute("SELECT COUNT(*) FROM precommit_intents WHERE resolved=0").fetchone()[0]
         if unres > 0:
+            self._enter_quarantine()
+            return
+        # D3: seq is global across heights, so contiguity is checked globally.
+        all_seqs = [r[0] for r in self._conn.execute("SELECT seq FROM signed_slots ORDER BY seq ASC")]
+        if all_seqs and all_seqs != list(range(1, len(all_seqs) + 1)):
+            self._enter_quarantine()
+            return
+        above = self._conn.execute("SELECT COUNT(*) FROM signed_slots WHERE height>?", (self.height,)).fetchone()[0]
+        if above > 0:  # re-opening a finished height
             self._enter_quarantine()
             return
         rows = self._conn.execute(
             "SELECT seq, round_num, kind, value, body_bytes, sig_hex, curr_qc_json "
             "FROM signed_slots WHERE height=? ORDER BY seq ASC", (self.height,),
         ).fetchall()
-        seqs = [r[0] for r in rows]
-        if seqs and seqs != list(range(1, len(seqs) + 1)):
-            self._enter_quarantine()
-            return
-        local_seq = seqs[-1] if seqs else 0
+        local_seq = all_seqs[-1] if all_seqs else 0
         local_max_r = max((r[1] for r in rows), default=-1)
         non_nil_pcs: List[Tuple[int, str]] = []
         for _seq, r_num, kind, val, body, sig, curr_qc_json in rows:
@@ -937,6 +1011,7 @@ class MandatoryDurableSigner:
             if re is not None:
                 if self.monitor:
                     self.monitor.check(pre, self.alpha(), "STUTTER")
+                self._emit(re)  # D4: a retransmit must actually be sent
                 return re
             out = self._two_phase_persist_and_emit(round_num, "PREVOTE", "Nil", None, None, None, False)
             if self.monitor:
@@ -957,6 +1032,7 @@ class MandatoryDurableSigner:
             if re is not None:
                 if self.monitor:
                     self.monitor.check(pre, self.alpha(), "STUTTER")
+                self._emit(re)  # D4: a retransmit must actually be sent
                 return re
             if not ((self.locked_val is NIL and self.locked_round == -1)
                     or (self.locked_val == prop.value and self.locked_round >= 0)):
@@ -983,6 +1059,7 @@ class MandatoryDurableSigner:
             if re is not None:
                 if self.monitor:
                     self.monitor.check(pre, self.alpha(), "STUTTER")
+                self._emit(re)  # D4: a retransmit must actually be sent
                 return re
             out = self._two_phase_persist_and_emit(round_num, "PRECOMMIT", "Nil", None, None, None, False)
             if self.monitor:
@@ -1004,6 +1081,7 @@ class MandatoryDurableSigner:
             if re is not None:
                 if self.monitor:
                     self.monitor.check(pre, self.alpha(), "STUTTER")
+                self._emit(re)  # D4: a retransmit must actually be sent
                 return re
             if not (round_num > self.locked_round):
                 raise SignerRejection("Lock round must strictly advance")
@@ -1064,6 +1142,7 @@ class MandatoryDurableSigner:
         self.fence.attest_advance(
             self.validator_id, self.height, next_seq, new_max_r, new_lock_r, new_lock_v,
             kill_hook_after_n=self.inject_witness_kill_hook,
+            sign=self._sign_witness_request,
         )
 
         # Phase C: Finalize slot + lock_history + mark intent resolved in one SQLite transaction
@@ -1102,13 +1181,52 @@ class MandatoryDurableSigner:
         if self.inject_fail_after_commit_before_broadcast:
             raise IOError("Injected crash after SQLite commit, before broadcast")
 
-        lease = hashlib.sha256(f"lease:{sig}".encode()).hexdigest()
+        self._emit(signed)
+        return signed
+
+    def _emit(self, vote: SignedVote) -> None:
+        """Broadcast a persisted vote under a one-shot kernel lease (fresh or retransmitted)."""
+        lease = hashlib.sha256(f"lease:{vote.sig_hex}".encode()).hexdigest()
         self._active_lease_token = lease
         try:
-            self.bcast_direct(signed, lease=lease)
+            self.bcast_direct(vote, lease=lease)
         finally:
             self._active_lease_token = None
-        return signed
+
+    def _sign_witness_request(self, body: bytes) -> str:
+        return self.keyring.sign_hex(self.validator_id, body)
+
+    def advance_height(self, commit_qc: QuorumCert) -> int:
+        """D3: move to height h+1 only on a verified PRECOMMIT product quorum for height h,
+        attesting (h+1, seq, -1, -1, Nil) to the witnesses with a two-phase intent."""
+        if self.quarantined or self.locked_val is LOCKED_UNKNOWN:
+            raise QuarantineHalt("Quarantined")
+        self.verify_qc(commit_qc, self.height, commit_qc.round_num, "PRECOMMIT", commit_qc.value)
+        seq = self._conn.execute("SELECT COALESCE(MAX(seq), 0) FROM signed_slots").fetchone()[0]
+        cur = self._conn.cursor()
+        cur.execute("BEGIN IMMEDIATE")
+        cur.execute(
+            "INSERT INTO precommit_intents (height, round_num, kind, value, resolved) VALUES (?, ?, ?, ?, 0)",
+            (self.height, commit_qc.round_num, "HEIGHT_ADVANCE", commit_qc.value),
+        )
+        intent_id = cur.lastrowid
+        cur.execute("COMMIT")
+        try:
+            self.fence.attest_advance(self.validator_id, self.height + 1, seq, -1, -1, "Nil",
+                                      sign=self._sign_witness_request)
+        except BaseException:
+            # Some witnesses may already hold h+1: neither height is safe to sign at. The
+            # unresolved intent keeps a restarted signer quarantined as well.
+            self._enter_quarantine()
+            raise
+        cur.execute("BEGIN IMMEDIATE")
+        cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
+        cur.execute("COMMIT")
+        self.height += 1
+        self.locked_val, self.locked_round = NIL, -1
+        self.r_max_signed, self.min_new_signing_round = -1, 0
+        self._round_started_mono = {}
+        return self.height
 
 
 # =============================================================================
@@ -1122,8 +1240,11 @@ def _free_port() -> int:
 
 
 class WitnessCluster:
-    def __init__(self, root: Path, ids: Tuple[str, ...] = ("wit1", "wit2", "wit3", "wit4")) -> None:
+    def __init__(self, root: Path, ids: Tuple[str, ...] = ("wit1", "wit2", "wit3", "wit4"),
+                 validator_keyring: Optional[Ed25519Keyring] = None) -> None:
         self.root = root
+        # D5: validator public keys the witnesses accept ADVANCE signatures from.
+        self.registry = {vid: validator_keyring.pub_hex(vid) for vid in validator_keyring._pubs} if validator_keyring else {}
         self.ids = ids
         self.kr = Ed25519Keyring(ids, domain_seed="woven-witness-ed25519")
         self.ports = {w: _free_port() for w in ids}
@@ -1131,9 +1252,11 @@ class WitnessCluster:
         self.procs: Dict[str, subprocess.Popen] = {}
 
     def start_one(self, w: str) -> None:
+        registry_path = self.root / "validator_registry.json"
+        registry_path.write_text(json.dumps(self.registry, sort_keys=True), encoding="utf-8")
         p = subprocess.Popen([
             sys.executable, __file__, "--witness-daemon",
-            w, str(self.ports[w]), str(self.dbs[w]), self.kr._seeds[w].hex(),
+            w, str(self.ports[w]), str(self.dbs[w]), self.kr._seeds[w].hex(), str(registry_path),
         ])
         self.procs[w] = p
         deadline = time.monotonic() + 3.0
@@ -1185,6 +1308,19 @@ def make_prop(r: Roster, kr: Ed25519Keyring, h: int, rn: int, val: str, vr: int 
     return SignedProposal(r.domain, r.epoch, h, rn, val, vr, qc, pr, kr.sign_hex(pr, p.body_bytes()))
 
 
+def start(signer: "MandatoryDurableSigner", round_num: int, t: float) -> None:
+    """Harness: move the signer's own clock to t, then start the round (D1)."""
+    signer._clock.t = t
+    signer.start_round_clock(round_num)
+
+
+def ev(signer: "MandatoryDurableSigner", round_num: int, step: str, t: float) -> TimeoutEvidence:
+    """Harness: move the signer's own clock to t; the evidence's observed time is not trusted."""
+    assert t >= signer._clock.t, "a monotonic clock never runs backwards"
+    signer._clock.t = t
+    return TimeoutEvidence(round_num, step, t)
+
+
 def run_suite() -> Dict[str, Any]:
     res: Dict[str, Any] = {}
 
@@ -1225,12 +1361,12 @@ def run_suite() -> Dict[str, Any]:
         root = Path(tmp)
 
         # T03: Full P3/P4 trace (A@0 -> QC(B,1) -> prevote B@2 -> lock B@2 + PrecommitNil + Crash/Resume)
-        cl3 = WitnessCluster(root / "cl3")
+        cl3 = WitnessCluster(root / "cl3", validator_keyring=kr)
         (root / "cl3").mkdir()
         cl3.start_all()
         try:
             db3 = root / "cl3" / "signer.db"
-            s3 = MandatoryDurableSigner("w1", roster, kr, db3, cl3.client(), unlock_enabled=True, monitor=monitor)
+            s3 = MandatoryDurableSigner("w1", roster, kr, db3, cl3.client(), unlock_enabled=True, monitor=monitor, clock=ManualClock())
             assert s3.journal_mode == "delete" and s3.synchronous_mode == 2
             assert not db3.with_name(db3.name + "-wal").exists()
 
@@ -1249,23 +1385,23 @@ def run_suite() -> Dict[str, Any]:
             assert (s3.locked_val, s3.locked_round) == ("B", 2)
 
             # Round 3: Authenticated TimeoutEvidence -> PREVOTE_NIL -> PRECOMMIT_NIL
-            s3.start_round_clock(3, 100.0)
+            start(s3, 3, 100.0)
             # Early timeout MUST fail
             early_refused = False
             try:
-                s3.sign_prevote_nil(3, TimeoutEvidence(3, "PROPOSE", 100.01))
+                s3.sign_prevote_nil(3, ev(s3, 3, "PROPOSE", 100.01))
             except SignerRejection:
                 early_refused = True
             assert early_refused
             # Prevote-free Nil precommit MUST fail
             nopv_refused = False
             try:
-                s3.sign_precommit_nil(3, TimeoutEvidence(3, "PREVOTE", 101.0))
+                s3.sign_precommit_nil(3, ev(s3, 3, "PREVOTE", 100.06))
             except SignerRejection:
                 nopv_refused = True
             assert nopv_refused
-            s3.sign_prevote_nil(3, TimeoutEvidence(3, "PROPOSE", 100.1))
-            s3.sign_precommit_nil(3, TimeoutEvidence(3, "PREVOTE", 100.2))
+            s3.sign_prevote_nil(3, ev(s3, 3, "PROPOSE", 100.1))
+            s3.sign_precommit_nil(3, ev(s3, 3, "PREVOTE", 100.2))
             assert (s3.locked_val, s3.locked_round) == ("B", 2)
 
             # Explicit crash-to-quarantine + close
@@ -1276,7 +1412,7 @@ def run_suite() -> Dict[str, Any]:
             # T04: REAL WITNESS PROCESS RESTART (kill ALL 4 witness OS processes, restart from SQLite, resume signer)
             cl3.stop_all()
             cl3.start_all()
-            s3_res = MandatoryDurableSigner("w1", roster, kr, db3, cl3.client(), unlock_enabled=True, monitor=monitor)
+            s3_res = MandatoryDurableSigner("w1", roster, kr, db3, cl3.client(), unlock_enabled=True, monitor=monitor, clock=ManualClock())
             assert not s3_res.quarantined and (s3_res.locked_val, s3_res.locked_round) == ("B", 2)
             assert s3_res.min_new_signing_round == 4
             s3_res.close()
@@ -1285,18 +1421,18 @@ def run_suite() -> Dict[str, Any]:
             cl3.stop_all()
 
         # T05: Split-brain mid-quorum witness kill -> unresolved precommit_intent -> LockedUnknown quarantine
-        cl5 = WitnessCluster(root / "cl5")
+        cl5 = WitnessCluster(root / "cl5", validator_keyring=kr)
         (root / "cl5").mkdir()
         cl5.start_all()
         try:
             db5 = root / "cl5" / "signer.db"
-            s5 = MandatoryDurableSigner("w1", roster, kr, db5, cl5.client(), unlock_enabled=False, monitor=monitor)
-            s5.start_round_clock(0, 10.0)
+            s5 = MandatoryDurableSigner("w1", roster, kr, db5, cl5.client(), unlock_enabled=False, monitor=monitor, clock=ManualClock())
+            start(s5, 0, 10.0)
             # Kill wit3 and wit4 after wit1 and wit2 already updated their SQLite watermarks
             s5.inject_witness_kill_hook = (2, lambda: (cl5.stop_one("wit3"), cl5.stop_one("wit4")))
             split_failed = False
             try:
-                s5.sign_prevote_nil(0, TimeoutEvidence(0, "PROPOSE", 11.0))
+                s5.sign_prevote_nil(0, ev(s5, 0, "PROPOSE", 11.0))
             except SignerRejection:
                 split_failed = True
             s5.inject_witness_kill_hook = None
@@ -1305,7 +1441,7 @@ def run_suite() -> Dict[str, Any]:
             # Restart witnesses and reopen signer -> MUST quarantine (unresolved intent + witness ahead)
             cl5.start_one("wit3")
             cl5.start_one("wit4")
-            s5_re = MandatoryDurableSigner("w1", roster, kr, db5, cl5.client(), unlock_enabled=False)
+            s5_re = MandatoryDurableSigner("w1", roster, kr, db5, cl5.client(), unlock_enabled=False, clock=ManualClock())
             assert s5_re.quarantined and s5_re.locked_val is LOCKED_UNKNOWN and s5_re.locked_round == -2
             s5_re.close()
             res["T05_SPLIT_BRAIN_INTENT_QUARANTINE"] = {"pass": True}
@@ -1313,12 +1449,12 @@ def run_suite() -> Dict[str, Any]:
             cl5.stop_all()
 
         # NC01..NC16: Individual adversarial negative controls (no bundled boolean)
-        cl_nc = WitnessCluster(root / "cl_nc")
+        cl_nc = WitnessCluster(root / "cl_nc", validator_keyring=kr)
         (root / "cl_nc").mkdir()
         cl_nc.start_all()
         try:
             db_nc = root / "cl_nc" / "signer.db"
-            s = MandatoryDurableSigner("w1", roster, kr, db_nc, cl_nc.client(), unlock_enabled=False, monitor=monitor)
+            s = MandatoryDurableSigner("w1", roster, kr, db_nc, cl_nc.client(), unlock_enabled=False, monitor=monitor, clock=ManualClock())
             pA0 = make_prop(roster, kr, 1, 0, "A")
             qcA0 = make_qc(roster, kr, 1, 0, "PREVOTE", "A", q33)
 
@@ -1353,45 +1489,45 @@ def run_suite() -> Dict[str, Any]:
             check_reject("NC07_UNLOCK_DISABLED_REFUSED", lambda: s.sign_prevote_value(2, pB2))
             check_reject("NC08_PRECOMMIT_WITHOUT_PREVOTE", lambda: s.sign_precommit_and_lock(3, make_prop(roster, kr, 1, 3, "A"), make_qc(roster, kr, 1, 3, "PREVOTE", "A", q33)))
 
-            s.start_round_clock(1, 50.0)
-            s.sign_prevote_nil(1, TimeoutEvidence(1, "PROPOSE", 51.0))
+            start(s, 1, 50.0)
+            s.sign_prevote_nil(1, ev(s, 1, "PROPOSE", 51.0))
             check_reject("NC09_NIL_BACKDOOR_CONFLICTING_LOCK", lambda: s.sign_precommit_and_lock(1, make_prop(roster, kr, 1, 1, "B"), qcB1))
 
             # NC10: Crash after witness advance, before final SQLite commit -> unresolved intent quarantines on restart
-            s.start_round_clock(4, 60.0)
+            start(s, 4, 60.0)
             s.inject_fail_before_final_commit = True
-            check_reject("NC10_CRASH_BEFORE_FINAL_COMMIT", lambda: s.sign_prevote_nil(4, TimeoutEvidence(4, "PROPOSE", 61.0)), IOError)
+            check_reject("NC10_CRASH_BEFORE_FINAL_COMMIT", lambda: s.sign_prevote_nil(4, ev(s, 4, "PROPOSE", 61.0)), IOError)
             s.inject_fail_before_final_commit = False
             # Clean DB snapshot test on a fresh signer for NC11-NC16
             s.close()
 
             # Reopen s -> MUST quarantine because NC10 left unresolved intent
-            s_q = MandatoryDurableSigner("w1", roster, kr, db_nc, cl_nc.client())
+            s_q = MandatoryDurableSigner("w1", roster, kr, db_nc, cl_nc.client(), clock=ManualClock())
             assert s_q.quarantined and s_q.locked_val is LOCKED_UNKNOWN
             s_q.close()
 
             # NC11-NC16 on fresh cluster
-            cl_nc2 = WitnessCluster(root / "cl_nc2")
+            cl_nc2 = WitnessCluster(root / "cl_nc2", validator_keyring=kr)
             (root / "cl_nc2").mkdir()
             cl_nc2.start_all()
             try:
                 db2 = root / "cl_nc2" / "signer.db"
-                s2 = MandatoryDurableSigner("w1", roster, kr, db2, cl_nc2.client(), monitor=monitor)
-                s2.start_round_clock(0, 10.0)
+                s2 = MandatoryDurableSigner("w1", roster, kr, db2, cl_nc2.client(), monitor=monitor, clock=ManualClock())
+                start(s2, 0, 10.0)
                 s2.inject_fail_after_commit_before_broadcast = True
                 failed_after = False
                 try:
-                    s2.sign_prevote_nil(0, TimeoutEvidence(0, "PROPOSE", 11.0))
+                    s2.sign_prevote_nil(0, ev(s2, 0, "PROPOSE", 11.0))
                 except IOError:
                     failed_after = True
                 s2.inject_fail_after_commit_before_broadcast = False
                 assert failed_after and len(s2.broadcast_log) == 0
-                assert s2.sign_prevote_nil(0, TimeoutEvidence(0, "PROPOSE", 11.0)).value == "Nil"
+                assert s2.sign_prevote_nil(0, ev(s2, 0, "PROPOSE", 11.0)).value == "Nil"
                 res["NC11_CRASH_AFTER_COMMIT_IDEMPOTENT_RECOVER"] = {"pass": True}
 
                 dual_blocked = False
                 try:
-                    MandatoryDurableSigner("w1", roster, kr, db2, cl_nc2.client())
+                    MandatoryDurableSigner("w1", roster, kr, db2, cl_nc2.client(), clock=ManualClock())
                 except SignerRejection:
                     dual_blocked = True
                 assert dual_blocked
@@ -1400,17 +1536,17 @@ def run_suite() -> Dict[str, Any]:
                 # Snapshot signer DB AND witness DBs before round 1
                 snap_signer = root / "snap_signer.db"
                 shutil.copy2(db2, snap_signer)
-                s2.start_round_clock(1, 20.0)
-                s2.sign_prevote_nil(1, TimeoutEvidence(1, "PROPOSE", 21.0))
+                start(s2, 1, 20.0)
+                s2.sign_prevote_nil(1, ev(s2, 1, "PROPOSE", 21.0))
                 s2.close()
 
                 # NC13: Signer-only DB rollback detected by surviving witnesses -> Quarantine
                 shutil.copy2(snap_signer, db2)
-                s2_rb = MandatoryDurableSigner("w1", roster, kr, db2, cl_nc2.client())
+                s2_rb = MandatoryDurableSigner("w1", roster, kr, db2, cl_nc2.client(), clock=ManualClock())
                 assert s2_rb.quarantined and s2_rb.locked_val is LOCKED_UNKNOWN
                 q_blocked = False
                 try:
-                    s2_rb.sign_prevote_nil(2, TimeoutEvidence(2, "PROPOSE", 30.0))
+                    s2_rb.sign_prevote_nil(2, ev(s2_rb, 2, "PROPOSE", 30.0))
                 except QuarantineHalt:
                     q_blocked = True
                 assert q_blocked
@@ -1418,7 +1554,7 @@ def run_suite() -> Dict[str, Any]:
                 res["NC13_SIGNER_ONLY_ROLLBACK_QUARANTINED"] = {"pass": True}
 
                 # NC14: Explicit product-quorum AND checks (2W+3E rejected; weak 2W pair rejected)
-                s2_chk = MandatoryDurableSigner("w2", roster, kr, root / "chk.db", cl_nc2.client())
+                s2_chk = MandatoryDurableSigner("w2", roster, kr, root / "chk.db", cl_nc2.client(), clock=ManualClock())
                 qc_2w3e = make_qc(roster, kr, 1, 0, "PREVOTE", "A", ("w1", "w2", "e1", "e2", "e3"))
                 qc_weak = make_qc(roster, kr, 1, 0, "PREVOTE", "A", ("w1", "w2"))
                 for lbl, bad_qc in [("NC14_PRODUCT_QUORUM_2W3E_REJECT", qc_2w3e), ("NC15_WEAK_WARP_PAIR_REJECT", qc_weak)]:
@@ -1441,6 +1577,97 @@ def run_suite() -> Dict[str, Any]:
         finally:
             cl_nc.stop_all()
 
+        # D1..D5: rev3 defect controls (each failed on run_p3_p4_repaired_suite.py; see header).
+        # Each control uses its own validator id: the witnesses are shared, so reusing an id
+        # with a fresh signer DB would (correctly) be quarantined as a signer-only rollback.
+        cl_d = WitnessCluster(root / "cl_d", validator_keyring=kr)
+        (root / "cl_d").mkdir()
+        cl_d.start_all()
+        try:
+            def wrpc(w: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+                with socket.create_connection(("127.0.0.1", cl_d.ports[w]), timeout=3.0) as sock:
+                    sock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+                    return json.loads(sock.makefile().readline())
+
+            def adv(key_id: str, by: str, h: int, seq: int, lr: int, lv: str) -> Dict[str, Any]:
+                req = {"op": "ADVANCE", "key_id": key_id, "height": h, "seq": seq,
+                       "max_round": 0, "lock_round": lr, "lock_val": lv}
+                req["auth_sig"] = kr.sign_hex(by, advance_request_body(req))
+                return req
+
+            # D1: a caller-claimed observation time cannot satisfy the timeout; the signer's clock can.
+            sd1 = MandatoryDurableSigner("w1", roster, kr, root / "cl_d" / "d1.db", cl_d.client(), clock=ManualClock())
+            start(sd1, 0, 100.0)
+            d1_refused = False
+            try:
+                sd1.sign_prevote_nil(0, TimeoutEvidence(0, "PROPOSE", 1e9))
+            except SignerRejection:
+                d1_refused = not sd1.broadcast_log
+            sd1._clock.t = 100.0 + sd1.timeout_duration_s
+            d1_vote = sd1.sign_prevote_nil(0, TimeoutEvidence(0, "PROPOSE", 0.0))
+            sd1.close()
+            assert d1_refused and d1_vote.value == "Nil"
+            res["D1_SIGNER_OWNED_TIMEOUT_CLOCK"] = {"pass": True}
+
+            # D2: same (height, seq): identical retry accepted, conflicting payload refused.
+            r_first = wrpc("wit1", adv("e4", "e4", 1, 7, 0, "A"))
+            r_retry = wrpc("wit1", adv("e4", "e4", 1, 7, 0, "A"))
+            r_conf = wrpc("wit1", adv("e4", "e4", 1, 7, 0, "B"))
+            assert r_first.get("ok") and r_retry.get("ok") and r_conf == {"ok": False, "error": "equivocation"}
+            res["D2_WITNESS_SAME_SEQ_EQUIVOCATION_REFUSED"] = {"pass": True}
+
+            # D3: attested height advance; height 2 resumes, height 1 replay quarantines, weak QC refused.
+            db_d3 = root / "cl_d" / "d3.db"
+            sd3 = MandatoryDurableSigner("w3", roster, kr, db_d3, cl_d.client(), clock=ManualClock())
+            p_h1 = make_prop(roster, kr, 1, 0, "A")
+            sd3.sign_prevote_value(0, p_h1)
+            sd3.sign_precommit_and_lock(0, p_h1, make_qc(roster, kr, 1, 0, "PREVOTE", "A", q33))
+            weak_refused = False
+            try:
+                sd3.advance_height(make_qc(roster, kr, 1, 0, "PRECOMMIT", "A", ("w1", "w2", "e1", "e2")))
+            except SignerRejection:
+                weak_refused = sd3.height == 1
+            new_h = sd3.advance_height(make_qc(roster, kr, 1, 0, "PRECOMMIT", "A", q33))
+            sd3.close()
+            sd3b = MandatoryDurableSigner("w3", roster, kr, db_d3, cl_d.client(), height=2, clock=ManualClock())
+            h2_ok = (not sd3b.quarantined) and sd3b.sign_prevote_value(0, make_prop(roster, kr, 2, 0, "B")).value == "B"
+            sd3b.close()
+            sd3c = MandatoryDurableSigner("w3", roster, kr, db_d3, cl_d.client(), height=1, clock=ManualClock())
+            h1_quarantined = sd3c.quarantined
+            sd3c.close()
+            assert weak_refused and new_h == 2 and h2_ok and h1_quarantined
+            res["D3_ATTESTED_HEIGHT_ADVANCE"] = {"pass": True}
+
+            # D4: crash between commit and broadcast; the retransmit is broadcast exactly once.
+            sd4 = MandatoryDurableSigner("w2", roster, kr, root / "cl_d" / "d4.db", cl_d.client(), clock=ManualClock())
+            start(sd4, 0, 10.0)
+            ev4 = ev(sd4, 0, "PROPOSE", 11.0)
+            sd4.inject_fail_after_commit_before_broadcast = True
+            d4_crashed = False
+            try:
+                sd4.sign_prevote_nil(0, ev4)
+            except IOError:
+                d4_crashed = not sd4.broadcast_log
+            sd4.inject_fail_after_commit_before_broadcast = False
+            v4 = sd4.sign_prevote_nil(0, ev4)
+            d4_once = sd4.broadcast_log == [v4]
+            sd4.close()
+            assert d4_crashed and d4_once
+            res["D4_RETRANSMIT_IS_BROADCAST"] = {"pass": True}
+
+            # D5: unsigned and wrong-key ADVANCE refused; the key owner's signed ADVANCE accepted.
+            unsigned = {"op": "ADVANCE", "key_id": "w4", "height": 1, "seq": 999,
+                        "max_round": 0, "lock_round": -1, "lock_val": "Nil"}
+            r_uns = wrpc("wit2", unsigned)
+            r_forged = wrpc("wit2", adv("w4", "e1", 1, 999, -1, "Nil"))
+            r_unknown = wrpc("wit2", adv("x9", "w4", 1, 1, -1, "Nil"))
+            r_genuine = wrpc("wit2", adv("w4", "w4", 1, 1, -1, "Nil"))
+            refused = {"ok": False, "error": "unauthenticated"}
+            assert r_uns == refused and r_forged == refused and r_unknown == refused and r_genuine.get("ok")
+            res["D5_AUTHENTICATED_WITNESS_ADVANCE"] = {"pass": True}
+        finally:
+            cl_d.stop_all()
+
     # Assert EVERY Gate P3 refinement action category was exercised >= 1 time
     for act, cnt in monitor.counts.items():
         assert cnt >= 1, f"P3 refinement action never exercised: {act}"
@@ -1449,14 +1676,14 @@ def run_suite() -> Dict[str, Any]:
 
 
 def main() -> int:
-    if len(sys.argv) == 6 and sys.argv[1] == "--witness-daemon":
-        run_witness_daemon_main(sys.argv[2], int(sys.argv[3]), sys.argv[4], sys.argv[5])
+    if len(sys.argv) == 7 and sys.argv[1] == "--witness-daemon":
+        run_witness_daemon_main(sys.argv[2], int(sys.argv[3]), sys.argv[4], sys.argv[5], sys.argv[6])
         return 0
 
     results = run_suite()
-    out_path = Path("woven_p3_p4_repaired_results.json")
+    out_path = Path("woven_p3_p4_rev3_results.json")
     raw = (json.dumps({
-        "suite": "WOVEN_P3_P4_REPAIRED_ED25519_MULTIPROC_WITNESS",
+        "suite": "WOVEN_P3_P4_REV3_ED25519_MULTIPROC_WITNESS",
         "disposition": "RESEARCH_GO_PRODUCTION_NO_GO",
         "gates_status": {"P2": "OPEN", "P3": "OPEN", "P4": "OPEN", "P5": "OPEN", "P6_P7": "OPEN", "G2": "OPEN"},
         "results": results,

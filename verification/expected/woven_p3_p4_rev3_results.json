@@ -1,0 +1,112 @@
+{
+  "disposition": "RESEARCH_GO_PRODUCTION_NO_GO",
+  "gates_status": {
+    "G2": "OPEN",
+    "P2": "OPEN",
+    "P3": "OPEN",
+    "P4": "OPEN",
+    "P5": "OPEN",
+    "P6_P7": "OPEN"
+  },
+  "results": {
+    "D1_SIGNER_OWNED_TIMEOUT_CLOCK": {
+      "pass": true
+    },
+    "D2_WITNESS_SAME_SEQ_EQUIVOCATION_REFUSED": {
+      "pass": true
+    },
+    "D3_ATTESTED_HEIGHT_ADVANCE": {
+      "pass": true
+    },
+    "D4_RETRANSMIT_IS_BROADCAST": {
+      "pass": true
+    },
+    "D5_AUTHENTICATED_WITNESS_ADVANCE": {
+      "pass": true
+    },
+    "NC01_WRONG_PROPOSER": {
+      "pass": true
+    },
+    "NC02_DIRECT_BCAST_NO_LEASE": {
+      "pass": true
+    },
+    "NC03_FORGED_AND_WRONG_QC": {
+      "pass": true
+    },
+    "NC04_DUPLICATE_SIGNER_QC": {
+      "pass": true
+    },
+    "NC05_STALE_EPOCH_PROPOSAL": {
+      "pass": true
+    },
+    "NC06_SAME_SLOT_EQUIVOCATION": {
+      "pass": true
+    },
+    "NC07_UNLOCK_DISABLED_REFUSED": {
+      "pass": true
+    },
+    "NC08_PRECOMMIT_WITHOUT_PREVOTE": {
+      "pass": true
+    },
+    "NC09_NIL_BACKDOOR_CONFLICTING_LOCK": {
+      "pass": true
+    },
+    "NC10_CRASH_BEFORE_FINAL_COMMIT": {
+      "pass": true
+    },
+    "NC11_CRASH_AFTER_COMMIT_IDEMPOTENT_RECOVER": {
+      "pass": true
+    },
+    "NC12_DUAL_PROCESS_FLOCK_BLOCKED": {
+      "pass": true
+    },
+    "NC13_SIGNER_ONLY_ROLLBACK_QUARANTINED": {
+      "pass": true
+    },
+    "NC14_PRODUCT_QUORUM_2W3E_REJECT": {
+      "pass": true
+    },
+    "NC15_WEAK_WARP_PAIR_REJECT": {
+      "pass": true
+    },
+    "NC16_JOINT_HOST_ROLLBACK_BOUNDARY_DOCUMENTED": {
+      "pass": true,
+      "threat_model_limit": "Full-host rollback of signer + >=2 witnesses together remains outside software detection; requires physical host diversity (G2/P4)."
+    },
+    "P3_REFINEMENT_ACTION_COVERAGE": {
+      "counts": {
+        "CRASH_QUARANTINE": 1,
+        "PRECOMMIT_LOCK": 3,
+        "PRECOMMIT_NIL": 1,
+        "PREVOTE_NIL": 3,
+        "PREVOTE_VALUE": 3,
+        "RESUME_INCOMPLETE_HEIGHT": 5,
+        "STUTTER": 12
+      },
+      "pass": true
+    },
+    "T01_RFC8032_ED25519_TV1": {
+      "pass": true
+    },
+    "T02_PRODUCTION_HOST_TLS_ENFORCEMENT": {
+      "pass": true
+    },
+    "T03_SQLITE_DELETE_AND_FULL_TRACE": {
+      "journal_mode": "delete",
+      "pass": true,
+      "synchronous": 2
+    },
+    "T04_WITNESS_PROCESS_RESTART_RESUME": {
+      "min_round": 4,
+      "pass": true,
+      "resumed_lock": [
+        "B",
+        2
+      ]
+    },
+    "T05_SPLIT_BRAIN_INTENT_QUARANTINE": {
+      "pass": true
+    }
+  },
+  "suite": "WOVEN_P3_P4_REV3_ED25519_MULTIPROC_WITNESS"
+}

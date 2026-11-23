@@ -36,6 +36,10 @@ jobs:
           python3 "$GITHUB_WORKSPACE/verification/run_p3_p4_repaired_suite.py"
           # The repaired suite is deterministic: its result file must match the reference byte for byte.
           cmp woven_p3_p4_repaired_results.json "$GITHUB_WORKSPACE/verification/expected/woven_p3_p4_repaired_results.json"
+          # Rev 3 fixes P4 defects D1-D5: regression tests first, then the deterministic suite.
+          python3 -I "$GITHUB_WORKSPACE/verification/test_p4_defects.py"
+          python3 -I "$GITHUB_WORKSPACE/verification/run_p3_p4_rev3_suite.py"
+          cmp woven_p3_p4_rev3_results.json "$GITHUB_WORKSPACE/verification/expected/woven_p3_p4_rev3_results.json"
 
   p5-testnet:
     # Multi-process loopback testnet (Drop B): liveness unit tests, then campaigns C1-C4.
