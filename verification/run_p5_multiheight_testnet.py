@@ -19,7 +19,7 @@ Multi-host WAN P5 + tc netem + paired CometBFT + G2 physical isolation remain OP
 Disposition: RESEARCH_GO / PRODUCTION_NO_GO.
 
 Changes from the supplied Drop B (SHA-256 fd2cf7f5...), each covered by
-verification/test_p5_liveness.py or by the campaigns:
+verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 and 10) or the campaigns:
   1. Round skip on a weak certificate: a node jumps to the highest round r' > r in
      which current-roster votes include more than fW Warp or more than fE Weft
      signers, i.e. at least one honest validator (skip_target_round).
@@ -53,8 +53,11 @@ verification/test_p5_liveness.py or by the campaigns:
      votes, which the supplied campaign claimed but did not check.
   9. A validator that may not prevote a proposal prevotes Nil at once (the published
      Tendermint rule "else prevote nil"): signer method sign_prevote_nil_rejected, which
-     itself checks that the proposal is valid and that the lock rule refuses it. In the node
-     loop a refused prevote or precommit no longer blocks the step's timeout. Earlier
+     itself checks that the proposal is valid and that the lock rule refuses it. The lock
+     rule moved unchanged out of sign_prevote_value into _lock_refusal so both use it.
+     The node loop calls the new method when sign_prevote_value is refused and counts
+     the calls in the status metric nil_on_reject. Not changed: a validator whose
+     precommit is refused still waits for a round skip. Earlier
      behaviour: a locked validator holding a proposal for another value neither voted nor
      timed out, moved on only by round skip, and so reached its own proposer round after
      the others had prevoted Nil. One Byzantine validator per axis could stall a height
@@ -1496,13 +1499,13 @@ def run_validator_node(cfg_path: str) -> int:
                                 v_pv = signer.sign_prevote_nil_rejected(cur_round, prop)
                                 metrics["nil_on_reject"] = metrics.get("nil_on_reject", 0) + 1
                             except SignerRejection:
-                                v_pv = None      # not a lock refusal: leave it to the timeout below
+                                v_pv = None      # not a lock refusal (e.g. witnesses short): try again next tick
                         if v_pv is not None:
                             sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
                             bcast({"type": "VOTE", "payload": v_pv.to_dict()})
                             step = "PREVOTE"
                             signer.start_step_clock(h, cur_round, "PREVOTE", now)
-                    if step == "PROPOSE" and now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(timeout_s, cur_round):
+                    elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(timeout_s, cur_round):
                         v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
                         sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
                         bcast({"type": "VOTE", "payload": v_pv.to_dict()})
@@ -1522,8 +1525,7 @@ def run_validator_node(cfg_path: str) -> int:
                             step = "PRECOMMIT"
                         except SignerRejection as exc:
                             metrics["last_reject"] = f"h={h} r={cur_round} PREVOTE: {exc}"
-                    # Change 9: a refused precommit must not block the timeout either.
-                    if step == "PREVOTE" and now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(timeout_s, cur_round):
+                    elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(timeout_s, cur_round):
                         v_pc = signer.sign_precommit_nil(cur_round, TimeoutEvidence(cur_round, "PREVOTE", now))
                         sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
                         bcast({"type": "VOTE", "payload": v_pc.to_dict()})
