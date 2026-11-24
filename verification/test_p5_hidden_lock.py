@@ -1,17 +1,53 @@
 #!/usr/bin/env python3
-"""P5 liveness when a Byzantine pair (1 Warp + 1 Weft) plants locks on honest validators.
+"""P5 liveness under one Byzantine validator per axis (1 Warp + 1 Weft): locks planted on
+honest validators, and messages no node should act on.
 
 Run:   python3 -I verification/test_p5_hidden_lock.py          (needs openssl; about 1 minute)
 
-History. On 2026-11-23 the single-lock test below failed on the testnet as it then was: the
-height did not commit in 22 s and 13 rounds (commits f2ff377 to 55e927a hold the failing
-check and its review). Changes 9 and 10 in run_p5_multiheight_testnet.py fix it:
-  9   a validator that may not prevote a proposal prevotes Nil at once, so it stays in step
-      with the others and proposes on time when its own turn comes (single lock);
-  10  a locked proposer attaches the prevote certificate behind its lock, so validators
-      locked earlier on another value may vote for it (double lock).
-The single-lock test failed before change 9. The double-lock test still failed with change 9
-alone and passes with change 10.
+History.
+  First check, 2026-11-23. The single-lock test failed on the testnet as it then was: the
+  height did not commit in 22 s and 13 rounds (commits f2ff377 to 55e927a hold the failing
+  check and its review). Changes 9 and 10 in run_p5_multiheight_testnet.py fixed that:
+    9   a validator that may not prevote a proposal prevotes Nil at once, so it stays in step
+        with the others and proposes on time when its own turn comes (single lock);
+    10  a locked proposer attaches the prevote certificate behind its lock, so validators
+        locked earlier on another value may vote for it (double lock).
+  With 9 and 10 the single lock committed in round 6 and the double lock in round 5: each at
+  the proposer round of the validator holding the highest lock, because nobody else knew of
+  the lock.
+
+  Second check, 2026-11-23. Review of that fix derived a schedule 9 and 10 do not stop (the
+  alternating scenario below) and reading the code for a fix turned up four more ways for
+  one Byzantine validator to stop the testnet. Each was run against the testnet as it was at
+  commit 08ef2e2 (the witness requests against that code with changes 11 to 13) and failed:
+    alternating        "STALL: height 1 did not commit within 44 s"; all six honest validators
+                       in round 14; e4 locked X in rounds 0 and 6, w1 locked V in rounds 1
+                       and 7, as derived.
+    malformed          VALIDATOR DIED, all six: "AttributeError: 'list' object has no
+                       attribute 'get'" in the node loop.
+    odd proposal       VALIDATOR DIED, all six: "sqlite3.ProgrammingError: Error binding
+                       parameter 4: type 'list' is not supported" while storing a prevote.
+    unfit prevotes     STALL; every honest validator stuck in round 1 with
+                       "PREVOTE: Invalid vote in QC".
+    unfit precommits   STALL; every honest validator halted fail-closed.
+    witness requests   VALIDATOR DIED, all six: "SignerRejection: mTLS witness quorum failed:
+                       0 < 3" at their next Nil vote, after one request per witness.
+  The single and double lock tests failed there too once they asked for a commit before the
+  lock holder's own proposer round (LATE: rounds 6 and 5). Changes 11 to 14 fix all of them:
+    11  the prevote certificate behind a lock travels with the precommit, and an honest
+        proposer proposes the value of the newest certificate it knows, with it as proof;
+    12  a message that cannot be parsed or checked is dropped, and a proposal value must be
+        a string;
+    13  a vote is stored only if it could stand in a certificate;
+    14  a witness stores a request only if its database can hold it, and rolls back if a
+        statement fails.
+  With them the three lock scenarios commit in round 1 or 2: in round 1 in 9 of 9 final
+  runs on 2 CPUs, and in 4 of 9 on 4 CPUs, where the step timeout is half as long and the
+  round-1 proposer has often not received the certificate when it proposes. In the double
+  scenario the height is closed before the second plant's round, so that lock is normally
+  never planted.
+    15  (harness) ports come from outside the kernel's ephemeral range: one final run lost
+        two scenarios to "Address already in use" at start-up before this change.
 
 What runs. The real testnet: run_p5_multiheight_testnet.py's four witness daemons and six
 honest validator processes over pinned mTLS, started through TestnetRig. Validators w2 and
@@ -30,28 +66,66 @@ honest Weft validators only, and the pair sends its two prevotes for that value 
 them only. That validator alone sees a product quorum of prevotes, precommits and locks.
 
   single lock   height 1, round 0 (proposer w2): value X, lock on e4.
-  double lock   the same, then round 3 (proposer e1): value Z, lock on e3. Now two honest
-                Weft validators are locked on different values, so neither value, nor the
-                scheduled one, can reach 3 Weft prevotes unless a lock is released by proof.
+  double lock   the same, then round 3 (proposer e1): value Z, lock on e3. If the height is
+                still open in round 3, two honest Weft validators are locked on different
+                values, and neither value, nor the scheduled one, can reach 3 Weft prevotes
+                unless a lock is released by proof.
+  alternating   the single lock, then one prevote at a time from the pair, each shown to one
+                validator only. V is the value honest proposers are given for the height.
+                  round 1 (honest proposer, V): e4 refuses V, so the honest Weft prevotes
+                    for V are one short. e1's prevote for V goes to w1 alone; w1 locks V.
+                  round 6 (e4's turn, X with the round-0 certificate): w1 refuses, because
+                    its round-1 lock is newer than the proof. w2's prevote for X goes to e4
+                    alone; e4 locks X again, now in round 6.
+                  round 7 (w1's turn, V with the round-1 certificate): e4 refuses, because
+                    its round-6 lock is newer. e1's prevote goes to w1 alone; w1 locks V
+                    again in round 7.
+                Each holder's proof is always older than the other's lock, so the same three
+                prevotes every 8 rounds keep the height open for as long as the pair likes.
 
-Claim under test: the height still commits, on the value of the highest lock.
+Claims under test: the height commits; on the value of the highest lock any honest validator
+held when the commit round began; and before the proposer round of the validator holding the
+highest planted lock (so another validator learned of a lock and proposed its value with the
+certificate).
 
 Two controls, both expected to pass:
   silent pair      the pair sends nothing. Height 1 commits after round 0 times out.
   proposal only    the round-0 proposal without the pair's prevotes. Nobody locks.
 
+Messages no node should act on, each sent by w2 to every honest validator (the last one to
+every witness). The height must commit the scheduled value as if w2 had been silent, and no
+validator may exit:
+  malformed          JSON that is not the expected object, and votes with w2's valid signature
+                     over fields of the wrong type.
+  odd proposal       a proposal with w2's valid signature, for the round w2 leads, whose value
+                     is a list.
+  unfit prevotes     prevotes with w2's valid signature for the scheduled value in rounds 0-11,
+                     signed for another domain. A certificate containing one fails as a whole.
+  unfit precommits   the same as precommits, plus votes of a kind that does not exist.
+  witness requests   sent to every witness instead: ADVANCE requests about w2's own key with a
+                     height of 10^30, a lock value that is not UTF-8 text, a list for a
+                     number, and missing fields.
+
+What is not covered. A lock taken so late in a round that its certificate reaches the next
+proposer after it has proposed stays unknown for that round. These scenarios do not time a
+prevote into that gap; an adversary that did so in every round is an open risk (see change
+11 in run_p5_multiheight_testnet.py).
+
 Outcomes of an attack test are kept apart:
   HARNESS START-UP FAILURE   a validator or witness process is not running (reported with
                              its exit code and stderr; the run is repeated up to three times);
-  SCENARIO NOT ESTABLISHED   a planted lock is missing (an injection missed its window);
-  RUN TOO SLOW               the deadline came before the last lock holder's proposer round;
+  SCENARIO NOT ESTABLISHED   the first planted lock is missing (an injection missed its
+                             window), or a later one is missing in a height that did not commit;
+  RUN TOO SLOW               the deadline came before the last scheduled injection's round
+                             and the last lock holder's proposer round;
   VALIDATOR DIED             a validator process that had come up exited before the deadline
                              (a failure, never repeated);
   SAFETY                     honest validators committed different values;
-  LATE                       the height committed, but after the proposer round of the
-                             validator holding the highest lock;
-  STALL                      the locks were planted, the last lock holder's proposer round
-                             passed, and the height did not commit before the deadline.
+  LATE                       the height committed, but not before the proposer round of the
+                             validator holding the highest planted lock (lock scenarios), or
+                             not before round 3 (messages no node should act on);
+  STALL                      the locks were planted, the rounds above passed, and the height
+                             did not commit before the deadline.
 """
 
 from __future__ import annotations
@@ -68,7 +142,7 @@ import time
 import unittest
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_p5_multiheight_testnet as m  # noqa: E402
@@ -86,10 +160,11 @@ ATTACK_HEIGHT = 1
 BASE_TIMEOUT_S = 0.25                          # as campaigns C3 and C4
 # Seconds (times the harness scale) from process launch, so start-up and height 0 are included.
 # Validator processes exit 25 s (scaled) after launch. Rounds 0-10 of one height take at most
-# 0.25 * 11 * 14 / 2 = 19.25 s, so the deadline is well past every lock holder's turn.
+# 0.25 * 11 * 14 / 2 = 19.25 s, so the deadline is well past every round a scenario names.
 COMMIT_DEADLINE_S = 22.0
 STARTUP_DEADLINE_S = 10.0
 MAX_ATTEMPTS = 3
+WITNESS_COUNT = 4                              # TestnetRig starts wit1..wit4
 
 
 @dataclass(frozen=True)
@@ -112,28 +187,118 @@ class Plant:
                     if ROSTER.scheduled_proposer(ATTACK_HEIGHT, r) == self.lock_target)
 
 
-PLANT_X = Plant(0, "w2", "blk_h1_hidden", ("w1", "w3", "e2", "e4"), "e4")
-PLANT_Z = Plant(3, "e1", "blk_h1_second", ("w1", "w3", "e2", "e3"), "e3")   # e4 is locked on X by then
-SCENARIOS: Dict[str, Tuple[Tuple[Plant, ...], bool]] = {      # mode -> (plants, send the pair's prevotes)
-    "silent": ((), False),
-    "proposal": ((PLANT_X,), False),
-    "single": ((PLANT_X,), True),
-    "double": ((PLANT_X, PLANT_Z), True),
-}
+@dataclass(frozen=True)
+class Swing:
+    """One prevote from one of the pair, shown to a single validator. In a round where the
+    honest prevotes for the proposal are one short on the signer's axis, it completes the
+    quorum for that validator and for nobody else."""
+    round_num: int
+    signer: str
+    value: str
+    to: str
+
+    @property
+    def lock(self) -> Tuple[int, str, str]:
+        return (self.round_num, "PRECOMMIT", self.value)
 
 
-def signed_proposal(height: int, round_num: int, value: str, proposer: str) -> m.SignedProposal:
+@dataclass(frozen=True)
+class Scenario:
+    plants: Tuple[Plant, ...] = ()
+    with_prevotes: bool = False        # send the pair's two prevotes that complete each plant
+    swings: Tuple[Swing, ...] = ()
+    to_all: Tuple[Tuple[str, Any], ...] = ()   # (Byzantine sender, message) pairs sent to every honest validator
+    to_witnesses: Tuple[Tuple[str, Any], ...] = ()   # (Byzantine sender, request) pairs sent to every witness
+
+    @property
+    def last_named_round(self) -> int:
+        return max([p.holder_turn for p in self.plants] + [s.round_num for s in self.swings], default=0)
+
+    @property
+    def sends_expected(self) -> int:
+        return (sum(len(p.proposal_to) + (len(BYZANTINE) if self.with_prevotes else 0) for p in self.plants)
+                + len(self.swings) + len(self.to_all) * len(HONEST) + len(self.to_witnesses) * WITNESS_COUNT)
+
+
+def signed_proposal(height: int, round_num: int, value: Any, proposer: str) -> m.SignedProposal:
     assert proposer in BYZANTINE, "this test signs only as the Byzantine pair"
     unsigned = m.SignedProposal(ROSTER.domain, ROSTER.epoch, height, round_num, value, -1, None, proposer, "")
     return m.SignedProposal(ROSTER.domain, ROSTER.epoch, height, round_num, value, -1, None, proposer,
                             KEYS.sign_hex(proposer, unsigned.body_bytes()))
 
 
-def signed_vote(height: int, round_num: int, kind: str, value: str, signer: str) -> m.SignedVote:
+def signed_vote(height: int, round_num: int, kind: str, value: Any, signer: str,
+                domain: str = ROSTER.domain) -> m.SignedVote:
+    """A vote with a valid signature by one of the pair over exactly the fields given."""
     assert signer in BYZANTINE, "this test signs only as the Byzantine pair"
-    unsigned = m.SignedVote(ROSTER.domain, ROSTER.epoch, height, round_num, kind, value, signer, "")
-    return m.SignedVote(ROSTER.domain, ROSTER.epoch, height, round_num, kind, value, signer,
+    unsigned = m.SignedVote(domain, ROSTER.epoch, height, round_num, kind, value, signer, "")
+    return m.SignedVote(domain, ROSTER.epoch, height, round_num, kind, value, signer,
                         KEYS.sign_hex(signer, unsigned.body_bytes()))
+
+
+def vote_msg(round_num: int, kind: str, value: Any, signer: str, domain: str = ROSTER.domain) -> Dict[str, Any]:
+    return {"type": "VOTE", "payload": signed_vote(ATTACK_HEIGHT, round_num, kind, value, signer, domain).to_dict()}
+
+
+PLANT_X = Plant(0, "w2", "blk_h1_hidden", ("w1", "w3", "e2", "e4"), "e4")
+PLANT_Z = Plant(3, "e1", "blk_h1_second", ("w1", "w3", "e2", "e3"), "e3")   # e4 is locked on X by then
+SCHEDULED = HEIGHT_VALUES[ATTACK_HEIGHT]
+ALTERNATION = (
+    Swing(1, "e1", SCHEDULED, "w1"),
+    Swing(6, "w2", PLANT_X.value, "e4"),
+    Swing(7, "e1", SCHEDULED, "w1"),
+)
+OTHER_DOMAIN = "woven.other"
+POISON_ROUNDS = range(0, 12)
+# Messages that are not what a node expects. Each is sent by w2 over its own pinned TLS
+# certificate; the last two carry w2's valid signature over fields of the wrong type.
+MALFORMED: Tuple[Tuple[str, Any], ...] = tuple(("w2", msg) for msg in (
+    [],
+    "VOTE",
+    {"type": "VOTE"},
+    {"type": "VOTE", "payload": {}},
+    {"type": "PROPOSAL", "payload": {"domain": 1}},
+    {"type": "PROPOSAL", "payload": None},
+    {"type": "COMMIT_CERT", "payload": {"votes": 7}},
+    {**vote_msg(11, "PREVOTE", SCHEDULED, "w2"),            # a good vote carrying a certificate that is not one
+     "lock_cert": {"domain": ROSTER.domain, "epoch": 1, "height": 1, "round": 0, "kind": "PREVOTE", "value": "x", "votes": [{}]}},
+    {"type": "VOTE", "payload": {**signed_vote(ATTACK_HEIGHT, 1, "PREVOTE", SCHEDULED, "w2").to_dict(), "epoch": [1]}},
+    {"type": "VOTE", "payload": {**signed_vote(ATTACK_HEIGHT, 1, "PREVOTE", SCHEDULED, "w2").to_dict(), "sig_hex": "zz"}},
+    vote_msg(1, "PREVOTE", ["a list is not a value"], "w2"),
+    vote_msg(1, "PRECOMMIT", {"nor": "is a map"}, "w2"),
+))
+# The first eight cannot be parsed and are counted by each node (status metric malformed_msgs);
+# the last four parse, and are refused as votes without being counted.
+MALFORMED_COUNTED = 8
+# Votes with w2's valid signature that can never stand in a certificate for this chain:
+# another domain, or a kind that is neither PREVOTE nor PRECOMMIT.
+# A proposal with w2's valid signature, for the round w2 leads, whose value is not a string.
+ODD_PROPOSAL = (("w2", {"type": "PROPOSAL", "payload": signed_proposal(
+    ATTACK_HEIGHT, PLANT_X.round_num, ["not", "a", "string"], PLANT_X.proposer).to_dict()}),)
+POISON_PREVOTES = tuple(("w2", vote_msg(r, "PREVOTE", SCHEDULED, "w2", OTHER_DOMAIN)) for r in POISON_ROUNDS)
+POISON_PRECOMMITS = (tuple(("w2", vote_msg(r, "PRECOMMIT", SCHEDULED, "w2", OTHER_DOMAIN)) for r in POISON_ROUNDS)
+                     + tuple(("w2", vote_msg(r, "PRECOMIT", SCHEDULED, "w2")) for r in POISON_ROUNDS))
+# Requests w2 is entitled to make about its own key, with numbers or text the witness's
+# database cannot store. Before change 14 the first left a transaction open on the witness's
+# one database connection, and the witness then answered nobody.
+WITNESS_REQUESTS = tuple(("w2", {"op": "ADVANCE", "key_id": "w2", **fields}) for fields in (
+    {"height": 10 ** 30, "seq": 1, "max_round": 0, "lock_round": -1, "lock_val": "Nil"},
+    {"height": 1, "seq": 2, "max_round": 0, "lock_round": -1, "lock_val": "\ud800"},
+    {"height": 1, "seq": [3], "max_round": 0, "lock_round": -1, "lock_val": "Nil"},
+    {"height": 1},
+))
+SCENARIOS: Dict[str, Scenario] = {
+    "silent": Scenario(),
+    "proposal": Scenario((PLANT_X,)),
+    "single": Scenario((PLANT_X,), True),
+    "double": Scenario((PLANT_X, PLANT_Z), True),
+    "alternating": Scenario((PLANT_X,), True, ALTERNATION),
+    "malformed": Scenario(to_all=MALFORMED),
+    "odd_proposal": Scenario(to_all=ODD_PROPOSAL),
+    "poison_prevote": Scenario(to_all=POISON_PREVOTES),
+    "poison_precommit": Scenario(to_all=POISON_PRECOMMITS),
+    "witness_requests": Scenario(to_witnesses=WITNESS_REQUESTS),
+}
 
 
 class ByzantineLink:
@@ -151,9 +316,15 @@ class ByzantineLink:
         self.ctx.verify_mode = ssl.CERT_REQUIRED
 
     def send(self, to_vid: str, msg: Dict[str, Any]) -> bool:
+        return self._send(self.rig.val_ports[to_vid], msg)
+
+    def send_to_witness(self, witness_id: str, request: Dict[str, Any]) -> bool:
+        return self._send(self.rig.wit_ports[witness_id], request)
+
+    def _send(self, port: int, msg: Any) -> bool:
         raw = (json.dumps(msg, separators=(",", ":")) + "\n").encode("utf-8")
         try:
-            with socket.create_connection(("127.0.0.1", self.rig.val_ports[to_vid]), timeout=1.0) as sock:
+            with socket.create_connection(("127.0.0.1", port), timeout=1.0) as sock:
                 sock.settimeout(1.0)
                 with self.ctx.wrap_socket(sock, server_hostname="127.0.0.1") as tls:
                     tls.sendall(raw)
@@ -162,28 +333,41 @@ class ByzantineLink:
             return False
 
 
-def inject(rig: m.TestnetRig, sent: Dict[str, bool], plants: Tuple[Plant, ...], with_prevotes: bool) -> List[threading.Thread]:
+def inject(rig: m.TestnetRig, sent: Dict[str, bool], sc: Scenario) -> List[threading.Thread]:
     """Each target gets its messages the moment it reports the attack height: a node drops
     proposals for other heights, keeps proposals for later rounds of its height, and stores
-    votes whatever its height. The round-0 messages go first because only they are urgent."""
+    votes whatever its height or round. The round-0 messages go first because only they are
+    urgent; the later prevotes wait in the target's store until their round."""
     links = {vid: ByzantineLink(rig, vid) for vid in BYZANTINE}
     give_up = time.monotonic() + 15.0 * m.TIME_SCALE
-    targets = sorted({v for plant in plants for v in plant.proposal_to})
+    targets = sorted({v for plant in sc.plants for v in plant.proposal_to} | {s.to for s in sc.swings}
+                     | (set(HONEST) if sc.to_all else set()) | ({HONEST[0]} if sc.to_witnesses else set()))
 
     def to_target(vid: str) -> None:
         while time.monotonic() < give_up:
             status = rig.read_status(vid)
             if status is not None and status.get("height") == ATTACK_HEIGHT:
-                for plant in plants:
+                for plant in sc.plants:
                     if vid not in plant.proposal_to:
                         continue
                     tag = f"r{plant.round_num}"
-                    if with_prevotes and vid == plant.lock_target:
+                    if sc.with_prevotes and vid == plant.lock_target:
                         for signer in BYZANTINE:
                             vote = signed_vote(ATTACK_HEIGHT, plant.round_num, "PREVOTE", plant.value, signer)
                             sent[f"{tag} prevote {signer}->{vid}"] = links[signer].send(vid, {"type": "VOTE", "payload": vote.to_dict()})
                     proposal = signed_proposal(ATTACK_HEIGHT, plant.round_num, plant.value, plant.proposer)
                     sent[f"{tag} proposal->{vid}"] = links[plant.proposer].send(vid, {"type": "PROPOSAL", "payload": proposal.to_dict()})
+                for swing in sc.swings:
+                    if swing.to == vid:
+                        vote = signed_vote(ATTACK_HEIGHT, swing.round_num, "PREVOTE", swing.value, swing.signer)
+                        sent[f"r{swing.round_num} prevote {swing.signer}->{vid}"] = links[swing.signer].send(
+                            vid, {"type": "VOTE", "payload": vote.to_dict()})
+                for i, (sender, msg) in enumerate(sc.to_all):
+                    sent[f"to_all[{i}] {sender}->{vid}"] = links[sender].send(vid, msg)
+                if vid == HONEST[0]:
+                    for i, (sender, request) in enumerate(sc.to_witnesses):
+                        for wit in rig.wit_ids:
+                            sent[f"to_witnesses[{i}] {sender}->{wit}"] = links[sender].send_to_witness(wit, request)
                 return
             time.sleep(0.004)
         sent[f"nothing sent->{vid}"] = False
@@ -211,8 +395,9 @@ def has_height(rig: m.TestnetRig, vid: str) -> bool:
 
 
 def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
-    plants, with_prevotes = SCENARIOS[mode]
+    sc = SCENARIOS[mode]
     rig = m.TestnetRig(root, VIDS)
+    assert len(rig.wit_ids) == WITNESS_COUNT
     sent: Dict[str, bool] = {}
     threads: List[threading.Thread] = []
     procs: Dict[str, subprocess.Popen] = {}
@@ -228,8 +413,8 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
         for v in HONEST:
             procs[v] = rig.start_validator(v, wit_eps, {1: ROSTER}, HEIGHT_VALUES, target_heights=2,
                                            timeout_s=BASE_TIMEOUT_S)
-        if plants:
-            threads = inject(rig, sent, plants, with_prevotes)
+        if sc.plants or sc.swings or sc.to_all or sc.to_witnesses:
+            threads = inject(rig, sent, sc)
         startup_by = launched + STARTUP_DEADLINE_S * m.TIME_SCALE
         while time.monotonic() < startup_by and not all(has_height(rig, v) for v in HONEST):
             if any(procs[v].poll() is not None for v in HONEST if not has_height(rig, v)):
@@ -265,7 +450,7 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
                 died[v] = f"exited mid-run; exit code {proc.returncode}; stderr: {err.strip()[-800:]!r}"
     votes = {v: durable_votes(root / f"val_{v}.db", ATTACK_HEIGHT) for v in HONEST}
     return {"committed": committed, "statuses": statuses, "votes": votes, "sent": sent, "down": down, "died": died,
-            "plants": plants, "sends_expected": sum(len(p.proposal_to) + (len(BYZANTINE) if with_prevotes else 0) for p in plants)}
+            "scenario": sc}
 
 
 def honest_value_support(votes: Dict[str, List[Tuple[int, str, str]]]) -> Dict[Tuple[int, int], List[int]]:
@@ -282,33 +467,64 @@ def honest_value_support(votes: Dict[str, List[Tuple[int, str, str]]]) -> Dict[T
     return out
 
 
+def committed_values(res: Dict[str, Any], height: int) -> Set[str]:
+    return {st["commits"][str(height)]["value"] for st in res["statuses"].values()
+            if str(height) in st.get("commits", {})}
+
+
+def committed_round(res: Dict[str, Any], height: int) -> Optional[int]:
+    """Round of the commit certificate for a height (the highest any honest validator reports)."""
+    rounds = [st["commits"][str(height)]["round"] for st in res["statuses"].values()
+              if str(height) in st.get("commits", {})]
+    return max(rounds) if rounds else None
+
+
+def planted(res: Dict[str, Any]) -> List[Plant]:
+    """The scenario's plants whose lock target did precommit the planted value in that round."""
+    return [p for p in res["scenario"].plants if p.lock in res["votes"][p.lock_target]]
+
+
+def highest_lock_before(res: Dict[str, Any], round_limit: int) -> Optional[Tuple[int, str, str]]:
+    """(round, validator, value) of the latest value precommit an honest validator signed
+    before round_limit: the highest lock any of them held when that round began."""
+    best: Optional[Tuple[int, str, str]] = None
+    for vid, rows in res["votes"].items():
+        for round_num, kind, value in rows:
+            if kind == "PRECOMMIT" and value != "Nil" and round_num < round_limit and (best is None or round_num > best[0]):
+                best = (round_num, vid, value)
+    return best
+
+
 def describe(res: Dict[str, Any]) -> str:
+    sc: Scenario = res["scenario"]
     parts = []
     for v in HONEST:
         st = res["statuses"].get(v, {})
         mt = st.get("metrics", {})
         parts.append(f"{v}: height {st.get('height')} round {st.get('round')} timeouts {mt.get('timeouts')} "
-                     f"skips {mt.get('round_skips')} last_reject {mt.get('last_reject')!r}")
+                     f"skips {mt.get('round_skips')} halted {mt.get('fail_closed_halted')} last_reject {mt.get('last_reject')!r}")
     votes = res["votes"]
     locks = []
-    for plant in res["plants"]:
+    for plant in sc.plants:
         holder = votes[plant.lock_target]
         also = [v for v in HONEST if v != plant.lock_target and plant.lock in votes[v]]
         again = sorted({r for r, _k, val in holder if val == plant.value and r > plant.round_num})
         locks.append(f"{plant.lock_target} {'locked' if plant.lock in holder else 'did NOT lock'} on {plant.value!r} in round "
                      f"{plant.round_num} (others that precommitted it then: {also or 'none'}; it voted for it again in rounds {again})")
+    for swing in sc.swings:
+        also = [v for v in HONEST if v != swing.to and swing.lock in votes[v]]
+        locks.append(f"{swing.to} {'locked' if swing.lock in votes[swing.to] else 'did not lock'} on {swing.value!r} in round "
+                     f"{swing.round_num} on {swing.signer}'s prevote (others that precommitted it then: {also or 'none'})")
     support = honest_value_support(votes)
     most_weft = max((weft for _warp, weft in support), default=0)
-    return (f"[cpus={m._usable_cpus()} scale={m.TIME_SCALE}] " + "; ".join(parts) + " | " + "; ".join(locks)
+    return (f"[cpus={m._usable_cpus()} scale={m.TIME_SCALE}] committed in round {committed_round(res, ATTACK_HEIGHT)}; "
+            + "; ".join(parts) + " | " + "; ".join(locks)
             + f" | honest prevotes for {HEIGHT_VALUES[ATTACK_HEIGHT]!r} as (Warp, Weft) -> rounds: {support}; most Weft prevotes in "
-            + f"any round: {most_weft}, quorum needs ({ROSTER.qw}, {ROSTER.qe}) | injected: {res['sent']}"
+            + f"any round: {most_weft}, quorum needs ({ROSTER.qw}, {ROSTER.qe}) | injected: "
+            + (f"{res['sent']}" if len(res["sent"]) <= 12 else
+               f"{sum(res['sent'].values())} of {len(res['sent'])} messages delivered")
             + (f" | processes down: {res['down']}" if res["down"] else "")
             + (f" | VALIDATORS DIED: {res['died']}" if res["died"] else ""))
-
-
-def committed_values(res: Dict[str, Any], height: int) -> set:
-    return {st["commits"][str(height)]["value"] for st in res["statuses"].values()
-            if str(height) in st.get("commits", {})}
 
 
 class HiddenLockLiveness(unittest.TestCase):
@@ -316,6 +532,10 @@ class HiddenLockLiveness(unittest.TestCase):
         for plant in (PLANT_X, PLANT_Z):
             self.assertEqual(ROSTER.scheduled_proposer(ATTACK_HEIGHT, plant.round_num), plant.proposer)
             self.assertIn(plant.proposer, BYZANTINE)
+        for swing, holder in zip(ALTERNATION[1:], ("e4", "w1")):
+            self.assertEqual(ROSTER.scheduled_proposer(ATTACK_HEIGHT, swing.round_num), holder)
+            self.assertEqual(swing.to, holder, "each later prevote goes to the lock holder leading that round")
+        self.assertNotIn(ROSTER.scheduled_proposer(ATTACK_HEIGHT, ALTERNATION[0].round_num), BYZANTINE)
         self.assertEqual((ROSTER.fw, ROSTER.fe), (1, 1), "one Byzantine validator per axis must be within the fault bound")
         self._tmp = tempfile.TemporaryDirectory()
         self.root = Path(self._tmp.name)
@@ -325,43 +545,64 @@ class HiddenLockLiveness(unittest.TestCase):
 
     def run_until_usable(self, mode: str) -> Dict[str, Any]:
         """Repeat a run whose processes did not all stay up, whose locks were not planted, or
-        that ended before the last lock holder's proposer round."""
-        plants, with_prevotes = SCENARIOS[mode]
+        that ended before the last round the scenario names."""
+        sc = SCENARIOS[mode]
         notes: List[str] = []
         for attempt in range(1, MAX_ATTEMPTS + 1):
             res = run_scenario(self.root / f"{mode}{attempt}", mode)
             furthest = max((st.get("round") or 0 for st in res["statuses"].values()), default=0)
-            missing = [p.lock_target for p in plants if with_prevotes and p.lock not in res["votes"][p.lock_target]]
-            last_turn = max((p.holder_turn for p in plants), default=0)
-            self.assertFalse(res["died"], "VALIDATOR DIED mid-run (not retried): " + describe(res))
-            self.assertTrue(len(res["sent"]) == res["sends_expected"] and all(res["sent"].values()),
-                            "an injected message was not delivered " + describe(res))
+            # The first plant must take: without it nothing was attacked. A later plant may fail
+            # in a height that commits all the same (the height closed before its round, or the
+            # validators it needed were locked by then); that run still shows the height commits.
+            missing = [p.lock_target for p in sc.plants
+                       if sc.with_prevotes and p not in planted(res) and (p is sc.plants[0] or not res["committed"])]
             if res["down"]:
+                # A process that never came up is harness trouble: nothing was injected, so
+                # nothing about the testnet can be read from this run. Report it and repeat.
                 notes.append(f"attempt {attempt}: HARNESS START-UP FAILURE {res['down']}")
-            elif missing:
+                continue
+            self.assertFalse(res["died"], "VALIDATOR DIED mid-run (not retried): " + describe(res))
+            # A node drops what it cannot parse. Nothing but the malformed scenario sends such
+            # messages, so a count anywhere else means a well-formed message was mishandled.
+            dropped = {v: res["statuses"][v].get("metrics", {}).get("malformed_msgs", 0) for v in HONEST}
+            expected_drops = MALFORMED_COUNTED if mode == "malformed" else 0
+            self.assertTrue(all(n == expected_drops for n in dropped.values()),
+                            f"each node should have dropped {expected_drops} unparseable messages, got {dropped} " + describe(res))
+            self.assertTrue(len(res["sent"]) == sc.sends_expected and all(res["sent"].values()),
+                            "an injected message was not delivered " + describe(res))
+            if missing:
                 notes.append(f"attempt {attempt}: SCENARIO NOT ESTABLISHED (no lock on {missing}) " + describe(res))
-            elif with_prevotes and not res["committed"] and furthest <= last_turn:
+            elif sc.with_prevotes and not res["committed"] and furthest <= sc.last_named_round:
                 notes.append(f"attempt {attempt}: RUN TOO SLOW (deadline reached in round {furthest}, before round "
-                             f"{last_turn + 1}) " + describe(res))
+                             f"{sc.last_named_round + 1}) " + describe(res))
             else:
                 for note in notes:
                     print(f"[{mode}] repeated after {note}", file=sys.stderr)
                 return res
         self.fail(f"{mode}: no usable run in {MAX_ATTEMPTS} attempts (not a stall): " + " || ".join(notes))
 
-    def assert_commits(self, res: Dict[str, Any], expected_value: str) -> None:
+    def assert_commits(self, res: Dict[str, Any]) -> None:
         values = committed_values(res, ATTACK_HEIGHT)
         self.assertLessEqual(len(values), 1, "SAFETY: honest validators committed different values " + describe(res))
         self.assertTrue(
             res["committed"],
             f"STALL: height {ATTACK_HEIGHT} did not commit within {COMMIT_DEADLINE_S * m.TIME_SCALE:.0f} s of process launch "
             "(start-up and height 0 included) with one Byzantine validator per axis. " + describe(res))
-        self.assertEqual(values, {expected_value}, "the height must commit the value of the highest lock " + describe(res))
-        by_round = max(p.holder_turn for p in res["plants"])
-        rounds = {st["commits"][str(ATTACK_HEIGHT)]["round"] for st in res["statuses"].values()}
-        self.assertLessEqual(max(rounds), by_round,
-                             f"LATE: committed in round {max(rounds)}, after the highest lock holder's proposer round {by_round} "
-                             + describe(res))
+        commit_round = committed_round(res, ATTACK_HEIGHT)
+        lock = highest_lock_before(res, commit_round)
+        self.assertIsNotNone(lock, "the round-0 lock must exist before the commit round " + describe(res))
+        # The pair casts no vote the scenario does not name, so the commit needed all six honest
+        # validators, and the holder of the highest lock votes only for its value.
+        self.assertEqual(values, {lock[2]}, f"the height must commit the value of the highest lock an honest validator "
+                         f"held before the commit round ({lock[1]} on {lock[2]!r} from round {lock[0]}) " + describe(res))
+        highest = max(planted(res), key=lambda p: p.round_num)
+        self.assertLess(commit_round, highest.holder_turn,
+                        f"LATE: committed in round {commit_round}, not before round {highest.holder_turn}, the proposer round of "
+                        f"{highest.lock_target}, which holds the highest planted lock: nobody else proposed a locked value "
+                        + describe(res))
+        print(f"[{self.id().rsplit('.', 1)[-1]}] committed {sorted(values)[0]!r} in round {commit_round}; highest lock before "
+              f"that round: {lock[1]} on {lock[2]!r} from round {lock[0]}; "
+              f"planted: {[(p.lock_target, p.value, p.round_num) for p in planted(res)]}", file=sys.stderr)
 
     def test_control_silent_pair_height_commits(self) -> None:
         res = self.run_until_usable("silent")
@@ -375,10 +616,39 @@ class HiddenLockLiveness(unittest.TestCase):
         self.assertEqual(len(committed_values(res, ATTACK_HEIGHT)), 1)
 
     def test_hidden_lock_height_commits(self) -> None:
-        self.assert_commits(self.run_until_usable("single"), PLANT_X.value)
+        self.assert_commits(self.run_until_usable("single"))
 
     def test_double_hidden_lock_height_commits(self) -> None:
-        self.assert_commits(self.run_until_usable("double"), PLANT_Z.value)
+        self.assert_commits(self.run_until_usable("double"))
+
+    def test_alternating_locks_height_commits(self) -> None:
+        self.assert_commits(self.run_until_usable("alternating"))
+
+    def assert_unaffected(self, mode: str) -> None:
+        """Messages from one Byzantine validator that no node should act on: the height commits
+        the scheduled value in round 1 (w2, silent as a proposer, leads round 0) or soon after."""
+        res = self.run_until_usable(mode)
+        self.assertTrue(res["committed"], f"STALL: height {ATTACK_HEIGHT} did not commit although w2 sent only messages that "
+                        "no node should act on. " + describe(res))
+        self.assertEqual(committed_values(res, ATTACK_HEIGHT), {SCHEDULED}, describe(res))
+        self.assertLess(committed_round(res, ATTACK_HEIGHT), PLANT_Z.round_num,
+                        "LATE: two honest proposers (rounds 1 and 2) had their turn first " + describe(res))
+        print(f"[{mode}] committed {SCHEDULED!r} in round {committed_round(res, ATTACK_HEIGHT)}", file=sys.stderr)
+
+    def test_malformed_messages_do_not_stop_a_validator(self) -> None:
+        self.assert_unaffected("malformed")
+
+    def test_signed_proposal_with_a_value_that_is_not_a_string_is_ignored(self) -> None:
+        self.assert_unaffected("odd_proposal")
+
+    def test_witness_requests_that_cannot_be_stored_do_not_stop_the_witnesses(self) -> None:
+        self.assert_unaffected("witness_requests")
+
+    def test_prevotes_unfit_for_a_certificate_do_not_block_precommits(self) -> None:
+        self.assert_unaffected("poison_prevote")
+
+    def test_precommits_unfit_for_a_certificate_do_not_halt_validators(self) -> None:
+        self.assert_unaffected("poison_precommit")
 
 
 if __name__ == "__main__":
