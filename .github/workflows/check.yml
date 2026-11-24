@@ -40,6 +40,8 @@ jobs:
           python3 -I "$GITHUB_WORKSPACE/verification/test_p4_defects.py"
           python3 -I "$GITHUB_WORKSPACE/verification/run_p3_p4_rev3_suite.py"
           cmp woven_p3_p4_rev3_results.json "$GITHUB_WORKSPACE/verification/expected/woven_p3_p4_rev3_results.json"
+          # Ed25519: every pure-Python copy against RFC 8032, and against `cryptography` when the runner has it.
+          python3 -I "$GITHUB_WORKSPACE/verification/test_ed25519_vectors.py"
 
   p5-testnet:
     # Multi-process loopback testnet (Drop B): liveness unit tests, Byzantine-pair scenarios, then campaigns C1-C4.
@@ -49,8 +51,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Liveness rules (round skip, timeout backoff, locks and their certificates, peer messages, witnesses)
+      - name: Liveness and signer rules (round skip, timeouts on the signer's clock, locks, peer messages, witnesses)
         run: python3 -I verification/test_p5_liveness.py
+      - name: P0 controls on every signer and witness in the repo (F1, F2, TLS 1.3; live processes)
+        run: python3 -I verification/test_p0_f1_f2_controls.py
       - name: One Byzantine validator per axis, and a witness outage (real processes)
         run: python3 -I verification/test_p5_hidden_lock.py
       - name: Campaigns C1-C4
