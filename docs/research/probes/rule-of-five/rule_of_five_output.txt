@@ -48,7 +48,8 @@ A. THE RULE ITSELF (exact)
    cap   10: established 0.9091, expected moves 2.93
    cap  100: established 0.9901, expected moves 5.19
    cap 1000: established 0.9990, expected moves 7.49
-   expected moves with no cap = 1 + 1/2 + 1/3 + ... = unbounded: some cap is always needed.
+   expected moves with no cap = 1 + 1/2 + 1/3 + ... = unbounded under this prior (as for any Beta(a, b) with
+   a <= 1), so here some cap is needed. For a > 1 the sum is finite, (a + b - 1)/(a - 1): see the write-up, 2.5.
 
    'Not profitable for either side'? Take S1/c1 = 20 and S2/c2 = 5 (uniform prior).
    party 1 would continue for 18 moves, party 2 for 3; it ends after 3.

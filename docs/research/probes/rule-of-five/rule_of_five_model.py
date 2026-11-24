@@ -91,7 +91,8 @@ def part_a() -> None:
     for cap in (5, 10, 100, 1000):
         print(f"   cap {cap:>4}: established {float(1 - survival(a, b, cap)):.4f}, "
               f"expected moves {float(cap_policy(a, b, F(1), cap)[1]):.2f}")
-    print("   expected moves with no cap = 1 + 1/2 + 1/3 + ... = unbounded: some cap is always needed.")
+    print("   expected moves with no cap = 1 + 1/2 + 1/3 + ... = unbounded under this prior (as for any Beta(a, b) with")
+    print("   a <= 1), so here some cap is needed. For a > 1 the sum is finite, (a + b - 1)/(a - 1): see the write-up, 2.5.")
 
     print("\n   'Not profitable for either side'? Take S1/c1 = 20 and S2/c2 = 5 (uniform prior).")
     k1, k2 = best_cap_closed_form(a, b, F(20)), best_cap_closed_form(a, b, F(5))

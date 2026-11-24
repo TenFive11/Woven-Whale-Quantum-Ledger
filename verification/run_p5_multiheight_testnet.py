@@ -19,7 +19,7 @@ Multi-host WAN P5 + tc netem + paired CometBFT + G2 physical isolation remain OP
 Disposition: RESEARCH_GO / PRODUCTION_NO_GO.
 
 Changes from the supplied Drop B (SHA-256 fd2cf7f5...), each covered by
-verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 and 10) or the campaigns:
+verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 14) or the campaigns:
   1. Round skip on a weak certificate: a node jumps to the highest round r' > r in
      which current-roster votes include more than fW Warp or more than fE Weft
      signers, i.e. at least one honest validator (skip_target_round).
@@ -68,8 +68,54 @@ verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 and 10)
      verified such proofs; no proposer ever sent one. Earlier behaviour: every proposal
      had valid_round -1, so two honest validators locked on different values could never
      vote for the same value again (the double-lock test, which still failed after 9).
-     Not changed: votes are still not relayed, so under a planted lock a height commits
-     at the proposer round of the validator with the highest lock, not in the next round.
+ 11. The prevote certificate behind a lock is relayed, and an honest proposer proposes the
+     value of the newest certificate it knows. A validator that locks attaches the
+     certificate to its precommit message ("lock_cert"); every node keeps the newest
+     certificate it has verified for the open height (signer method verify_lock_cert, the
+     same checks as an unlock proof) and learns from precommits and from proposals' proofs.
+     There is no periodic re-send: sent on every 0.2 s tick it was a fifth of all messages
+     and cost rounds, and a certificate missed that way still arrives with the next proposal
+     that carries it.
+     choose_proposal picks the proposal: the newest certificate from an earlier round with
+     its value, else the proposer's locked value, else the scheduled value. Knowing a
+     certificate never locks a validator, and no signer voting rule changed. Earlier
+     behaviour (9 and 10 alone): only the lock holder knew of its lock, so a height
+     committed at the holder's proposer round at best, and one Byzantine validator per axis
+     could keep two holders re-locking in turn, each proof always older than the other's
+     lock (the alternating test: no commit in 44 s and 14 rounds).
+     Not changed, and open: a lock taken so late in a round that its certificate reaches
+     the next proposer after that proposer has proposed is still unknown to it, and that
+     round fails. A Byzantine validator that times a prevote into that gap in every round
+     could still hold a height open. Closing it needs a wait before proposing, or before
+     leaving a round, that outlasts the relay (the job of Tendermint's precommit timeout).
+ 12. A peer message that cannot be parsed or checked is dropped and counted
+     (malformed_msgs) instead of ending the process, and verify_proposal refuses a
+     proposal whose value is not a string. Earlier behaviour: any JSON a peer with a
+     pinned certificate sent that was not the expected object raised in the node loop and
+     the validator exited; a proposal with a valid signature and a list as its value was
+     accepted and the validator exited when it tried to store its prevote.
+ 13. A vote is stored only if it could stand in a certificate (vote_fits_certificate:
+     field types, kind PREVOTE or PRECOMMIT, pinned epoch, that roster's domain, signer on
+     the roster). Earlier behaviour: any vote with a valid signature from a roster member
+     was stored, votes of any other kind among the precommits. Certificates are built from
+     every stored vote for a (epoch, height, round, value) and fail verification as a
+     whole, so one validator's prevote signed for another domain stopped every honest
+     precommit, and one such precommit made every honest validator halt fail-closed.
+ 14. A witness stores an ADVANCE request only if its fields can be stored
+     (witness_request_storable: integer ranges, a lock value that is UTF-8 text), and rolls
+     back if a statement fails. Earlier behaviour: the fields were converted with int() and
+     str() and written inside a transaction on the daemon's one database connection. A
+     height of 10^30, which any validator may send about its own key, raised in the INSERT
+     and left the transaction open; every later ADVANCE from every validator then failed,
+     no validator could sign, and each exited at its next Nil vote
+     ("mTLS witness quorum failed: 0 < 3").
+     Not changed: a validator still exits when a real witness shortfall meets a Nil vote
+     (the timeout branches of the node loop do not catch the signer's rejection).
+ 15. Harness only: TestnetRig takes its ports from outside the kernel's ephemeral range
+     (_free_port). Earlier behaviour: bind(0), which returns a port inside that range; an
+     outgoing connection of another process could be given the same number before the
+     validator bound it, and the validator exited with "Address already in use" (seen on
+     2026-11-24; the likely cause of the start-up failures recorded earlier).
 """
 
 from __future__ import annotations
@@ -530,6 +576,45 @@ def cert_heights_due(cert_heights: List[int], tick: int, full_every: int) -> Lis
     return sorted(cert_heights) if tick % full_every == 0 else [max(cert_heights)]
 
 
+VOTE_KINDS = ("PREVOTE", "PRECOMMIT")
+
+
+def _is_int(x: Any) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def vote_fits_certificate(v: "SignedVote", rosters: Dict[int, "Roster"]) -> bool:
+    """Change 13. True if a vote (whose signature is checked separately) could stand in a
+    certificate: every field has its type, the kind is PREVOTE or PRECOMMIT, the epoch is
+    pinned, the domain is that roster's and the signer is on it. A node assembles a
+    certificate from every vote it stored for a (epoch, height, round, value), and one vote
+    that fails verification spoils the whole certificate, so a vote that does not fit is
+    never stored."""
+    if not (isinstance(v.domain, str) and isinstance(v.kind, str) and isinstance(v.value, str)
+            and isinstance(v.signer, str) and isinstance(v.sig_hex, str)
+            and _is_int(v.epoch) and _is_int(v.height) and _is_int(v.round_num)):
+        return False
+    roster = rosters.get(v.epoch)
+    return (roster is not None and v.kind in VOTE_KINDS and v.value != "" and v.height >= 0 and v.round_num >= 0
+            and v.domain == roster.domain and v.signer in roster.all_validators)
+
+
+def choose_proposal(
+    scheduled_value: str, cur_round: int, locked_val: Any, cert: Optional["QuorumCert"],
+) -> Tuple[str, int, Optional["QuorumCert"]]:
+    """Changes 10 and 11. (value, valid_round, proof) for an honest proposer in cur_round.
+    cert is the newest prevote certificate the node knows for the height: the one behind its
+    own lock, or a newer one relayed to it. If it is from an earlier round, its value is
+    proposed with the certificate as proof, so every validator locked in that round or
+    before may vote for it. Otherwise the proposer's own locked value, else the scheduled
+    value, goes out without proof."""
+    if cert is not None and 0 <= cert.round_num < cur_round:
+        return cert.value, cert.round_num, cert
+    if locked_val is not NIL and locked_val is not LOCKED_UNKNOWN:
+        return str(locked_val), -1, None
+    return scheduled_value, -1, None
+
+
 def next_epoch_from_value(value: str, cur_epoch: int) -> int:
     """Deterministic block -> NextEpoch[v] mapping matching WovenP2_MultiHeightEpoch.tla."""
     if "|next_epoch=" in value:
@@ -553,6 +638,26 @@ CREATE TABLE IF NOT EXISTS watermarks (
     lock_val    TEXT NOT NULL
 );
 """
+
+
+SQLITE_INT_LIMIT = 2 ** 63
+WITNESS_LOCK_VAL_MAX = 4096
+
+
+def witness_request_storable(h: Any, seq: Any, mr: Any, lr: Any, lv: Any) -> bool:
+    """Change 14. True if the fields of an ADVANCE request can be stored: height and seq are
+    integers from 0, the two rounds integers from -1, all below SQLite's 2^63, and the lock
+    value is non-empty text of at most WITNESS_LOCK_VAL_MAX characters that encodes as UTF-8."""
+    if not (all(_is_int(x) for x in (h, seq, mr, lr)) and isinstance(lv, str)):
+        return False
+    if not (0 <= h < SQLITE_INT_LIMIT and 0 <= seq < SQLITE_INT_LIMIT
+            and -1 <= mr < SQLITE_INT_LIMIT and -1 <= lr < SQLITE_INT_LIMIT):
+        return False
+    try:
+        lv.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return 0 < len(lv) <= WITNESS_LOCK_VAL_MAX
 
 
 def run_witness_daemon(cfg_path: str) -> None:
@@ -610,26 +715,36 @@ def run_witness_daemon(cfg_path: str) -> None:
                     kid = str(req.get("key_id", ""))
                     if kid != bound_kid:
                         resp = {"ok": False, "error": "cross_validator_spoof_refused"}
+                    elif op == "ADVANCE" and not witness_request_storable(
+                            req.get("height"), req.get("seq"), req.get("max_round"), req.get("lock_round"), req.get("lock_val")):
+                        resp = {"ok": False, "error": "bad_request"}      # change 14
                     elif op == "ADVANCE":
-                        h, seq = int(req["height"]), int(req["seq"])
-                        mr, lr, lv = int(req["max_round"]), int(req["lock_round"]), str(req["lock_val"])
+                        h, seq = req["height"], req["seq"]
+                        mr, lr, lv = req["max_round"], req["lock_round"], req["lock_val"]
                         with db_lock:
                             cur = conn.cursor()
                             cur.execute("BEGIN IMMEDIATE")
-                            row = cur.execute(
-                                "SELECT height, max_seq FROM watermarks WHERE key_id=?", (kid,)
-                            ).fetchone()
-                            if row is not None and (h, seq) < (row[0], row[1]):
-                                cur.execute("ROLLBACK")
-                                resp = {"ok": False, "error": "monotonic_regression"}
-                            else:
-                                cur.execute(
-                                    "INSERT OR REPLACE INTO watermarks "
-                                    "(key_id, height, max_seq, max_round, lock_round, lock_val) "
-                                    "VALUES (?, ?, ?, ?, ?, ?)", (kid, h, seq, mr, lr, lv),
-                                )
-                                cur.execute("COMMIT")
-                                resp = sign_receipt(kid, h, seq, mr, lr, lv)
+                            try:
+                                row = cur.execute(
+                                    "SELECT height, max_seq FROM watermarks WHERE key_id=?", (kid,)
+                                ).fetchone()
+                                if row is not None and (h, seq) < (row[0], row[1]):
+                                    cur.execute("ROLLBACK")
+                                    resp = {"ok": False, "error": "monotonic_regression"}
+                                else:
+                                    cur.execute(
+                                        "INSERT OR REPLACE INTO watermarks "
+                                        "(key_id, height, max_seq, max_round, lock_round, lock_val) "
+                                        "VALUES (?, ?, ?, ?, ?, ?)", (kid, h, seq, mr, lr, lv),
+                                    )
+                                    cur.execute("COMMIT")
+                                    resp = sign_receipt(kid, h, seq, mr, lr, lv)
+                            except Exception:
+                                # Change 14: this one connection serves every validator, so a
+                                # failed statement must never leave it inside a transaction.
+                                if conn.in_transaction:
+                                    cur.execute("ROLLBACK")
+                                resp = {"ok": False, "error": "storage_error"}
                     elif op == "QUERY":
                         with db_lock:
                             row = conn.execute(
@@ -643,7 +758,7 @@ def run_witness_daemon(cfg_path: str) -> None:
                     else:
                         resp = {"ok": False, "error": "unknown_op"}
                 ssock.sendall((json.dumps(resp) + "\n").encode("utf-8"))
-            except (ssl.SSLError, OSError, json.JSONDecodeError, KeyError, ValueError):
+            except (ssl.SSLError, OSError, json.JSONDecodeError, KeyError, ValueError, TypeError, AttributeError):
                 return
             finally:
                 try:
@@ -884,6 +999,9 @@ class MultiHeightDurableSigner:
         r = self.roster
         if (prop.domain, prop.epoch, prop.height, prop.round_num) != (r.domain, r.epoch, exp_h, exp_r):
             raise SignerRejection("Proposal domain/epoch/height/round mismatch")
+        if not (isinstance(prop.value, str) and isinstance(prop.proposer, str) and isinstance(prop.sig_hex, str)
+                and _is_int(prop.valid_round)):
+            raise SignerRejection("Proposal field of the wrong type")      # change 12
         if not prop.value or prop.value == "Nil":
             raise SignerRejection("Empty/Nil proposal value")
         if prop.proposer != r.scheduled_proposer(exp_h, exp_r):
@@ -1066,6 +1184,14 @@ class MultiHeightDurableSigner:
         if row is None:
             return -1, None
         return self.locked_round, QuorumCert.from_dict(json.loads(row[0]))
+
+    def verify_lock_cert(self, qc: QuorumCert) -> None:
+        """Change 11: a prevote certificate relayed by a peer is kept only if it would pass as
+        an unlock proof at the current height: this epoch and height, kind PREVOTE, a value
+        that is not Nil, and a product quorum of valid, distinct signatures."""
+        if qc.kind != "PREVOTE" or not _is_int(qc.round_num) or qc.round_num < 0 or not isinstance(qc.value, str):
+            raise SignerRejection("Not a prevote certificate")
+        self.verify_qc_for_roster(self.roster, qc, self.height, qc.round_num, "PREVOTE", qc.value)
 
     def sign_prevote_nil(self, round_num: int, ev: TimeoutEvidence) -> SignedVote:
         self._ensure_active_member()
@@ -1355,6 +1481,26 @@ def run_validator_node(cfg_path: str) -> int:
     }
     sent_props: Dict[Tuple[int, int, int], SignedProposal] = {}
     sent_votes: Dict[Tuple[int, int, int, str], SignedVote] = {}
+    # Change 11: (epoch, height) -> the newest prevote certificate known for that height.
+    lock_certs: Dict[Tuple[int, int], QuorumCert] = {}
+
+    def learn_lock_cert(qc: Optional[QuorumCert]) -> None:
+        """Keep a prevote certificate for the current height if it is newer than the one held
+        and the signer verifies it. Knowing a certificate never locks this validator; it only
+        decides what the validator proposes."""
+        if qc is None or (qc.epoch, qc.height) != (signer.epoch, signer.height):
+            return
+        held = lock_certs.get((qc.epoch, qc.height))
+        if held is not None and qc.round_num <= held.round_num:
+            return
+        try:
+            signer.verify_lock_cert(qc)
+        except SignerRejection:
+            return
+        lock_certs[(qc.epoch, qc.height)] = qc
+        metrics["lock_certs_learned"] = metrics.get("lock_certs_learned", 0) + 1
+
+    learn_lock_cert(signer.lock_proof()[1])      # a lock that survived a restart
 
     cur_round = max(0, signer.min_new_signing_round)
     step = "PROPOSE"
@@ -1387,14 +1533,11 @@ def run_validator_node(cfg_path: str) -> int:
                         sent_props[(ep, h, cur_round)] = SignedProposal(roster.domain, ep, h, cur_round, "BYZ", -1, None, vid, "")
                 else:
                     if step == "PROPOSE" and roster.scheduled_proposer(h, cur_round) == vid and (ep, h, cur_round) not in sent_props:
-                        val, valid_round, proof = height_values[h], -1, None
-                        if signer.locked_val not in (NIL, LOCKED_UNKNOWN):
-                            # Change 10: propose the locked value with the prevote certificate behind
-                            # the lock, so validators locked earlier on another value may vote for it.
-                            val = str(signer.locked_val)
-                            valid_round, proof = signer.lock_proof()
-                            if proof is None or not (0 <= valid_round < cur_round):
-                                valid_round, proof = -1, None
+                        # Changes 10 and 11: propose the value of the newest prevote certificate
+                        # known (this validator's own lock or one relayed to it) with the
+                        # certificate, so validators locked on another value may vote for it.
+                        val, valid_round, proof = choose_proposal(
+                            height_values[h], cur_round, signer.locked_val, lock_certs.get((ep, h)))
                         p = SignedProposal(roster.domain, ep, h, cur_round, val, valid_round, proof, vid, "")
                         p = SignedProposal(roster.domain, ep, h, cur_round, val, valid_round, proof, vid, kr.sign_hex(vid, p.body_bytes()))
                         sent_props[(ep, h, cur_round)] = p
@@ -1408,30 +1551,37 @@ def run_validator_node(cfg_path: str) -> int:
                 except queue.Empty:
                     break
                 drained += 1
-                mtype = msg.get("type")
-                pl = msg.get("payload")
-                if mtype == "PROPOSAL":
-                    p = SignedProposal.from_dict(pl)
-                    if p.epoch == signer.epoch and p.height == signer.height:
-                        try:
-                            signer.verify_proposal(p, p.height, p.round_num)
-                            proposals.setdefault((p.epoch, p.height, p.round_num), p)
-                        except SignerRejection:
-                            pass
-                elif mtype == "VOTE":
-                    v = SignedVote.from_dict(pl)
-                    if v.epoch in pinned_rosters and v.signer in pinned_rosters[v.epoch].all_validators:
-                        if kr.verify_hex(v.signer, v.body_bytes(), v.sig_hex):
+                try:
+                    mtype = msg.get("type")
+                    pl = msg.get("payload")
+                    if mtype == "PROPOSAL":
+                        p = SignedProposal.from_dict(pl)
+                        if p.epoch == signer.epoch and p.height == signer.height:
+                            try:
+                                signer.verify_proposal(p, p.height, p.round_num)
+                                proposals.setdefault((p.epoch, p.height, p.round_num), p)
+                                learn_lock_cert(p.proof_qc)
+                            except SignerRejection:
+                                pass
+                    elif mtype == "VOTE":
+                        v = SignedVote.from_dict(pl)
+                        # Change 13: only a vote that could stand in a certificate is stored.
+                        if vote_fits_certificate(v, pinned_rosters) and kr.verify_hex(v.signer, v.body_bytes(), v.sig_hex):
                             bucket = prevotes if v.kind == "PREVOTE" else precommits
                             bucket.setdefault((v.epoch, v.height, v.round_num, v.value), {})[v.signer] = v
-                elif mtype == "COMMIT_CERT":
-                    qc = QuorumCert.from_dict(pl)
-                    if qc.epoch in pinned_rosters:
-                        try:
-                            signer.verify_qc_for_roster(pinned_rosters[qc.epoch], qc, qc.height, qc.round_num, "PRECOMMIT", qc.value)
-                            commit_certs.setdefault(qc.height, (qc.epoch, qc.round_num, qc.value, qc))
-                        except SignerRejection:
-                            pass
+                        if msg.get("lock_cert") is not None:
+                            learn_lock_cert(QuorumCert.from_dict(msg["lock_cert"]))
+                    elif mtype == "COMMIT_CERT":
+                        qc = QuorumCert.from_dict(pl)
+                        if qc.epoch in pinned_rosters:
+                            try:
+                                signer.verify_qc_for_roster(pinned_rosters[qc.epoch], qc, qc.height, qc.round_num, "PRECOMMIT", qc.value)
+                                commit_certs.setdefault(qc.height, (qc.epoch, qc.round_num, qc.value, qc))
+                            except SignerRejection:
+                                pass
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    # Change 12: a peer's message that cannot be parsed or checked is dropped.
+                    metrics["malformed_msgs"] = metrics.get("malformed_msgs", 0) + 1
 
             # 2b. Round skip: join the highest round that provably holds an honest validator
             if h < target_heights and not metrics["fail_closed_halted"] and is_member and not byzantine_equivocate:
@@ -1466,6 +1616,7 @@ def run_validator_node(cfg_path: str) -> int:
                     bcast({"type": "COMMIT_CERT", "payload": c_qc.to_dict()})
                     try:
                         signer.advance_height(c_rn, c_val, c_qc)
+                        lock_certs.pop((ep, h), None)
                         metrics["commit_latencies_ms"].append(round((time.monotonic() - height_start_s) * 1000.0, 2))
                         cur_round = 0
                         step = "PROPOSE"
@@ -1521,7 +1672,10 @@ def run_validator_node(cfg_path: str) -> int:
                         try:
                             v_pc = signer.sign_precommit_and_lock(cur_round, prop, qc_pv)
                             sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
-                            bcast({"type": "VOTE", "payload": v_pc.to_dict()})
+                            # Change 11: the precommit carries the prevote certificate behind the
+                            # new lock, so every validator learns of the lock when it is taken.
+                            learn_lock_cert(qc_pv)
+                            bcast({"type": "VOTE", "payload": v_pc.to_dict(), "lock_cert": qc_pv.to_dict()})
                             step = "PRECOMMIT"
                         except SignerRejection as exc:
                             metrics["last_reject"] = f"h={h} r={cur_round} PREVOTE: {exc}"
@@ -1565,10 +1719,35 @@ def run_validator_node(cfg_path: str) -> int:
 # 7. CAMPAIGN ORCHESTRATOR (C1..C4)
 # =============================================================================
 
+def _ephemeral_port_range() -> Tuple[int, int]:
+    """The kernel's range for the source ports of outgoing connections (Linux default if unreadable)."""
+    try:
+        low, high = (int(x) for x in Path("/proc/sys/net/ipv4/ip_local_port_range").read_text().split())
+    except (OSError, ValueError):
+        low, high = 32768, 60999
+    return low, high
+
+
+_PORTS_HANDED_OUT: Set[int] = set()
+
+
 def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
+    """Change 15. A loopback port nothing is bound to, from outside the ephemeral range and not
+    handed out before by this process. A port taken with bind(0) lies inside that range: before
+    the validator it was meant for could bind it, an outgoing connection of another process
+    could be given the same number, and the validator failed with 'Address already in use'."""
+    low, high = _ephemeral_port_range()
+    pool = [p for p in range(10240, 65536) if not low <= p <= high and p not in _PORTS_HANDED_OUT]
+    for _ in range(400):
+        port = pool[int.from_bytes(os.urandom(4), "big") % len(pool)]
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        _PORTS_HANDED_OUT.add(port)
+        return port
+    raise RuntimeError("no free loopback port outside the ephemeral range")
 
 
 def _percentile(vals: List[float], p: float) -> float:
