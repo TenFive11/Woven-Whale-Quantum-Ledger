@@ -104,7 +104,7 @@ Unless a row says otherwise: two rounds, `MU_MIN_ROUND = 1`, honest validators s
 | `unaskprobe_4x1_both_release_any.cfg` | same; probe | both axes | `NoRelease` violated, 22-state trace: the release happens when the Byzantine validator completes the certificate. |
 | `unaskprobe_1x4_muthenq.cfg` | 1 Warp + 4 Weft, {w1, e4}: Warp over its bound; three rounds; probe | both axes, `MU_MIN_ROUND = 0` | `NoMuThenQuestion` violated, 11-state trace: a validator that precommitted Mu prevotes the question in a later round. |
 
-So a Nil quorum on one axis is enough only while both axes are within their fault bounds; with Warp over its bound it lets one validator decide the question and another decide Mu. A Nil quorum on both axes stays safe there, but releases a lock only if the faulty validator on the holder's axis joins the certificate. Certificates must cover every earlier round. Neither full-size safe result is complete.
+So a Nil quorum on one axis is enough only while both axes are within their fault bounds; with Warp over its bound it lets one validator decide the question and another decide Mu. A Nil quorum on both axes stays safe there, but releases a lock only if the faulty validator on the holder's axis joins the certificate. Certificates must cover every earlier round. None of the three full-size safe results is complete.
 
 ## A cap each validator applies alone (`../formal_p2_corrected/WovenP2_LocalCap.tla`)
 
