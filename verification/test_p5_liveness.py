@@ -11,6 +11,13 @@ Timeout backoff: a step in round r waits round_timeout(base, r), which grows wit
 so a round eventually outlasts any fixed message delay. The signer refuses timeout
 evidence below the backed-off timeout of its round.
 
+Locks: a validator the lock rule stops from prevoting a proposal prevotes Nil at once; the
+prevote certificate behind a lock is relayed, and an honest proposer proposes the value of
+the newest certificate it knows, with that certificate as proof.
+
+Messages from peers: a vote is stored only if it could stand in a certificate, a proposal
+value must be a string, and a witness stores a request only if its database can hold it.
+
 Run: python3 -I verification/test_p5_liveness.py
 """
 
@@ -104,6 +111,30 @@ class CertRebroadcastTest(unittest.TestCase):
             m.cert_heights_due([0], tick=0, full_every=0)
 
 
+class HarnessPortTest(unittest.TestCase):
+    """Change 15: harness ports come from outside the kernel's ephemeral range. A port taken
+    with bind(0) is in that range, and before the process it was meant for could bind it,
+    another process's outgoing connection could be given the same number: the validator
+    then failed to start with 'Address already in use'."""
+
+    def test_ports_are_outside_the_ephemeral_range_and_distinct(self) -> None:
+        low, high = m._ephemeral_port_range()
+        self.assertLess(low, high)
+        ports = [m._free_port() for _ in range(40)]
+        self.assertEqual(len(set(ports)), len(ports))
+        for port in ports:
+            self.assertFalse(low <= port <= high, f"{port} is inside the ephemeral range {low}-{high}")
+            self.assertTrue(1024 < port < 65536)
+
+    def test_a_port_in_use_is_not_handed_out(self) -> None:
+        import socket
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as held:
+            held.bind(("127.0.0.1", m._free_port()))
+            held.listen(1)
+            taken = held.getsockname()[1]
+            self.assertNotIn(taken, [m._free_port() for _ in range(40)])
+
+
 class ConcurrentAttestationTest(unittest.TestCase):
     """Witnesses are contacted concurrently; all are still contacted and the threshold holds.
 
@@ -176,6 +207,120 @@ class SignerBackoffTest(unittest.TestCase):
         observed = 100.0 + m.round_timeout(0.3, 4)
         vote = self.signer.sign_prevote_nil(4, m.TimeoutEvidence(4, "PROPOSE", observed))
         self.assertEqual((vote.round_num, vote.value), (4, "Nil"))
+
+
+class VoteFitsCertificateTest(unittest.TestCase):
+    """Change 13: a node stores a vote only if it could stand in a certificate. Certificates
+    are assembled from every stored vote for a (epoch, height, round, value), and one vote
+    that fails verification spoils the whole certificate."""
+
+    ROSTERS = {1: ROSTER}
+
+    def vote(self, **over: object) -> "m.SignedVote":
+        fields: dict = dict(domain=ROSTER.domain, epoch=1, height=0, round_num=0, kind="PREVOTE", value="X",
+                            signer="w1", sig_hex="00")
+        fields.update(over)
+        return m.SignedVote(**fields)
+
+    def test_well_formed_votes_fit(self) -> None:
+        for over in ({}, {"kind": "PRECOMMIT"}, {"value": "Nil"}, {"signer": "e4", "round_num": 9, "height": 3}):
+            self.assertTrue(m.vote_fits_certificate(self.vote(**over), self.ROSTERS), over)
+
+    def test_another_domain_does_not_fit(self) -> None:
+        self.assertFalse(m.vote_fits_certificate(self.vote(domain="woven.other"), self.ROSTERS))
+
+    def test_a_kind_that_is_neither_prevote_nor_precommit_does_not_fit(self) -> None:
+        for kind in ("PRECOMIT", "prevote", "", "PROPOSAL"):
+            self.assertFalse(m.vote_fits_certificate(self.vote(kind=kind), self.ROSTERS), kind)
+
+    def test_unpinned_epoch_or_a_stranger_does_not_fit(self) -> None:
+        self.assertFalse(m.vote_fits_certificate(self.vote(epoch=2), self.ROSTERS))
+        self.assertFalse(m.vote_fits_certificate(self.vote(signer="w9"), self.ROSTERS))
+
+    def test_fields_of_the_wrong_type_do_not_fit(self) -> None:
+        for over in ({"value": ["X"]}, {"value": {"X": 1}}, {"value": 7}, {"value": ""}, {"value": None},
+                     {"epoch": [1]}, {"epoch": "1"}, {"epoch": True}, {"height": "0"}, {"height": -1},
+                     {"round_num": 1.0}, {"round_num": -1}, {"signer": ["w1"]}, {"signer": None},
+                     {"domain": None}, {"kind": ["PREVOTE"]}, {"sig_hex": 0}):
+            self.assertFalse(m.vote_fits_certificate(self.vote(**over), self.ROSTERS), over)
+
+    def test_why_one_unfit_vote_spoils_a_certificate(self) -> None:
+        keys = m.Ed25519Keyring(ROSTER.all_validators)
+
+        def signed(vid: str, domain: str) -> "m.SignedVote":
+            unsigned = m.SignedVote(domain, 1, 0, 0, "PREVOTE", "X", vid, "")
+            return m.SignedVote(domain, 1, 0, 0, "PREVOTE", "X", vid, keys.sign_hex(vid, unsigned.body_bytes()))
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        signer = m.MultiHeightDurableSigner("e4", 1, {1: ROSTER}, keys, Path(tmp.name) / "e4.db", StubFence())
+        self.addCleanup(signer.close)
+        good = tuple(signed(v, ROSTER.domain) for v in ("w1", "w3", "w4", "e2", "e3", "e4"))
+        signer.verify_qc_for_roster(ROSTER, m.QuorumCert(ROSTER.domain, 1, 0, 0, "PREVOTE", "X", good), 0, 0, "PREVOTE", "X")
+        unfit = signed("w2", "woven.other")                              # valid signature, other domain
+        self.assertTrue(keys.verify_hex("w2", unfit.body_bytes(), unfit.sig_hex))
+        self.assertFalse(m.vote_fits_certificate(unfit, self.ROSTERS))
+        with self.assertRaises(m.SignerRejection):
+            signer.verify_qc_for_roster(ROSTER, m.QuorumCert(ROSTER.domain, 1, 0, 0, "PREVOTE", "X", good + (unfit,)),
+                                        0, 0, "PREVOTE", "X")
+
+
+class WitnessRequestTest(unittest.TestCase):
+    """Change 14: a witness stores an ADVANCE request only if its database can hold it."""
+
+    def test_requests_a_signer_sends_are_storable(self) -> None:
+        for fields in ((0, 1, 0, -1, "Nil"), (3, 17, 6, 6, "blk_h3"), (0, 0, -1, -1, "Nil"),
+                       (2 ** 63 - 1, 2 ** 63 - 1, 2 ** 63 - 1, 2 ** 63 - 1, "x" * m.WITNESS_LOCK_VAL_MAX)):
+            self.assertTrue(m.witness_request_storable(*fields), fields)
+
+    def test_numbers_the_database_cannot_hold_are_refused(self) -> None:
+        for fields in ((10 ** 30, 1, 0, -1, "Nil"), (2 ** 63, 1, 0, -1, "Nil"), (1, 2 ** 63, 0, -1, "Nil"),
+                       (1, 1, 2 ** 63, -1, "Nil"), (1, 1, 0, 2 ** 63, "Nil"),
+                       (-1, 1, 0, -1, "Nil"), (1, -1, 0, -1, "Nil"), (1, 1, -2, -1, "Nil"), (1, 1, 0, -2, "Nil")):
+            self.assertFalse(m.witness_request_storable(*fields), fields)
+
+    def test_fields_of_the_wrong_type_are_refused(self) -> None:
+        for fields in ((1, [3], 0, -1, "Nil"), ("1", 1, 0, -1, "Nil"), (1, 1, 0.0, -1, "Nil"), (True, 1, 0, -1, "Nil"),
+                       (1, 1, 0, None, "Nil"), (None, None, None, None, None), (1, 1, 0, -1, 7), (1, 1, 0, -1, ["Nil"])):
+            self.assertFalse(m.witness_request_storable(*fields), fields)
+
+    def test_lock_values_that_are_not_storable_text_are_refused(self) -> None:
+        for lock_val in ("", "\ud800", "x" * (m.WITNESS_LOCK_VAL_MAX + 1)):
+            self.assertFalse(m.witness_request_storable(1, 1, 0, -1, lock_val), repr(lock_val)[:20])
+
+
+class ChooseProposalTest(unittest.TestCase):
+    """Changes 10 and 11: an honest proposer proposes the value of the newest prevote
+    certificate it knows for the height, its own lock's or one relayed to it, with that
+    certificate as proof."""
+
+    def cert(self, round_num: int, value: str) -> "m.QuorumCert":
+        return m.QuorumCert(ROSTER.domain, 1, 0, round_num, "PREVOTE", value, ())
+
+    def test_nothing_known_proposes_the_scheduled_value(self) -> None:
+        self.assertEqual(m.choose_proposal("V", 0, m.NIL, None), ("V", -1, None))
+        self.assertEqual(m.choose_proposal("V", 4, m.NIL, None), ("V", -1, None))
+
+    def test_unlocked_proposer_proposes_a_relayed_certificate(self) -> None:
+        cert = self.cert(0, "X")
+        self.assertEqual(m.choose_proposal("V", 1, m.NIL, cert), ("X", 0, cert))
+
+    def test_locked_proposer_proposes_its_lock_with_the_certificate(self) -> None:
+        cert = self.cert(2, "X")
+        self.assertEqual(m.choose_proposal("V", 5, "X", cert), ("X", 2, cert))
+
+    def test_newer_certificate_for_another_value_goes_before_the_own_lock(self) -> None:
+        newer = self.cert(3, "Y")                                      # the proposer is locked on X from an earlier round
+        self.assertEqual(m.choose_proposal("V", 5, "X", newer), ("Y", 3, newer))
+
+    def test_certificate_of_this_round_or_later_is_no_proof(self) -> None:
+        for cert_round in (5, 6):
+            cert = self.cert(cert_round, "X")
+            self.assertEqual(m.choose_proposal("V", 5, m.NIL, cert), ("V", -1, None))
+            self.assertEqual(m.choose_proposal("V", 5, "X", cert), ("X", -1, None))
+
+    def test_locked_proposer_without_a_certificate_still_proposes_its_lock(self) -> None:
+        self.assertEqual(m.choose_proposal("V", 5, "X", None), ("X", -1, None))
 
 
 class LockedValidatorTest(unittest.TestCase):
@@ -278,6 +423,30 @@ class LockedValidatorTest(unittest.TestCase):
         self.assertEqual(self.locked.sign_prevote_value(2, reproposal).value, "Y")
         with self.assertRaises(m.SignerRejection):                     # the reverse never works: 0 < 1
             later.sign_prevote_value(3, self.proposal(3, "X", valid_round=0, proof=self.qc_x))
+
+    def test_relayed_certificate_is_checked_like_an_unlock_proof(self) -> None:
+        # Change 11: any validator can check the certificate behind someone else's lock.
+        other = self.signer("e3")
+        other.verify_lock_cert(self.qc_x)
+        short = self.certificate(0, "X", ("w1", "w2", "w3", "e1", "e2"))            # 3 Warp, 2 Weft
+        nil = self.certificate(0, "Nil", ("w1", "w2", "w3", "e1", "e2", "e3"))
+        forged = m.QuorumCert(ROSTER.domain, 1, 0, 0, "PREVOTE", "X", self.qc_x.votes[:-1] + (
+            m.SignedVote(ROSTER.domain, 1, 0, 0, "PREVOTE", "X", "e3", "00" * 64),))
+        precommit = m.QuorumCert(ROSTER.domain, 1, 0, 0, "PRECOMMIT", "X", self.qc_x.votes)
+        other_height = m.QuorumCert(ROSTER.domain, 1, 1, 0, "PREVOTE", "X", self.qc_x.votes)
+        other_epoch = m.QuorumCert(ROSTER.domain, 2, 0, 0, "PREVOTE", "X", self.qc_x.votes)
+        negative_round = m.QuorumCert(ROSTER.domain, 1, 0, -1, "PREVOTE", "X", self.qc_x.votes)
+        for name, bad in (("short", short), ("nil", nil), ("forged", forged), ("precommit", precommit),
+                          ("other height", other_height), ("other epoch", other_epoch), ("negative round", negative_round)):
+            with self.assertRaises(m.SignerRejection, msg=name):
+                other.verify_lock_cert(bad)
+
+    def test_proposal_value_must_be_a_string(self) -> None:
+        # Change 12: a proposal with a valid signature whose value is not a string is no proposal.
+        self.locked.verify_proposal(self.proposal(1, "Y"), 0, 1)
+        for value in (["X"], {"X": 1}, 7, True):
+            with self.assertRaises(m.SignerRejection, msg=repr(value)):
+                self.locked.verify_proposal(self.proposal(1, value), 0, 1)
 
 
 if __name__ == "__main__":
