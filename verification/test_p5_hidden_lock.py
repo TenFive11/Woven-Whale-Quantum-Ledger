@@ -758,8 +758,16 @@ class HiddenLockLiveness(unittest.TestCase):
         waited = {v: res["statuses"][v].get("metrics", {}).get("sign_retries", 0) for v in HONEST}
         self.assertTrue(any(waited.values()), f"no validator met the outage (sign_retries {waited}): the scenario tested "
                         "nothing " + describe(res))
+        # Change 17: the request that was not backed is the one repeated, and nothing is signed
+        # before it. A validator that met the outage and still committed got it backed on a repeat.
+        backed = {v: res["statuses"][v].get("metrics", {}).get("repeats_backed", 0) for v in HONEST}
+        for v in HONEST:
+            if waited[v]:
+                self.assertGreaterEqual(backed[v], 1, f"{v} was refused {waited[v]} times and committed without its "
+                                        f"pending request ever being backed (repeats_backed {backed}) " + describe(res))
         print(f"[witness_outage] committed {SCHEDULED!r} in round {committed_round(res, ATTACK_HEIGHT)}; "
-              f"signing attempts refused during the outage: {waited}", file=sys.stderr)
+              f"signing attempts refused during the outage: {waited}; pending requests backed on a repeat: {backed}",
+              file=sys.stderr)
 
     def test_witness_requests_that_cannot_be_stored_do_not_stop_the_witnesses(self) -> None:
         self.assert_unaffected("witness_requests")

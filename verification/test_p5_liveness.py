@@ -23,12 +23,14 @@ Run: python3 -I verification/test_p5_liveness.py
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
 import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_p5_multiheight_testnet as m  # noqa: E402
@@ -330,6 +332,35 @@ class SignerOwnedClockTest(unittest.TestCase):
         with self.assertRaises(m.SignerRejection):
             self.signer.sign_prevote_nil(0, m.TimeoutEvidence(0, "PROPOSE", self.clock.t))
 
+    def test_forged_future_evidence_is_refused_for_a_nil_precommit(self) -> None:
+        self.signer.start_step_clock(0, 0, "PROPOSE")
+        self.clock.t += 0.3
+        self.signer.sign_prevote_nil(0, m.TimeoutEvidence(0, "PROPOSE", self.clock.t))
+        self.signer.start_step_clock(0, 0, "PREVOTE")
+        forged = m.TimeoutEvidence(0, "PREVOTE", self.clock.t + 1_000_000.0)
+        with self.assertRaises(m.SignerRejection):
+            self.signer.sign_precommit_nil(0, forged)
+        self.clock.t += 0.3
+        vote = self.signer.sign_precommit_nil(0, forged)
+        self.assertEqual((vote.kind, vote.value), ("PRECOMMIT", "Nil"))
+
+    def test_the_prevote_clock_starts_only_after_the_prevote_is_signed(self) -> None:
+        # Otherwise a caller starts both clocks of a round at once and has the Nil precommit
+        # after one timeout instead of two.
+        self.signer.start_step_clock(0, 0, "PROPOSE")
+        with self.assertRaises(m.SignerRejection):
+            self.signer.start_step_clock(0, 0, "PREVOTE")
+        self.clock.t += 0.3
+        self.signer.sign_prevote_nil(0, m.TimeoutEvidence(0, "PROPOSE", self.clock.t))
+        self.signer.start_step_clock(0, 0, "PREVOTE")
+        with self.assertRaises(m.SignerRejection):                                # the prevote step has only just begun
+            self.signer.sign_precommit_nil(0, m.TimeoutEvidence(0, "PREVOTE", self.clock.t))
+
+    def test_only_the_two_steps_that_time_out_have_clocks(self) -> None:
+        for step in ("PRECOMMIT", "COMMIT", ""):
+            with self.assertRaises(m.SignerRejection):
+                self.signer.start_step_clock(0, 0, step)
+
 
 class VoteFitsCertificateTest(unittest.TestCase):
     """Change 13: a node stores a vote only if it could stand in a certificate. Certificates
@@ -475,9 +506,10 @@ class WitnessEqualSequenceTest(unittest.TestCase):
 
 
 class SignerSequenceTest(unittest.TestCase):
-    """F1 seen from the honest signer. Every attestation attempt carries a sequence number of
-    its own, so a retry after a shortfall is never an equal-sequence conflict, whatever has
-    changed in between; and what the witnesses hold still equals the signer's state at restart."""
+    """F1 seen from the signer. A request the witnesses did not back is repeated unchanged, under
+    the same sequence number (the next signed slot), and nothing else is signed before it is
+    backed. So an honest retry is never an equal-sequence conflict, a failed attempt gains no
+    sequence number, and a stale copy of the signer's database is refused however often it tries."""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -486,43 +518,136 @@ class SignerSequenceTest(unittest.TestCase):
         self.clock = ManualClock()
         self.witnesses = ModelWitnesses()
         self.addCleanup(self.witnesses.close)
+        self.db = Path(self._tmp.name) / "w1.db"
         self.signer = self.open()
 
     def tearDown(self) -> None:
         self.current.close()
 
-    def open(self) -> "m.MultiHeightDurableSigner":
+    def open(self, db: Optional[Path] = None) -> "m.MultiHeightDurableSigner":
         """Open (or reopen, after close) the validator's signer on the same database and witnesses."""
-        self.current = m.MultiHeightDurableSigner("w1", 1, {1: ROSTER}, self.keys, Path(self._tmp.name) / "w1.db",
+        self.current = m.MultiHeightDurableSigner("w1", 1, {1: ROSTER}, self.keys, db or self.db,
                                                   self.witnesses, timeout_duration_s=0.3, clock=self.clock)
         return self.current
+
+    def open_copy(self, name: str) -> "m.MultiHeightDurableSigner":
+        """A second signer for the same key on a copy of the database as it is now: the clone or
+        restored backup the witnesses exist to stop."""
+        copy = Path(self._tmp.name) / name
+        shutil.copyfile(self.db, copy)
+        clone = m.MultiHeightDurableSigner("w1", 1, {1: ROSTER}, self.keys, copy,
+                                           self.witnesses, timeout_duration_s=0.3, clock=self.clock)
+        self.addCleanup(clone.close)
+        return clone
 
     def nil_prevote(self, signer: "m.MultiHeightDurableSigner", round_num: int) -> "m.SignedVote":
         signer.start_step_clock(signer.height, round_num, "PROPOSE")
         self.clock.t += m.round_timeout(0.3, round_num)
         return signer.sign_prevote_nil(round_num, m.TimeoutEvidence(round_num, "PROPOSE", self.clock.t))
 
-    def test_every_attempt_uses_a_new_sequence_number(self) -> None:
+    def proposal(self, round_num: int, value: str) -> "m.SignedProposal":
+        who = ROSTER.scheduled_proposer(0, round_num)
+        unsigned = m.SignedProposal(ROSTER.domain, 1, 0, round_num, value, -1, None, who, "")
+        return m.SignedProposal(ROSTER.domain, 1, 0, round_num, value, -1, None, who,
+                                self.keys.sign_hex(who, unsigned.body_bytes()))
+
+    def certificate(self, height: int, round_num: int, kind: str, value: str, *own: "m.SignedVote") -> "m.QuorumCert":
+        votes = list(own)
+        for vid in ("w2", "w3", "w4", "e1", "e2", "e3"):
+            unsigned = m.SignedVote(ROSTER.domain, 1, height, round_num, kind, value, vid, "")
+            votes.append(m.SignedVote(ROSTER.domain, 1, height, round_num, kind, value, vid,
+                                      self.keys.sign_hex(vid, unsigned.body_bytes())))
+        return m.QuorumCert(ROSTER.domain, 1, height, round_num, kind, value, tuple(votes))
+
+    def marks(self) -> list:
+        return [self.witnesses.watermark(i, "w1") for i in range(4)]
+
+    def test_a_retry_repeats_the_same_request(self) -> None:
         self.nil_prevote(self.signer, 0)
         self.witnesses.down = {0, 1}
         with self.assertRaises(m.WitnessShortfall):
             self.nil_prevote(self.signer, 1)
+        self.assertEqual(self.signer._lookup_slot(1, "PREVOTE"), None, "a refused attempt signs nothing")
+        self.assertEqual(self.signer.pending_attempt(), (0, 2, 1, -1, "Nil"))
+        with self.assertRaises(m.WitnessShortfall):
+            self.signer.settle_pending()
         self.witnesses.down = set()
-        self.nil_prevote(self.signer, 1)
-        seqs = [seq for _h, seq, _mr, _lr, _lv in self.witnesses.requests]
-        self.assertEqual(len(seqs), 3)
-        self.assertEqual(seqs, sorted(set(seqs)), "sequence numbers must strictly increase, failed attempts included")
+        what, vote, lock_cert = self.signer.settle_pending()
+        self.assertEqual((what, vote.round_num, vote.kind, vote.value, lock_cert), ("VOTE", 1, "PREVOTE", "Nil", None))
+        self.assertTrue(self.keys.verify_hex("w1", vote.body_bytes(), vote.sig_hex))
+        self.assertIsNone(self.signer.pending_attempt())
+        self.assertEqual(self.witnesses.requests, [(0, 1, 0, -1, "Nil")] + [(0, 2, 1, -1, "Nil")] * 3,
+                         "a failed attempt gains no sequence number and the retry changes nothing")
+        self.assertEqual(self.marks(), [(0, 2, 1, -1, "Nil")] * 4)
 
-    def test_a_different_vote_after_a_partial_shortfall_is_still_attested(self) -> None:
-        # Two witnesses record the round-0 attempt and two are down, so it fails. The validator
-        # is then pulled to round 3 (a round skip) and asks for a vote whose max_round differs.
+    def test_nothing_else_is_signed_while_an_attempt_awaits_its_witnesses(self) -> None:
+        # Two witnesses record the round-0 attempt and two are down, so it fails. The validator is
+        # then pulled to round 3 (a round skip). It may not sign there first: the round-0 request
+        # comes first, unchanged, so no witness ever sees two requests under one sequence number.
         self.witnesses.down = {0, 1}
         with self.assertRaises(m.WitnessShortfall):
             self.nil_prevote(self.signer, 0)
-        self.assertEqual(self.signer._lookup_slot(0, "PREVOTE"), None, "a refused attempt signs nothing")
         self.witnesses.down = set()
+        sent = len(self.witnesses.requests)
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(self.signer, 3)
+        with self.assertRaises(m.WitnessShortfall):
+            self.signer.advance_height(0, "blk", self.certificate(0, 0, "PRECOMMIT", "blk"))
+        self.assertEqual(len(self.witnesses.requests), sent, "a refused call asks the witnesses nothing")
+        self.assertEqual(self.signer.settle_pending()[1].round_num, 0)
         vote = self.nil_prevote(self.signer, 3)
         self.assertEqual((vote.round_num, vote.value), (3, "Nil"))
+        self.assertEqual(self.marks(), [(0, 2, 3, -1, "Nil")] * 4)
+
+    def test_settling_without_a_pending_attempt_is_refused(self) -> None:
+        with self.assertRaises(m.SignerRejection):
+            self.signer.settle_pending()
+
+    def test_a_stale_copy_of_the_database_is_refused_however_often_it_tries(self) -> None:
+        # Both pass the start-up check, then the original signs eight more votes. The copy's next
+        # sequence number is behind every witness, and failing must not move it forward.
+        self.nil_prevote(self.signer, 0)
+        stale = self.open_copy("stale.db")
+        self.assertFalse(stale.quarantined)
+        for round_num in range(1, 5):
+            self.nil_prevote(self.signer, round_num)
+            self.signer.start_step_clock(0, round_num, "PREVOTE")
+            self.clock.t += m.round_timeout(0.3, round_num)
+            self.signer.sign_precommit_nil(round_num, m.TimeoutEvidence(round_num, "PREVOTE", self.clock.t))
+        before = self.marks()
+        self.assertEqual(before, [(0, 9, 4, -1, "Nil")] * 4)
+        sent = len(self.witnesses.requests)
+        with self.assertRaises(m.WitnessShortfall):
+            stale.sign_prevote_value(1, self.proposal(1, "V"))
+        for _ in range(60):
+            with self.assertRaises(m.WitnessShortfall):
+                stale.settle_pending()
+        self.assertEqual(set(self.witnesses.requests[sent:]), {(0, 2, 1, -1, "Nil")}, "every attempt is the same request")
+        self.assertIsNone(stale._lookup_slot(1, "PREVOTE"), "the stale copy must never sign")
+        self.assertEqual(self.marks(), before, "and it must not move any witness")
+
+    def test_two_copies_cannot_both_precommit_differently(self) -> None:
+        # Two live copies at the same state. One prevotes and precommits V in round 1 (and locks);
+        # the other must then be unable to precommit Nil there, however often it tries.
+        self.nil_prevote(self.signer, 0)
+        other = self.open_copy("other.db")
+        prop = self.proposal(1, "V")
+        self.signer.start_step_clock(0, 1, "PROPOSE")
+        own = self.signer.sign_prevote_value(1, prop)
+        # Recorded limit, unchanged from the supplied design: a prevote changes no witness field,
+        # so the copy's Nil prevote under the same sequence number is a replay to the witnesses.
+        self.nil_prevote(other, 1)
+        self.signer.sign_precommit_and_lock(1, prop, self.certificate(0, 1, "PREVOTE", "V", own))
+        self.assertEqual(self.marks(), [(0, 3, 1, 1, "V")] * 4)
+        other.start_step_clock(0, 1, "PREVOTE")
+        self.clock.t += m.round_timeout(0.3, 1)
+        with self.assertRaises(m.WitnessShortfall):
+            other.sign_precommit_nil(1, m.TimeoutEvidence(1, "PREVOTE", self.clock.t))
+        for _ in range(60):
+            with self.assertRaises(m.WitnessShortfall):
+                other.settle_pending()
+        self.assertIsNone(other._lookup_slot(1, "PRECOMMIT"), "the second copy must never release a conflicting precommit")
+        self.assertEqual(self.marks(), [(0, 3, 1, 1, "V")] * 4, "the witnesses keep the lock they attested")
 
     def test_restart_after_a_clean_run_is_not_quarantined(self) -> None:
         self.nil_prevote(self.signer, 0)
@@ -539,7 +664,14 @@ class SignerSequenceTest(unittest.TestCase):
             self.nil_prevote(self.signer, 1)
         self.witnesses.down = set()
         self.signer.close()
-        self.assertFalse(self.open().quarantined, "three witnesses still hold the signer's own state")
+        again = self.open()
+        self.assertFalse(again.quarantined, "three witnesses still hold the signer's own state")
+        # Nothing was signed for the attempt the restart dropped, so the validator may now vote
+        # differently under that sequence number; the one witness that recorded it refuses (F1)
+        # and the other three are enough.
+        vote = self.nil_prevote(again, 2)
+        self.assertEqual((vote.round_num, vote.value), (2, "Nil"))
+        self.assertEqual(sorted(self.marks()), [(0, 2, 1, -1, "Nil")] + [(0, 2, 2, -1, "Nil")] * 3)
 
     def test_restart_is_quarantined_when_too_few_witnesses_match(self) -> None:
         self.nil_prevote(self.signer, 0)
@@ -550,17 +682,72 @@ class SignerSequenceTest(unittest.TestCase):
         self.signer.close()
         self.assertTrue(self.open().quarantined, "only two witnesses match the signer's state: it cannot prove continuity")
 
+    def test_a_height_advance_refused_by_a_shortfall_is_repeated_and_survives_a_restart(self) -> None:
+        self.nil_prevote(self.signer, 0)
+        cert = self.certificate(0, 0, "PRECOMMIT", "blk")
+        self.witnesses.down = {0, 1}                          # two witnesses record the advance, two are down
+        with self.assertRaises(m.WitnessShortfall):
+            self.signer.advance_height(0, "blk", cert)
+        self.assertEqual(self.signer.height, 0, "a refused advance leaves the signer where it was")
+        self.assertEqual(self.signer.pending_attempt(), (1, 1, -1, -1, "Nil"))
+        self.witnesses.down = set()
+        # A vote at the old height could never be backed now (two witnesses are a height ahead),
+        # so it must not be attempted before the advance: it would block the advance for good.
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(self.signer, 1)
+        self.assertEqual(self.signer.settle_pending(), ("HEIGHT", (1, 1), None))
+        self.assertEqual((self.signer.height, self.signer.epoch), (1, 1))
+        self.nil_prevote(self.signer, 0)                      # and it votes at the new height
+        self.assertEqual(self.witnesses.requests,
+                         [(0, 1, 0, -1, "Nil"), (1, 1, -1, -1, "Nil"), (1, 1, -1, -1, "Nil"), (1, 2, 0, -1, "Nil")])
+        self.signer.close()
+        again = self.open()
+        self.assertFalse(again.quarantined)
+        self.assertEqual((again.height, again.min_new_signing_round), (1, 1))
+
+    def test_an_unbacked_attempt_is_recorded_without_touching_the_supplied_intent_schema(self) -> None:
+        # The intents table keeps Drop B's CHECK (resolved IN (0, 1)); "not backed yet" is a row elsewhere.
+        self.witnesses.down = {0, 1}
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(self.signer, 0)
+        rows = self.signer._conn.execute("SELECT intent_id, resolved FROM precommit_intents").fetchall()
+        self.assertEqual([resolved for _id, resolved in rows], [0])
+        self.assertEqual(self.signer._conn.execute("SELECT intent_id FROM unbacked_intents").fetchall(), [(rows[0][0],)])
+        self.assertIn("CHECK (resolved IN (0, 1))", m.SIGNER_SCHEMA)
+        self.witnesses.down = set()
+        self.signer.settle_pending()
+        self.assertEqual(self.signer._conn.execute("SELECT intent_id, resolved FROM precommit_intents").fetchall(),
+                         [(rows[0][0], 1)], "the same intent is resolved once the witnesses back it")
+
     def test_riding_out_a_shortfall_and_carrying_on_survives_a_restart(self) -> None:
         self.nil_prevote(self.signer, 0)
         self.witnesses.down = {0, 1}
         with self.assertRaises(m.WitnessShortfall):
             self.nil_prevote(self.signer, 1)
         self.witnesses.down = set()
-        self.nil_prevote(self.signer, 1)                      # the same step, attested this time
+        self.signer.settle_pending()                          # the same request, backed this time
+        self.nil_prevote(self.signer, 2)
         self.signer.close()
         again = self.open()
         self.assertFalse(again.quarantined)
-        self.assertEqual(again.min_new_signing_round, 2)
+        self.assertEqual(again.min_new_signing_round, 3)
+
+    def test_a_precommit_that_awaits_its_witnesses_locks_only_when_backed(self) -> None:
+        self.nil_prevote(self.signer, 0)
+        prop = self.proposal(1, "V")
+        self.signer.start_step_clock(0, 1, "PROPOSE")
+        own = self.signer.sign_prevote_value(1, prop)
+        cert = self.certificate(0, 1, "PREVOTE", "V", own)
+        self.witnesses.down = {0, 1}
+        with self.assertRaises(m.WitnessShortfall):
+            self.signer.sign_precommit_and_lock(1, prop, cert)
+        self.assertEqual((self.signer.locked_round, self.signer.lock_proof()), (-1, (-1, None)), "no lock before the witnesses back it")
+        self.witnesses.down = set()
+        what, vote, lock_cert = self.signer.settle_pending()
+        self.assertEqual((what, vote.kind, vote.value), ("VOTE", "PRECOMMIT", "V"))
+        self.assertEqual(lock_cert, cert, "the certificate behind the new lock comes back for the node to relay")
+        self.assertEqual((self.signer.locked_round, self.signer.locked_val), (1, "V"))
+        self.assertEqual(self.marks(), [(0, 3, 1, 1, "V")] * 4)
 
 
 class ChooseProposalTest(unittest.TestCase):
