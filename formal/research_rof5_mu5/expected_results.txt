@@ -1,6 +1,7 @@
 ok       weave_supplied (supplied/WeaveUnAsk.tla): TLC stops: Lexical error
 ok       weave_supplied (WeaveUnAskAscii.tla): TLC stops: the identifier status is either undefined or not an operator
 ok       weave_own_invariants (WeaveUnAskProbes.tla): HOLDS, complete: 1764 distinct states, depth 16
+ok       weave_probe_MonotonicFinalized (WeaveUnAskProbes.tla): HOLDS, complete: 1764 distinct states, depth 16
 ok       weave_probe_RuleCanAct (WeaveUnAskProbes.tla): Invariant RuleCanAct violated, 8-state trace
 ok       weave_probe_FinalizedKeepsFinalStatus (WeaveUnAskProbes.tla): Invariant FinalizedKeepsFinalStatus violated, 7-state trace
 ok       weave_probe_FinalizedWereAsked (WeaveUnAskProbes.tla): Invariant FinalizedWereAsked violated, 5-state trace

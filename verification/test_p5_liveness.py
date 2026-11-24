@@ -93,9 +93,15 @@ class ModelWitnesses:
         return tuple(row) if row is not None else (0, 0, -1, -1, "Nil")
 
     def verify_continuity(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> bool:
-        if len(self.down) > 1:                        # as the client does: too few answers decide nothing
-            raise m.WitnessShortfall(f"model witnesses: only {4 - len(self.down)} of 4 answered the start-up check")
-        return sum(1 for i in range(4) if i not in self.down and self.watermark(i, kid) == (h, seq, mr, lr, lv)) >= 3
+        # As the client decides: three that agree start the signer; a mismatch only if not even
+        # the silent witnesses could make three; otherwise nothing is decided.
+        same = sum(1 for i in range(4) if i not in self.down and self.watermark(i, kid) == (h, seq, mr, lr, lv))
+        silent = len(self.down & {0, 1, 2, 3})
+        if same >= 3:
+            return True
+        if same + silent < 3:
+            return False
+        raise m.WitnessShortfall(f"model witnesses: {same} agree and {silent} of 4 are silent: the start-up check is undecided")
 
 
 class RoundTimeoutTest(unittest.TestCase):
@@ -217,8 +223,13 @@ class ConcurrentAttestationTest(unittest.TestCase):
             import time as _t
             _t.sleep(self.DELAY_S)
             client.contacted.append(ep.witness_id)
-            return None if ep.witness_id in fail_ids else {"ok": True, "height": 0, "max_seq": 0,
-                                                            "max_round": -1, "lock_round": -1, "lock_val": "Nil"}
+            if ep.witness_id in fail_ids:
+                return None
+            if payload["op"] == "ADVANCE":            # a witness's receipt states the request it answers
+                return {"ok": True, "key_id": payload["key_id"], "height": payload["height"], "max_seq": payload["seq"],
+                        "max_round": payload["max_round"], "lock_round": payload["lock_round"], "lock_val": payload["lock_val"]}
+            return {"ok": True, "key_id": payload["key_id"], "height": 0, "max_seq": 0,
+                    "max_round": -1, "lock_round": -1, "lock_val": "Nil"}
 
         client.rpc_one = fake_rpc
         return client
@@ -532,7 +543,9 @@ class SignerSequenceTest(unittest.TestCase):
     the same sequence number (the next signed slot), and nothing else is signed before it is
     backed. So an honest retry is never an equal-sequence conflict and a failed attempt gains no
     sequence number. With change 20 (a witness never lets a key's sequence number go down) a copy
-    of the signer's database that is behind is refused in every vote and every height advance."""
+    of the signer's database two or more signatures behind is refused in every vote and every
+    height advance; a copy exactly one behind is refused unless its request equals the last one
+    the witnesses recorded (test_two_copies_cannot_both_precommit_differently shows that replay)."""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -943,6 +956,7 @@ class StartupContinuityTest(unittest.TestCase):
                                                      sleep=nap, clock=self.clock)
         self.assertEqual((signer.quarantined, naps), (False, [0.5, 0.5, 0.5]))
         self.assertEqual(len(self.opened), 4, "each try opens the signer afresh and closes the one before")
+        self.assertEqual(signer.startup_waits, 3, "the count of repeated start-up checks is reported")
 
     def test_the_node_gives_up_after_the_deadline_and_stays_quarantined(self) -> None:
         self.witnesses.down = {0, 1}
@@ -955,7 +969,47 @@ class StartupContinuityTest(unittest.TestCase):
             m.witness_store_advance(conn, self.witnesses.lock, "w1", 0, 3, 1, -1, "Nil")
         signer = m.open_signer_when_witnesses_answer(self.make, retry_s=0.5, give_up_at=self.clock.t + 60.0,
                                                      sleep=lambda s: self.fail("a mismatch must not be waited out"), clock=self.clock)
-        self.assertEqual((signer.quarantined, len(self.opened)), (True, 1))
+        self.assertEqual((signer.quarantined, len(self.opened), signer.startup_waits), (True, 1, 0))
+
+    def test_the_wait_between_tries_is_never_zero(self) -> None:
+        self.witnesses.down = {0, 1}
+        naps: list = []
+
+        def nap(seconds: float) -> None:
+            naps.append(seconds)
+            self.clock.t += seconds
+
+        m.open_signer_when_witnesses_answer(self.make, retry_s=0.0, give_up_at=self.clock.t + 0.2, sleep=nap, clock=self.clock)
+        self.assertEqual(naps, [0.05, 0.05, 0.05, 0.05], "a configured timeout of 0 must not become a busy loop")
+
+    def test_two_that_agree_one_that_differs_and_one_silent_decide_nothing(self) -> None:
+        # The silent witness may hold the signer's state, which would make three: not a mismatch yet.
+        first = self.make()
+        first.start_step_clock(0, 0, "PROPOSE")
+        self.clock.t += 1.0
+        self.witnesses.down = {3}                               # witness 3 misses this request
+        first.sign_prevote_nil(0, m.TimeoutEvidence(0, "PROPOSE", self.clock.t))
+        first.close()
+        self.witnesses.down = {0}                               # at restart: 1 and 2 agree, 3 is behind, 0 is silent
+        signer = self.make()
+        self.assertEqual((signer.quarantined, signer.continuity_undecided), (True, True))
+        signer.close()
+        self.witnesses.down = set()
+        self.assertFalse(self.make().quarantined, "three hold the state once the silent witness answers")
+
+    def test_no_reachable_agreement_is_a_mismatch_even_with_silent_witnesses(self) -> None:
+        for conn in self.witnesses.conns[:2]:                   # two witnesses hold another state, two are silent
+            m.witness_store_advance(conn, self.witnesses.lock, "w1", 0, 3, 1, -1, "Nil")
+        self.witnesses.down = {2, 3}
+        signer = self.make()
+        self.assertEqual((signer.quarantined, signer.continuity_undecided), (True, False),
+                         "none agree and two are silent: three can never be reached")
+
+    def test_closing_a_signer_twice_is_harmless(self) -> None:
+        signer = self.make()
+        signer.close()
+        signer.close()
+        self.assertFalse(self.make().quarantined, "and the locks are free for the next signer")
 
 
 class WitnessReplyTest(unittest.TestCase):
@@ -973,9 +1027,91 @@ class WitnessReplyTest(unittest.TestCase):
         reply.update(over)
         return reply
 
+    def signed(self, **over: object) -> dict:
+        """A receipt whose signature covers the changed fields too: this witness's valid statement
+        about something other than what was asked."""
+        f = {"witness_id": "wit1", "key_id": "w1", "height": 0, "max_seq": 2, "max_round": 0, "lock_round": -1, "lock_val": "Nil"}
+        f.update(over)
+        body = {"w": f["witness_id"], "k": f["key_id"], "h": f["height"], "seq": f["max_seq"],
+                "mr": f["max_round"], "lr": f["lock_round"], "lv": f["lock_val"]}
+        return {"ok": True, **f, "sig_hex": m.ed25519_sign(self.seed, m.canonical_json(body)).hex()}
+
+    def client(self, replies: dict) -> "m.PinnedMTLSWitnessClient":
+        """The real client over four endpoints; `replies` maps a witness id to the reply it sends
+        (None: silent). Every receipt is signed with the test key and names wit1."""
+        client = m.PinnedMTLSWitnessClient.__new__(m.PinnedMTLSWitnessClient)
+        client.endpoints = tuple(m.WitnessEndpoint(f"wit{i}", "127.0.0.1", 1, "00" * 32, "a" * 64) for i in range(4))
+        client.threshold = 3
+        client._exchange = lambda ep, payload: (None if replies[ep.witness_id] is None
+                                                else (json.dumps(replies[ep.witness_id]) + "\n").encode())
+        real_parse = m.parse_witness_reply
+        self.addCleanup(setattr, m, "parse_witness_reply", real_parse)
+        m.parse_witness_reply = lambda raw, ep, verify: real_parse(raw, self.ep, verify)
+        return client
+
     def parse(self, reply: object) -> object:
         raw = reply if isinstance(reply, bytes) else (json.dumps(reply) + "\n").encode("utf-8")
         return m.parse_witness_reply(raw, self.ep, True)
+
+    def test_a_receipt_that_names_another_witness_counts_as_no_answer(self) -> None:
+        self.assertEqual(self.parse(self.signed()), self.signed())
+        self.assertIsNone(self.parse(self.signed(witness_id="wit2")))
+
+    def test_a_receipt_for_another_request_does_not_back_this_one(self) -> None:
+        # Asked: ADVANCE (w1, height 0, seq 2, round 0, lock (-1, Nil)). Two witnesses answer with
+        # that receipt, one is silent, and the fourth sends a validly signed receipt for something else.
+        good = self.signed()
+        self.client({"wit0": good, "wit1": good, "wit2": good, "wit3": None}).attest_advance("w1", 0, 2, 0, -1, "Nil")
+        for what, other in (("another key", {"key_id": "e1"}), ("another height", {"height": 1}),
+                            ("an older sequence number", {"max_seq": 1}), ("another round", {"max_round": 5}),
+                            ("another lock round", {"lock_round": 0}), ("another lock value", {"lock_val": "V"})):
+            with self.subTest(receipt_for=what):
+                with self.assertRaises(m.WitnessShortfall):
+                    self.client({"wit0": good, "wit1": good, "wit2": self.signed(**other), "wit3": None}
+                                ).attest_advance("w1", 0, 2, 0, -1, "Nil")
+
+    def test_a_reply_cut_into_slow_pieces_ends_at_the_deadline(self) -> None:
+        clock = ManualClock()
+
+        class Drip:
+            # A witness that sends one byte a second and never the newline.
+            def __init__(self) -> None:
+                self.timeouts: list = []
+                self.sent = 0
+            def settimeout(self, seconds: float) -> None:
+                self.timeouts.append(round(seconds, 6))
+            def recv(self, _n: int) -> bytes:
+                clock.t += 1.0
+                self.sent += 1
+                return b"x"
+
+        drip = Drip()
+        self.assertEqual(m.read_reply_line(drip, 1.5, clock), b"", "an unfinished reply is no reply")
+        self.assertEqual((drip.sent, drip.timeouts), (2, [1.5, 0.5]), "the second read gets only what is left of the deadline")
+
+        class Whole:
+            def settimeout(self, _seconds: float) -> None:
+                pass
+            def recv(self, _n: int) -> bytes:
+                return b'{"ok": true}\n'
+
+        self.assertEqual(m.read_reply_line(Whole(), 1.5, clock), b'{"ok": true}\n')
+        self.assertEqual(m.WITNESS_REPLY_DEADLINE_S, 1.5)
+
+    def test_the_start_up_check_is_decided_only_when_the_answers_allow_it(self) -> None:
+        hold, other, about_e1 = self.signed(), self.signed(max_seq=1), self.signed(key_id="e1")
+        check = lambda a, b, c, d: self.client({"wit0": a, "wit1": b, "wit2": c, "wit3": d}).verify_continuity("w1", 0, 2, 0, -1, "Nil")
+        self.assertTrue(check(hold, hold, hold, None))
+        self.assertTrue(check(hold, hold, hold, other))
+        self.assertFalse(check(hold, hold, other, other), "two agree and nobody is silent: three cannot be reached")
+        self.assertFalse(check(other, other, None, None), "none agree and two are silent: three cannot be reached")
+        for name, answers in (("two agree, one differs, one silent", (hold, hold, other, None)),
+                              ("two agree, two silent", (hold, hold, None, None)),
+                              ("nobody answers", (None, None, None, None)),
+                              ("an answer about another key is no answer", (hold, hold, about_e1, other))):
+            with self.subTest(answers=name):
+                with self.assertRaises(m.WitnessShortfall):
+                    check(*answers)
 
     def test_a_signed_receipt_is_accepted(self) -> None:
         self.assertEqual(self.parse(self.receipt()), self.receipt())

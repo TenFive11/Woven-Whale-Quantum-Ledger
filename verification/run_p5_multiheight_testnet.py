@@ -185,10 +185,13 @@ is in the supplied file too, and each was shown with a failing check before its 
      any number of signatures behind. Shown with a copy three behind: it advanced first,
      both copies signed at the new height, and one key released PRECOMMIT V and PRECOMMIT
      Nil for one round, every request answered ok by all four witnesses. With this change
-     a copy that is behind is refused in every vote and every advance; a copy at the same
+     a copy two or more signatures behind is refused in every vote and every advance, and
+     a copy exactly one behind is refused unless its request equals the last one the
+     witnesses recorded (the prevote replay named under change 17). A copy at the same
      state that advances first shuts the original out instead.
  21. The signer signs no new vote in a round below one it has already voted in
-     (_retransmit_or_fence; a vote it has signed is still handed out again). Earlier
+     (_retransmit_or_fence; a vote for a value that it has signed is still handed out again,
+     a Nil vote of an older round is not, because change 18 checks its timeout first). Earlier
      behaviour: only the caller kept round order. Asked in the order round 0, round 1,
      round 0, a signer prevoted V, prevoted W, then precommitted and locked V in round 0;
      seven signers and one Byzantine proposer led that way produced commit certificates for
@@ -205,12 +208,25 @@ is in the supplied file too, and each was shown with a failing check before its 
      number, raised AttributeError or TypeError through the signer and ended the validator
      process, although three healthy witnesses had backed the request; the intent was left
      unresolved, so the validator was quarantined at every later start.
-     (b) At start-up, fewer than three answers decide nothing. verify_continuity raises
-     WitnessShortfall, the signer signs nothing (continuity_undecided), and the node opens
-     it again every base timeout for as long as its run time (open_signer_when_witnesses_
-     answer). Earlier behaviour: silence counted as a mismatch and the validator ended with
-     exit code 3 (a possible cause of the start-ups that never reported a height; not
-     confirmed). A check that was decided as a mismatch is still final.
+     (b) At start-up the check is decided only when the answers allow it. Three witnesses
+     that hold the signer's state start it. It is a mismatch, and final, when the answers
+     that agree could not reach three even if every silent witness agreed. Anything else
+     is undecided: verify_continuity raises WitnessShortfall, the signer signs nothing
+     (continuity_undecided), and the node opens it again every base timeout for as long as
+     its run time (open_signer_when_witnesses_answer; the count is the metric
+     startup_waits). Earlier behaviour: silence counted as a mismatch and the validator
+     ended with exit code 3 (a possible cause of the start-ups that never reported a
+     height; not confirmed). The first form of this change (commit bfb28c2) still called
+     two agreeing answers, one differing and one silent witness a final mismatch.
+     (c) A receipt counts only for what it states: it must name the witness that signed
+     it, and attest_advance counts it only if it states exactly the request that was sent
+     (verify_continuity: the key that was asked about). Earlier behaviour, also in the
+     supplied file: any validly signed receipt counted, whatever it was a receipt for.
+     (d) A witness's reply has 1.5 s in all (read_reply_line). Earlier behaviour, also in
+     the supplied file: each read had 1.5 s and the reply as a whole no limit, so one
+     witness sending a byte a second stopped every validator that asked it (shown on a
+     real validator process: 0 votes in 10 s). What stays: every request still waits for
+     all four witnesses, so a witness that is slow costs each request up to that 1.5 s.
      Not changed: a validator stopped while a request is unbacked, or stopped by SIGTERM in
      the very turn that sends one, is quarantined at restart if two witnesses recorded it.
 """
@@ -918,6 +934,8 @@ def parse_witness_reply(raw: bytes, ep: WitnessEndpoint, verify_sig: bool) -> Op
         resp = json.loads(raw.decode("utf-8"))
         if not isinstance(resp, dict) or resp.get("ok") is not True:
             return None
+        if verify_sig and resp.get("witness_id") != ep.witness_id:
+            return None                              # a receipt must name the witness that signed it
         if verify_sig:
             body = canonical_json({
                 "w": resp["witness_id"], "k": resp["key_id"], "h": resp["height"],
@@ -929,6 +947,34 @@ def parse_witness_reply(raw: bytes, ep: WitnessEndpoint, verify_sig: bool) -> Op
         return resp
     except Exception:
         return None
+
+
+WITNESS_REPLY_DEADLINE_S = 1.5        # for a witness's whole reply, however it is cut into pieces
+
+
+def read_reply_line(sock: Any, deadline_s: float, clock: Callable[[], float] = time.monotonic) -> bytes:
+    """Change 23. One reply line from a witness, read within deadline_s in all; b"" if it has not
+    all arrived by then. Earlier behaviour (also in the supplied file): each read had 1.5 s but the
+    reply as a whole had no limit, so a witness sending a byte a second held a request, and with
+    it the validator, for as long as 65,536 bytes take."""
+    end = clock() + deadline_s
+    buf = b""
+    while not buf.endswith(b"\n") and len(buf) < 65536:
+        left = end - clock()
+        if left <= 0:
+            return b""
+        sock.settimeout(min(1.5, left))
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        buf += chunk
+    return buf
+
+
+def receipt_states(resp: Dict[str, Any]) -> Tuple[Any, ...]:
+    """What a witness's receipt states: (key, height, sequence number, max round, lock round, lock value)."""
+    return (resp.get("key_id"), resp.get("height"), resp.get("max_seq"),
+            resp.get("max_round"), resp.get("lock_round"), resp.get("lock_val"))
 
 
 class PinnedMTLSWitnessClient:
@@ -963,12 +1009,7 @@ class PinnedMTLSWitnessClient:
                     if not der or not hmac.compare_digest(hashlib.sha256(der).hexdigest(), ep.tls_cert_sha256):
                         return None
                     ssock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
-                    buf = b""
-                    while not buf.endswith(b"\n") and len(buf) < 65536:
-                        c = ssock.recv(4096)
-                        if not c:
-                            break
-                        buf += c
+                    buf = read_reply_line(ssock, WITNESS_REPLY_DEADLINE_S)
             return buf or None
         except (ssl.SSLError, OSError, ValueError):
             return None
@@ -986,20 +1027,26 @@ class PinnedMTLSWitnessClient:
     def attest_advance(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> None:
         results = self._rpc_all({"op": "ADVANCE", "key_id": kid, "height": h, "seq": seq,
                                  "max_round": mr, "lock_round": lr, "lock_val": lv})
-        ok = sum(1 for r in results if r is not None)
+        # Change 23: a receipt backs this request only if it states this request.
+        ok = sum(1 for r in results if r is not None and receipt_states(r) == (kid, h, seq, mr, lr, lv))
         if ok < self.threshold:
             raise WitnessShortfall(f"mTLS witness quorum failed: {ok} < {self.threshold}")
 
     def verify_continuity(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> bool:
-        """True if at least the threshold of witnesses hold exactly this state; False if enough
-        answered and too few agree. Change 23: if fewer than the threshold answered at all,
-        nothing can be decided, and that is a WitnessShortfall, not a mismatch."""
-        answers = [r for r in self._rpc_all({"op": "QUERY", "key_id": kid}) if r is not None]
-        if len(answers) < self.threshold:
-            raise WitnessShortfall(f"start-up check undecided: {len(answers)} of {len(self.endpoints)} witnesses answered")
-        same = sum(1 for r in answers
-                   if (r.get("height"), r.get("max_seq"), r.get("max_round"), r.get("lock_round"), r.get("lock_val")) == (h, seq, mr, lr, lv))
-        return same >= self.threshold
+        """Change 23. True if at least the threshold of witnesses hold exactly this state. False
+        if that cannot be so whatever the silent witnesses hold: the answers that agree, plus
+        every witness that did not answer, are still fewer than the threshold. Otherwise
+        nothing can be decided yet, and that is a WitnessShortfall, not a mismatch.
+        An answer about another key is no answer."""
+        answers = [r for r in self._rpc_all({"op": "QUERY", "key_id": kid}) if r is not None and r.get("key_id") == kid]
+        same = sum(1 for r in answers if receipt_states(r) == (kid, h, seq, mr, lr, lv))
+        silent = len(self.endpoints) - len(answers)
+        if same >= self.threshold:
+            return True
+        if same + silent < self.threshold:
+            return False
+        raise WitnessShortfall(f"start-up check undecided: {same} of {len(answers)} answers hold this state, "
+                               f"{silent} of {len(self.endpoints)} witnesses silent")
 
 
 # =============================================================================
@@ -1091,6 +1138,8 @@ class MultiHeightDurableSigner:
         self.timeout_duration_s = timeout_duration_s
         self._clock = clock                       # change 18 (F2): the only clock timeouts are decided on
 
+        self._closed = False
+        self.startup_waits: int = 0                  # change 23: times the start-up check was repeated (set by the opener)
         self._lockfile = db_path.with_suffix(".lock")
         self._lock_fd = open(self._lockfile, "a+")
         try:
@@ -1134,6 +1183,9 @@ class MultiHeightDurableSigner:
         self._startup_reconstruct()
 
     def close(self) -> None:
+        if self._closed:                             # a second close is harmless
+            return
+        self._closed = True
         try:
             self._conn.close()
         finally:
@@ -1552,8 +1604,10 @@ class MultiHeightDurableSigner:
         """Changes 16 and 17. Ask the witnesses to advance this validator's watermark.
         A vote is numbered with the next signed slot's sequence number and a height advance
         keeps the current one, as supplied: only a signature spends a number. With change 20
-        (a witness never lets the number go down) a signer whose database is behind the
-        witnesses is refused in every request it can make, a vote or an advance.
+        (a witness never lets the number go down) a signer whose database is two or more
+        signatures behind the witnesses is refused in every request it can make, a vote or an
+        advance; one exactly one behind is refused unless its request equals the last one
+        the witnesses recorded.
         From the moment the request is sent it is the only one this signer sends, until it is
         backed and recorded (_record). A shortfall records its intent as not backed; no
         signature exists for it. The same request, unchanged, is repeated by settle_pending,
@@ -1640,11 +1694,15 @@ def open_signer_when_witnesses_answer(
     """Change 23. Open the signer. While too few witnesses answer for its start-up check to be
     decided, close it, wait retry_s and open it again, until give_up_at. A check that was
     decided, either way, is final: a mismatch is never waited out."""
+    pause = max(retry_s, 0.05)                       # never a busy loop, whatever the configured timeout
+    waits = 0
     signer = make()
-    while signer.quarantined and signer.continuity_undecided and clock() + retry_s <= give_up_at:
+    while signer.quarantined and signer.continuity_undecided and clock() + pause <= give_up_at:
         signer.close()
-        sleep(retry_s)
+        sleep(pause)
+        waits += 1
         signer = make()
+    signer.startup_waits = waits
     return signer
 
 
@@ -1703,7 +1761,8 @@ def run_validator_node(cfg_path: str) -> int:
 
     inbox: queue.Queue = queue.Queue()
     stop_evt = threading.Event()
-    metrics = {"msgs_sent": 0, "bytes_sent": 0, "timeouts": 0, "round_skips": 0, "commit_latencies_ms": [], "fail_closed_halted": False}
+    metrics = {"msgs_sent": 0, "bytes_sent": 0, "timeouts": 0, "round_skips": 0, "commit_latencies_ms": [], "fail_closed_halted": False,
+               "startup_waits": signer.startup_waits}
 
     class PeerHandler(socketserver.BaseRequestHandler):
         def handle(self) -> None:

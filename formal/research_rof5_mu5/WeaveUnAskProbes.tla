@@ -16,6 +16,10 @@ FinalizedKeepsFinalStatus == \A q \in finalized : status[q] \in {"FINALIZED", "S
 \* "Original remains ... status[qid] = SUPERSEDED": a superseded answer stays superseded.
 SupersededStays == [][\A q \in Questions : status[q] = "SUPERSEDED" => status'[q] = "SUPERSEDED"]_vars
 
+\* The sketch's own MonotonicFinalized (finalized never shrinks), as the temporal property its
+\* comment suggests. No supplied text says how to check it; this is that check.
+MonotonicFinalizedHolds == [][MonotonicFinalized]_vars
+
 \* A question that is finalized was asked at some point: asks are counted, so there are never
 \* more finalized questions than asks.
 Asks == LET RECURSIVE Sum(_)

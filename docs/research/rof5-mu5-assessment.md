@@ -34,7 +34,7 @@ Checked by `docs/research/probes/rof5-mu5/independent_probes.py` (17 checks, imp
 
 From `docs/research/probes/rof5-mu5/behaviour_probes.py`, run against the package (8 claims hold, 6 gaps, 2 defects).
 
-Holds: a fifth outbound contact is refused; a refusal ends contact and only the recipient can reopen; a certified answer cannot be withdrawn; a Mu certificate needs both axes, every signature and failed-round evidence for every earlier round; a sensor that reported a failure cannot be changed to a pass in the same epoch.
+Holds: a fifth outbound contact is refused; a refusal ends contact and only the recipient can reopen; a certified answer cannot be withdrawn; a Mu certificate is refused when its verifier rejects one signature of the six and, at round 1, when there is no evidence that round 0 failed; a sensor that reported a failure cannot be changed to a pass in the same epoch.
 
 Defects:
 
@@ -49,7 +49,7 @@ All runs, complete or not: `formal/research_rof5_mu5/README.md`. TLC 1.7.4, the 
 
 ### `WovenP2_Mu5_Spec`
 
-As pasted it cannot be checked, for three reasons, each shown by TLC:
+As pasted it cannot be checked, for three reasons. TLC reports the first and the third; the second is plain from the text:
 
 1. It extends `Naturals` and writes `-1`: 10 semantic errors.
 2. It has no next-state relation.
@@ -67,6 +67,8 @@ With those three repaired and nothing else changed (`Mu5Fixed.tla`):
 | same | either axis | `NoCommitAndMu` violated, 17-state trace: one validator decides A, another decides Mu. |
 | same, rounds 0 to 4, Mu from round 4 (the proposal's fifth contact) | either axis | `NoCommitAndMu` violated, 29-state trace (found under a search bound: votes only in the last round, after every honest validator has arrived). |
 
+The three rows with Warp over its bound have a single value, so `Agreement` cannot fail in them; what holds or is violated there is `NoCommitAndMu`.
+
 What this says about the three "consensus laws" in the text:
 
 - **"Either-axis is the negative control."** Not within the fault bounds: there both certificates hold in every complete run, here and in this repository's own model (`unask_4x1_either.cfg`, 850,094 states). The either-axis failure needs an axis over its bound. The "critical check" the text proposes (`unask_4x4_either` fails, `unask_4x4_both` holds) has no such answer: both 4 + 4 runs are incomplete, with no violation in 20 and 10 minutes.
@@ -77,7 +79,7 @@ The module is not a refinement of the canonical spec and has no proposals, no Ni
 
 ### `WeaveUnAsk`
 
-As pasted it does not parse (Unicode operators). Transcribed to ASCII, TLC stops with an error in the Rule-of-Five action, which reads `status'` before assigning it. With that one conjunct moved, its three invariants hold over 1,764 states, and four properties its own text asks for fail:
+As pasted it does not parse (Unicode operators). Transcribed to ASCII, TLC stops with an error in the Rule-of-Five action, which reads `status'` before assigning it. With that one conjunct moved, its three invariants and its `MonotonicFinalized` property hold over 1,764 states, and four properties its own text asks for fail:
 
 | Property | Result |
 |----------|--------|
