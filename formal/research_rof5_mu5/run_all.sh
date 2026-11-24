@@ -14,6 +14,7 @@ runs=(
 "supplied/WeaveUnAsk.tla|weave_supplied|ERROR:Lexical error|"
 "WeaveUnAskAscii.tla|weave_supplied|ERROR:the identifier status is either undefined or not an operator|"
 "WeaveUnAskProbes.tla|weave_own_invariants|HOLDS|"
+"WeaveUnAskProbes.tla|weave_probe_MonotonicFinalized|HOLDS|"
 "WeaveUnAskProbes.tla|weave_probe_RuleCanAct|VIOLATES:Invariant RuleCanAct|"
 "WeaveUnAskProbes.tla|weave_probe_FinalizedKeepsFinalStatus|VIOLATES:Invariant FinalizedKeepsFinalStatus|"
 "WeaveUnAskProbes.tla|weave_probe_FinalizedWereAsked|VIOLATES:Invariant FinalizedWereAsked|"

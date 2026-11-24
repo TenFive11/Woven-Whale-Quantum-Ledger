@@ -2,7 +2,7 @@
 
 A review of PR #1 at commit `80ca7c0` reported P0 fixes (F1, F2, TLS 1.3) made on staged copies of two suites, and a P6 evidence manifest. On 2026-11-24 the staged archive, its README and the manifest were supplied. This note records what was checked, following the `ingest-drop` procedure. The verdicts are also rows of `docs/research/claims.jsonl` (thread `p0-staged`).
 
-**Result in one paragraph.** The archive is what its README says it is: a patch of this repository at `80ca7c0`, with every listed hash confirmed. Its P5 candidate adds the same witness rule (F1) and the same TLS 1.3 minimum as this repository, and a narrower clock fix (F2). It changes nothing else, so it has the defect this repository's first attempt had (an honest validator refused for good after a partly recorded shortfall) and all five defects fixed here as changes 20 to 23. Its results were not reproduced here: the uploaded code was not run. The P6 manifest describes a tree that is not this repository and cannot be checked from here. Nothing from the archive is copied into the repository.
+**Result in one paragraph.** The archive is what its README says it is: a patch of this repository at `80ca7c0`, with every listed hash confirmed. Its P5 candidate adds the same witness rule (F1) and the same TLS 1.3 minimum as this repository, and a narrower clock fix (F2). It changes nothing else, so it has the defect this repository's first attempt had (an honest validator refused for good after a partly recorded shortfall) and all eight defects fixed here as changes 20 to 23. Its results were not reproduced here: the uploaded code was not run. The P6 manifest describes a tree that is not this repository and cannot be checked from here. Nothing from the archive is copied into the repository.
 
 ## 1. What was supplied
 
@@ -45,7 +45,7 @@ all four witnesses up, validator now in round 3: REFUSED in all 60 attempts
 
 This is a run of this repository's code, not of the uploaded file; it applies to the candidate as far as the reader's comparison is right. Change 17 here keeps the refused request pending and repeats it unchanged, so the witnesses see a replay.
 
-**Five defects of the supplied file.** They are in `80ca7c0`, the candidate does not touch the code concerned, and each was shown here with a failing check before its fix:
+**Eight defects of the supplied file.** They are in `80ca7c0`, the candidate does not touch the code concerned, and each was shown here with a failing check or script before its fix:
 
 | Defect | Fixed here by |
 |--------|---------------|
@@ -54,6 +54,9 @@ This is a run of this repository's code, not of the uploaded file; it applies to
 | The process lock is on a file named after the path; a second name for the database gets past it | Change 22 |
 | A witness reply of `[]` or `null` ends the validator process | Change 23 |
 | A validator started while two witnesses are down exits and is not restarted | Change 23 |
+| A start-up check with two witnesses holding the validator's state, one behind and one silent is called a mismatch | Change 23 |
+| One witness sending its reply a byte a second holds every request open | Change 23 |
+| A validly signed receipt for another request counts as backing | Change 23 |
 
 ## 4. The P6 manifest
 

@@ -75,7 +75,7 @@ History.
   second request under one sequence number. The scenario asserts that every validator that
   was refused got its pending request backed on a repeat.
 
-  Third check, 2026-11-24 (change 23). Two of four witnesses down while the validators
+  Fourth check, 2026-11-24 (change 23). Two of four witnesses down while the validators
   start, no attack. Against the testnet at commit 9b532e7: "VALIDATOR ENDED AS QUARANTINED
   while two witnesses were down at start-up", all six with exit code 3 inside 1.5 s, and
   nothing restarted them. A validator now waits for the witnesses and then starts.
@@ -804,10 +804,17 @@ class HiddenLockLiveness(unittest.TestCase):
                 notes.append(f"attempt {attempt}: HARNESS START-UP FAILURE {res['down']} (exit codes {codes})")
                 continue
             self.assertFalse(res["died"], "VALIDATOR DIED mid-run (not retried): " + describe(res))
+            # The scenario is established only if every validator's start-up check ran while the
+            # witnesses were down and was repeated: the node counts those repeats.
+            waits = {v: res["statuses"][v].get("metrics", {}).get("startup_waits", 0) for v in HONEST}
+            if not all(waits.values()):
+                notes.append(f"attempt {attempt}: SCENARIO NOT ESTABLISHED (start-up checks repeated: {waits}; a validator "
+                             "reached its check only after the witnesses were back)")
+                continue
             self.assertTrue(res["committed"], f"STALL: height {ATTACK_HEIGHT} did not commit after the witnesses came up "
                             + describe(res))
             self.assertEqual(committed_values(res, ATTACK_HEIGHT), {SCHEDULED}, describe(res))
-            print(f"[startup_outage] all {len(HONEST)} validators waited {OUTAGE_S * m.TIME_SCALE:.1f} s for the witnesses and "
+            print(f"[startup_outage] all {len(HONEST)} validators waited for the witnesses (start-up checks repeated: {waits}) and "
                   f"committed {SCHEDULED!r} in round {committed_round(res, ATTACK_HEIGHT)}", file=sys.stderr)
             return
         self.fail("no usable run in {} attempts: {}".format(MAX_ATTEMPTS, "; ".join(notes)))
