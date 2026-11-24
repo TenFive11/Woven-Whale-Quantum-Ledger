@@ -19,7 +19,7 @@ Multi-host WAN P5 + tc netem + paired CometBFT + G2 physical isolation remain OP
 Disposition: RESEARCH_GO / PRODUCTION_NO_GO.
 
 Changes from the supplied Drop B (SHA-256 fd2cf7f5...), each covered by
-verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 14) or the campaigns:
+verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 16) or the campaigns:
   1. Round skip on a weak certificate: a node jumps to the highest round r' > r in
      which current-roster votes include more than fW Warp or more than fE Weft
      signers, i.e. at least one honest validator (skip_target_round).
@@ -88,12 +88,18 @@ verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 14) 
      round fails. A Byzantine validator that times a prevote into that gap in every round
      could still hold a height open. Closing it needs a wait before proposing, or before
      leaving a round, that outlasts the relay (the job of Tendermint's precommit timeout).
- 12. A peer message that cannot be parsed or checked is dropped and counted
-     (malformed_msgs) instead of ending the process, and verify_proposal refuses a
-     proposal whose value is not a string. Earlier behaviour: any JSON a peer with a
-     pinned certificate sent that was not the expected object raised in the node loop and
-     the validator exited; a proposal with a valid signature and a list as its value was
-     accepted and the validator exited when it tried to store its prevote.
+     The certificate is also sent only once, with the precommit: a send that fails is not
+     repeated, so a proposer can miss a certificate without the lock being late, until a
+     proposal that carries it reaches that proposer.
+ 12. A peer message is dropped and counted (malformed_msgs) whatever it raises while it is
+     parsed or checked, instead of ending the process, and verify_proposal refuses a
+     proposal whose value is not a string or is longer than MAX_PROPOSAL_VALUE_LEN, the
+     longest lock value a witness stores. Earlier behaviour: any JSON a peer with a pinned
+     certificate sent that was not the expected object raised in the node loop and the
+     validator exited (a first version of this change still let JSON's Infinity through,
+     which raises OverflowError); a proposal with a valid signature and a list as its
+     value was accepted and the validator exited when it tried to store its prevote. The
+     scenarios and the campaigns assert the counter is zero when no such message is sent.
  13. A vote is stored only if it could stand in a certificate (vote_fits_certificate:
      field types, kind PREVOTE or PRECOMMIT, pinned epoch, that roster's domain, signer on
      the roster). Earlier behaviour: any vote with a valid signature from a roster member
@@ -108,14 +114,23 @@ verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 14) 
      height of 10^30, which any validator may send about its own key, raised in the INSERT
      and left the transaction open; every later ADVANCE from every validator then failed,
      no validator could sign, and each exited at its next Nil vote
-     ("mTLS witness quorum failed: 0 < 3").
-     Not changed: a validator still exits when a real witness shortfall meets a Nil vote
-     (the timeout branches of the node loop do not catch the signer's rejection).
+     ("mTLS witness quorum failed: 0 < 3"). The transaction lives in witness_store_advance.
  15. Harness only: TestnetRig takes its ports from outside the kernel's ephemeral range
      (_free_port). Earlier behaviour: bind(0), which returns a port inside that range; an
      outgoing connection of another process could be given the same number before the
      validator bound it, and the validator exited with "Address already in use" (seen on
      2026-11-24; the likely cause of the start-up failures recorded earlier).
+ 16. A witness shortfall is retried. attest_advance raises WitnessShortfall (a
+     SignerRejection) when fewer than the threshold attest, and the node loop then waits
+     one base timeout and tries the same step again: a Nil vote, a vote for a value, or the
+     height advance. Earlier behaviour: the two Nil-vote branches did not catch the
+     rejection and the validator process exited (seen with two of four witnesses stopped,
+     and once on a busy machine with all four running); a shortfall during the height
+     advance was treated like an unpinned successor epoch and the validator halted
+     fail-closed for good. Any other refusal of the advance still halts.
+     Not changed: an attempt the witnesses did not back leaves an unresolved intent in the
+     signer's database, so a validator that has ridden out a shortfall is quarantined if it
+     is restarted later (the signer's rule for any unresolved intent).
 """
 
 from __future__ import annotations
@@ -389,6 +404,11 @@ class SignerRejection(RuntimeError):
     pass
 
 
+class WitnessShortfall(SignerRejection):
+    """Change 16: fewer witnesses than the threshold attested. Nothing was signed, and the same
+    request may be made again; the node loop retries instead of exiting or halting."""
+
+
 class QuarantineHalt(RuntimeError):
     pass
 
@@ -577,6 +597,9 @@ def cert_heights_due(cert_heights: List[int], tick: int, full_every: int) -> Lis
 
 
 VOTE_KINDS = ("PREVOTE", "PRECOMMIT")
+# Changes 12 and 14. A proposal value an honest validator votes for becomes its lock value,
+# which every witness must be able to store, so both ends use one limit.
+MAX_PROPOSAL_VALUE_LEN = 4096
 
 
 def _is_int(x: Any) -> bool:
@@ -641,7 +664,7 @@ CREATE TABLE IF NOT EXISTS watermarks (
 
 
 SQLITE_INT_LIMIT = 2 ** 63
-WITNESS_LOCK_VAL_MAX = 4096
+WITNESS_LOCK_VAL_MAX = MAX_PROPOSAL_VALUE_LEN
 
 
 def witness_request_storable(h: Any, seq: Any, mr: Any, lr: Any, lv: Any) -> bool:
@@ -658,6 +681,33 @@ def witness_request_storable(h: Any, seq: Any, mr: Any, lr: Any, lv: Any) -> boo
     except UnicodeEncodeError:
         return False
     return 0 < len(lv) <= WITNESS_LOCK_VAL_MAX
+
+
+def witness_store_advance(
+    conn: sqlite3.Connection, db_lock: threading.Lock, kid: str, h: int, seq: int, mr: int, lr: int, lv: str,
+) -> Optional[str]:
+    """Change 14. Store an ADVANCE watermark; None on success, else the error to report. The
+    daemon's one connection serves every validator, so whatever a statement raises, the
+    transaction is rolled back before the lock is released."""
+    with db_lock:
+        cur = conn.cursor()
+        cur.execute("BEGIN IMMEDIATE")
+        try:
+            row = cur.execute("SELECT height, max_seq FROM watermarks WHERE key_id=?", (kid,)).fetchone()
+            if row is not None and (h, seq) < (row[0], row[1]):
+                cur.execute("ROLLBACK")
+                return "monotonic_regression"
+            cur.execute(
+                "INSERT OR REPLACE INTO watermarks "
+                "(key_id, height, max_seq, max_round, lock_round, lock_val) "
+                "VALUES (?, ?, ?, ?, ?, ?)", (kid, h, seq, mr, lr, lv),
+            )
+            cur.execute("COMMIT")
+            return None
+        except Exception:
+            if conn.in_transaction:
+                cur.execute("ROLLBACK")
+            return "storage_error"
 
 
 def run_witness_daemon(cfg_path: str) -> None:
@@ -721,30 +771,8 @@ def run_witness_daemon(cfg_path: str) -> None:
                     elif op == "ADVANCE":
                         h, seq = req["height"], req["seq"]
                         mr, lr, lv = req["max_round"], req["lock_round"], req["lock_val"]
-                        with db_lock:
-                            cur = conn.cursor()
-                            cur.execute("BEGIN IMMEDIATE")
-                            try:
-                                row = cur.execute(
-                                    "SELECT height, max_seq FROM watermarks WHERE key_id=?", (kid,)
-                                ).fetchone()
-                                if row is not None and (h, seq) < (row[0], row[1]):
-                                    cur.execute("ROLLBACK")
-                                    resp = {"ok": False, "error": "monotonic_regression"}
-                                else:
-                                    cur.execute(
-                                        "INSERT OR REPLACE INTO watermarks "
-                                        "(key_id, height, max_seq, max_round, lock_round, lock_val) "
-                                        "VALUES (?, ?, ?, ?, ?, ?)", (kid, h, seq, mr, lr, lv),
-                                    )
-                                    cur.execute("COMMIT")
-                                    resp = sign_receipt(kid, h, seq, mr, lr, lv)
-                            except Exception:
-                                # Change 14: this one connection serves every validator, so a
-                                # failed statement must never leave it inside a transaction.
-                                if conn.in_transaction:
-                                    cur.execute("ROLLBACK")
-                                resp = {"ok": False, "error": "storage_error"}
+                        error = witness_store_advance(conn, db_lock, kid, h, seq, mr, lr, lv)
+                        resp = sign_receipt(kid, h, seq, mr, lr, lv) if error is None else {"ok": False, "error": error}
                     elif op == "QUERY":
                         with db_lock:
                             row = conn.execute(
@@ -849,7 +877,7 @@ class PinnedMTLSWitnessClient:
                                  "max_round": mr, "lock_round": lr, "lock_val": lv})
         ok = sum(1 for r in results if r is not None)
         if ok < self.threshold:
-            raise SignerRejection(f"mTLS witness quorum failed: {ok} < {self.threshold}")
+            raise WitnessShortfall(f"mTLS witness quorum failed: {ok} < {self.threshold}")
 
     def verify_continuity(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> bool:
         ok = 0
@@ -1002,6 +1030,8 @@ class MultiHeightDurableSigner:
         if not (isinstance(prop.value, str) and isinstance(prop.proposer, str) and isinstance(prop.sig_hex, str)
                 and _is_int(prop.valid_round)):
             raise SignerRejection("Proposal field of the wrong type")      # change 12
+        if len(prop.value) > MAX_PROPOSAL_VALUE_LEN:
+            raise SignerRejection("Proposal value too long for a witness to store")
         if not prop.value or prop.value == "Nil":
             raise SignerRejection("Empty/Nil proposal value")
         if prop.proposer != r.scheduled_proposer(exp_h, exp_r):
@@ -1504,6 +1534,8 @@ def run_validator_node(cfg_path: str) -> int:
 
     cur_round = max(0, signer.min_new_signing_round)
     step = "PROPOSE"
+    sign_retry_at = 0.0      # change 16: after a witness shortfall, no vote is attempted before this time
+    advance_retry_at = 0.0   # the same for the height advance
     height_start_s = time.monotonic()
     last_rebcast_s = 0.0
     rebcast_tick = 0
@@ -1579,8 +1611,10 @@ def run_validator_node(cfg_path: str) -> int:
                                 commit_certs.setdefault(qc.height, (qc.epoch, qc.round_num, qc.value, qc))
                             except SignerRejection:
                                 pass
-                except (AttributeError, KeyError, TypeError, ValueError):
-                    # Change 12: a peer's message that cannot be parsed or checked is dropped.
+                except Exception:
+                    # Change 12: whatever a peer's message raises while it is parsed or checked,
+                    # the message is dropped and counted. Nothing here signs or votes, and the
+                    # tests and campaigns assert the count is zero when no such message is sent.
                     metrics["malformed_msgs"] = metrics.get("malformed_msgs", 0) + 1
 
             # 2b. Round skip: join the highest round that provably holds an honest validator
@@ -1598,7 +1632,7 @@ def run_validator_node(cfg_path: str) -> int:
                     metrics["round_skips"] += 1
 
             # 3. Check certified commit (from local precommit QC OR peer COMMIT_CERT) for current height
-            if h < target_heights and not metrics["fail_closed_halted"]:
+            if h < target_heights and not metrics["fail_closed_halted"] and time.monotonic() >= advance_retry_at:
                 matched_commit: Optional[Tuple[int, str, QuorumCert]] = None
                 if h in commit_certs and commit_certs[h][0] == ep:
                     _, c_rn, c_val, c_qc = commit_certs[h]
@@ -1626,6 +1660,12 @@ def run_validator_node(cfg_path: str) -> int:
                         sys.stdout.write(f"HEIGHT_COMMITTED {h}\n")
                         sys.stdout.flush()
                         continue
+                    except WitnessShortfall as exc:
+                        # Change 16: the certificate is valid but too few witnesses attested the
+                        # advance. Keep the certificate and try again; this is not a reason to halt.
+                        metrics["last_reject"] = f"h={h} advance: {exc}"
+                        metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
+                        advance_retry_at = time.monotonic() + timeout_s
                     except SignerRejection:
                         metrics["fail_closed_halted"] = True
                         write_status()
@@ -1634,7 +1674,8 @@ def run_validator_node(cfg_path: str) -> int:
                         continue
 
             # 4. Normal honest step progression at (h, cur_round)
-            if h < target_heights and not metrics["fail_closed_halted"] and is_member and not byzantine_equivocate:
+            if (h < target_heights and not metrics["fail_closed_halted"] and is_member and not byzantine_equivocate
+                    and time.monotonic() >= sign_retry_at):
                 now = time.monotonic()
                 if step == "PROPOSE":
                     prop = proposals.get((ep, h, cur_round))
@@ -1642,6 +1683,11 @@ def run_validator_node(cfg_path: str) -> int:
                         v_pv: Optional[SignedVote] = None
                         try:
                             v_pv = signer.sign_prevote_value(cur_round, prop)
+                        except WitnessShortfall as exc:
+                            # Change 16: nothing can be signed until the witnesses answer; try again shortly.
+                            metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE: {exc}"
+                            metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
+                            sign_retry_at = now + timeout_s
                         except SignerRejection as exc:
                             metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE: {exc}"
                             try:
@@ -1649,20 +1695,31 @@ def run_validator_node(cfg_path: str) -> int:
                                 # and stay in step with the other validators.
                                 v_pv = signer.sign_prevote_nil_rejected(cur_round, prop)
                                 metrics["nil_on_reject"] = metrics.get("nil_on_reject", 0) + 1
+                            except WitnessShortfall as exc2:
+                                metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE: {exc2}"
+                                metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
+                                sign_retry_at = now + timeout_s
                             except SignerRejection:
-                                v_pv = None      # not a lock refusal (e.g. witnesses short): try again next tick
+                                v_pv = None      # not a lock refusal: try again next tick
                         if v_pv is not None:
                             sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
                             bcast({"type": "VOTE", "payload": v_pv.to_dict()})
                             step = "PREVOTE"
                             signer.start_step_clock(h, cur_round, "PREVOTE", now)
                     elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(timeout_s, cur_round):
-                        v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
-                        sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
-                        bcast({"type": "VOTE", "payload": v_pv.to_dict()})
-                        metrics["timeouts"] += 1
-                        step = "PREVOTE"
-                        signer.start_step_clock(h, cur_round, "PREVOTE", now)
+                        try:
+                            v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
+                        except WitnessShortfall as exc:
+                            # Change 16: too few witnesses answered. Stay in this step and try again.
+                            metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE timeout: {exc}"
+                            metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
+                            sign_retry_at = now + timeout_s
+                        else:
+                            sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
+                            bcast({"type": "VOTE", "payload": v_pv.to_dict()})
+                            metrics["timeouts"] += 1
+                            step = "PREVOTE"
+                            signer.start_step_clock(h, cur_round, "PREVOTE", now)
 
                 elif step == "PREVOTE":
                     prop = proposals.get((ep, h, cur_round))
@@ -1679,14 +1736,24 @@ def run_validator_node(cfg_path: str) -> int:
                             step = "PRECOMMIT"
                         except SignerRejection as exc:
                             metrics["last_reject"] = f"h={h} r={cur_round} PREVOTE: {exc}"
+                            if isinstance(exc, WitnessShortfall):          # change 16
+                                metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
+                                sign_retry_at = now + timeout_s
                     elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(timeout_s, cur_round):
-                        v_pc = signer.sign_precommit_nil(cur_round, TimeoutEvidence(cur_round, "PREVOTE", now))
-                        sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
-                        bcast({"type": "VOTE", "payload": v_pc.to_dict()})
-                        metrics["timeouts"] += 1
-                        cur_round += 1
-                        step = "PROPOSE"
-                        signer.start_step_clock(h, cur_round, "PROPOSE", now)
+                        try:
+                            v_pc = signer.sign_precommit_nil(cur_round, TimeoutEvidence(cur_round, "PREVOTE", now))
+                        except WitnessShortfall as exc:
+                            # Change 16, as for the Nil prevote above.
+                            metrics["last_reject"] = f"h={h} r={cur_round} PREVOTE timeout: {exc}"
+                            metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
+                            sign_retry_at = now + timeout_s
+                        else:
+                            sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
+                            bcast({"type": "VOTE", "payload": v_pc.to_dict()})
+                            metrics["timeouts"] += 1
+                            cur_round += 1
+                            step = "PROPOSE"
+                            signer.start_step_clock(h, cur_round, "PROPOSE", now)
 
                 elif step == "PRECOMMIT":
                     if now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= 2.0 * round_timeout(timeout_s, cur_round):
@@ -1738,6 +1805,10 @@ def _free_port() -> int:
     could be given the same number, and the validator failed with 'Address already in use'."""
     low, high = _ephemeral_port_range()
     pool = [p for p in range(10240, 65536) if not low <= p <= high and p not in _PORTS_HANDED_OUT]
+    if not pool:                                   # nothing outside the range: the old way
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            return int(s.getsockname()[1])
     for _ in range(400):
         port = pool[int.from_bytes(os.urandom(4), "big") % len(pool)]
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -1897,6 +1968,13 @@ def _wait_for_condition(fn: Any, timeout_s: float = 20.0) -> bool:
     return False
 
 
+def _assert_nothing_dropped(statuses: Dict[str, Any]) -> None:
+    """Change 12 drops and counts a peer message that raises while it is handled. No campaign
+    sends such a message, so a count here means a well-formed message was mishandled."""
+    dropped = {v: (st or {}).get("metrics", {}).get("malformed_msgs", 0) for v, st in statuses.items()}
+    assert not any(dropped.values()), f"validators dropped well-formed messages: {dropped}"
+
+
 def run_all_campaigns() -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     with tempfile.TemporaryDirectory() as tmp:
@@ -1918,6 +1996,7 @@ def run_all_campaigns() -> Dict[str, Any]:
             )
             assert ok, "C1 timed out waiting for all 10 validators to reach height 4 " + _progress(rig1, vids_c1)
             statuses = {v: rig1.read_status(v) for v in vids_c1}
+            _assert_nothing_dropped(statuses)
             # Verify zero conflicting commits across all 10 nodes & Epoch 2 roster rotation
             lats: List[float] = []
             for h in range(4):
@@ -1980,6 +2059,7 @@ def run_all_campaigns() -> Dict[str, Any]:
             )
             assert ok, "C3 honest validators failed to finalize h=0..3 under 1W+1E Byzantine equivocation " + _progress(rig3, honest_c3)
             statuses = {v: rig3.read_status(v) for v in honest_c3}
+            _assert_nothing_dropped(statuses)
             for h in range(4):
                 vals = {statuses[v]["commits"][str(h)]["value"] for v in honest_c3}
                 assert vals == {h_vals[h]}, f"Unexpected/conflicting value at h={h}: {vals}"
@@ -2023,6 +2103,7 @@ def run_all_campaigns() -> Dict[str, Any]:
             assert ok_end, "C4 restarted w3 failed to catch up and commit height 3 " + _progress(rig4, vids_c2)
             st_w1 = rig4.read_status("w1")
             st_w3 = rig4.read_status("w3")
+            _assert_nothing_dropped({v: rig4.read_status(v) for v in vids_c2})
             assert not st_w3["quarantined"]
             for h in range(4):
                 assert st_w3["commits"][str(h)]["value"] == st_w1["commits"][str(h)]["value"] == h_vals[h]

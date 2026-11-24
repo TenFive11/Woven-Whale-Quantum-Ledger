@@ -23,8 +23,10 @@ Run: python3 -I verification/test_p5_liveness.py
 
 from __future__ import annotations
 
+import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -126,6 +128,14 @@ class HarnessPortTest(unittest.TestCase):
             self.assertFalse(low <= port <= high, f"{port} is inside the ephemeral range {low}-{high}")
             self.assertTrue(1024 < port < 65536)
 
+    def test_falls_back_when_every_port_is_ephemeral(self) -> None:
+        real = m._ephemeral_port_range
+        m._ephemeral_port_range = lambda: (1, 65535)
+        try:
+            self.assertTrue(1024 < m._free_port() < 65536)
+        finally:
+            m._ephemeral_port_range = real
+
     def test_a_port_in_use_is_not_handed_out(self) -> None:
         import socket
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as held:
@@ -172,6 +182,14 @@ class ConcurrentAttestationTest(unittest.TestCase):
     def test_threshold_still_enforced(self) -> None:
         self._client(failing=1).attest_advance("w1", 0, 1, 0, -1, "Nil")
         with self.assertRaises(m.SignerRejection):
+            self._client(failing=2).attest_advance("w1", 0, 1, 0, -1, "Nil")
+
+    def test_a_shortfall_is_a_rejection_the_node_can_tell_apart(self) -> None:
+        # Change 16: the node retries after a witness shortfall and halts on any other refusal
+        # of a height advance, so the two must be distinguishable, and a shortfall must still
+        # be a SignerRejection for every caller that treats it as one.
+        self.assertTrue(issubclass(m.WitnessShortfall, m.SignerRejection))
+        with self.assertRaises(m.WitnessShortfall):
             self._client(failing=2).attest_advance("w1", 0, 1, 0, -1, "Nil")
 
     def test_continuity_checks_witnesses_concurrently(self) -> None:
@@ -287,6 +305,34 @@ class WitnessRequestTest(unittest.TestCase):
     def test_lock_values_that_are_not_storable_text_are_refused(self) -> None:
         for lock_val in ("", "\ud800", "x" * (m.WITNESS_LOCK_VAL_MAX + 1)):
             self.assertFalse(m.witness_request_storable(1, 1, 0, -1, lock_val), repr(lock_val)[:20])
+
+
+class WitnessStoreTest(unittest.TestCase):
+    """Change 14: the witness's one database connection is never left inside a transaction."""
+
+    def connection(self, schema: str) -> "sqlite3.Connection":
+        conn = sqlite3.connect(":memory:", isolation_level=None, check_same_thread=False)
+        conn.executescript(schema)
+        self.addCleanup(conn.close)
+        return conn
+
+    def test_advance_is_stored_and_a_regression_refused(self) -> None:
+        conn = self.connection(m.WITNESS_SCHEMA)
+        lock = threading.Lock()
+        self.assertIsNone(m.witness_store_advance(conn, lock, "w1", 1, 5, 0, -1, "Nil"))
+        self.assertIsNone(m.witness_store_advance(conn, lock, "w1", 1, 6, 1, 1, "X"))
+        self.assertEqual(m.witness_store_advance(conn, lock, "w1", 1, 5, 0, -1, "Nil"), "monotonic_regression")
+        self.assertEqual(conn.execute("SELECT height, max_seq, lock_val FROM watermarks WHERE key_id='w1'").fetchone(), (1, 6, "X"))
+        self.assertFalse(conn.in_transaction)
+
+    def test_a_failed_statement_is_rolled_back_and_the_next_request_served(self) -> None:
+        # A table that refuses heights of 100 and more stands in for any statement that fails.
+        conn = self.connection(m.WITNESS_SCHEMA.replace("height      INTEGER NOT NULL,", "height      INTEGER NOT NULL CHECK (height < 100),"))
+        lock = threading.Lock()
+        self.assertEqual(m.witness_store_advance(conn, lock, "w2", 500, 1, 0, -1, "Nil"), "storage_error")
+        self.assertFalse(conn.in_transaction, "the connection every validator shares was left inside a transaction")
+        self.assertIsNone(m.witness_store_advance(conn, lock, "w1", 1, 1, 0, -1, "Nil"))
+        self.assertIsNone(conn.execute("SELECT 1 FROM watermarks WHERE key_id='w2'").fetchone())
 
 
 class ChooseProposalTest(unittest.TestCase):
@@ -440,6 +486,14 @@ class LockedValidatorTest(unittest.TestCase):
                           ("other height", other_height), ("other epoch", other_epoch), ("negative round", negative_round)):
             with self.assertRaises(m.SignerRejection, msg=name):
                 other.verify_lock_cert(bad)
+
+    def test_proposal_value_must_fit_a_witness(self) -> None:
+        # A value an honest validator may lock on has to be one a witness will store as the lock value.
+        self.assertLessEqual(m.MAX_PROPOSAL_VALUE_LEN, m.WITNESS_LOCK_VAL_MAX)
+        self.locked.verify_proposal(self.proposal(1, "v" * m.MAX_PROPOSAL_VALUE_LEN), 0, 1)
+        with self.assertRaises(m.SignerRejection):
+            self.locked.verify_proposal(self.proposal(1, "v" * (m.MAX_PROPOSAL_VALUE_LEN + 1)), 0, 1)
+        self.assertTrue(m.witness_request_storable(0, 1, 1, 1, "v" * m.MAX_PROPOSAL_VALUE_LEN))
 
     def test_proposal_value_must_be_a_string(self) -> None:
         # Change 12: a proposal with a valid signature whose value is not a string is no proposal.

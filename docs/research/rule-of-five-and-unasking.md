@@ -172,7 +172,7 @@ Refuted: "a failed round costs two step timeouts", stated here as proved in the 
 
 ## 5. Stalls under one Byzantine validator per axis, and their fixes. **Measured (testnet)**
 
-`verification/test_p5_hidden_lock.py` runs the real witness and validator processes and plays one Byzantine validator per axis (w2 and e1) with their own certificates and keys. Every scenario below was run against the testnet before its fix and failed there.
+`verification/test_p5_hidden_lock.py` runs the real witness and validator processes and plays one Byzantine validator per axis (w2 and e1) with their own certificates and keys. Every scenario below was run against the testnet before its fix and failed there. Three of them came out of a contract review of the first fixes, which is why changes 12 and 14 were corrected and change 16 added.
 
 ### 5.1 Planted locks
 
@@ -180,7 +180,7 @@ Planting a lock. In a round it leads, a Byzantine validator sends a validly sign
 
 | Scenario | Before | After change 9 | After 9 and 10 | After 9 to 11 |
 |----------|--------|----------------|----------------|---------------|
-| One lock (round 0, on e4) | No commit in 22 s and 13 rounds; 72 s and 25 rounds in a review run | Commits in round 6, e4's proposer round | Same | Commits in round 1 or 2 |
+| One lock (round 0, on e4) | No commit in 22 s and 13 rounds; 72 s and 25 rounds in a review run | Commits in round 6, e4's proposer round | Same | Commits in round 1 or 2 (local runs) |
 | Two locks on different values (rounds 0 and 3, on e4 and e3) | No commit | No commit | Commits in round 5, e3's proposer round, on e3's value | Commits in round 1 or 2, before the second lock can be planted |
 | Alternating re-locks (below) | not run | not run | No commit in 44 s and 14 rounds (step timeouts doubled) | Commits in round 1 or 2 |
 | Controls (pair silent; proposal without the pair's prevotes) | Commit | Commit | Commit | Commit |
@@ -212,25 +212,39 @@ Refuted: "at most three locks can be planted at one height, so 5.2 and 5.3 bound
 
 **Claim 5.4 (with change 11). Derived, not model-checked.** Suppose that when an honest proposer `P` proposes in round `rho` it has received the certificate behind every lock an honest validator holds; the network is timely in `rho`; every honest validator accepts the proposed value as valid; and at most `f` validators per axis are faulty. Then the height commits in `rho`. Argument: `P` proposes the value of the newest certificate it knows, from round `r*`, with that certificate. Every honest lock is from a round `<= r*`; a holder locked on another value is released by the proof rule, and by Lemma 5.1 honest locks from round `r*` itself are on the proposed value. All `n - f` honest validators per axis prevote, which is a quorum, and precommit.
 
-What stays open (**Derived**; its harmless form **Measured (testnet)**). The first hypothesis of 5.4 fails when a lock is taken so late in a round that its certificate reaches the next proposer after that proposer has proposed. That round then fails. A Byzantine validator that times one prevote into the gap in every round could still hold a height open; this needs timing, where the alternating schedule needed none, but it is not excluded. The gap opens without an adversary too. On 4 CPUs, where the step timeout is 0.25 s, the round-1 proposer had often not received the round-0 certificate when it proposed (4 of 6 traced single-lock runs), and the lock scenarios committed in round 2 in 5 of 9 final runs; on 2 CPUs, where timeouts are doubled, they committed in round 1 in 9 of 9. Closing it needs a wait before proposing, or before leaving a round, that outlasts the relay, which is the job of the precommit timeout in the published Tendermint algorithm. Not done.
+What stays open (**Derived**; its harmless form **Measured (testnet)**). The first hypothesis of 5.4 fails when a lock is taken so late in a round that its certificate reaches the next proposer after that proposer has proposed. That round then fails. A Byzantine validator that times one prevote into the gap in every round could still hold a height open; this needs timing, where the alternating schedule needed none, but it is not excluded. The gap opens without an adversary too: in the final local runs the round-1 proposer already had the round-0 certificate in 9 of 9 lock scenarios on 2 CPUs, where timeouts are doubled, and in 3 of 9 on 4 CPUs, where the step timeout is 0.25 s; in the other 6 the first proposal with a certificate came in round 2. The heights committed in round 1 or 2 either way. The certificate is also sent only once, with the precommit, and a failed send is not repeated, so a proposer can miss it without the lock being late. Closing it needs a wait before proposing, or before leaving a round, that outlasts the relay, which is the job of the precommit timeout in the published Tendermint algorithm. Not done.
 
 ### 5.2 Messages no node should act on
 
-Found while reading the code for change 11. Each row is one Byzantine validator (w2) sending the message to every honest validator, or in the last row to every witness.
+Found while reading the code for change 11. Each row is one Byzantine validator (w2) sending the message to every honest validator, or in the last row to every witness. With w2 silent as the proposer of round 0, round 1 is the earliest possible commit; it was the commit round in every local run.
 
 | Message | Before | After changes 12 to 14 |
 |---------|--------|-------------------------|
-| JSON that is not the expected object | All six honest validator processes exit (uncaught exception in the node loop) | Dropped and counted; the height commits in round 1 |
-| A proposal with w2's valid signature, in the round w2 leads, whose value is a list | All six exit while storing their prevote | Refused as a proposal; commits in round 1 |
-| Prevotes with w2's valid signature, signed for another domain | No commit: every honest validator builds its prevote certificate from all stored votes, the certificate fails as a whole, and nobody precommits | Never stored; commits in round 1 |
-| Precommits of that kind, and votes of a kind that does not exist | No commit: all six halt fail-closed when their commit certificate fails | Never stored; commits in round 1 |
-| To every witness: a request about w2's own key with a height of 10^30 | The INSERT fails inside a transaction on the witness's one database connection and leaves it open; every later request from every validator fails; all six validators exit at their next Nil vote ("witness quorum failed: 0 < 3") | Refused before the database is touched; commits in round 1 |
+| JSON that is not the expected object | All six honest validator processes exit (uncaught exception in the node loop) | Dropped and counted; the height commits |
+| JSON's `Infinity` where a whole number belongs (found in the review of change 12) | All six exit: `OverflowError`, which the first version of change 12 did not catch | Dropped and counted; the height commits |
+| A proposal with w2's valid signature, in the round w2 leads, whose value is a list | All six exit while storing their prevote | Refused as a proposal; the height commits |
+| The same with a 5,000-character value (found in the review of change 14) | No commit: five validators prevote it, and the witnesses refuse a lock value that long, so nobody can precommit or move on | Refused as a proposal: a value must fit what a witness stores; the height commits |
+| Prevotes with w2's valid signature, signed for another domain | No commit: every honest validator builds its prevote certificate from all stored votes, the certificate fails as a whole, and nobody precommits | Never stored; the height commits |
+| Precommits of that kind, and votes of a kind that does not exist | No commit: all six halt fail-closed when their commit certificate fails | Never stored; the height commits |
+| To every witness: a request about w2's own key with a height of 10^30 | The INSERT fails inside a transaction on the witness's one database connection and leaves it open; every later request from every validator fails; all six validators exit at their next Nil vote ("witness quorum failed: 0 < 3") | Refused before the database is touched; the height commits |
 
-- Change 12: a peer message that cannot be parsed or checked is dropped and counted instead of ending the process, and a proposal value must be a string.
+- Change 12: a peer message is dropped and counted, whatever it raises while it is parsed or checked, instead of ending the process; a proposal value must be a string no longer than a witness will store. The scenarios and the campaigns assert the counter is zero when no such message is sent, so the wide net cannot hide a mishandled well-formed message there.
 - Change 13: a vote is stored only if it could stand in a certificate: field types, kind, pinned epoch, that roster's domain, signer on the roster.
 - Change 14: a witness stores a request only if its database can hold it, and rolls back if a statement fails.
 
-Runs on the final code, changes 9 to 14 (2026-11-24): `test_p5_liveness.py` 47 checks pass. `test_p5_hidden_lock.py`, ten scenarios: 3 of 3 runs on 4 CPUs and 3 of 3 pinned to 2 CPUs, none repeated. The three lock scenarios committed in round 1 in 9 of 9 runs on 2 CPUs, and on 4 CPUs in round 1 in 4 of 9 and round 2 in 5 of 9; the five message scenarios committed in round 1 in 30 of 30. Campaigns C1 to C4: 2 of 2 runs on 4 CPUs and 2 of 2 on 2 CPUs. One earlier run on 4 CPUs lost two scenarios at start-up to "Address already in use"; change 15 (harness ports outside the ephemeral range) followed, and the test now repeats such a run instead of failing it.
+### 5.3 A witness outage
+
+Not an attack. Two of the four witnesses are stopped when height 1 opens and restarted 1.5 s later; in between nobody can sign, because an attestation needs three.
+
+| | Before | After change 16 |
+|---|--------|-----------------|
+| Two of four witnesses down for 1.5 s | All six validators exit at their next Nil vote ("witness quorum failed: 2 < 3"). With only that caught, validators that were advancing height when the outage began halted fail-closed for good. | Every validator waits and retries; the height commits once the witnesses are back |
+
+- Change 16: a witness shortfall is its own kind of refusal. The node waits one base timeout and tries the same step again, whether a Nil vote, a vote for a value or the height advance. Any other refusal of a height advance still halts the validator.
+
+The same exit was seen once with all four witnesses running, on a machine busy with three testnets at once. Not changed: an attempt the witnesses did not back leaves an unresolved intent in the signer's database, so a validator that has ridden out a shortfall is quarantined if it is restarted later.
+
+Runs on the final code, changes 9 to 16 (2026-11-24): `test_p5_liveness.py` 52 checks pass. `test_p5_hidden_lock.py`, twelve scenarios: 3 of 3 runs on 4 CPUs and 3 of 3 pinned to 2 CPUs, none repeated. The three lock scenarios committed in round 1 in 9 of 9 runs on 2 CPUs, and on 4 CPUs in round 1 in 4 of 9 and round 2 in 5 of 9; the six message scenarios committed in round 1 in 36 of 36; the witness outage in round 1 in 5 of 6 and round 2 in 1. Campaigns C1 to C4: 2 of 2 runs on 4 CPUs and 2 of 2 on 2 CPUs. Those are local runs. The first CI run of changes 11 to 15 (a 2-CPU hosted runner) committed all three lock scenarios in round 2 and one message scenario in round 4, after two honest-led rounds ran out of time; the checks then bounded the commit round, and that bound was replaced by a direct check that a certificate was relayed.
 
 ## 6. Caps on attempts in the weave
 
@@ -453,7 +467,7 @@ So the weave can unask a question safely, but the single-axis proof that makes u
 
 A precommitted withdrawal is not final until decided: a validator that precommitted Mu can prevote the question again in a later round through the ordinary proof rule (**Model-checked** as reachable in three rounds, `unaskprobe_1x4_muthenq.cfg`). Agreement is not affected in any run.
 
-Limits: two rounds at 4 Warp + 1 Weft and above, three and four rounds only at the sizes the table names; no crash and resume; safety only, no liveness; `MU_MIN_ROUND` 0 and 1 (larger values only remove behaviours); neither full-size safe run is complete.
+Limits: two rounds at 4 Warp + 1 Weft and above, three and four rounds only at the sizes the table names; no crash and resume; safety only, no liveness; `MU_MIN_ROUND` 0 and 1 (larger values only remove behaviours); none of the three full-size safe runs is complete.
 
 Review of this model. A second reviewer attacked the module with variant runs (relaxed precommit shapes, mirrored axes, no symmetry reduction, `MU_MIN_ROUND = 0`, three and four rounds at small sizes, extra invariants, the probes above) and was cut off by a usage limit before it reported. Its 57 TLC logs contradict nothing in this section. The runs worth keeping were turned into the `unask_1x1_`, `unask_4x1_3byz_`, `unask_4x1_either_mu0`, `unask_4x1_both_nosym`, `unaskweak_` and `unaskprobe_` configs and re-run for the table; the rest are not in the repository and are not claimed here.
 
@@ -476,9 +490,9 @@ With `alpha = 0.1` the bound is exactly 3.0, the trip threshold, so `z > 3.0` is
 
 ## 10. What is not established
 
-- Liveness of the P5 testnet in general. The repo has no liveness model; claims 5.2 to 5.4 are arguments, and the tests cover the ten scenarios of section 5. A lock taken too late for the next proposer to learn of it is an open gap (end of section 5.1).
+- Liveness of the P5 testnet in general. The repo has no liveness model; claims 5.2 to 5.4 are arguments, and the tests cover the twelve scenarios of section 5. A lock taken too late for the next proposer to learn of it is an open gap (end of section 5.1).
 - Whatever else one validator with a pinned certificate can send. Section 5.2 covers the message shapes that were tried, not all of them; the witness protocol in particular was read for one defect, not audited.
-- A real witness outage. A validator still exits when fewer than three witnesses answer and its next vote is a Nil vote.
+- Restart after a witness shortfall. A validator that waited one out carries unresolved intents and is quarantined if restarted.
 - Exact timeout costs. Section 4 gives a range, and the queue model of section 6.3 charges the upper end.
 - How often the finish gate's cap matters. The sample of section 6.4 is one session, mostly cached passes.
 - Section 9 beyond its algebra: the supplied material is not in the repository.
@@ -500,7 +514,7 @@ python3 -I docs/research/probes/rule-of-five/unasking_rules_model.py
 python3 -I docs/research/probes/rule-of-five/breaker_bound.py
 # figures that came out of review (sections 2.5, 2.9, 3, 4, 6.2, 7.2, 7.3, 7.4): 31 exact checks (1 s)
 python3 -I docs/research/probes/rule-of-five/review_numbers.py
-# section 5: real processes, ten scenarios (about 1 minute; needs openssl)
+# section 5: real processes, twelve scenarios (1 to 2 minutes; needs openssl)
 python3 -I verification/test_p5_hidden_lock.py
 # sections 6.1 and 8: TLC
 formal/tlc/run_core.sh WovenP2_Unask.tla unask_4x1_either.cfg
