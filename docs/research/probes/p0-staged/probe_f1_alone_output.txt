@@ -1,0 +1,6 @@
+round 0, two of four witnesses down: refused (witness quorum failed: 2 < 3); request and answers: ((0, 1, 0, -1, 'Nil'), ['ok', 'ok', 'down', 'down'])
+all four witnesses up, validator now in round 3: REFUSED in all 60 attempts
+   last request and answers: ((0, 1, 3, -1, 'Nil'), ['conflicting_equal_sequence_advance', 'conflicting_equal_sequence_advance', 'ok', 'ok'])
+   witnesses hold [(0, 1, 0, -1, 'Nil'), (0, 1, 0, -1, 'Nil'), (0, 1, 3, -1, 'Nil'), (0, 1, 3, -1, 'Nil')]
+   unresolved intents left: 61; restarted with four witnesses up: quarantined=True
+RESULT: with the F1 rule alone the validator can never sign again at this height

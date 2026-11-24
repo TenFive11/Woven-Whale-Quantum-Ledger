@@ -1,0 +1,18 @@
+PASS  243 patterns give 19 ACCEPT, 115 REJECT, 109 MU_MISSING at threshold 70   [{'ACCEPT': 19, 'REJECT': 115, 'MU_MISSING': 109}]
+PASS  completions: 1,024 in all (4^5), of which 356 complete a pattern that was already decided   [loop=1024 decisive=356 by status of the pattern={'ACCEPT': 34, 'REJECT': 322, 'MU_MISSING': 668}]
+PASS  no completion of missing evidence reverses an ACCEPT or a REJECT   [reversed=0]
+PASS  1,024 - 356 = 668 completions start from MU_MISSING and cannot fail the check   [668]
+PASS  threshold 80: 7 of 243 patterns accept
+PASS  uniform prior: optimal caps 1, 3, 5, 8, 18 at benefit/cost 3, 5, 7, 10, 20 (by direct maximisation)   [{3: 1, 5: 3, 7: 5, 10: 8, 20: 18}]
+PASS  K* = max(0, ceil(a S/c - a - b)) attains the maximum for 4 integer priors x 9 ratios
+PASS  uniform prior: a cap of five is optimal exactly for 6 <= S/c <= 7 (ties at both ends)   [6..7]
+PASS  ties: caps 4 and 5 at S/c = 6; caps 5 and 6 at S/c = 7
+PASS  ratios 20 and 5 give caps 18 and 3: what one side should stop, the other should not
+PASS  4,096 paths: P(ever cross | null) = 147193/9765625 and | alternative = 9420352/9765625   [147193/9765625 (0.01507256), 9420352/9765625 (0.96464404)]
+PASS  Ville bound holds: null crossing probability <= 1/20   [0.0150725632]
+PASS  forged acceptance, no missing evidence, every re-ask a fresh draw: 0.0572 at once, 0.9104 after five re-asks (a model, not a measurement)   [{0: 0.05724, 1: 0.263949, 3: 0.70428, 5: 0.910388}]
+PASS  both pasted cpc_gate functions agree on all 243 proper inputs
+PASS  pasted example [True, True, None, None, False] is MU_MISSING
+PASS  DEFECT in the second pasted cpc_gate: five passes written as 1 are let through validation and REJECTED (1 == True, so `x in (True, False, None)` holds, but `x is True` does not)   [first version: ValueError; second version: REJECT]
+PASS  the same defect takes 0 for a failed attestation without complaint   [first version: ValueError; second version: REJECT]
+PASS 17 FAIL 0

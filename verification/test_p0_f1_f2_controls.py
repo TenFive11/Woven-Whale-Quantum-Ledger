@@ -14,7 +14,8 @@ without the flag and gates on the controls for the suites that are here.
 The controls, each a negative control on live processes or live signer instances:
   F1    A witness refuses an ADVANCE whose (height, seq) equals its watermark when the
         max round, the lock round or the lock value differs, and accepts an identical replay.
-        (P4 defect D2.)
+        (P4 defect D2.) On P5 also: the sequence number never goes down, whatever the height
+        (change 20), so a signer that is behind cannot get in through a height advance.
   F2    A signer decides a timeout on its own monotonic clock. Evidence that claims a time
         far in the future is refused; after the real timeout has passed, it is accepted.
         (P4 defect D1.)
@@ -26,7 +27,9 @@ What is covered:
                                            The checks are the D1 and D2 classes of
                                            test_p4_defects.py, loaded and run from here, and
                                            F1 on all four witnesses for each field below.
-  P5     run_p5_multiheight_testnet.py     F1, F2 and TLS 1.3 (changes 17 to 19 in its header).
+  P5     run_p5_multiheight_testnet.py     F1, F2 and TLS 1.3 (changes 17 to 19 in its header),
+                                           and that a witness refuses a lower sequence number
+                                           whatever the height (change 20).
 
 What is not:
   gate, repaired   run_p3_p4_gate_suite.py and run_p3_p4_repaired_suite.py are the supplied
@@ -144,6 +147,21 @@ class P5WitnessEqualSequence(P5Case):
                              (1, 7, 2, 1, "A"), f"{wit}: the watermark must be the first request's")
             later = witness_rpc(self.rig, wit, "w1", advance("w1", 1, 8, 3, 1, "A"))
             self.assertTrue(later.get("ok"), f"{wit}: the next sequence number still advances: {later}")
+
+    def test_the_sequence_number_never_goes_down_whatever_the_height(self) -> None:
+        # Change 20. A height advance names the next height and keeps the signer's sequence
+        # number. One that names a lower number comes from a signer that is behind: refused
+        # (the supplied witness compared height first and accepted it).
+        for wit in self.rig.wit_ids:
+            self.assertTrue(witness_rpc(self.rig, wit, "w3", advance("w3", 0, 9, 4, -1, "Nil")).get("ok"), wit)
+            for seq in (1, 8):
+                behind = witness_rpc(self.rig, wit, "w3", advance("w3", 1, seq, -1, -1, "Nil"))
+                self.assertEqual((behind.get("ok"), behind.get("error")), (False, "monotonic_regression"),
+                                 f"{wit}: height 1 with sequence number {seq} after (0, 9) must be refused: {behind}")
+            held = witness_rpc(self.rig, wit, "w3", {"op": "QUERY", "key_id": "w3"})
+            self.assertEqual((held["height"], held["max_seq"]), (0, 9), f"{wit}: a refused request must not move the watermark")
+            honest = witness_rpc(self.rig, wit, "w3", advance("w3", 1, 9, -1, -1, "Nil"))
+            self.assertTrue(honest.get("ok"), f"{wit}: the advance that keeps the number is accepted: {honest}")
 
 
 class P5SignerOwnedClock(P5Case):

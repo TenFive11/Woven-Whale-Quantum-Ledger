@@ -55,7 +55,7 @@ jobs:
         run: python3 -I verification/test_p5_liveness.py
       - name: P0 controls on every current signer and witness in the repo (F1, F2, TLS 1.3; live processes)
         run: python3 -I verification/test_p0_f1_f2_controls.py
-      - name: One Byzantine validator per axis, and a witness outage (real processes)
+      - name: One Byzantine validator per axis, and two witness outages (real processes)
         run: python3 -I verification/test_p5_hidden_lock.py
       - name: Campaigns C1-C4
         run: |
