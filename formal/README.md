@@ -14,10 +14,10 @@ Five directories. One spec is canonical; the others are kept for the record and 
 
 It is a TLAPS proof outline for unbounded rounds. Its own header says it was never run through `tlapm`, and that is still true here: TLAPS is not installed in this repository's environment and there are no proof logs.
 
-- 9 obligations are `OMITTED`. They include both halves of the induction: `InitImpliesCore` (the invariant holds initially) and `NextPreservesCore` (every step preserves it).
+- 7 proof obligations are `OMITTED`. They include both halves of the induction: `InitImpliesCore` (the invariant holds initially) and `NextPreservesCore` (every step preserves it).
 - What is written out is state-level only: given the invariant, the quorum barrier and Agreement follow (`StateQuorumBarrier`, `StateAgreement`), and those steps are themselves unchecked.
 
-So the file proves nothing as it stands: it is state-level product safety with no next-step proof and no machine check. Gate P2 stays open.
+So the file proves nothing as it stands: it is state-level product safety with no next-step proof and no machine check (`STATE_LEVEL_PRODUCT_SAFETY_NO_NEXT_STEP`; the file's header now carries that caveat, added here and marked as such). Gate P2 stays open.
 
 ## What is not in this repository
 
@@ -26,4 +26,4 @@ So the file proves nothing as it stands: it is state-level product safety with n
 
 ## Scope of every spec here
 
-Fixed height, fixed roster, safety only. External witnesses, disk rollback, height advance and roster changes are not modelled, and nothing here checks liveness. Regimes 1 and 2 are exhaustively checked for `MaxRound` up to 1; larger bounds are incomplete runs, listed as such in `tlc/README.md`. "No violation in N minutes" is not "safe".
+Fixed height, fixed roster, safety only. External witnesses, disk rollback, height advance and roster changes are not modelled, and nothing here checks liveness. What is exhaustively checked, per `tlc/README.md`: on the cross-check spec, Regimes 1 and 2 for `MaxRound` 0 and 1 (a reduced model, validated against that spec); on the canonical spec, 4 Warp + 4 Weft with one Byzantine validator per axis for round 0 only (`p2_4x4_1each_r0`), a 1 + 1 crash-and-resume config, and the withdrawal configs listed there. Larger bounds are incomplete runs and are listed as such. "No violation in N minutes" is not "safe".

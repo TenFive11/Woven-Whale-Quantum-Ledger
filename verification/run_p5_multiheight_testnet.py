@@ -124,14 +124,11 @@ verification/test_p0_f1_f2_controls.py (17 to 19) or the campaigns:
      2026-11-24; the likely cause of the start-up failures recorded earlier).
  16. A witness shortfall is retried. attest_advance raises WitnessShortfall (a
      SignerRejection) when fewer than the threshold attest, and the node loop then waits
-     one base timeout and tries the same step again: a Nil vote, a vote for a value, or the
-     height advance. Earlier behaviour: the two Nil-vote branches did not catch the
-     rejection and the validator process exited (seen with two of four witnesses stopped,
-     and once on a busy machine with all four running); a shortfall during the height
-     advance was treated like an unpinned successor epoch and the validator halted
-     fail-closed for good. Any other refusal of the advance still halts.
-     An attempt the witnesses did not back is marked abandoned (change 17), so it does not
-     by itself quarantine the validator at a later restart.
+     one base timeout and asks again (how: change 17). Earlier behaviour: the two Nil-vote
+     branches did not catch the rejection and the validator process exited (seen with two
+     of four witnesses stopped, and once on a busy machine with all four running); a
+     shortfall during the height advance was treated like an unpinned successor epoch and
+     the validator halted fail-closed for good. Any other refusal of the advance still halts.
  17. F1 (P4 defect D2, open in Drop B). A witness refuses an ADVANCE whose (height, seq)
      equals its watermark unless max round, lock round and lock value are all the same
      ("conflicting_equal_sequence_advance"); an identical replay is accepted and writes
@@ -139,18 +136,36 @@ verification/test_p0_f1_f2_controls.py (17 to 19) or the campaigns:
      have two different lock states attested at one sequence number.
      With that rule alone an honest validator could be refused for good: after a shortfall
      in which some witnesses recorded the attempt, a retry in another round (or with another
-     lock) reused the sequence number with a different payload. So the sequence number is
-     now the id of the durable intent behind each attestation (signer method _attest):
-     ids only grow, every attempt has its own, and a retry is never an equal-sequence
-     conflict. A shortfall marks its intent abandoned (resolved = 2): nothing was signed or
-     released for it. At restart the signer compares the newest attested intent with what
-     the witnesses hold, as before: it starts if at least three still hold its state and is
-     quarantined otherwise. An intent left unresolved by a crash still quarantines.
+     lock) reused the sequence number with a different payload. So a request the witnesses
+     did not back stays pending in the signer, exactly as sent (PendingAttempt), and the
+     signer signs nothing else until it is backed: every vote and the height advance are
+     refused with WitnessShortfall, and settle_pending sends the same request again. A
+     witness that recorded it sees a replay, no witness is ever ahead of it, and when it is
+     backed the vote is signed (or the height advanced) as first asked. The node loop does
+     this in step 3a. The sequence number is the next signed slot's, as supplied: only a
+     signature spends one, so a signer whose database is behind the witnesses stays behind
+     however often it asks.
+     Rejected on 2026-11-24, after it was pushed in 9e845e0: numbering each attempt with the
+     id of its durable intent. Failed attempts then gained numbers, and a stale copy of a
+     signer database passed the witnesses after as many shortfalls as it was behind (shown
+     with eight; the copy then signed a prevote for V where the original had signed Nil).
+     A shortfall also records its intent in unbacked_intents (the supplied intents table
+     keeps its schema): nothing was signed or released for it. If the process ends before
+     the request is backed, that intent does not by itself quarantine the validator at
+     restart; the signer compares its signed slots with what the witnesses hold, as before:
+     it starts if at least three still hold its state and is quarantined otherwise (two or
+     more witnesses that recorded the unbacked request are enough to quarantine it). An
+     intent left unresolved by a crash still quarantines.
+     Not closed, and the same in the supplied design: two live copies at the same state can
+     each sign a different prevote in one round, because a prevote changes no field a
+     witness records and the second request is a replay to it.
  18. F2 (P4 defect D1, open in Drop B). Timeouts are decided on the signer's own monotonic
      clock (constructor argument clock, time.monotonic by default). start_step_clock takes
      no time from the caller and reads that clock; clocks start only at the signer's height
      and never for a round below one already started; only the newest round can time out,
-     so starting a later round early forfeits the earlier timeouts and banks nothing.
+     so starting a later round early forfeits the earlier timeouts and banks nothing; and
+     the prevote clock of a round starts only once the validator has signed its prevote, so
+     the two timeouts of one round cannot run side by side.
      TimeoutEvidence.observed_mono_s is the caller's claim and is not used. Earlier
      behaviour: the caller supplied both the start and the observed time, so evidence
      claiming any elapsed time was signed.
@@ -959,13 +974,30 @@ CREATE TABLE IF NOT EXISTS height_commits (
 CREATE TABLE IF NOT EXISTS precommit_intents (
     intent_id INTEGER PRIMARY KEY AUTOINCREMENT,
     height INTEGER NOT NULL, round_num INTEGER NOT NULL, kind TEXT NOT NULL,
-    value TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0 CHECK (resolved IN (0, 1, 2))
+    value TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0 CHECK (resolved IN (0, 1))
+);
+CREATE TABLE IF NOT EXISTS unbacked_intents (
+    intent_id INTEGER PRIMARY KEY
 );
 CREATE TRIGGER IF NOT EXISTS no_upd_slots BEFORE UPDATE ON signed_slots BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 CREATE TRIGGER IF NOT EXISTS no_del_slots BEFORE DELETE ON signed_slots BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 CREATE TRIGGER IF NOT EXISTS no_upd_hc BEFORE UPDATE ON height_commits BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 CREATE TRIGGER IF NOT EXISTS no_del_hc BEFORE DELETE ON height_commits BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 """
+
+
+@dataclass(frozen=True)
+class PendingAttempt:
+    """Change 17. A witness request that was not backed, kept exactly as it was sent, with what
+    to do once it is: `finish` records the signature (or the new height) and returns
+    ("VOTE", vote, certificate behind a new lock or None) or ("HEIGHT", (height, epoch), None)."""
+    intent_id: int
+    height: int
+    seq: int
+    max_round: int
+    lock_round: int
+    lock_val: str
+    finish: Callable[[], Tuple[str, Any, Optional["QuorumCert"]]]
 
 
 class MultiHeightDurableSigner:
@@ -1023,6 +1055,7 @@ class MultiHeightDurableSigner:
         self.quarantined: bool = True
         self._step_started: Dict[Tuple[int, int, str], float] = {}
         self._latest_round_started: Tuple[int, int] = (-1, -1)      # (height, round) of the newest step clock
+        self._pending: Optional[PendingAttempt] = None              # change 17: the request the witnesses have yet to back
         self.committed_chain: Dict[int, Tuple[int, int, str, QuorumCert]] = {}
         self.attest_ms: List[float] = []
         self._startup_reconstruct()
@@ -1041,10 +1074,16 @@ class MultiHeightDurableSigner:
         cannot supply or backdate it. Clocks start only at the signer's height and never for a
         round below one already started, and only the newest round can time out: starting a
         later round early forfeits the timeouts of the earlier ones, so no time can be banked."""
+        if step not in ("PROPOSE", "PREVOTE"):
+            raise SignerRejection("Step clock refused: only the propose and prevote steps time out")
         if height != self.height:
             raise SignerRejection("Step clock refused: not the signer's height")
         if (height, round_num) < self._latest_round_started:
             raise SignerRejection("Step clock refused: a later round has already started")
+        if step == "PREVOTE" and self._lookup_slot(round_num, "PREVOTE") is None:
+            # The prevote step begins when this validator has prevoted. Started together with
+            # the propose step it would yield the Nil precommit after one timeout instead of two.
+            raise SignerRejection("Step clock refused: the prevote step begins with this validator's prevote")
         self._step_started.setdefault((height, round_num, step), self._clock())
         self._latest_round_started = (height, round_num)
 
@@ -1103,7 +1142,13 @@ class MultiHeightDurableSigner:
         self.locked_val, self.locked_round, self.quarantined = LOCKED_UNKNOWN, -2, True
 
     def _startup_reconstruct(self) -> None:
-        unres = self._conn.execute("SELECT COUNT(*) FROM precommit_intents WHERE resolved=0").fetchone()[0]
+        # Change 17: an intent recorded as not backed by the witnesses had nothing signed or
+        # released for it, and the process that would have repeated its request is gone; the
+        # continuity check below decides. Any other unresolved intent means a crash between
+        # asking and recording.
+        unres = self._conn.execute(
+            "SELECT COUNT(*) FROM precommit_intents WHERE resolved=0 "
+            "AND intent_id NOT IN (SELECT intent_id FROM unbacked_intents)").fetchone()[0]
         if unres > 0:
             self._quarantine()
             return
@@ -1142,10 +1187,7 @@ class MultiHeightDurableSigner:
         if seqs and seqs != list(range(1, len(seqs) + 1)):
             self._quarantine()
             return
-        # Change 17: witnesses are told the id of the intent each attestation belongs to, so
-        # the newest attested one is what they must hold (0 before the first).
-        local_seq = self._conn.execute(
-            "SELECT COALESCE(MAX(intent_id), 0) FROM precommit_intents WHERE resolved=1").fetchone()[0]
+        local_seq = seqs[-1] if seqs else 0
 
         act_rows = [r for r in all_rows if r[2] == active_h]
         local_max_r = max((r[3] for r in act_rows), default=-1)
@@ -1199,8 +1241,31 @@ class MultiHeightDurableSigner:
     def _ensure_active_member(self) -> None:
         if self.quarantined or self.locked_val is LOCKED_UNKNOWN:
             raise QuarantineHalt("Quarantined")
+        self._refuse_while_pending()
         if self.validator_id not in self.roster.all_validators:
             raise SignerRejection(f"Validator {self.validator_id} not in Epoch {self.epoch} roster")
+
+    def _refuse_while_pending(self) -> None:
+        """Change 17: while a request awaits its witnesses, no other vote or advance is begun."""
+        if self._pending is not None:
+            raise WitnessShortfall("An earlier request still awaits its witnesses: settle_pending() comes first")
+
+    def pending_attempt(self) -> Optional[Tuple[int, int, int, int, str]]:
+        """The witness request still to be backed, as (height, seq, max_round, lock_round,
+        lock_val), or None."""
+        a = self._pending
+        return None if a is None else (a.height, a.seq, a.max_round, a.lock_round, a.lock_val)
+
+    def settle_pending(self) -> Tuple[str, Any, Optional[QuorumCert]]:
+        """Change 17. Send the request the witnesses did not back once more, unchanged. When
+        they back it, record what it was for and return ("VOTE", the signed vote, the
+        certificate behind a new lock or None) or ("HEIGHT", (height, epoch), None). Raises
+        WitnessShortfall while they still do not, and SignerRejection if nothing is pending."""
+        a = self._pending
+        if a is None:
+            raise SignerRejection("No request awaits its witnesses")
+        self._attest(a)
+        return a.finish()
 
     def _lookup_slot(self, round_num: int, kind: str) -> Optional[Tuple[str, str]]:
         return self._conn.execute(
@@ -1341,6 +1406,7 @@ class MultiHeightDurableSigner:
         new_lr = round_num if update_lock else self.locked_round
         new_lv = value if update_lock else ("Nil" if self.locked_val is NIL else str(self.locked_val))
         new_mr = max(self.r_max_signed, round_num)
+        next_seq = self._conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM signed_slots").fetchone()[0]
 
         cur = self._conn.cursor()
         cur.execute("BEGIN IMMEDIATE")
@@ -1351,91 +1417,105 @@ class MultiHeightDurableSigner:
         intent_id = cur.lastrowid
         cur.execute("COMMIT")
 
+        def finish() -> Tuple[str, Any, Optional[QuorumCert]]:
+            # Runs once, after the witnesses backed the request. Nothing else was signed in
+            # between (change 17), so the state the vote was checked against still holds.
+            cur.execute("BEGIN IMMEDIATE")
+            cur.execute(
+                "INSERT INTO signed_slots "
+                "(domain, epoch, height, round_num, kind, value, body_bytes, sig_hex, proposal_json, prior_qc_json, curr_qc_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    signed.domain, signed.epoch, signed.height, round_num, kind, value, body, sig,
+                    json.dumps(prop.to_dict()) if prop else None,
+                    json.dumps(prior_qc.to_dict()) if prior_qc else None,
+                    json.dumps(curr_qc.to_dict()) if curr_qc else None,
+                ),
+            )
+            if update_lock:
+                cur.execute(
+                    "INSERT INTO lock_history (height, epoch, lock_round, lock_val, qc_json) VALUES (?, ?, ?, ?, ?)",
+                    (signed.height, signed.epoch, round_num, value, json.dumps(curr_qc.to_dict())),
+                )
+            cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
+            cur.execute("COMMIT")
+
+            self.r_max_signed = new_mr
+            if update_lock:
+                self.locked_val, self.locked_round = value, round_num
+            return "VOTE", signed, (curr_qc if update_lock else None)
+
         t_attest = time.monotonic()
-        self._attest(intent_id, self.height, new_mr, new_lr, new_lv)
+        self._attest(PendingAttempt(intent_id, self.height, next_seq, new_mr, new_lr, new_lv, finish))
         self.attest_ms.append(round((time.monotonic() - t_attest) * 1000.0, 1))
         del self.attest_ms[:-200]
+        return finish()[1]
 
-        cur.execute("BEGIN IMMEDIATE")
-        cur.execute(
-            "INSERT INTO signed_slots "
-            "(domain, epoch, height, round_num, kind, value, body_bytes, sig_hex, proposal_json, prior_qc_json, curr_qc_json) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                self.roster.domain, self.epoch, self.height, round_num, kind, value, body, sig,
-                json.dumps(prop.to_dict()) if prop else None,
-                json.dumps(prior_qc.to_dict()) if prior_qc else None,
-                json.dumps(curr_qc.to_dict()) if curr_qc else None,
-            ),
-        )
-        if update_lock:
-            cur.execute(
-                "INSERT INTO lock_history (height, epoch, lock_round, lock_val, qc_json) VALUES (?, ?, ?, ?, ?)",
-                (self.height, self.epoch, round_num, value, json.dumps(curr_qc.to_dict())),
-            )
-        cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
-        cur.execute("COMMIT")
-
-        self.r_max_signed = new_mr
-        if update_lock:
-            self.locked_val, self.locked_round = value, round_num
-        return signed
-
-    def _attest(self, intent_id: int, height: int, mr: int, lr: int, lv: str) -> None:
-        """Change 17. Ask the witnesses to advance this validator's watermark, under the id of
-        the durable intent as its sequence number. Intent ids only grow and are never reused,
-        so every attempt has a sequence number of its own: a retry after a shortfall can never
-        be an equal-sequence conflict, whatever changed in between (the round, the lock).
-        A shortfall abandons the intent: nothing was signed or released for it, and the next
-        attestation the witnesses accept supersedes whatever some of them recorded. Any other
-        failure leaves the intent unresolved, which quarantines the signer at restart."""
+    def _attest(self, attempt: PendingAttempt) -> None:
+        """Changes 16 and 17. Ask the witnesses to advance this validator's watermark. The
+        sequence number is the next signed slot's, as before change 17: a number is spent only
+        by a signature, so a signer whose database is behind the witnesses (a stale copy, a
+        restored backup) is behind in every request it can ever make.
+        A shortfall leaves the request pending and records its intent as not backed. Nothing
+        was signed or released for it. The same request, unchanged, is all the signer sends
+        until the witnesses back it (settle_pending), so a witness that already recorded it
+        sees a replay, never a second request under the same sequence number (F1), and no
+        witness is ever ahead of the request being repeated. Any other failure leaves the
+        intent unresolved, which quarantines the signer at restart."""
         try:
-            self.fence.attest_advance(self.validator_id, height, intent_id, mr, lr, lv)
+            self.fence.attest_advance(self.validator_id, attempt.height, attempt.seq,
+                                      attempt.max_round, attempt.lock_round, attempt.lock_val)
         except WitnessShortfall:
-            self._conn.execute("UPDATE precommit_intents SET resolved=2 WHERE intent_id=? AND resolved=0", (intent_id,))
+            self._conn.execute("INSERT OR IGNORE INTO unbacked_intents (intent_id) VALUES (?)", (attempt.intent_id,))
+            self._pending = attempt
             raise
+        self._pending = None
 
     def advance_height(self, round_num: int, value: str, commit_qc: QuorumCert) -> Tuple[int, int]:
         """Exact runtime enforcement of MAdvanceHeight from WovenP2_MultiHeightEpoch.tla."""
         if self.quarantined or self.locked_val is LOCKED_UNKNOWN:
             raise QuarantineHalt("Quarantined")
+        self._refuse_while_pending()
         self.verify_qc_for_roster(self.roster, commit_qc, self.height, round_num, "PRECOMMIT", value)
         next_e = next_epoch_from_value(value, self.epoch)
         if next_e not in self.pinned_rosters:
             raise SignerRejection(f"Fail-closed: unpinned successor epoch {next_e} refused at height {self.height}")
 
-        next_h = self.height + 1
+        old_h, old_e, next_h = self.height, self.epoch, self.height + 1
+        cur_seq = self._conn.execute("SELECT COALESCE(MAX(seq), 0) FROM signed_slots").fetchone()[0]
 
         cur = self._conn.cursor()
         cur.execute("BEGIN IMMEDIATE")
         cur.execute(
             "INSERT INTO precommit_intents (height, round_num, kind, value, resolved) VALUES (?, ?, 'HEIGHT_ADVANCE', ?, 0)",
-            (self.height, round_num, f"{value}:{next_e}"),
+            (old_h, round_num, f"{value}:{next_e}"),
         )
         intent_id = cur.lastrowid
         cur.execute("COMMIT")
 
-        # Advance witness watermark strictly to (h+1, this intent, -1, -1, "Nil")
-        self._attest(intent_id, next_h, -1, -1, "Nil")
+        def finish() -> Tuple[str, Any, Optional[QuorumCert]]:
+            cur.execute("BEGIN IMMEDIATE")
+            cur.execute(
+                "INSERT INTO height_commits (height, epoch, round_num, value, next_epoch, commit_qc_json) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (old_h, old_e, round_num, value, next_e, json.dumps(commit_qc.to_dict())),
+            )
+            cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
+            cur.execute("COMMIT")
 
-        cur.execute("BEGIN IMMEDIATE")
-        cur.execute(
-            "INSERT INTO height_commits (height, epoch, round_num, value, next_epoch, commit_qc_json) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (self.height, self.epoch, round_num, value, next_e, json.dumps(commit_qc.to_dict())),
-        )
-        cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
-        cur.execute("COMMIT")
+            self.committed_chain[old_h] = (old_e, round_num, value, commit_qc)
+            self.height = next_h
+            self.epoch = next_e
+            self.roster = self.pinned_rosters[next_e]
+            self.locked_val = NIL
+            self.locked_round = -1
+            self.r_max_signed = -1
+            self.min_new_signing_round = 0
+            return "HEIGHT", (self.height, self.epoch), None
 
-        self.committed_chain[self.height] = (self.epoch, round_num, value, commit_qc)
-        self.height = next_h
-        self.epoch = next_e
-        self.roster = self.pinned_rosters[next_e]
-        self.locked_val = NIL
-        self.locked_round = -1
-        self.r_max_signed = -1
-        self.min_new_signing_round = 0
-        return self.height, self.epoch
+        # Advance witness watermark strictly to (h+1, cur_seq, -1, -1, "Nil")
+        self._attest(PendingAttempt(intent_id, next_h, cur_seq, -1, -1, "Nil", finish))
+        return finish()[1]
 
 
 # =============================================================================
@@ -1605,9 +1685,32 @@ def run_validator_node(cfg_path: str) -> int:
 
     cur_round = max(0, signer.min_new_signing_round)
     step = "PROPOSE"
-    sign_retry_at = 0.0      # change 16: after a witness shortfall, no vote is attempted before this time
-    advance_retry_at = 0.0   # the same for the height advance
+    sign_retry_at = 0.0      # change 16: after a witness shortfall, nothing is signed before this time
+    pending_cause = ""       # what the request awaiting its witnesses is counted as once it is backed
     height_start_s = time.monotonic()
+
+    def shortfall(what: str, exc: Exception, cause: str = "") -> None:
+        """Change 16: too few witnesses answered and nothing was signed. The signer keeps the
+        request (change 17); step 3a repeats it after one base timeout."""
+        nonlocal sign_retry_at, pending_cause
+        metrics["last_reject"] = f"{what}: {exc}"
+        metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
+        sign_retry_at = time.monotonic() + timeout_s
+        if cause:
+            pending_cause = cause
+
+    def entered_next_height(old_h: int, old_ep: int) -> None:
+        """The signer has advanced past old_h: start round 0 of the new height."""
+        nonlocal cur_round, step, height_start_s
+        lock_certs.pop((old_ep, old_h), None)
+        metrics["commit_latencies_ms"].append(round((time.monotonic() - height_start_s) * 1000.0, 2))
+        cur_round = 0
+        step = "PROPOSE"
+        height_start_s = time.monotonic()
+        signer.start_step_clock(signer.height, cur_round, "PROPOSE")
+        write_status()
+        sys.stdout.write(f"HEIGHT_COMMITTED {old_h}\n")
+        sys.stdout.flush()
     last_rebcast_s = 0.0
     rebcast_tick = 0
     signer.start_step_clock(signer.height, cur_round, "PROPOSE")
@@ -1702,8 +1805,47 @@ def run_validator_node(cfg_path: str) -> int:
                     signer.start_step_clock(h, cur_round, "PROPOSE")
                     metrics["round_skips"] += 1
 
+            # 3a. Change 17: a request the witnesses did not back is repeated unchanged, and nothing
+            # else is signed until they back it. Once they do, the vote (or the new height) is
+            # taken up exactly as if the first call had returned it.
+            if signer.pending_attempt() is not None and not metrics["fail_closed_halted"]:
+                if time.monotonic() >= sign_retry_at:
+                    try:
+                        what, settled, lock_qc = signer.settle_pending()
+                    except WitnessShortfall as exc:
+                        shortfall(f"h={h} r={cur_round} repeat", exc)
+                    else:
+                        metrics["repeats_backed"] = metrics.get("repeats_backed", 0) + 1
+                        if what == "HEIGHT":
+                            entered_next_height(h, ep)
+                        else:
+                            sent_votes[(settled.epoch, settled.height, settled.round_num, settled.kind)] = settled
+                            vote_msg: Dict[str, Any] = {"type": "VOTE", "payload": settled.to_dict()}
+                            if lock_qc is not None:
+                                learn_lock_cert(lock_qc)
+                                vote_msg["lock_cert"] = lock_qc.to_dict()
+                            bcast(vote_msg)
+                            if pending_cause == "timeout":
+                                metrics["timeouts"] += 1
+                            elif pending_cause == "nil_on_reject":
+                                metrics["nil_on_reject"] = metrics.get("nil_on_reject", 0) + 1
+                            # A round skip may have moved this node on; the vote is then only sent.
+                            if (settled.epoch, settled.height, settled.round_num) == (ep, h, cur_round):
+                                if settled.kind == "PREVOTE" and step == "PROPOSE":
+                                    step = "PREVOTE"
+                                    signer.start_step_clock(h, cur_round, "PREVOTE")
+                                elif settled.kind == "PRECOMMIT" and step == "PREVOTE":
+                                    if settled.value == "Nil":
+                                        cur_round += 1
+                                        step = "PROPOSE"
+                                        signer.start_step_clock(h, cur_round, "PROPOSE")
+                                    else:
+                                        step = "PRECOMMIT"
+                        pending_cause = ""
+                        continue
+
             # 3. Check certified commit (from local precommit QC OR peer COMMIT_CERT) for current height
-            if h < target_heights and not metrics["fail_closed_halted"] and time.monotonic() >= advance_retry_at:
+            if h < target_heights and not metrics["fail_closed_halted"] and signer.pending_attempt() is None:
                 matched_commit: Optional[Tuple[int, str, QuorumCert]] = None
                 if h in commit_certs and commit_certs[h][0] == ep:
                     _, c_rn, c_val, c_qc = commit_certs[h]
@@ -1721,32 +1863,23 @@ def run_validator_node(cfg_path: str) -> int:
                     bcast({"type": "COMMIT_CERT", "payload": c_qc.to_dict()})
                     try:
                         signer.advance_height(c_rn, c_val, c_qc)
-                        lock_certs.pop((ep, h), None)
-                        metrics["commit_latencies_ms"].append(round((time.monotonic() - height_start_s) * 1000.0, 2))
-                        cur_round = 0
-                        step = "PROPOSE"
-                        height_start_s = time.monotonic()
-                        signer.start_step_clock(signer.height, cur_round, "PROPOSE")
-                        write_status()
-                        sys.stdout.write(f"HEIGHT_COMMITTED {h}\n")
-                        sys.stdout.flush()
-                        continue
                     except WitnessShortfall as exc:
                         # Change 16: the certificate is valid but too few witnesses attested the
-                        # advance. Keep the certificate and try again; this is not a reason to halt.
-                        metrics["last_reject"] = f"h={h} advance: {exc}"
-                        metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
-                        advance_retry_at = time.monotonic() + timeout_s
+                        # advance. This is not a reason to halt: step 3a repeats the request.
+                        shortfall(f"h={h} advance", exc)
                     except SignerRejection:
                         metrics["fail_closed_halted"] = True
                         write_status()
                         sys.stdout.write(f"FAIL_CLOSED_HALT {h}\n")
                         sys.stdout.flush()
                         continue
+                    else:
+                        entered_next_height(h, ep)
+                        continue
 
             # 4. Normal honest step progression at (h, cur_round)
             if (h < target_heights and not metrics["fail_closed_halted"] and is_member and not byzantine_equivocate
-                    and time.monotonic() >= sign_retry_at):
+                    and signer.pending_attempt() is None):
                 now = time.monotonic()
                 if step == "PROPOSE":
                     prop = proposals.get((ep, h, cur_round))
@@ -1755,10 +1888,8 @@ def run_validator_node(cfg_path: str) -> int:
                         try:
                             v_pv = signer.sign_prevote_value(cur_round, prop)
                         except WitnessShortfall as exc:
-                            # Change 16: nothing can be signed until the witnesses answer; try again shortly.
-                            metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE: {exc}"
-                            metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
-                            sign_retry_at = now + timeout_s
+                            # Change 16: nothing can be signed until the witnesses answer.
+                            shortfall(f"h={h} r={cur_round} PROPOSE", exc)
                         except SignerRejection as exc:
                             metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE: {exc}"
                             try:
@@ -1767,9 +1898,7 @@ def run_validator_node(cfg_path: str) -> int:
                                 v_pv = signer.sign_prevote_nil_rejected(cur_round, prop)
                                 metrics["nil_on_reject"] = metrics.get("nil_on_reject", 0) + 1
                             except WitnessShortfall as exc2:
-                                metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE: {exc2}"
-                                metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
-                                sign_retry_at = now + timeout_s
+                                shortfall(f"h={h} r={cur_round} PROPOSE", exc2, "nil_on_reject")
                             except SignerRejection:
                                 v_pv = None      # not a lock refusal: try again next tick
                         if v_pv is not None:
@@ -1781,10 +1910,8 @@ def run_validator_node(cfg_path: str) -> int:
                         try:
                             v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
                         except WitnessShortfall as exc:
-                            # Change 16: too few witnesses answered. Stay in this step and try again.
-                            metrics["last_reject"] = f"h={h} r={cur_round} PROPOSE timeout: {exc}"
-                            metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
-                            sign_retry_at = now + timeout_s
+                            # Change 16: too few witnesses answered. Stay in this step.
+                            shortfall(f"h={h} r={cur_round} PROPOSE timeout", exc, "timeout")
                         else:
                             sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
                             bcast({"type": "VOTE", "payload": v_pv.to_dict()})
@@ -1805,19 +1932,16 @@ def run_validator_node(cfg_path: str) -> int:
                             learn_lock_cert(qc_pv)
                             bcast({"type": "VOTE", "payload": v_pc.to_dict(), "lock_cert": qc_pv.to_dict()})
                             step = "PRECOMMIT"
+                        except WitnessShortfall as exc:                    # change 16
+                            shortfall(f"h={h} r={cur_round} PREVOTE", exc)
                         except SignerRejection as exc:
                             metrics["last_reject"] = f"h={h} r={cur_round} PREVOTE: {exc}"
-                            if isinstance(exc, WitnessShortfall):          # change 16
-                                metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
-                                sign_retry_at = now + timeout_s
                     elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(timeout_s, cur_round):
                         try:
                             v_pc = signer.sign_precommit_nil(cur_round, TimeoutEvidence(cur_round, "PREVOTE", now))
                         except WitnessShortfall as exc:
                             # Change 16, as for the Nil prevote above.
-                            metrics["last_reject"] = f"h={h} r={cur_round} PREVOTE timeout: {exc}"
-                            metrics["sign_retries"] = metrics.get("sign_retries", 0) + 1
-                            sign_retry_at = now + timeout_s
+                            shortfall(f"h={h} r={cur_round} PREVOTE timeout", exc, "timeout")
                         else:
                             sent_votes[(ep, h, cur_round, "PRECOMMIT")] = v_pc
                             bcast({"type": "VOTE", "payload": v_pc.to_dict()})

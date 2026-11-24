@@ -1,7 +1,15 @@
 #!/usr/bin/env python3
-"""P0 controls against every signer and witness implementation in this repository.
+"""P0 controls against every current signer and witness implementation in this repository.
 
 Run:   python3 -I verification/test_p0_f1_f2_controls.py        (needs openssl; about 20 s)
+       python3 -I verification/test_p0_f1_f2_controls.py --require-all-four
+
+Exit codes: 0 when every control passes; 1 when one fails; with --require-all-four, 3 when
+the controls pass but the four suites a P0 closure names are not all here with controls. The
+run always writes woven_p0_f1_f2_controls_results.json to the current directory, with one
+status per suite (PASS, FAIL, NO_CONTROLS or NOT_ON_DISK) and all_four_closed. Today that is
+false: two of the four are not in this repository, so the flag makes the run exit 3. CI runs
+without the flag and gates on the controls for the suites that are here.
 
 The controls, each a negative control on live processes or live signer instances:
   F1    A witness refuses an ADVANCE whose (height, seq) equals its watermark when the
@@ -16,7 +24,8 @@ What is covered:
   rev3   run_p3_p4_rev3_suite.py           F1 and F2. Its transport is plain loopback TCP with
                                            signed requests, so there is no TLS to test.
                                            The checks are the D1 and D2 classes of
-                                           test_p4_defects.py, loaded and run from here.
+                                           test_p4_defects.py, loaded and run from here, and
+                                           F1 on all four witnesses for each field below.
   P5     run_p5_multiheight_testnet.py     F1, F2 and TLS 1.3 (changes 17 to 19 in its header).
 
 What is not:
@@ -44,7 +53,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -56,7 +65,11 @@ WEFT = ("e1", "e2", "e3", "e4")
 VIDS = WARP + WEFT
 ROSTER = p5.Roster("woven.p0", 1, WARP, WEFT)
 
+rev3 = rev3_checks.m
 SUITES_WITH_CONTROLS = {"run_p3_p4_rev3_suite.py": "F1, F2", "run_p5_multiheight_testnet.py": "F1, F2, TLS 1.3"}
+# The four suites a P0 closure names. The last two were never supplied to this repository.
+FOUR_SUITES = {"rev3": "run_p3_p4_rev3_suite.py", "p5": "run_p5_multiheight_testnet.py",
+               "sigkill_mtls": "run_p3_p4_sigkill_mtls_suite.py", "multiheight_hsm": "run_p3_p4_multiheight_hsm_suite.py"}
 SUITES_SUPERSEDED = {"run_p3_p4_gate_suite.py", "run_p3_p4_repaired_suite.py"}        # verbatim, not claimed
 SUITES_WITHOUT_SIGNER_OR_WITNESS = {"run_woven_v56_verification.py"}                   # telemetry benchmark
 
@@ -156,6 +169,18 @@ class P5SignerOwnedClock(P5Case):
             time.sleep(max(0.0, 0.25 - (time.monotonic() - started)) + 0.02)
             vote = signer.sign_prevote_nil(0, p5.TimeoutEvidence(0, "PROPOSE", 0.0))     # the claimed time is not used
             self.assertEqual((vote.round_num, vote.kind, vote.value), (0, "PREVOTE", "Nil"))
+            # The same for the Nil precommit, whose clock is the prevote step's.
+            try:
+                signer.start_step_clock(0, 0, "PREVOTE")
+            except TypeError:
+                signer.start_step_clock(0, 0, "PREVOTE", time.monotonic())
+            started = time.monotonic()
+            with self.assertRaises(p5.SignerRejection, msg="a Nil precommit was signed on evidence claiming a million seconds"):
+                signer.sign_precommit_nil(0, p5.TimeoutEvidence(0, "PREVOTE", started + 1_000_000.0))
+            self.assertIsNone(signer._lookup_slot(0, "PRECOMMIT"))
+            time.sleep(max(0.0, 0.25 - (time.monotonic() - started)) + 0.02)
+            vote = signer.sign_precommit_nil(0, p5.TimeoutEvidence(0, "PREVOTE", 0.0))
+            self.assertEqual((vote.round_num, vote.kind, vote.value), (0, "PRECOMMIT", "Nil"))
         finally:
             signer.close()
 
@@ -187,24 +212,87 @@ class P5Tls13(P5Case):
             handshake(port, client_context(self.rig, "w2", ssl.TLSVersion.TLSv1_2))
 
 
+class Rev3WitnessEqualSequence(rev3_checks.ClusterCase):
+    """F1 on the four live rev 3 witness daemons, for each field (test_p4_defects.py varies the
+    lock value on one witness)."""
+
+    def request(self, h: int, seq: int, mr: int, lr: int, lv: str) -> Dict[str, Any]:
+        payload = {"op": "ADVANCE", "key_id": "w1", "height": h, "seq": seq, "max_round": mr, "lock_round": lr,
+                   "lock_val": lv, "domain": rev3_checks.ROSTER.domain, "epoch": rev3_checks.ROSTER.epoch}
+        payload["auth_sig"] = rev3_checks.KR.sign_hex("w1", rev3.advance_request_body(payload))
+        return payload
+
+    def test_conflicting_equal_sequence_is_refused_and_a_replay_accepted(self) -> None:
+        self.assertEqual(len(self.cl.ports), 4)
+        for wit, port in sorted(self.cl.ports.items()):
+            first = rev3_checks.rpc(port, self.request(1, 7, 2, 1, "A"))
+            self.assertTrue(first.get("ok"), (wit, first))
+            for name, payload in (("max_round", self.request(1, 7, 3, 1, "A")),
+                                  ("lock_round", self.request(1, 7, 2, 2, "A")),
+                                  ("lock_val", self.request(1, 7, 2, 1, "B"))):
+                answer = rev3_checks.rpc(port, payload)
+                self.assertEqual((answer.get("ok"), answer.get("error")), (False, "equivocation"),
+                                 f"{wit}: an equal (height, seq) with another {name} must be refused: {answer}")
+            self.assertTrue(rev3_checks.rpc(port, self.request(1, 7, 2, 1, "A")).get("ok"), f"{wit}: identical replay")
+
+
 class Scope(unittest.TestCase):
+    def test_the_rev3_checks_loaded_from_test_p4_defects_still_exist(self) -> None:
+        for case, names in ((rev3_checks.D1SignerOwnedClock, ("test_caller_cannot_claim_a_timeout",
+                                                               "test_starting_a_later_round_early_banks_no_time")),
+                            (rev3_checks.D2WitnessEquivocation, ("test_same_seq_conflicting_lock_rejected_identical_retry_accepted",))):
+            for name in names:
+                self.assertTrue(callable(getattr(case, name, None)), f"{case.__name__}.{name} is gone: rev 3 would lose a control")
+
     def test_every_suite_in_the_repository_is_accounted_for(self) -> None:
         present = {p.name for p in HERE.glob("run_*.py")}
         listed = set(SUITES_WITH_CONTROLS) | SUITES_SUPERSEDED | SUITES_WITHOUT_SIGNER_OR_WITNESS
         self.assertEqual(present, listed, "a suite was added or removed: give it controls here, or list why it has none")
-        print("\n[scope] controls run on: " + "; ".join(f"{k} ({v})" for k, v in sorted(SUITES_WITH_CONTROLS.items()))
-              + "\n[scope] superseded, verbatim, not claimed: " + ", ".join(sorted(SUITES_SUPERSEDED))
-              + "\n[scope] not in this repository, not tested: P3/P4 SIGKILL/pinned-mTLS suite, P3/P4 multi-height/HSM suite",
-              file=sys.stderr)
+
+
+P5_CASES = (P5WitnessEqualSequence, P5SignerOwnedClock, P5Tls13)
+REV3_CASES = (rev3_checks.D1SignerOwnedClock, rev3_checks.D2WitnessEquivocation, Rev3WitnessEqualSequence)   # F2, F1, F1
 
 
 def load_tests(loader: unittest.TestLoader, _standard: unittest.TestSuite, _pattern: Optional[str]) -> unittest.TestSuite:
     suite = unittest.TestSuite()
-    for case in (P5WitnessEqualSequence, P5SignerOwnedClock, P5Tls13, Scope,
-                 rev3_checks.D1SignerOwnedClock, rev3_checks.D2WitnessEquivocation):     # rev3: F2, then F1
+    for case in P5_CASES + (Scope,) + REV3_CASES:
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
 
 
+def suite_status(result: unittest.TestResult) -> Dict[str, str]:
+    """One status per suite a P0 closure names: PASS or FAIL where it is here with controls,
+    NO_CONTROLS where it is here without them, NOT_ON_DISK where it is not here."""
+    failed = {type(test).__name__ for test, _trace in list(result.failures) + list(result.errors)}
+    cases = {"rev3": REV3_CASES, "p5": P5_CASES}
+    status: Dict[str, str] = {}
+    for name, filename in FOUR_SUITES.items():
+        if not (HERE / filename).exists():
+            status[name] = "NOT_ON_DISK"
+        elif name not in cases:
+            status[name] = "NO_CONTROLS"
+        else:
+            status[name] = "FAIL" if failed & {c.__name__ for c in cases[name]} else "PASS"
+    return status
+
+
+def main(argv: List[str]) -> int:
+    require_all_four = "--require-all-four" in argv
+    program = unittest.main(argv=[a for a in argv if a != "--require-all-four"], verbosity=2, exit=False)
+    passed = program.result.wasSuccessful()
+    status = suite_status(program.result)
+    all_four_closed = passed and all(v == "PASS" for v in status.values())
+    report = {"suite": "WOVEN_P0_F1_F2_TLS13_CONTROLS", "tests_run": program.result.testsRun, "controls_passed": passed,
+              "suites": status, "all_four_closed": all_four_closed,
+              "superseded_not_claimed": sorted(SUITES_SUPERSEDED), "disposition": "RESEARCH_GO_PRODUCTION_NO_GO"}
+    Path("woven_p0_f1_f2_controls_results.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"[scope] {json.dumps(status, sort_keys=True)} all_four_closed={str(all_four_closed).lower()}; superseded, verbatim, "
+          f"not claimed: {', '.join(sorted(SUITES_SUPERSEDED))}", file=sys.stderr)
+    if not passed:
+        return 1
+    return 3 if require_all_four and not all_four_closed else 0
+
+
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    sys.exit(main(sys.argv))

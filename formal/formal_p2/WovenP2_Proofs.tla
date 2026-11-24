@@ -4,6 +4,15 @@
  * STATUS: NOT YET EXECUTED WITH tlapm. Leaves marked OMITTED require local
  *         TLAPS discharge; Gate P2 remains OPEN until tlapm reports 0 failures
  *         with 0 OMITTED obligations.
+ *
+ * SCOPE CAVEAT (added in this repository on 2026-11-24; not part of the supplied
+ * file): STATE_LEVEL_PRODUCT_SAFETY_NO_NEXT_STEP. What is written out below is
+ * state-level only: given CoreInductiveInv, the quorum barrier and Agreement
+ * follow. Both halves of the induction, InitImpliesCore and NextPreservesCore,
+ * are OMITTED (7 OMITTED obligations in all), and nothing here has been run
+ * through tlapm. This file establishes no theorem. This directory is
+ * superseded: the canonical spec is ../formal_p2_corrected/WovenP2_Core.tla
+ * (see ../README.md).
  *)
 EXTENDS WovenP2_Core, NaturalsInduction, TLAPS
 
