@@ -19,7 +19,8 @@ Multi-host WAN P5 + tc netem + paired CometBFT + G2 physical isolation remain OP
 Disposition: RESEARCH_GO / PRODUCTION_NO_GO.
 
 Changes from the supplied Drop B (SHA-256 fd2cf7f5...), each covered by
-verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 16) or the campaigns:
+verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 16),
+verification/test_p0_f1_f2_controls.py (17 to 19) or the campaigns:
   1. Round skip on a weak certificate: a node jumps to the highest round r' > r in
      which current-roster votes include more than fW Warp or more than fE Weft
      signers, i.e. at least one honest validator (skip_target_round).
@@ -129,9 +130,33 @@ verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 16) 
      and once on a busy machine with all four running); a shortfall during the height
      advance was treated like an unpinned successor epoch and the validator halted
      fail-closed for good. Any other refusal of the advance still halts.
-     Not changed: an attempt the witnesses did not back leaves an unresolved intent in the
-     signer's database, so a validator that has ridden out a shortfall is quarantined if it
-     is restarted later (the signer's rule for any unresolved intent).
+     An attempt the witnesses did not back is marked abandoned (change 17), so it does not
+     by itself quarantine the validator at a later restart.
+ 17. F1 (P4 defect D2, open in Drop B). A witness refuses an ADVANCE whose (height, seq)
+     equals its watermark unless max round, lock round and lock value are all the same
+     ("conflicting_equal_sequence_advance"); an identical replay is accepted and writes
+     nothing. Earlier behaviour: the newer request replaced the watermark, so one key could
+     have two different lock states attested at one sequence number.
+     With that rule alone an honest validator could be refused for good: after a shortfall
+     in which some witnesses recorded the attempt, a retry in another round (or with another
+     lock) reused the sequence number with a different payload. So the sequence number is
+     now the id of the durable intent behind each attestation (signer method _attest):
+     ids only grow, every attempt has its own, and a retry is never an equal-sequence
+     conflict. A shortfall marks its intent abandoned (resolved = 2): nothing was signed or
+     released for it. At restart the signer compares the newest attested intent with what
+     the witnesses hold, as before: it starts if at least three still hold its state and is
+     quarantined otherwise. An intent left unresolved by a crash still quarantines.
+ 18. F2 (P4 defect D1, open in Drop B). Timeouts are decided on the signer's own monotonic
+     clock (constructor argument clock, time.monotonic by default). start_step_clock takes
+     no time from the caller and reads that clock; clocks start only at the signer's height
+     and never for a round below one already started; only the newest round can time out,
+     so starting a later round early forfeits the earlier timeouts and banks nothing.
+     TimeoutEvidence.observed_mono_s is the caller's claim and is not used. Earlier
+     behaviour: the caller supplied both the start and the observed time, so evidence
+     claiming any elapsed time was signed.
+ 19. Every TLS context (witness server and client, validator server and client) has a
+     TLS 1.3 minimum. Earlier behaviour: TLS 1.2, although the description above said 1.3;
+     a TLS 1.2-only client completed a handshake with a witness and with a validator.
 """
 
 from __future__ import annotations
@@ -157,7 +182,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 
 # =============================================================================
@@ -701,10 +726,16 @@ def witness_store_advance(
         cur = conn.cursor()
         cur.execute("BEGIN IMMEDIATE")
         try:
-            row = cur.execute("SELECT height, max_seq FROM watermarks WHERE key_id=?", (kid,)).fetchone()
+            row = cur.execute(
+                "SELECT height, max_seq, max_round, lock_round, lock_val FROM watermarks WHERE key_id=?", (kid,)
+            ).fetchone()
             if row is not None and (h, seq) < (row[0], row[1]):
                 cur.execute("ROLLBACK")
                 return "monotonic_regression"
+            if row is not None and (h, seq) == (row[0], row[1]):
+                # Change 17 (F1): an equal (height, seq) is a replay only if nothing else differs.
+                cur.execute("ROLLBACK")
+                return None if (mr, lr, lv) == (row[2], row[3], row[4]) else "conflicting_equal_sequence_advance"
             cur.execute(
                 "INSERT OR REPLACE INTO watermarks "
                 "(key_id, height, max_seq, max_round, lock_round, lock_val) "
@@ -728,7 +759,7 @@ def run_witness_daemon(cfg_path: str) -> None:
     conn.executescript(WITNESS_SCHEMA)
 
     srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
     srv_ctx.load_cert_chain(certfile=cfg["srv_crt"], keyfile=cfg["srv_key"])
     srv_ctx.load_verify_locations(cafile=cfg["ca_crt"])
     srv_ctx.verify_mode = ssl.CERT_REQUIRED
@@ -836,7 +867,7 @@ class PinnedMTLSWitnessClient:
         self.endpoints = endpoints
         self.threshold = threshold
         self._ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        self._ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        self._ctx.minimum_version = ssl.TLSVersion.TLSv1_3
         self._ctx.load_verify_locations(cafile=str(ca_crt))
         self._ctx.load_cert_chain(certfile=str(client_crt), keyfile=str(client_key))
         self._ctx.check_hostname = False
@@ -928,7 +959,7 @@ CREATE TABLE IF NOT EXISTS height_commits (
 CREATE TABLE IF NOT EXISTS precommit_intents (
     intent_id INTEGER PRIMARY KEY AUTOINCREMENT,
     height INTEGER NOT NULL, round_num INTEGER NOT NULL, kind TEXT NOT NULL,
-    value TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0 CHECK (resolved IN (0, 1))
+    value TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0 CHECK (resolved IN (0, 1, 2))
 );
 CREATE TRIGGER IF NOT EXISTS no_upd_slots BEFORE UPDATE ON signed_slots BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 CREATE TRIGGER IF NOT EXISTS no_del_slots BEFORE DELETE ON signed_slots BEGIN SELECT RAISE(ABORT, 'append-only'); END;
@@ -955,6 +986,7 @@ class MultiHeightDurableSigner:
         fence: PinnedMTLSWitnessClient,
         unlock_enabled: bool = True,
         timeout_duration_s: float = 0.30,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         if genesis_epoch not in pinned_rosters:
             raise SignerRejection("GenesisEpoch not in PinnedPolicy")
@@ -966,6 +998,7 @@ class MultiHeightDurableSigner:
         self.fence = fence
         self.unlock_enabled = unlock_enabled
         self.timeout_duration_s = timeout_duration_s
+        self._clock = clock                       # change 18 (F2): the only clock timeouts are decided on
 
         self._lockfile = db_path.with_suffix(".lock")
         self._lock_fd = open(self._lockfile, "a+")
@@ -989,6 +1022,7 @@ class MultiHeightDurableSigner:
         self.min_new_signing_round: int = 0
         self.quarantined: bool = True
         self._step_started: Dict[Tuple[int, int, str], float] = {}
+        self._latest_round_started: Tuple[int, int] = (-1, -1)      # (height, round) of the newest step clock
         self.committed_chain: Dict[int, Tuple[int, int, str, QuorumCert]] = {}
         self.attest_ms: List[float] = []
         self._startup_reconstruct()
@@ -1002,14 +1036,27 @@ class MultiHeightDurableSigner:
             finally:
                 self._lock_fd.close()
 
-    def start_step_clock(self, height: int, round_num: int, step: str, now_s: float) -> None:
-        self._step_started.setdefault((height, round_num, step), now_s)
+    def start_step_clock(self, height: int, round_num: int, step: str) -> None:
+        """Change 18 (F2). The start of a step is read from the signer's own clock; the caller
+        cannot supply or backdate it. Clocks start only at the signer's height and never for a
+        round below one already started, and only the newest round can time out: starting a
+        later round early forfeits the timeouts of the earlier ones, so no time can be banked."""
+        if height != self.height:
+            raise SignerRejection("Step clock refused: not the signer's height")
+        if (height, round_num) < self._latest_round_started:
+            raise SignerRejection("Step clock refused: a later round has already started")
+        self._step_started.setdefault((height, round_num, step), self._clock())
+        self._latest_round_started = (height, round_num)
 
     def _verify_timeout(self, ev: TimeoutEvidence, exp_r: int, exp_step: str) -> None:
         key = (self.height, exp_r, exp_step)
         if ev.round_num != exp_r or ev.step != exp_step or key not in self._step_started:
             raise SignerRejection("TimeoutEvidence mismatch or clock not started")
-        if ev.observed_mono_s - self._step_started[key] < round_timeout(self.timeout_duration_s, exp_r):
+        if (self.height, exp_r) != self._latest_round_started:
+            raise SignerRejection("Timeout refused: a later round has already started")
+        # Change 18 (F2): elapsed time comes from the signer's clock. ev.observed_mono_s is the
+        # caller's claim and is not used. Compare with the deadline, not a difference of floats.
+        if self._clock() < self._step_started[key] + round_timeout(self.timeout_duration_s, exp_r):
             raise SignerRejection("Timeout duration not elapsed")
 
     def verify_qc_for_roster(
@@ -1095,7 +1142,10 @@ class MultiHeightDurableSigner:
         if seqs and seqs != list(range(1, len(seqs) + 1)):
             self._quarantine()
             return
-        local_seq = seqs[-1] if seqs else 0
+        # Change 17: witnesses are told the id of the intent each attestation belongs to, so
+        # the newest attested one is what they must hold (0 before the first).
+        local_seq = self._conn.execute(
+            "SELECT COALESCE(MAX(intent_id), 0) FROM precommit_intents WHERE resolved=1").fetchone()[0]
 
         act_rows = [r for r in all_rows if r[2] == active_h]
         local_max_r = max((r[3] for r in act_rows), default=-1)
@@ -1291,7 +1341,6 @@ class MultiHeightDurableSigner:
         new_lr = round_num if update_lock else self.locked_round
         new_lv = value if update_lock else ("Nil" if self.locked_val is NIL else str(self.locked_val))
         new_mr = max(self.r_max_signed, round_num)
-        next_seq = self._conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM signed_slots").fetchone()[0]
 
         cur = self._conn.cursor()
         cur.execute("BEGIN IMMEDIATE")
@@ -1303,7 +1352,7 @@ class MultiHeightDurableSigner:
         cur.execute("COMMIT")
 
         t_attest = time.monotonic()
-        self.fence.attest_advance(self.validator_id, self.height, next_seq, new_mr, new_lr, new_lv)
+        self._attest(intent_id, self.height, new_mr, new_lr, new_lv)
         self.attest_ms.append(round((time.monotonic() - t_attest) * 1000.0, 1))
         del self.attest_ms[:-200]
 
@@ -1332,6 +1381,20 @@ class MultiHeightDurableSigner:
             self.locked_val, self.locked_round = value, round_num
         return signed
 
+    def _attest(self, intent_id: int, height: int, mr: int, lr: int, lv: str) -> None:
+        """Change 17. Ask the witnesses to advance this validator's watermark, under the id of
+        the durable intent as its sequence number. Intent ids only grow and are never reused,
+        so every attempt has a sequence number of its own: a retry after a shortfall can never
+        be an equal-sequence conflict, whatever changed in between (the round, the lock).
+        A shortfall abandons the intent: nothing was signed or released for it, and the next
+        attestation the witnesses accept supersedes whatever some of them recorded. Any other
+        failure leaves the intent unresolved, which quarantines the signer at restart."""
+        try:
+            self.fence.attest_advance(self.validator_id, height, intent_id, mr, lr, lv)
+        except WitnessShortfall:
+            self._conn.execute("UPDATE precommit_intents SET resolved=2 WHERE intent_id=? AND resolved=0", (intent_id,))
+            raise
+
     def advance_height(self, round_num: int, value: str, commit_qc: QuorumCert) -> Tuple[int, int]:
         """Exact runtime enforcement of MAdvanceHeight from WovenP2_MultiHeightEpoch.tla."""
         if self.quarantined or self.locked_val is LOCKED_UNKNOWN:
@@ -1341,7 +1404,6 @@ class MultiHeightDurableSigner:
         if next_e not in self.pinned_rosters:
             raise SignerRejection(f"Fail-closed: unpinned successor epoch {next_e} refused at height {self.height}")
 
-        cur_seq = self._conn.execute("SELECT COALESCE(MAX(seq), 0) FROM signed_slots").fetchone()[0]
         next_h = self.height + 1
 
         cur = self._conn.cursor()
@@ -1353,8 +1415,8 @@ class MultiHeightDurableSigner:
         intent_id = cur.lastrowid
         cur.execute("COMMIT")
 
-        # Advance witness watermark strictly to (h+1, cur_seq, -1, -1, "Nil")
-        self.fence.attest_advance(self.validator_id, next_h, cur_seq, -1, -1, "Nil")
+        # Advance witness watermark strictly to (h+1, this intent, -1, -1, "Nil")
+        self._attest(intent_id, next_h, -1, -1, "Nil")
 
         cur.execute("BEGIN IMMEDIATE")
         cur.execute(
@@ -1413,13 +1475,13 @@ def run_validator_node(cfg_path: str) -> int:
     valid_peer_pins: Set[str] = {p[2] for p in peer_map.values()}
 
     srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
     srv_ctx.load_cert_chain(certfile=cfg["node_crt"], keyfile=cfg["node_key"])
     srv_ctx.load_verify_locations(cafile=cfg["ca_crt"])
     srv_ctx.verify_mode = ssl.CERT_REQUIRED
 
     cli_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    cli_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    cli_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
     cli_ctx.load_verify_locations(cafile=cfg["ca_crt"])
     cli_ctx.load_cert_chain(certfile=cfg["node_crt"], keyfile=cfg["node_key"])
     cli_ctx.check_hostname = False
@@ -1548,7 +1610,7 @@ def run_validator_node(cfg_path: str) -> int:
     height_start_s = time.monotonic()
     last_rebcast_s = 0.0
     rebcast_tick = 0
-    signer.start_step_clock(signer.height, cur_round, "PROPOSE", time.monotonic())
+    signer.start_step_clock(signer.height, cur_round, "PROPOSE")
     write_status()
 
     signal.signal(signal.SIGTERM, lambda *_: stop_evt.set())
@@ -1637,7 +1699,7 @@ def run_validator_node(cfg_path: str) -> int:
                 if target is not None:
                     cur_round = target
                     step = "PROPOSE"
-                    signer.start_step_clock(h, cur_round, "PROPOSE", time.monotonic())
+                    signer.start_step_clock(h, cur_round, "PROPOSE")
                     metrics["round_skips"] += 1
 
             # 3. Check certified commit (from local precommit QC OR peer COMMIT_CERT) for current height
@@ -1664,7 +1726,7 @@ def run_validator_node(cfg_path: str) -> int:
                         cur_round = 0
                         step = "PROPOSE"
                         height_start_s = time.monotonic()
-                        signer.start_step_clock(signer.height, cur_round, "PROPOSE", height_start_s)
+                        signer.start_step_clock(signer.height, cur_round, "PROPOSE")
                         write_status()
                         sys.stdout.write(f"HEIGHT_COMMITTED {h}\n")
                         sys.stdout.flush()
@@ -1714,7 +1776,7 @@ def run_validator_node(cfg_path: str) -> int:
                             sent_votes[(ep, h, cur_round, "PREVOTE")] = v_pv
                             bcast({"type": "VOTE", "payload": v_pv.to_dict()})
                             step = "PREVOTE"
-                            signer.start_step_clock(h, cur_round, "PREVOTE", now)
+                            signer.start_step_clock(h, cur_round, "PREVOTE")
                     elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(timeout_s, cur_round):
                         try:
                             v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
@@ -1728,7 +1790,7 @@ def run_validator_node(cfg_path: str) -> int:
                             bcast({"type": "VOTE", "payload": v_pv.to_dict()})
                             metrics["timeouts"] += 1
                             step = "PREVOTE"
-                            signer.start_step_clock(h, cur_round, "PREVOTE", now)
+                            signer.start_step_clock(h, cur_round, "PREVOTE")
 
                 elif step == "PREVOTE":
                     prop = proposals.get((ep, h, cur_round))
@@ -1762,13 +1824,13 @@ def run_validator_node(cfg_path: str) -> int:
                             metrics["timeouts"] += 1
                             cur_round += 1
                             step = "PROPOSE"
-                            signer.start_step_clock(h, cur_round, "PROPOSE", now)
+                            signer.start_step_clock(h, cur_round, "PROPOSE")
 
                 elif step == "PRECOMMIT":
                     if now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= 2.0 * round_timeout(timeout_s, cur_round):
                         cur_round += 1
                         step = "PROPOSE"
-                        signer.start_step_clock(h, cur_round, "PROPOSE", now)
+                        signer.start_step_clock(h, cur_round, "PROPOSE")
 
             # 5. Periodic rebroadcast of current votes + committed certs (enables catch-up)
             if time.monotonic() - last_rebcast_s >= 0.20:

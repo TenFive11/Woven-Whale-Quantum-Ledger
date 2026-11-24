@@ -43,10 +43,10 @@ History.
     13  a vote is stored only if it could stand in a certificate;
     14  a witness stores a request only if its database can hold it, and rolls back if a
         statement fails.
-  With them the three lock scenarios commit in round 1 or 2 in the final local runs: in
-  round 1 in 9 of 9 on 2 CPUs, and in round 1 in 6 of 9 and round 2 in 3 on 4 CPUs, where the
-  step timeout is half as long and the round-1 proposer has sometimes not received the
-  certificate when it proposes. In the double
+  With them the three lock scenarios usually commit in round 1 or 2. On 4 CPUs the step
+  timeout is half as long as on 2, and the round-1 proposer has sometimes not received the
+  certificate when it proposes, or an honest-led round runs out of time; the run figures are
+  kept in docs/research/rule-of-five-and-unasking.md (section 5), not here. In the double
   scenario the height is closed before the second plant's round, so that lock is normally
   never planted.
     15  (harness) ports come from outside the kernel's ephemeral range: one final run lost
@@ -67,6 +67,11 @@ History.
   The re-review then pointed at the value limit counting characters, and one more signed
   proposal ended every validator: a value with an unpaired surrogate ("UnicodeEncodeError"
   while storing the prevote). The limit is now on UTF-8 bytes, which refuses such text too.
+
+  Since changes 17 to 19 (F1, F2 and TLS 1.3; their controls are in
+  test_p0_f1_f2_controls.py) the Byzantine pair played here connects over TLS 1.3 as every
+  peer must, and the witness outage also exercises the new sequence numbers: each refused
+  attempt has its own, so the retries after the outage are never equal-sequence conflicts.
 
 What runs. The real testnet: run_p5_multiheight_testnet.py's four witness daemons and six
 honest validator processes over pinned mTLS, started through TestnetRig. Validators w2 and
@@ -361,7 +366,7 @@ class ByzantineLink:
         key, crt, _pin = rig.pki.validator_certs[vid]
         self.rig = rig
         self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        self.ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.ctx.minimum_version = ssl.TLSVersion.TLSv1_3
         self.ctx.load_verify_locations(cafile=str(rig.pki.ca_crt))
         self.ctx.load_cert_chain(certfile=str(crt), keyfile=str(key))
         self.ctx.check_hostname = False
