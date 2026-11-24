@@ -93,13 +93,14 @@ verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 16) 
      proposal that carries it reaches that proposer.
  12. A peer message is dropped and counted (malformed_msgs) whatever it raises while it is
      parsed or checked, instead of ending the process, and verify_proposal refuses a
-     proposal whose value is not a string or is longer than MAX_PROPOSAL_VALUE_LEN, the
-     longest lock value a witness stores. Earlier behaviour: any JSON a peer with a pinned
+     proposal whose value is not a string, is not UTF-8 text, or is longer than
+     MAX_PROPOSAL_VALUE_LEN bytes, the longest lock value a witness stores. Earlier behaviour: any JSON a peer with a pinned
      certificate sent that was not the expected object raised in the node loop and the
      validator exited (a first version of this change still let JSON's Infinity through,
      which raises OverflowError); a proposal with a valid signature and a list as its
-     value was accepted and the validator exited when it tried to store its prevote. The
-     scenarios and the campaigns assert the counter is zero when no such message is sent.
+     value, or text with an unpaired surrogate, was accepted and the validator exited when
+     it tried to store its prevote. The scenarios and the campaigns assert the counter is
+     zero when no such message is sent.
  13. A vote is stored only if it could stand in a certificate (vote_fits_certificate:
      field types, kind PREVOTE or PRECOMMIT, pinned epoch, that roster's domain, signer on
      the roster). Earlier behaviour: any vote with a valid signature from a roster member
@@ -598,8 +599,18 @@ def cert_heights_due(cert_heights: List[int], tick: int, full_every: int) -> Lis
 
 VOTE_KINDS = ("PREVOTE", "PRECOMMIT")
 # Changes 12 and 14. A proposal value an honest validator votes for becomes its lock value,
-# which every witness must be able to store, so both ends use one limit.
+# which every witness must be able to store, so both ends use one limit: UTF-8 text of at
+# most this many bytes. Bytes, not characters: a character can be 4 bytes of UTF-8 and 12 of
+# JSON, and a certificate carries the value once per vote.
 MAX_PROPOSAL_VALUE_LEN = 4096
+
+
+def utf8_len(text: str) -> Optional[int]:
+    """Bytes of text as UTF-8, or None if it cannot be encoded (an unpaired surrogate)."""
+    try:
+        return len(text.encode("utf-8"))
+    except UnicodeEncodeError:
+        return None
 
 
 def _is_int(x: Any) -> bool:
@@ -670,17 +681,14 @@ WITNESS_LOCK_VAL_MAX = MAX_PROPOSAL_VALUE_LEN
 def witness_request_storable(h: Any, seq: Any, mr: Any, lr: Any, lv: Any) -> bool:
     """Change 14. True if the fields of an ADVANCE request can be stored: height and seq are
     integers from 0, the two rounds integers from -1, all below SQLite's 2^63, and the lock
-    value is non-empty text of at most WITNESS_LOCK_VAL_MAX characters that encodes as UTF-8."""
+    value is non-empty UTF-8 text of at most WITNESS_LOCK_VAL_MAX bytes."""
     if not (all(_is_int(x) for x in (h, seq, mr, lr)) and isinstance(lv, str)):
         return False
     if not (0 <= h < SQLITE_INT_LIMIT and 0 <= seq < SQLITE_INT_LIMIT
             and -1 <= mr < SQLITE_INT_LIMIT and -1 <= lr < SQLITE_INT_LIMIT):
         return False
-    try:
-        lv.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return 0 < len(lv) <= WITNESS_LOCK_VAL_MAX
+    lv_bytes = utf8_len(lv)
+    return lv_bytes is not None and 0 < lv_bytes <= WITNESS_LOCK_VAL_MAX
 
 
 def witness_store_advance(
@@ -1030,8 +1038,9 @@ class MultiHeightDurableSigner:
         if not (isinstance(prop.value, str) and isinstance(prop.proposer, str) and isinstance(prop.sig_hex, str)
                 and _is_int(prop.valid_round)):
             raise SignerRejection("Proposal field of the wrong type")      # change 12
-        if len(prop.value) > MAX_PROPOSAL_VALUE_LEN:
-            raise SignerRejection("Proposal value too long for a witness to store")
+        value_bytes = utf8_len(prop.value)
+        if value_bytes is None or value_bytes > MAX_PROPOSAL_VALUE_LEN:
+            raise SignerRejection("Proposal value is not UTF-8 text short enough for a witness to store")
         if not prop.value or prop.value == "Nil":
             raise SignerRejection("Empty/Nil proposal value")
         if prop.proposer != r.scheduled_proposer(exp_h, exp_r):

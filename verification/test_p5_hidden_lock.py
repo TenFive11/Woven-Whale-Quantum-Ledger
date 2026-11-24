@@ -43,9 +43,10 @@ History.
     13  a vote is stored only if it could stand in a certificate;
     14  a witness stores a request only if its database can hold it, and rolls back if a
         statement fails.
-  With them the three lock scenarios commit in round 1 or 2: in round 1 in 9 of 9 final
-  runs on 2 CPUs, and in 4 of 9 on 4 CPUs, where the step timeout is half as long and the
-  round-1 proposer has often not received the certificate when it proposes. In the double
+  With them the three lock scenarios commit in round 1 or 2 in the final local runs: in
+  round 1 in 9 of 9 on 2 CPUs, and in round 1 in 6 of 9 and round 2 in 3 on 4 CPUs, where the
+  step timeout is half as long and the round-1 proposer has sometimes not received the
+  certificate when it proposes. In the double
   scenario the height is closed before the second plant's round, so that lock is normally
   never planted.
     15  (harness) ports come from outside the kernel's ephemeral range: one final run lost
@@ -63,6 +64,9 @@ History.
                        two validators that were advancing height halted fail-closed for good.
   Change 12 now drops whatever a peer's message raises and bounds the length of a proposal
   value; change 16 retries after a witness shortfall instead of exiting or halting.
+  The re-review then pointed at the value limit counting characters, and one more signed
+  proposal ended every validator: a value with an unpaired surrogate ("UnicodeEncodeError"
+  while storing the prevote). The limit is now on UTF-8 bytes, which refuses such text too.
 
 What runs. The real testnet: run_p5_multiheight_testnet.py's four witness daemons and six
 honest validator processes over pinned mTLS, started through TestnetRig. Validators w2 and
@@ -126,6 +130,7 @@ validator may exit:
                      height of 10^30, a lock value that is not UTF-8 text, a list for a
                      number, and missing fields.
   long proposal      as the odd proposal, with a 5,000-character value.
+  surrogate proposal as the odd proposal, with a value that is not UTF-8 text.
 
 One more scenario is not an attack: witness outage stops two of the four witnesses when
 height 1 opens and restarts them 1.5 s later (times the harness scale). Nobody can sign in
@@ -316,6 +321,9 @@ ODD_PROPOSAL = (("w2", {"type": "PROPOSAL", "payload": signed_proposal(
 # The same with a value longer than a witness will store as a lock value (4,096 characters).
 LONG_PROPOSAL = (("w2", {"type": "PROPOSAL", "payload": signed_proposal(
     ATTACK_HEIGHT, PLANT_X.round_num, "v" * 5_000, PLANT_X.proposer).to_dict()}),)
+# The same with a value that is not UTF-8 text (an unpaired surrogate): no database stores it.
+SURROGATE_PROPOSAL = (("w2", {"type": "PROPOSAL", "payload": signed_proposal(
+    ATTACK_HEIGHT, PLANT_X.round_num, "blk_\ud800", PLANT_X.proposer).to_dict()}),)
 POISON_PREVOTES = tuple(("w2", vote_msg(r, "PREVOTE", SCHEDULED, "w2", OTHER_DOMAIN)) for r in POISON_ROUNDS)
 POISON_PRECOMMITS = (tuple(("w2", vote_msg(r, "PRECOMMIT", SCHEDULED, "w2", OTHER_DOMAIN)) for r in POISON_ROUNDS)
                      + tuple(("w2", vote_msg(r, "PRECOMIT", SCHEDULED, "w2")) for r in POISON_ROUNDS))
@@ -337,6 +345,7 @@ SCENARIOS: Dict[str, Scenario] = {
     "malformed": Scenario(to_all=MALFORMED),
     "odd_proposal": Scenario(to_all=ODD_PROPOSAL),
     "long_proposal": Scenario(to_all=LONG_PROPOSAL),
+    "surrogate_proposal": Scenario(to_all=SURROGATE_PROPOSAL),
     "witness_outage": Scenario(outage=("wit1", "wit2")),
     "poison_prevote": Scenario(to_all=POISON_PREVOTES),
     "poison_precommit": Scenario(to_all=POISON_PRECOMMITS),
@@ -730,6 +739,9 @@ class HiddenLockLiveness(unittest.TestCase):
 
     def test_signed_proposal_with_a_value_too_long_for_a_witness_is_ignored(self) -> None:
         self.assert_unaffected("long_proposal")
+
+    def test_signed_proposal_with_a_value_that_is_not_utf8_text_is_ignored(self) -> None:
+        self.assert_unaffected("surrogate_proposal")
 
     def test_witness_outage_does_not_end_the_validators(self) -> None:
         # Not an attack: two of the four witnesses are down for a while, so nobody can sign.

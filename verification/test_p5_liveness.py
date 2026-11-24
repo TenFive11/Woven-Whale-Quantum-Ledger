@@ -495,6 +495,22 @@ class LockedValidatorTest(unittest.TestCase):
             self.locked.verify_proposal(self.proposal(1, "v" * (m.MAX_PROPOSAL_VALUE_LEN + 1)), 0, 1)
         self.assertTrue(m.witness_request_storable(0, 1, 1, 1, "v" * m.MAX_PROPOSAL_VALUE_LEN))
 
+    def test_proposal_value_limit_counts_bytes_of_utf8(self) -> None:
+        # The limit is on what travels and is stored. One character outside the Basic
+        # Multilingual Plane is 4 bytes of UTF-8 and 12 of JSON, so counting characters would
+        # let a value through whose certificate no peer buffer holds.
+        four_bytes = "\U0001F600"
+        fits, too_long = four_bytes * (m.MAX_PROPOSAL_VALUE_LEN // 4), four_bytes * (m.MAX_PROPOSAL_VALUE_LEN // 4 + 1)
+        self.locked.verify_proposal(self.proposal(1, fits), 0, 1)
+        self.assertTrue(m.witness_request_storable(0, 1, 1, 1, fits))
+        with self.assertRaises(m.SignerRejection):
+            self.locked.verify_proposal(self.proposal(1, too_long), 0, 1)
+        self.assertFalse(m.witness_request_storable(0, 1, 1, 1, too_long))
+
+    def test_proposal_value_must_be_utf8_text(self) -> None:
+        with self.assertRaises(m.SignerRejection):
+            self.locked.verify_proposal(self.proposal(1, "blk_\ud800"), 0, 1)
+
     def test_proposal_value_must_be_a_string(self) -> None:
         # Change 12: a proposal with a valid signature whose value is not a string is no proposal.
         self.locked.verify_proposal(self.proposal(1, "Y"), 0, 1)
