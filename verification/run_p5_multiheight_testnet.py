@@ -176,7 +176,7 @@ verification/test_p0_f1_f2_controls.py (17 to 19) or the campaigns:
      TLS 1.3 minimum. Earlier behaviour: TLS 1.2, although the description above said 1.3;
      a TLS 1.2-only client completed a handshake with a witness and with a validator.
 
-Changes 20 to 23 come from two adversarial reviews of change 17 on 2026-11-24. Each defect
+Changes 20 to 23 come from three adversarial reviews of change 17 on 2026-11-24. Each defect
 is in the supplied file too, and each was shown with a failing check before its fix.
  20. A witness never lets a key's sequence number go down: a request is refused as
      "monotonic_regression" if its height or its sequence number is below the watermark's.
@@ -222,11 +222,13 @@ is in the supplied file too, and each was shown with a failing check before its 
      it, and attest_advance counts it only if it states exactly the request that was sent
      (verify_continuity: the key that was asked about). Earlier behaviour, also in the
      supplied file: any validly signed receipt counted, whatever it was a receipt for.
-     (d) A witness's reply has 1.5 s in all (read_reply_line). Earlier behaviour, also in
-     the supplied file: each read had 1.5 s and the reply as a whole no limit, so one
-     witness sending a byte a second stopped every validator that asked it (shown on a
-     real validator process: 0 votes in 10 s). What stays: every request still waits for
-     all four witnesses, so a witness that is slow costs each request up to that 1.5 s.
+     (d) One exchange with a witness has 1.5 s in all: connecting, the handshake, the
+     request and the reply share one deadline (WITNESS_EXCHANGE_DEADLINE_S, _exchange,
+     read_reply_line). Earlier behaviour, also in the supplied file: each socket operation
+     had 1.5 s and the reply as a whole no limit, so one witness sending a byte a second
+     stopped every validator that asked it (shown on a real validator process: 0 votes in
+     10 s). What stays: every request still waits for all four witnesses, so a witness
+     that is slow costs each request up to that deadline.
      Not changed: a validator stopped while a request is unbacked, or stopped by SIGTERM in
      the very turn that sends one, is quarantined at restart if two witnesses recorded it.
 """
@@ -949,14 +951,14 @@ def parse_witness_reply(raw: bytes, ep: WitnessEndpoint, verify_sig: bool) -> Op
         return None
 
 
-WITNESS_REPLY_DEADLINE_S = 1.5        # for a witness's whole reply, however it is cut into pieces
+WITNESS_EXCHANGE_DEADLINE_S = 1.5     # for one whole exchange with a witness: connect, handshake, request and reply
 
 
 def read_reply_line(sock: Any, deadline_s: float, clock: Callable[[], float] = time.monotonic) -> bytes:
-    """Change 23. One reply line from a witness, read within deadline_s in all; b"" if it has not
-    all arrived by then. Earlier behaviour (also in the supplied file): each read had 1.5 s but the
-    reply as a whole had no limit, so a witness sending a byte a second held a request, and with
-    it the validator, for as long as 65,536 bytes take."""
+    """Change 23. One reply line from a witness, read within deadline_s in all (what is left of
+    the exchange's deadline); b"" if it has not all arrived by then. Earlier behaviour (also in the
+    supplied file): each read had 1.5 s but the reply as a whole had no limit, so a witness sending
+    a byte a second held a request, and with it the validator, for as long as 65,536 bytes take."""
     end = clock() + deadline_s
     buf = b""
     while not buf.endswith(b"\n") and len(buf) < 65536:
@@ -1000,16 +1002,27 @@ class PinnedMTLSWitnessClient:
         self._ctx.verify_mode = ssl.CERT_REQUIRED
 
     def _exchange(self, ep: WitnessEndpoint, payload: Dict[str, Any]) -> Optional[bytes]:
-        """One request to one witness over pinned mTLS; the raw reply, or None if it cannot be had."""
+        """One request to one witness over pinned mTLS; the raw reply, or None if it cannot be had.
+        Change 23: connecting, the handshake, the request and the reply share one deadline, so
+        no witness holds a request longer than WITNESS_EXCHANGE_DEADLINE_S."""
+        end = time.monotonic() + WITNESS_EXCHANGE_DEADLINE_S
+
+        def left() -> float:
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("witness exchange deadline")       # an OSError: caught below
+            return remaining
+
         try:
-            with socket.create_connection((ep.host, ep.port), timeout=1.5) as raw:
-                raw.settimeout(1.5)
+            with socket.create_connection((ep.host, ep.port), timeout=left()) as raw:
+                raw.settimeout(left())                                # the handshake's own limit
                 with self._ctx.wrap_socket(raw, server_hostname=ep.host) as ssock:
                     der = ssock.getpeercert(binary_form=True)
                     if not der or not hmac.compare_digest(hashlib.sha256(der).hexdigest(), ep.tls_cert_sha256):
                         return None
+                    ssock.settimeout(left())
                     ssock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
-                    buf = read_reply_line(ssock, WITNESS_REPLY_DEADLINE_S)
+                    buf = read_reply_line(ssock, left())
             return buf or None
         except (ssl.SSLError, OSError, ValueError):
             return None
