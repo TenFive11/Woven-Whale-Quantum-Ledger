@@ -1,0 +1,41 @@
+2.5  Beta(3, 1): never stopping against a cap of five
+   PASS  S/c = 3: Net(no cap) - Net(5) = (S/c)/56 - 1/14 = -1/56
+   PASS  S/c = 4: Net(no cap) - Net(5) = (S/c)/56 - 1/14 = 0
+   PASS  S/c = 5: Net(no cap) - Net(5) = (S/c)/56 - 1/14 = 1/56
+   PASS  S/c = 10: Net(no cap) - Net(5) = (S/c)/56 - 1/14 = 3/28
+   PASS  so never stopping beats a cap of five exactly when S/c > 4
+   PASS  S/c = 3: increments agree with Net at the best cap
+   PASS  S/c = 7: increments agree with Net at the best cap
+   PASS  S/c = 20: increments agree with Net at the best cap
+   PASS  S/c from 3 to 50 (grid of 1/4): the best cap beats never stopping by at most 0.0179 c (at S/c = 3)
+2.9  Assumptions that move the answer
+   PASS  closing window, rho = 0.8: the cap is 5 exactly for 14.65 < S/c <= 21.36 (all caps compared, S/c on a grid of 1/8 up to 40)
+   PASS  N approaches of which one works (N = 6 to 14, S/c on a grid of 1/4 up to 30): a cap of five is never the single best
+   PASS  discount 0.9 per move, S/c = 20: best cap stays 18; lost by using five falls from 1.069 to 0.508
+3    Runs of a fair coin
+   PASS  direction named in advance: [5, 7, 10] outcomes for 5%, 1%, 0.1%
+   PASS  outcomes that merely agree with each other: [6, 8, 11]; five agreeing has probability 1/16
+4    Timeout cost of failed rounds, in base timeouts
+   PASS  rounds 0..4: 10 (proposal seen in every round) to 20 (never seen)
+   PASS  rounds 0..49: 662.5 (proposal seen in every round) to 1325 (never seen)
+6.2  Who the withdrawn questions are
+   PASS  qv = 0.95: 0.2649 cannot reach 3 + 3 with six voting; 0.895 of those pass with all eight; 0.0278 of all questions fail with all eight
+   PASS  qv = 0.99, nobody silent: decidable given five failures 0.672 (beta 0.3), 0.963 (beta 0.5)
+7.2  A forger that hides failures, when some re-asks are fresh draws
+   PASS  passing sets: 8 (all five, five fours, two triples); accepted at once 1431/25000
+   PASS  every re-ask a fresh draw, 0 re-asks: 0.0572
+   PASS  every re-ask a fresh draw, 1 re-asks: 0.2639
+   PASS  every re-ask a fresh draw, 3 re-asks: 0.7043
+   PASS  every re-ask a fresh draw, 5 re-asks: 0.9104
+   PASS  one re-ask in ten a fresh draw, 5 re-asks: 0.132 (each attestation positive with 0.3989)
+7.3  Dead mesh sensor under rule 1: first of five mus or three refusals
+   PASS  mu counts as an anomaly: 30.1 submissions; refusals only: 214.0
+   PASS  five mus alone: 58.3; first of five mus or three refusals: 56.7
+7.4  Withdrawal with no adversary, and whose votes decide a split question
+   PASS  beta = 0.1: five honest rounds all fail with 0.001%
+   PASS  beta = 0.3: five honest rounds all fail with 0.243%
+   PASS  beta = 0.5: five honest rounds all fail with 3.125%
+   PASS  beta = 0.5: average with the pair 8.01%, of which 4.9 points are the pair's
+   PASS  qv = 0.95: 0.2649 of questions fail if the pair abstains; for 0.2505 the pair's votes decide; 0.0144 fail whatever the pair does
+
+PASS 31 FAIL 0

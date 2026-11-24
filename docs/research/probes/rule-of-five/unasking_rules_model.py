@@ -278,6 +278,11 @@ def forger_accept(k: int, reroll: bool) -> F:
     """A forger that hides every attestation it would fail. Without re-rolling, a hidden attestation
     stays negative however often it is asked for. With re-rolling, each re-ask is a fresh draw."""
     rate = 1 - (1 - R) ** (k + 1) if reroll else R
+    return accept_at_rate(rate)
+
+
+def accept_at_rate(rate: F) -> F:
+    """Chance the gate accepts when each of the five attestations ends positive with the given rate."""
     return sum((math.prod(rate if s == r5.POS else 1 - rate for s in combo)
                 for combo in itertools.product((r5.POS, r5.NEG), repeat=5)
                 if sum((w for w, s in zip(r5.WEIGHTS.values(), combo) if s == r5.POS), F(0)) >= r5.THETA), F(0))
@@ -331,7 +336,8 @@ def part_3() -> None:
     print(f"   sensor set, so it is never reached; with a dead mesh sensor, one per {float(1 / dead_mu):.1f}, so it is reached after")
     print(f"   about {float(5 / dead_mu):.0f} submissions and the asker is escalated, not blocked.")
     print("   FOUND IN REVIEW: (1) 'never re-roll' cannot be enforced by the gate alone; it needs each result signed by the")
-    print("   sensor and bound to the question. If even 10% of re-asks are fresh draws, forged acceptance at 5 re-asks is 0.13.")
+    part_fresh = accept_at_rate(1 - (1 - R) * (1 - F(1, 10) * R) ** 5)      # a hidden failure turns positive only on a fresh draw
+    print(f"   sensor and bound to the question. If even 10% of re-asks are fresh draws, forged acceptance at 5 re-asks is {float(part_fresh):.2f}.")
     print("   (2) These limits are bounds only if a success does not reset the count and identities are not cheap.")
     print("   (3) If 1% of an honest asker's submissions fall in an outage that outlasts the re-asks, the cap of 5 is reached")
     print("   after about 500 submissions, not never. (4) The dead-sensor row assumes the other four attestations always arrive.")
