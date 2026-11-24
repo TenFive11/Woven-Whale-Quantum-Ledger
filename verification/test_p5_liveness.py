@@ -46,6 +46,51 @@ class StubFence:
         return None
 
 
+class ManualClock:
+    """A monotonic clock the test moves; the signer reads it and nothing else (F2)."""
+
+    def __init__(self, t: float = 100.0) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+
+class ModelWitnesses:
+    """Four witnesses without processes: each is an in-memory database written by the daemon's
+    own storage function, behind the client's 3-of-4 threshold. `down` holds the indexes that
+    do not answer."""
+
+    def __init__(self) -> None:
+        self.conns = []
+        for _ in range(4):
+            conn = sqlite3.connect(":memory:", isolation_level=None, check_same_thread=False)
+            conn.executescript(m.WITNESS_SCHEMA)
+            self.conns.append(conn)
+        self.lock = threading.Lock()
+        self.down: set = set()
+        self.requests: list = []                      # (height, seq, max_round, lock_round, lock_val) as sent
+
+    def close(self) -> None:
+        for conn in self.conns:
+            conn.close()
+
+    def attest_advance(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> None:
+        self.requests.append((h, seq, mr, lr, lv))
+        ok = sum(1 for i, conn in enumerate(self.conns)
+                 if i not in self.down and m.witness_store_advance(conn, self.lock, kid, h, seq, mr, lr, lv) is None)
+        if ok < 3:
+            raise m.WitnessShortfall(f"model witness quorum failed: {ok} < 3")
+
+    def watermark(self, i: int, kid: str) -> tuple:
+        row = self.conns[i].execute(
+            "SELECT height, max_seq, max_round, lock_round, lock_val FROM watermarks WHERE key_id=?", (kid,)).fetchone()
+        return tuple(row) if row is not None else (0, 0, -1, -1, "Nil")
+
+    def verify_continuity(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> bool:
+        return sum(1 for i in range(4) if i not in self.down and self.watermark(i, kid) == (h, seq, mr, lr, lv)) >= 3
+
+
 class RoundTimeoutTest(unittest.TestCase):
     def test_round_zero_is_the_base(self) -> None:
         self.assertAlmostEqual(m.round_timeout(0.3, 0), 0.3)
@@ -205,9 +250,10 @@ class SignerBackoffTest(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         keyring = m.Ed25519Keyring(ROSTER.all_validators)
+        self.clock = ManualClock()
         self.signer = m.MultiHeightDurableSigner(
             "w1", 1, {1: ROSTER}, keyring, Path(self._tmp.name) / "s.db", StubFence(),
-            timeout_duration_s=0.3,
+            timeout_duration_s=0.3, clock=self.clock,
         )
         self.assertFalse(self.signer.quarantined)
 
@@ -216,15 +262,73 @@ class SignerBackoffTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_refuses_base_timeout_in_a_later_round(self) -> None:
-        self.signer.start_step_clock(0, 4, "PROPOSE", 100.0)
+        self.signer.start_step_clock(0, 4, "PROPOSE")
+        self.clock.t += 0.31
         with self.assertRaises(m.SignerRejection):
-            self.signer.sign_prevote_nil(4, m.TimeoutEvidence(4, "PROPOSE", 100.0 + 0.31))
+            self.signer.sign_prevote_nil(4, m.TimeoutEvidence(4, "PROPOSE", self.clock.t))
 
     def test_accepts_backed_off_timeout(self) -> None:
-        self.signer.start_step_clock(0, 4, "PROPOSE", 100.0)
-        observed = 100.0 + m.round_timeout(0.3, 4)
-        vote = self.signer.sign_prevote_nil(4, m.TimeoutEvidence(4, "PROPOSE", observed))
+        self.signer.start_step_clock(0, 4, "PROPOSE")
+        self.clock.t += m.round_timeout(0.3, 4)
+        vote = self.signer.sign_prevote_nil(4, m.TimeoutEvidence(4, "PROPOSE", self.clock.t))
         self.assertEqual((vote.round_num, vote.value), (4, "Nil"))
+
+
+class SignerOwnedClockTest(unittest.TestCase):
+    """F2 (P4 defect D1 in the P5 signer): a timeout is decided on the signer's own clock. The
+    caller supplies neither the start of a step nor the time it claims to have observed."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.clock = ManualClock()
+        self.signer = m.MultiHeightDurableSigner(
+            "w1", 1, {1: ROSTER}, m.Ed25519Keyring(ROSTER.all_validators), Path(self._tmp.name) / "s.db", StubFence(),
+            timeout_duration_s=0.3, clock=self.clock,
+        )
+
+    def tearDown(self) -> None:
+        self.signer.close()
+        self._tmp.cleanup()
+
+    def test_forged_future_evidence_is_refused(self) -> None:
+        self.signer.start_step_clock(0, 0, "PROPOSE")
+        forged = m.TimeoutEvidence(0, "PROPOSE", self.clock.t + 1_000_000.0)     # "a million seconds have passed"
+        with self.assertRaises(m.SignerRejection):
+            self.signer.sign_prevote_nil(0, forged)
+        self.clock.t += 0.3                                                         # the real timeout does pass
+        self.assertEqual(self.signer.sign_prevote_nil(0, forged).value, "Nil")
+
+    def test_the_caller_cannot_supply_or_backdate_the_start(self) -> None:
+        with self.assertRaises(TypeError):
+            self.signer.start_step_clock(0, 0, "PROPOSE", self.clock.t - 1_000_000.0)
+        self.signer.start_step_clock(0, 0, "PROPOSE")
+        self.assertEqual(self.signer._step_started[(0, 0, "PROPOSE")], self.clock.t)
+        self.clock.t += 0.2
+        self.signer.start_step_clock(0, 0, "PROPOSE")                             # starting again does not move it either way
+        self.assertEqual(self.signer._step_started[(0, 0, "PROPOSE")], self.clock.t - 0.2)
+
+    def test_time_cannot_be_banked_by_starting_a_later_round_early(self) -> None:
+        self.signer.start_step_clock(0, 0, "PROPOSE")
+        self.signer.start_step_clock(0, 5, "PROPOSE")                             # pre-start round 5 while still in round 0
+        self.clock.t += 0.3
+        with self.assertRaises(m.SignerRejection):                                # round 0 is forfeited: a later round has started
+            self.signer.sign_prevote_nil(0, m.TimeoutEvidence(0, "PROPOSE", self.clock.t))
+        with self.assertRaises(m.SignerRejection):                                # and round 5 needs its own, longer timeout in full
+            self.signer.sign_prevote_nil(5, m.TimeoutEvidence(5, "PROPOSE", self.clock.t))
+        self.clock.t += m.round_timeout(0.3, 5) - 0.3
+        self.assertEqual(self.signer.sign_prevote_nil(5, m.TimeoutEvidence(5, "PROPOSE", self.clock.t)).round_num, 5)
+
+    def test_an_earlier_round_or_another_height_cannot_be_started(self) -> None:
+        self.signer.start_step_clock(0, 3, "PROPOSE")
+        with self.assertRaises(m.SignerRejection):
+            self.signer.start_step_clock(0, 2, "PROPOSE")
+        with self.assertRaises(m.SignerRejection):
+            self.signer.start_step_clock(1, 0, "PROPOSE")                         # the signer is at height 0
+
+    def test_a_timeout_without_a_started_clock_is_refused(self) -> None:
+        self.clock.t += 10.0
+        with self.assertRaises(m.SignerRejection):
+            self.signer.sign_prevote_nil(0, m.TimeoutEvidence(0, "PROPOSE", self.clock.t))
 
 
 class VoteFitsCertificateTest(unittest.TestCase):
@@ -333,6 +437,130 @@ class WitnessStoreTest(unittest.TestCase):
         self.assertFalse(conn.in_transaction, "the connection every validator shares was left inside a transaction")
         self.assertIsNone(m.witness_store_advance(conn, lock, "w1", 1, 1, 0, -1, "Nil"))
         self.assertIsNone(conn.execute("SELECT 1 FROM watermarks WHERE key_id='w2'").fetchone())
+
+
+class WitnessEqualSequenceTest(unittest.TestCase):
+    """F1 (P4 defect D2 in the P5 witness): the same (height, seq) again is a replay only if
+    nothing else differs. Anything else at that sequence number is a second history."""
+
+    def setUp(self) -> None:
+        self.conn = sqlite3.connect(":memory:", isolation_level=None, check_same_thread=False)
+        self.conn.executescript(m.WITNESS_SCHEMA)
+        self.addCleanup(self.conn.close)
+        self.lock = threading.Lock()
+        self.assertIsNone(m.witness_store_advance(self.conn, self.lock, "w1", 1, 5, 2, 1, "X"))
+
+    def watermark(self) -> tuple:
+        return tuple(self.conn.execute("SELECT height, max_seq, max_round, lock_round, lock_val FROM watermarks").fetchone())
+
+    def test_conflicting_request_at_an_equal_sequence_is_refused(self) -> None:
+        for name, (mr, lr, lv) in (("max_round", (3, 1, "X")), ("lock_round", (2, 2, "X")), ("lock_val", (2, 1, "Y")),
+                                   ("unlocked", (2, -1, "Nil"))):
+            self.assertEqual(m.witness_store_advance(self.conn, self.lock, "w1", 1, 5, mr, lr, lv),
+                             "conflicting_equal_sequence_advance", name)
+            self.assertEqual(self.watermark(), (1, 5, 2, 1, "X"), name)
+        self.assertFalse(self.conn.in_transaction)
+
+    def test_identical_replay_is_accepted(self) -> None:
+        self.assertIsNone(m.witness_store_advance(self.conn, self.lock, "w1", 1, 5, 2, 1, "X"))
+        self.assertEqual(self.watermark(), (1, 5, 2, 1, "X"))
+
+    def test_a_higher_sequence_or_height_still_advances(self) -> None:
+        self.assertIsNone(m.witness_store_advance(self.conn, self.lock, "w1", 1, 6, 2, 2, "Y"))
+        self.assertIsNone(m.witness_store_advance(self.conn, self.lock, "w1", 2, 6, -1, -1, "Nil"))
+        self.assertEqual(self.watermark(), (2, 6, -1, -1, "Nil"))
+
+    def test_another_key_is_not_affected(self) -> None:
+        self.assertIsNone(m.witness_store_advance(self.conn, self.lock, "e1", 1, 5, 9, 9, "Z"))
+
+
+class SignerSequenceTest(unittest.TestCase):
+    """F1 seen from the honest signer. Every attestation attempt carries a sequence number of
+    its own, so a retry after a shortfall is never an equal-sequence conflict, whatever has
+    changed in between; and what the witnesses hold still equals the signer's state at restart."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.keys = m.Ed25519Keyring(ROSTER.all_validators)
+        self.clock = ManualClock()
+        self.witnesses = ModelWitnesses()
+        self.addCleanup(self.witnesses.close)
+        self.signer = self.open()
+
+    def tearDown(self) -> None:
+        self.current.close()
+
+    def open(self) -> "m.MultiHeightDurableSigner":
+        """Open (or reopen, after close) the validator's signer on the same database and witnesses."""
+        self.current = m.MultiHeightDurableSigner("w1", 1, {1: ROSTER}, self.keys, Path(self._tmp.name) / "w1.db",
+                                                  self.witnesses, timeout_duration_s=0.3, clock=self.clock)
+        return self.current
+
+    def nil_prevote(self, signer: "m.MultiHeightDurableSigner", round_num: int) -> "m.SignedVote":
+        signer.start_step_clock(signer.height, round_num, "PROPOSE")
+        self.clock.t += m.round_timeout(0.3, round_num)
+        return signer.sign_prevote_nil(round_num, m.TimeoutEvidence(round_num, "PROPOSE", self.clock.t))
+
+    def test_every_attempt_uses_a_new_sequence_number(self) -> None:
+        self.nil_prevote(self.signer, 0)
+        self.witnesses.down = {0, 1}
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(self.signer, 1)
+        self.witnesses.down = set()
+        self.nil_prevote(self.signer, 1)
+        seqs = [seq for _h, seq, _mr, _lr, _lv in self.witnesses.requests]
+        self.assertEqual(len(seqs), 3)
+        self.assertEqual(seqs, sorted(set(seqs)), "sequence numbers must strictly increase, failed attempts included")
+
+    def test_a_different_vote_after_a_partial_shortfall_is_still_attested(self) -> None:
+        # Two witnesses record the round-0 attempt and two are down, so it fails. The validator
+        # is then pulled to round 3 (a round skip) and asks for a vote whose max_round differs.
+        self.witnesses.down = {0, 1}
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(self.signer, 0)
+        self.assertEqual(self.signer._lookup_slot(0, "PREVOTE"), None, "a refused attempt signs nothing")
+        self.witnesses.down = set()
+        vote = self.nil_prevote(self.signer, 3)
+        self.assertEqual((vote.round_num, vote.value), (3, "Nil"))
+
+    def test_restart_after_a_clean_run_is_not_quarantined(self) -> None:
+        self.nil_prevote(self.signer, 0)
+        self.nil_prevote(self.signer, 1)
+        self.signer.close()
+        again = self.open()
+        self.assertFalse(again.quarantined)
+        self.assertEqual(again.min_new_signing_round, 2)
+
+    def test_restart_after_a_shortfall_follows_what_the_witnesses_hold(self) -> None:
+        self.nil_prevote(self.signer, 0)
+        self.witnesses.down = {0, 1, 2}                       # one witness records the failed attempt
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(self.signer, 1)
+        self.witnesses.down = set()
+        self.signer.close()
+        self.assertFalse(self.open().quarantined, "three witnesses still hold the signer's own state")
+
+    def test_restart_is_quarantined_when_too_few_witnesses_match(self) -> None:
+        self.nil_prevote(self.signer, 0)
+        self.witnesses.down = {0, 1}                          # two witnesses record the failed attempt
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(self.signer, 1)
+        self.witnesses.down = set()
+        self.signer.close()
+        self.assertTrue(self.open().quarantined, "only two witnesses match the signer's state: it cannot prove continuity")
+
+    def test_riding_out_a_shortfall_and_carrying_on_survives_a_restart(self) -> None:
+        self.nil_prevote(self.signer, 0)
+        self.witnesses.down = {0, 1}
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(self.signer, 1)
+        self.witnesses.down = set()
+        self.nil_prevote(self.signer, 1)                      # the same step, attested this time
+        self.signer.close()
+        again = self.open()
+        self.assertFalse(again.quarantined)
+        self.assertEqual(again.min_new_signing_round, 2)
 
 
 class ChooseProposalTest(unittest.TestCase):
