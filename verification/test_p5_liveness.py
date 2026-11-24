@@ -1096,7 +1096,70 @@ class WitnessReplyTest(unittest.TestCase):
                 return b'{"ok": true}\n'
 
         self.assertEqual(m.read_reply_line(Whole(), 1.5, clock), b'{"ok": true}\n')
-        self.assertEqual(m.WITNESS_REPLY_DEADLINE_S, 1.5)
+
+    def test_one_exchange_with_a_witness_has_one_deadline(self) -> None:
+        # A witness slow in the handshake and slow again in its reply: each part alone would be
+        # inside the limit, the two together are not. Connecting, the handshake, the request and
+        # the reply share one deadline. Real time, through the client's own _exchange.
+        import time as _t
+        der = b"the witness's certificate"
+        ep = m.WitnessEndpoint("wit1", "127.0.0.1", 1, "00" * 32, hashlib.sha256(der).hexdigest())
+
+        class Tls:
+            def __init__(self, handshake_s: float, piece_s: float) -> None:
+                _t.sleep(handshake_s)
+                self.pieces = [b'{"ok": ', b'true}\n']
+                self.piece_s = piece_s
+                self.timeout = 1.5
+            def __enter__(self) -> "Tls":
+                return self
+            def __exit__(self, *_exc: object) -> bool:
+                return False
+            def getpeercert(self, binary_form: bool = False) -> bytes:
+                return der
+            def settimeout(self, seconds: float) -> None:
+                self.timeout = seconds
+            def sendall(self, _data: bytes) -> None:
+                pass
+            def recv(self, _n: int) -> bytes:
+                if self.piece_s > self.timeout:           # as a socket does: wait out the timeout, then raise
+                    _t.sleep(self.timeout)
+                    raise TimeoutError("timed out")
+                _t.sleep(self.piece_s)
+                return self.pieces.pop(0) if self.pieces else b""
+
+        class Raw:
+            def __enter__(self) -> "Raw":
+                return self
+            def __exit__(self, *_exc: object) -> bool:
+                return False
+            def settimeout(self, _seconds: float) -> None:
+                pass
+
+        class Ctx:
+            def __init__(self, handshake_s: float, piece_s: float) -> None:
+                self.args = (handshake_s, piece_s)
+            def wrap_socket(self, _raw: object, server_hostname: object = None) -> Tls:
+                return Tls(*self.args)
+
+        def exchange(handshake_s: float, piece_s: float) -> tuple:
+            client = m.PinnedMTLSWitnessClient.__new__(m.PinnedMTLSWitnessClient)
+            client._ctx = Ctx(handshake_s, piece_s)
+            t0 = _t.monotonic()
+            reply = client._exchange(ep, {"op": "QUERY", "key_id": "w1"})
+            return reply, _t.monotonic() - t0
+
+        self.assertEqual(m.WITNESS_EXCHANGE_DEADLINE_S, 1.5)
+        real_connect, real_limit = m.socket.create_connection, m.WITNESS_EXCHANGE_DEADLINE_S
+        self.addCleanup(setattr, m.socket, "create_connection", real_connect)
+        self.addCleanup(setattr, m, "WITNESS_EXCHANGE_DEADLINE_S", real_limit)
+        m.socket.create_connection = lambda _address, timeout=None: Raw()
+        m.WITNESS_EXCHANGE_DEADLINE_S = 1.0
+        self.assertEqual(exchange(0.0, 0.0)[0], b'{"ok": true}\n')
+        self.assertEqual(exchange(0.2, 0.0)[0], b'{"ok": true}\n', "a slow handshake alone is inside the limit")
+        reply, took = exchange(0.6, 0.3)                  # 0.6 + 0.3 + 0.3 = 1.2 s in all
+        self.assertIsNone(reply, f"a witness held the exchange for {took:.2f} s and its reply still counted")
+        self.assertLess(took, 1.3, "the exchange must end at its deadline")
 
     def test_the_start_up_check_is_decided_only_when_the_answers_allow_it(self) -> None:
         hold, other, about_e1 = self.signed(), self.signed(max_seq=1), self.signed(key_id="e1")
