@@ -96,6 +96,8 @@ describe("claims ledger", () => {
       "iwsp",
       "loops",
       "nber",
+      "p0-staged",
+      "rof5-mu5",
       "swarm-graph",
       "vlm-steering",
     ]);

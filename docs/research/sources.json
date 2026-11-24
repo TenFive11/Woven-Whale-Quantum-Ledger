@@ -38,5 +38,30 @@
     "title": "This repo's replication probe, docs/research/probes/visual-steering (2026-11-22, n=30 per condition)",
     "url": "docs/research/probes/visual-steering/README.md",
     "kind": "repo"
+  },
+  "repo:probe-rof5-mu5": {
+    "title": "This repo's probes for the ROF-5 / MU-5 material, docs/research/probes/rof5-mu5 (2026-11-24)",
+    "url": "docs/research/probes/rof5-mu5/README.md",
+    "kind": "repo"
+  },
+  "repo:tlc-rof5-mu5": {
+    "title": "This repo's TLC runs on the two supplied sketches and the corrected model, formal/research_rof5_mu5 (2026-11-24, TLC 1.7.4)",
+    "url": "formal/research_rof5_mu5/README.md",
+    "kind": "repo"
+  },
+  "post:rof5-mu5-2026-11-24": {
+    "title": "ROF-5 / MU-5 package (zip, SHA-256 69f1e470...3e2534) and three pasted texts supplied on 2026-11-24; assessed in docs/research/rof5-mu5-assessment.md",
+    "url": "docs/research/rof5-mu5-assessment.md",
+    "kind": "post"
+  },
+  "repo:probe-p0-staged": {
+    "title": "This repo's checks of the reviewer's staged P0 archive: docs/research/p0-staged-archive-assessment.md and docs/research/probes/p0-staged (2026-11-24)",
+    "url": "docs/research/p0-staged-archive-assessment.md",
+    "kind": "repo"
+  },
+  "post:p0-staged-2026-11-24": {
+    "title": "Reviewer's staged P0 archive (zip, SHA-256 0a063132...0aad2bf0), its README and p6_audit_manifest_3.json, supplied on 2026-11-24",
+    "url": "docs/research/p0-staged-archive-assessment.md",
+    "kind": "post"
   }
 }

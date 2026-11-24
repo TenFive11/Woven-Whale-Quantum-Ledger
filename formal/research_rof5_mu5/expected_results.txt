@@ -1,0 +1,28 @@
+ok       weave_supplied (supplied/WeaveUnAsk.tla): TLC stops: Lexical error
+ok       weave_supplied (WeaveUnAskAscii.tla): TLC stops: the identifier status is either undefined or not an operator
+ok       weave_own_invariants (WeaveUnAskProbes.tla): HOLDS, complete: 1764 distinct states, depth 16
+ok       weave_probe_RuleCanAct (WeaveUnAskProbes.tla): Invariant RuleCanAct violated, 8-state trace
+ok       weave_probe_FinalizedKeepsFinalStatus (WeaveUnAskProbes.tla): Invariant FinalizedKeepsFinalStatus violated, 7-state trace
+ok       weave_probe_FinalizedWereAsked (WeaveUnAskProbes.tla): Invariant FinalizedWereAsked violated, 5-state trace
+ok       weave_probe_SupersededStays (WeaveUnAskProbes.tla): Action property SupersededStays violated, 6-state trace
+ok       fixed_cap2_2pairs (WeaveUnAskFixed.tla): HOLDS, complete: 304653 distinct states, depth 20
+ok       fixed_cap5_1pair (WeaveUnAskFixed.tla): HOLDS, complete: 966081 distinct states, depth 23
+ok       fixed_reach_RuleNeverFires (WeaveUnAskFixed.tla): Invariant RuleNeverFires violated, 6-state trace
+ok       fixed_reach_NeverReframed (WeaveUnAskFixed.tla): Invariant NeverReframed violated, 3-state trace
+ok       fixed_reach_NeverSuperseded (WeaveUnAskFixed.tla): Invariant NeverSuperseded violated, 7-state trace
+ok       fixed_mutant_unask_final (WeaveUnAskFixed.tla): Invariant FinalOnRecord violated, 5-state trace
+ok       fixed_mutant_refinalize (WeaveUnAskFixed.tla): Action property FinalIsForever violated, 8-state trace
+ok       fixed_mutant_ask_when_closed (WeaveUnAskFixed.tla): Action property AskNeedsBudgetAndOpenPair violated, 4-state trace
+ok       fixed_mutant_no_cap (WeaveUnAskFixed.tla): Action property AskNeedsBudgetAndOpenPair violated, 4-state trace
+ok       fixed_mutant_reask (WeaveUnAskFixed.tla): Action property MuIsTerminal violated, 4-state trace
+ok       mu5_supplied (supplied/WovenP2_Mu5_Spec.tla): TLC stops: Couldn't resolve prefix operator symbol
+ok       mu5_withnext_1x1_byz (Mu5WithNext.tla): TLC stops: The following variable is not assigned: precommits
+ok       mu5_1x1_both_safe (Mu5Fixed.tla): HOLDS, complete: 632810 distinct states, depth 27
+ok       mu5_1x1_either_safe (Mu5Fixed.tla): HOLDS, complete: 1263640 distinct states, depth 27
+ok       mu5_1x1_both_wedge (Mu5Fixed.tla): Invariant NotWedged violated, 15-state trace
+ok       mu5_1x1_either_wedge (Mu5Fixed.tla): Invariant NotWedged violated, 18-state trace
+ok       mu5_4x1_in_bound_both_r0 (Mu5Fixed.tla): HOLDS, complete: 287296 distinct states, depth 21
+ok       mu5_4x1_in_bound_either_r0 (Mu5Fixed.tla): HOLDS, complete: 3768256 distinct states, depth 21
+ok       mu5_4x1_warp_over_both_r0 (Mu5Fixed.tla): HOLDS, complete: 336384 distinct states, depth 22
+ok       mu5_4x1_warp_over_either_r0 (Mu5Fixed.tla): Invariant NoCommitAndMu violated, 17-state trace
+ok       mu5_4x1_warp_over_either_r4 (Mu5Fixed.tla): Invariant NoCommitAndMu violated, 29-state trace

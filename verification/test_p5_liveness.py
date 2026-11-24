@@ -23,6 +23,9 @@ Run: python3 -I verification/test_p5_liveness.py
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -90,6 +93,8 @@ class ModelWitnesses:
         return tuple(row) if row is not None else (0, 0, -1, -1, "Nil")
 
     def verify_continuity(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> bool:
+        if len(self.down) > 1:                        # as the client does: too few answers decide nothing
+            raise m.WitnessShortfall(f"model witnesses: only {4 - len(self.down)} of 4 answered the start-up check")
         return sum(1 for i in range(4) if i not in self.down and self.watermark(i, kid) == (h, seq, mr, lr, lv)) >= 3
 
 
@@ -245,7 +250,11 @@ class ConcurrentAttestationTest(unittest.TestCase):
         t0 = _t.monotonic()
         self.assertTrue(client.verify_continuity("w1", 0, 0, -1, -1, "Nil"))
         self.assertLess(_t.monotonic() - t0, 2 * self.DELAY_S)
-        self.assertFalse(self._client(failing=2).verify_continuity("w1", 0, 0, -1, -1, "Nil"))
+        # Change 23: two silent witnesses decide nothing. This line asserted False (a mismatch) before;
+        # a mismatch quarantines, and silence must not.
+        with self.assertRaises(m.WitnessShortfall):
+            self._client(failing=2).verify_continuity("w1", 0, 0, -1, -1, "Nil")
+        self.assertFalse(self._client().verify_continuity("w1", 0, 5, -1, -1, "Nil"), "four answers that differ are a mismatch")
 
 
 class SignerBackoffTest(unittest.TestCase):
@@ -460,6 +469,19 @@ class WitnessStoreTest(unittest.TestCase):
         self.assertEqual(conn.execute("SELECT height, max_seq, lock_val FROM watermarks WHERE key_id='w1'").fetchone(), (1, 6, "X"))
         self.assertFalse(conn.in_transaction)
 
+    def test_a_higher_height_does_not_excuse_a_lower_sequence_number(self) -> None:
+        # Change 20. Sequence numbers count a key's signatures across heights, so a request that
+        # names a higher height with a lower number comes from a signer that is behind.
+        conn, lock = self.connection(m.WITNESS_SCHEMA), threading.Lock()
+        self.assertIsNone(m.witness_store_advance(conn, lock, "w1", 0, 9, 4, -1, "Nil"))
+        self.assertEqual(m.witness_store_advance(conn, lock, "w1", 1, 1, -1, -1, "Nil"), "monotonic_regression")
+        self.assertEqual(m.witness_store_advance(conn, lock, "w1", 1, 8, -1, -1, "Nil"), "monotonic_regression")
+        self.assertEqual(conn.execute("SELECT height, max_seq FROM watermarks WHERE key_id='w1'").fetchone(), (0, 9))
+        self.assertIsNone(m.witness_store_advance(conn, lock, "w1", 1, 9, -1, -1, "Nil"), "the honest advance keeps the number")
+        self.assertIsNone(m.witness_store_advance(conn, lock, "w1", 1, 10, 0, -1, "Nil"))
+        self.assertEqual(m.witness_store_advance(conn, lock, "w1", 0, 11, 5, -1, "Nil"), "monotonic_regression", "nor a lower height")
+        self.assertIsNone(m.witness_store_advance(conn, lock, "w1", 3, 12, 0, -1, "Nil"), "a witness that missed requests catches up")
+
     def test_a_failed_statement_is_rolled_back_and_the_next_request_served(self) -> None:
         # A table that refuses heights of 100 and more stands in for any statement that fails.
         conn = self.connection(m.WITNESS_SCHEMA.replace("height      INTEGER NOT NULL,", "height      INTEGER NOT NULL CHECK (height < 100),"))
@@ -508,8 +530,9 @@ class WitnessEqualSequenceTest(unittest.TestCase):
 class SignerSequenceTest(unittest.TestCase):
     """F1 seen from the signer. A request the witnesses did not back is repeated unchanged, under
     the same sequence number (the next signed slot), and nothing else is signed before it is
-    backed. So an honest retry is never an equal-sequence conflict, a failed attempt gains no
-    sequence number, and a stale copy of the signer's database is refused however often it tries."""
+    backed. So an honest retry is never an equal-sequence conflict and a failed attempt gains no
+    sequence number. With change 20 (a witness never lets a key's sequence number go down) a copy
+    of the signer's database that is behind is refused in every vote and every height advance."""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -624,7 +647,7 @@ class SignerSequenceTest(unittest.TestCase):
                 stale.settle_pending()
         self.assertEqual(set(self.witnesses.requests[sent:]), {(0, 2, 1, -1, "Nil")}, "every attempt is the same request")
         self.assertIsNone(stale._lookup_slot(1, "PREVOTE"), "the stale copy must never sign")
-        self.assertEqual(self.marks(), before, "and it must not move any witness")
+        self.assertEqual(self.marks(), before, "and it must not move a witness that holds the original's state")
 
     def test_two_copies_cannot_both_precommit_differently(self) -> None:
         # Two live copies at the same state. One prevotes and precommits V in round 1 (and locks);
@@ -648,6 +671,121 @@ class SignerSequenceTest(unittest.TestCase):
                 other.settle_pending()
         self.assertIsNone(other._lookup_slot(1, "PRECOMMIT"), "the second copy must never release a conflicting precommit")
         self.assertEqual(self.marks(), [(0, 3, 1, 1, "V")] * 4, "the witnesses keep the lock they attested")
+
+    def test_a_stale_copy_cannot_get_in_through_the_height_advance(self) -> None:
+        # Change 20. The copy is three signatures behind and has asked for nothing since. With the
+        # commit certificate of height 0 it asks for the height advance, which names a higher
+        # height and its own, lower, sequence number.
+        self.nil_prevote(self.signer, 0)
+        stale = self.open_copy("stale.db")
+        for round_num in (1, 2, 3):
+            self.nil_prevote(self.signer, round_num)
+        before = self.marks()
+        self.assertEqual(before, [(0, 4, 3, -1, "Nil")] * 4)
+        cert = self.certificate(0, 0, "PRECOMMIT", "blk")
+        with self.assertRaises(m.WitnessShortfall, msg="a copy three signatures behind must stay behind"):
+            stale.advance_height(0, "blk", cert)
+        for _ in range(60):
+            with self.assertRaises(m.WitnessShortfall):
+                stale.settle_pending()
+        self.assertEqual((stale.height, self.marks()), (0, before), "the copy stays at its height and no witness moves")
+        self.assertEqual(self.signer.advance_height(0, "blk", cert), (1, 1), "the original advances as before")
+        self.assertEqual(self.marks(), [(1, 4, -1, -1, "Nil")] * 4)
+
+    def test_no_new_vote_in_a_round_below_one_already_signed(self) -> None:
+        # Change 21. Asked in the order round 0, round 1, round 0, the signer must not take a lock
+        # in round 0 after prevoting another value in round 1: seven signers and one Byzantine
+        # proposer led that way certified two values for one height (review of 2026-11-24).
+        prop0, prop1 = self.proposal(0, "V"), self.proposal(1, "W")
+        own0 = self.signer.sign_prevote_value(0, prop0)
+        self.signer.sign_prevote_value(1, prop1)
+        with self.assertRaises(m.SignerRejection) as refused:
+            self.signer.sign_precommit_and_lock(0, prop0, self.certificate(0, 0, "PREVOTE", "V", own0))
+        self.assertNotIsInstance(refused.exception, m.WitnessShortfall)
+        self.assertEqual((self.signer.locked_round, self.signer._lookup_slot(0, "PRECOMMIT")), (-1, None))
+        self.clock.t += 10.0
+        with self.assertRaises(m.SignerRejection):
+            self.signer.sign_precommit_nil(0, m.TimeoutEvidence(0, "PREVOTE", self.clock.t))
+        again = self.signer.sign_prevote_value(0, prop0)
+        self.assertEqual(again.sig_hex, own0.sig_hex, "a vote already signed is still handed out again")
+        self.signer.sign_precommit_and_lock(1, prop1, self.certificate(0, 1, "PREVOTE", "W", self.signer.sign_prevote_value(1, prop1)))
+        self.assertEqual((self.signer.locked_round, self.signer.locked_val), (1, "W"), "the newest round is unaffected")
+
+    def test_a_second_name_for_the_database_does_not_get_past_the_process_lock(self) -> None:
+        # Change 22. One database, one live signer: also through a symbolic link or a hard link.
+        self.nil_prevote(self.signer, 0)
+        for name, make in (("link.db", os.symlink), ("hard.db", os.link)):
+            other = Path(self._tmp.name) / name
+            make(self.db, other)
+            with self.assertRaises(m.SignerRejection, msg=f"a second signer opened the same database as {name}"):
+                second = m.MultiHeightDurableSigner("w1", 1, {1: ROSTER}, self.keys, other, self.witnesses,
+                                                    timeout_duration_s=0.3, clock=self.clock)
+                second.close()
+        self.signer.close()
+        self.assertFalse(self.open().quarantined, "and the lock is released when the signer closes")
+
+    def test_a_failure_while_recording_keeps_the_request_pending(self) -> None:
+        # The witnesses back the request and the signer's database cannot be written at that
+        # moment. The request must stay the one thing the signer will send: asking for another
+        # vote under its sequence number would be refused by every witness for good.
+        self.nil_prevote(self.signer, 0)
+        self.signer._conn.execute("PRAGMA busy_timeout=50")
+        blocker = sqlite3.connect(str(self.db), isolation_level=None)
+        self.addCleanup(blocker.close)
+        self.signer.start_step_clock(0, 1, "PROPOSE")
+        self.clock.t += m.round_timeout(0.3, 1)
+        blocker.execute("BEGIN IMMEDIATE")
+        try:
+            # the intent itself cannot be recorded: nothing is asked and nothing is pending
+            with self.assertRaises(sqlite3.OperationalError):
+                self.signer.sign_prevote_nil(1, m.TimeoutEvidence(1, "PROPOSE", self.clock.t))
+            self.assertIsNone(self.signer.pending_attempt())
+        finally:
+            blocker.execute("ROLLBACK")
+        sent = len(self.witnesses.requests)
+
+        class LockAfterAsking:
+            """Passes requests through, then takes the database's write lock before the signer can record."""
+            def __init__(self, inner: ModelWitnesses) -> None:
+                self.inner, self.armed = inner, True
+            def verify_continuity(self, *args: object) -> bool:
+                return self.inner.verify_continuity(*args)
+            def attest_advance(self, *args: object) -> None:
+                self.inner.attest_advance(*args)
+                if self.armed:
+                    blocker.execute("BEGIN IMMEDIATE")
+        fence = LockAfterAsking(self.witnesses)
+        self.signer.fence = fence
+        with self.assertRaises(sqlite3.OperationalError):
+            self.signer.sign_prevote_nil(1, m.TimeoutEvidence(1, "PROPOSE", self.clock.t))
+        self.assertEqual(self.signer.pending_attempt(), (0, 2, 1, -1, "Nil"), "backed by the witnesses but not recorded: still pending")
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(self.signer, 2)
+        blocker.execute("ROLLBACK")
+        fence.armed = False
+        what, vote, _cert = self.signer.settle_pending()
+        self.assertEqual((what, vote.round_num, vote.value), ("VOTE", 1, "Nil"))
+        self.assertEqual(self.witnesses.requests[sent:], [(0, 2, 1, -1, "Nil")] * 2, "the same request, twice; a replay to the witnesses")
+        self.assertIsNone(self.signer.pending_attempt())
+        self.nil_prevote(self.signer, 2)
+        self.signer.close()
+        self.assertFalse(self.open().quarantined)
+
+    def test_nothing_is_signed_before_the_witnesses_back_the_request(self) -> None:
+        calls = []
+        real_sign = self.keys.sign_hex
+        self.keys.sign_hex = lambda vid, body: (calls.append(vid), real_sign(vid, body))[1]   # type: ignore[method-assign]
+        self.addCleanup(setattr, self.keys, "sign_hex", real_sign)
+        self.witnesses.down = {0, 1}
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(self.signer, 0)
+        with self.assertRaises(m.WitnessShortfall):
+            self.signer.settle_pending()
+        self.assertEqual(calls, [], "no signature may exist, even in memory, for a request the witnesses have not backed")
+        self.witnesses.down = set()
+        vote = self.signer.settle_pending()[1]
+        self.assertEqual(calls, ["w1"])
+        self.assertTrue(self.keys.verify_hex("w1", vote.body_bytes(), vote.sig_hex))
 
     def test_restart_after_a_clean_run_is_not_quarantined(self) -> None:
         self.nil_prevote(self.signer, 0)
@@ -748,6 +886,131 @@ class SignerSequenceTest(unittest.TestCase):
         self.assertEqual(lock_cert, cert, "the certificate behind the new lock comes back for the node to relay")
         self.assertEqual((self.signer.locked_round, self.signer.locked_val), (1, "V"))
         self.assertEqual(self.marks(), [(0, 3, 1, 1, "V")] * 4)
+
+
+class StartupContinuityTest(unittest.TestCase):
+    """Change 23. At start-up the signer compares its state with what the witnesses hold. Too few
+    answers decide nothing: the validator waits and asks again. Only answers that differ quarantine."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.keys = m.Ed25519Keyring(ROSTER.all_validators)
+        self.clock = ManualClock()
+        self.witnesses = ModelWitnesses()
+        self.addCleanup(self.witnesses.close)
+        self.opened: list = []
+        self.addCleanup(lambda: [s.close() for s in self.opened if s._lock_fd and not s._lock_fd.closed])
+
+    def make(self) -> "m.MultiHeightDurableSigner":
+        signer = m.MultiHeightDurableSigner("w1", 1, {1: ROSTER}, self.keys, Path(self._tmp.name) / "w1.db",
+                                            self.witnesses, timeout_duration_s=0.3, clock=self.clock)
+        self.opened.append(signer)
+        return signer
+
+    def test_too_few_answers_leave_the_check_undecided(self) -> None:
+        self.witnesses.down = {0, 1}
+        signer = self.make()
+        self.assertTrue(signer.quarantined, "nothing may be signed before the check is decided")
+        self.assertTrue(signer.continuity_undecided)
+        signer.close()
+        self.witnesses.down = set()
+        again = self.make()
+        self.assertEqual((again.quarantined, again.continuity_undecided), (False, False))
+
+    def test_answers_that_differ_quarantine_at_once(self) -> None:
+        first = self.make()
+        first.start_step_clock(0, 0, "PROPOSE")
+        self.clock.t += 1.0
+        first.sign_prevote_nil(0, m.TimeoutEvidence(0, "PROPOSE", self.clock.t))
+        first.close()
+        for conn in self.witnesses.conns:                       # the witnesses have seen two more signatures
+            m.witness_store_advance(conn, self.witnesses.lock, "w1", 0, 3, 1, -1, "Nil")
+        signer = self.make()
+        self.assertEqual((signer.quarantined, signer.continuity_undecided), (True, False))
+
+    def test_the_node_waits_for_the_witnesses_instead_of_ending(self) -> None:
+        self.witnesses.down = {0, 1}
+        naps: list = []
+
+        def nap(seconds: float) -> None:
+            naps.append(seconds)
+            self.clock.t += seconds
+            if len(naps) == 3:
+                self.witnesses.down = set()                     # the outage ends during the third wait
+
+        signer = m.open_signer_when_witnesses_answer(self.make, retry_s=0.5, give_up_at=self.clock.t + 60.0,
+                                                     sleep=nap, clock=self.clock)
+        self.assertEqual((signer.quarantined, naps), (False, [0.5, 0.5, 0.5]))
+        self.assertEqual(len(self.opened), 4, "each try opens the signer afresh and closes the one before")
+
+    def test_the_node_gives_up_after_the_deadline_and_stays_quarantined(self) -> None:
+        self.witnesses.down = {0, 1}
+        signer = m.open_signer_when_witnesses_answer(self.make, retry_s=0.5, give_up_at=self.clock.t + 2.0,
+                                                     sleep=lambda s: setattr(self.clock, "t", self.clock.t + s), clock=self.clock)
+        self.assertEqual((signer.quarantined, signer.continuity_undecided), (True, True))
+
+    def test_a_mismatch_is_not_retried(self) -> None:
+        for conn in self.witnesses.conns:
+            m.witness_store_advance(conn, self.witnesses.lock, "w1", 0, 3, 1, -1, "Nil")
+        signer = m.open_signer_when_witnesses_answer(self.make, retry_s=0.5, give_up_at=self.clock.t + 60.0,
+                                                     sleep=lambda s: self.fail("a mismatch must not be waited out"), clock=self.clock)
+        self.assertEqual((signer.quarantined, len(self.opened)), (True, 1))
+
+
+class WitnessReplyTest(unittest.TestCase):
+    """Change 23. Whatever a witness sends back, the client either gets the signed receipt it
+    asked for or counts that witness as silent. One faulty witness must not end a validator."""
+
+    def setUp(self) -> None:
+        self.seed = hashlib.sha256(b"test-witness").digest()
+        self.ep = m.WitnessEndpoint("wit1", "127.0.0.1", 1, m.ed25519_public_key(self.seed).hex(), "a" * 64)
+
+    def receipt(self, **over: object) -> dict:
+        body = {"w": "wit1", "k": "w1", "h": 0, "seq": 2, "mr": 0, "lr": -1, "lv": "Nil"}
+        reply = {"ok": True, "witness_id": "wit1", "key_id": "w1", "height": 0, "max_seq": 2, "max_round": 0,
+                 "lock_round": -1, "lock_val": "Nil", "sig_hex": m.ed25519_sign(self.seed, m.canonical_json(body)).hex()}
+        reply.update(over)
+        return reply
+
+    def parse(self, reply: object) -> object:
+        raw = reply if isinstance(reply, bytes) else (json.dumps(reply) + "\n").encode("utf-8")
+        return m.parse_witness_reply(raw, self.ep, True)
+
+    def test_a_signed_receipt_is_accepted(self) -> None:
+        self.assertEqual(self.parse(self.receipt()), self.receipt())
+
+    def test_replies_that_are_not_the_expected_object_count_as_no_answer(self) -> None:
+        for name, reply in (
+            ("a list", []), ("null", None), ("a number", 5), ("a string", "ok"), ("true", True),
+            ("an empty object", {}), ("ok without a receipt", {"ok": True}),
+            ("a refusal", {"ok": False, "error": "monotonic_regression"}),
+            ("a signature that is a number", self.receipt(sig_hex=5)),
+            ("a signature that is not hex", self.receipt(sig_hex="zz")),
+            ("a signature by another key", self.receipt(max_seq=3)),
+            ("a list where the lock value belongs", self.receipt(lock_val=["Nil"])),
+            ("not JSON", b"{\n"), ("not UTF-8", b"\xff\xfe\n"), ("nothing", b""),
+            ("nested 10,000 deep", b"[" * 10000 + b"]" * 10000 + b"\n"),
+        ):
+            with self.subTest(reply=name):
+                self.assertIsNone(self.parse(reply))
+
+    def test_one_such_witness_does_not_stop_an_attestation(self) -> None:
+        client = m.PinnedMTLSWitnessClient.__new__(m.PinnedMTLSWitnessClient)
+        client.endpoints = tuple(m.WitnessEndpoint(f"wit{i}", "127.0.0.1", 1, "00" * 32, "a" * 64) for i in range(4))
+        client.threshold = 3
+        client._exchange = lambda ep, payload: b"[]\n" if ep.witness_id == "wit3" else (json.dumps(self.receipt()) + "\n").encode()
+        real_parse = m.parse_witness_reply
+        client_parse = lambda raw, ep, verify: real_parse(raw, self.ep, verify)       # every receipt is signed with the test key
+        orig = m.parse_witness_reply
+        m.parse_witness_reply = client_parse
+        try:
+            client.attest_advance("w1", 0, 2, 0, -1, "Nil")                          # three receipts are enough
+            client.endpoints = client.endpoints[2:]                                  # two witnesses, one of them faulty
+            with self.assertRaises(m.WitnessShortfall):
+                client.attest_advance("w1", 0, 2, 0, -1, "Nil")
+        finally:
+            m.parse_witness_reply = orig
 
 
 class ChooseProposalTest(unittest.TestCase):
