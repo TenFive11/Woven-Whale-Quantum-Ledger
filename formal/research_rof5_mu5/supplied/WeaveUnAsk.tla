@@ -1,3 +1,10 @@
+(* SUPERSEDED - FOUND UNSOUND AS WRITTEN. Kept for the record, not deleted (owner's
+   decision of 2026-11-25). This is the module as pasted with the ROF-5 / MU-5 material
+   of 2026-11-24, verbatim below this comment. It cannot be checked as written (see
+   formal/research_rof5_mu5/README.md for the TLC result). Use instead:
+   formal/research_rof5_mu5/WeaveUnAskFixed.tla (corrected ask/un-ask model; WeaveUnAskAscii.tla is this file with its Unicode operators in ASCII).
+   Assessment: docs/research/rof5-mu5-assessment.md. Research only: not in the testnet,
+   the app or the canonical consensus spec. *)
 ---- MODULE WeaveUnAsk ----
 EXTENDS Naturals, FiniteSets, TLC
 
