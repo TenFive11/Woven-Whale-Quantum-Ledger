@@ -1,6 +1,6 @@
-phase 1, four healthy witnesses           :  14 witness requests completed in 3 s; median    22.8 ms, longest    29.0 ms
-phase 2, wit4 down (connection refused)   :   8 witness requests completed in 3 s; median    22.5 ms, longest    23.6 ms
-phase 3, wit4 answers one byte per second :  15 witness requests completed in 8 s; median    22.3 ms, longest    28.9 ms
+phase 1, four healthy witnesses           :  14 witness requests completed in 3 s; median    20.6 ms, longest    25.9 ms
+phase 2, wit4 down (connection refused)   :   9 witness requests completed in 3 s; median    19.9 ms, longest    23.2 ms
+phase 3, wit4 answers one byte per second :  16 witness requests completed in 8 s; median    19.4 ms, longest    21.7 ms
          requests the slow witness held open: 5; validator still running: True
-phase 4, the slow witness is gone         :   4 witness requests completed in 3 s; median    22.1 ms, longest    23.5 ms
-RESULT: longest witness request while one witness was slow: 28.9 ms
+phase 4, the slow witness is gone         :   4 witness requests completed in 3 s; median    20.9 ms, longest    27.8 ms
+RESULT: longest witness request while one witness was slow: 21.7 ms

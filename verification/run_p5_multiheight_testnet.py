@@ -304,13 +304,17 @@ stop of the whole cluster at the moment a height commits (docs/research/probes/f
      older than itself, and one witness brought up, with or without one that agrees with
      everything, is not three.
      The operation is sent only to witnesses that answered with an older state, and never to
-     one that holds nothing for the key (unless the signer's whole history is one operation,
-     where a witness with nothing is simply one behind). As first written (commit afa77be)
-     it went to every witness and every witness brought up counted, and a review showed what
-     that gave away: a witness that lost its database holds nothing, is behind everything
-     and takes whatever is ahead, so with three such witnesses a copy of the signer that was
-     behind started and signed, where the code at b30f8f2 refused it. A witness that holds
-     nothing is now left alone at start-up; it takes the next request the validator makes.
+     one that holds nothing for the key. As first written (commit afa77be) it went to every
+     witness and every witness brought up counted, and a review showed what that gave away:
+     a witness that lost its database holds nothing, is behind everything and takes whatever
+     is ahead, so with three such witnesses a copy of the signer that was behind started and
+     signed, where the code at b30f8f2 refused it. A witness that holds nothing is now left
+     alone at start-up, whatever the signer's own history (a second form, commit b619ca4,
+     still wrote to it when the signer's history was one operation long; a contract review
+     showed a copy at its first operation starting with two emptied witnesses and the one
+     honest witness that was behind). Such a witness takes the next request the validator
+     makes. The cost: a validator restarted while one witness holds nothing for its key and
+     another is down waits until the one that is down answers, as before this change.
      What stays: witnesses put back to an OLDER state they once held (a restored backup, not
      an empty database) look like witnesses that are behind. Two of those and the one honest
      witness that may be behind bring a signer that is behind to three; before this change
@@ -322,7 +326,9 @@ stop of the whole cluster at the moment a height commits (docs/research/probes/f
      nothing, and the validator waited for the fourth witness. Change 26 made that common:
      a request returns on three receipts, so a validator stopped right after recording
      leaves the fourth witness one operation behind. In the matrix, 20 of 826 stops ended
-     that way with three witnesses up; none after.
+     that way with three witnesses up. With the replay none does where the witness that is
+     behind holds an older state; the counts on the final code, and the stops that still
+     wait under the rule below, are in docs/research/probes/fence-limits/crash_matrix.after.out.
      Repair of change 25 (node loop, step 3a): a height advance resumed after a restart puts
      its commit certificate back into commit_certs, from which it is re-sent. Earlier
      behaviour: the certificate was in the memory of the process that journalled the advance,
@@ -1171,7 +1177,7 @@ class PinnedMTLSWitnessClient:
                 raw.settimeout(left())                                # the handshake's own limit
                 with self._ctx.wrap_socket(raw, server_hostname=ep.host) as ssock:
                     der = ssock.getpeercert(binary_form=True)
-                    if not der or not hmac.compare_digest(hashlib.sha256(der).hexdigest(), ep.tls_cert_sha256):
+                    if not der or not hmac.compare_digest(hashlib.sha256(der).digest(), bytes.fromhex(ep.tls_cert_sha256)):
                         return None
                     ssock.settimeout(left())
                     ssock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
@@ -1253,8 +1259,9 @@ class PinnedMTLSWitnessClient:
     ) -> bool:
         """Change 23. True if at least the threshold of witnesses hold exactly this state. False
         if that cannot be so whatever the silent witnesses hold: the answers that agree, plus
-        every witness that did not answer, are still fewer than the threshold. Otherwise
-        nothing can be decided yet, and that is a WitnessShortfall, not a mismatch.
+        every witness that did not answer (or that was sent the replay below and gave no
+        receipt for it), are still fewer than the threshold. Otherwise nothing can be decided
+        yet, and that is a WitnessShortfall, not a mismatch.
         An answer about another key is no answer.
         Change 25: `pending` is the request the signer journalled and has yet to see backed
         (height, seq, max round, lock round, lock value, digest). A witness that already
@@ -1265,12 +1272,10 @@ class PinnedMTLSWitnessClient:
         a witness stores it only if it is ahead of what the witness holds. It is sent to no
         other witness, and never to one that holds nothing for the key: that is what a
         witness that lost its database looks like, and such a witness cannot say that nothing
-        newer was backed. (The one exception is a signer whose whole history is one
-        operation, where a witness with nothing is simply one behind.)"""
+        newer was backed."""
         state = (kid, h, seq, mr, lr, lv, digest)
         fits = [state] + ([(kid,) + tuple(pending)] if pending is not None else [])
         nothing = (kid, 0, 0, -1, -1, "Nil", "")
-        first_operation = (h, seq) in ((0, 1), (1, 0))
 
         def holds(r: Optional[Dict[str, Any]]) -> bool:
             return r is not None and r.get("key_id") == kid and receipt_states(r) in fits
@@ -1278,12 +1283,13 @@ class PinnedMTLSWitnessClient:
         def behind(r: Optional[Dict[str, Any]]) -> bool:
             if r is None or r.get("key_id") != kid or not (_is_int(r.get("height")) and _is_int(r.get("max_seq"))):
                 return False
-            if receipt_states(r) == nothing and not first_operation:
+            if receipt_states(r) == nothing:
                 return False
             return r["height"] <= h and r["max_seq"] <= seq and (r["height"], r["max_seq"]) != (h, seq)
 
         results = self._rpc_all({"op": "QUERY", "key_id": kid}, enough=lambda rs: sum(map(holds, rs)) >= self.threshold)
         same = sum(map(holds, results))
+        answers = sum(1 for r in results if r is not None and r.get("key_id") == kid)
         lagging = {i for i, r in enumerate(results) if behind(r)}
         if same < self.threshold and digest and lagging:
             def brought_up(replies: List[Optional[Dict[str, Any]]]) -> int:
@@ -1293,13 +1299,15 @@ class PinnedMTLSWitnessClient:
                                       "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest},
                                      enough=lambda rs: same + brought_up(rs) >= self.threshold, only=lagging)
             same += brought_up(replayed)
-        answers = [r for r in results if r is not None and r.get("key_id") == kid]
-        silent = len(self.endpoints) - len(answers)
+            # A witness that was sent the operation and gave no receipt for it has said nothing
+            # final: it may take it the next time. Until then it is as good as silent.
+            answers -= len(lagging) - brought_up(replayed)
+        silent = len(self.endpoints) - answers
         if same >= self.threshold:
             return True
         if same + silent < self.threshold:
             return False
-        raise WitnessShortfall(f"start-up check undecided: {same} of {len(answers)} answers hold this state, "
+        raise WitnessShortfall(f"start-up check undecided: {same} of {answers} answers hold this state, "
                                f"{silent} of {len(self.endpoints)} witnesses silent")
 
 

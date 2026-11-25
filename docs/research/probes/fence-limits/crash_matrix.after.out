@@ -1,21 +1,23 @@
 826 cases; issuing certificates ...
-rig up in 33.9s
-  ... 50/826 done, 0 with anomalies, 54s
-  ... 100/826 done, 0 with anomalies, 74s
-  ... 150/826 done, 0 with anomalies, 95s
-  ... 200/826 done, 0 with anomalies, 114s
-  ... 250/826 done, 0 with anomalies, 134s
-  ... 300/826 done, 0 with anomalies, 156s
-  ... 350/826 done, 0 with anomalies, 176s
-  ... 400/826 done, 0 with anomalies, 198s
-  ... 450/826 done, 0 with anomalies, 222s
-  ... 500/826 done, 0 with anomalies, 245s
-  ... 550/826 done, 0 with anomalies, 266s
-  ... 600/826 done, 0 with anomalies, 286s
-  ... 650/826 done, 0 with anomalies, 304s
-  ... 700/826 done, 0 with anomalies, 325s
-  ... 750/826 done, 0 with anomalies, 346s
-  ... 800/826 done, 0 with anomalies, 368s
+rig up in 27.1s
+  ... 50/826 done, 0 with anomalies, 43s
+  ... 100/826 done, 0 with anomalies, 63s
+  ... 150/826 done, 0 with anomalies, 80s
+  ... 200/826 done, 0 with anomalies, 97s
+  ... 250/826 done, 0 with anomalies, 114s
+  ... 300/826 done, 0 with anomalies, 133s
+  ... 350/826 done, 0 with anomalies, 150s
+  ... 400/826 done, 0 with anomalies, 168s
+  ... 450/826 done, 0 with anomalies, 189s
+  ... 500/826 done, 0 with anomalies, 208s
+  ... 550/826 done, 0 with anomalies, 226s
+  ... 600/826 done, 0 with anomalies, 242s
+  ... 650/826 done, 0 with anomalies, 258s
+  ... 700/826 done, 0 with anomalies, 277s
+  ... 750/826 done, 0 with anomalies, 294s
+  ... 800/826 done, 0 with anomalies, 313s
+WAITED first_nil_prevote/post_record/dead3 (s0052): life2 waited for the witness that was down (another held nothing for the key)
+WAITED first_nil_prevote/post_record_3wit/dead0 (s0057): life2 waited for the witness that was down (another held nothing for the key)
+WAITED height_advance_no_votes/post_record_3wit/dead0 (s0647): life2 waited for the witness that was down (another held nothing for the key)
 
-SUMMARY: 826 cases, 0 with anomalies, 380s
-matrix exit 0
+SUMMARY: 826 cases, 0 with anomalies, 3 waited for a fourth witness, 323s

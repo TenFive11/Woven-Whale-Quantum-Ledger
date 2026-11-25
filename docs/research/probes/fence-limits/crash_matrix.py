@@ -7,7 +7,9 @@ Every case is a fresh validator key. Life 1 runs a prelude and a target operatio
 (SIGKILL, by itself, at an exact point). Life 2 reopens the same database (optionally with a
 witness down, optionally killed again while it resumes). The last life reopens with every
 witness up. After every life the parent checks:
-  * the signer is not quarantined when at least three witnesses answer;
+  * the signer is not quarantined when at least three witnesses answer (one case is counted
+    apart and must start in the next life: three answer, one of them holds nothing for the
+    key, which the start-up replay of change 27 does not write to);
   * a journalled request is resumed, and every ADVANCE sent for it equals the journal row;
   * the vote finally recorded has exactly the journalled bytes;
   * a signature is made only when >= 3 witness databases hold the request's digest;
@@ -98,6 +100,17 @@ def plan() -> List[Dict[str, Any]]:
     return out
 
 
+def holds_nothing(wit_db: str, sid: str) -> bool:
+    """Whether a witness database has no record at all for this validator key."""
+    c = sqlite3.connect(f"file:{wit_db}?mode=ro", uri=True, timeout=5.0)
+    try:
+        return c.execute("SELECT 1 FROM watermarks WHERE key_id=?", (sid,)).fetchone() is None
+    except sqlite3.Error:
+        return False
+    finally:
+        c.close()
+
+
 def read_journal(db: Path) -> List[Tuple[Any, ...]]:
     if not db.exists():
         return []
@@ -115,6 +128,7 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
     root: Path = ctx["root"]
     db = root / f"val_{sid}.db"
     anomalies: List[str] = []
+    waits: List[str] = []
     lives_out = []
     journal_before: List[Tuple[Any, ...]] = []
     for li, life in enumerate(case["lives"]):
@@ -142,6 +156,14 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
         if life.get("expect_undecided"):
             if not (opened["quarantined"] and opened["undecided"]):
                 anomalies.append(f"{tag}: with {live} witnesses up expected an undecided start, got {opened}")
+            journal_before = read_journal(db)
+            continue
+        if opened["quarantined"] and opened["undecided"] and live == 3 and any(
+                holds_nothing(ctx["wit_dbs"][i], sid) for i in range(4) if i not in life.get("dead", [])):
+            # The one case change 27 leaves waiting: a witness that holds nothing for the key is
+            # not written to at start-up, so with another witness down nothing is decided until
+            # that one answers. The next life, with more witnesses up, must start.
+            waits.append(tag)
             journal_before = read_journal(db)
             continue
         if opened["quarantined"]:
@@ -203,7 +225,7 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
             if end is not None and (end["state"]["journal"] or end["state"]["unresolved"]):
                 anomalies.append(f"{tag}: journal/intent left at a clean end: {end['state']['journal']} {end['state']['unresolved']}")
         journal_before = read_journal(db)
-    return {"name": case["name"], "sid": sid, "anomalies": anomalies, "lives": lives_out}
+    return {"name": case["name"], "sid": sid, "anomalies": anomalies, "waits": waits, "lives": lives_out}
 
 
 def main() -> int:
@@ -248,7 +270,10 @@ def main() -> int:
         rig.stop_all()
     bad = [r for r in results if r["anomalies"]]
     (root / "results.json").write_text(json.dumps(results, default=str))
-    print(f"\nSUMMARY: {len(results)} cases, {len(bad)} with anomalies, {time.monotonic() - t0:.0f}s")
+    waited = [r for r in results if r["waits"]]
+    for r in waited:
+        print(f"WAITED {r['name']} ({r['sid']}): {', '.join(r['waits'])} waited for the witness that was down (another held nothing for the key)")
+    print(f"\nSUMMARY: {len(results)} cases, {len(bad)} with anomalies, {len(waited)} waited for a fourth witness, {time.monotonic() - t0:.0f}s")
     return 1 if bad else 0
 
 
