@@ -2485,8 +2485,11 @@ class MultiHeightDurableSigner:
             self.fence.attest_advance(self.validator_id, attempt.height, attempt.seq,
                                       attempt.max_round, attempt.lock_round, attempt.lock_val, attempt.op_digest)
         except DuplicateSignerDetected:
-            # Change 34 (O6): halt. The request stays journalled, so a restarted process asks the
-            # same thing, is refused the same way and halts again until one copy is removed.
+            # Change 34 (O6): halt. The request stays journalled. A restarted process does not
+            # reach it: its start-up check finds at most two witnesses holding its state (the
+            # others hold the other copy's operation at the same sequence number), so it is
+            # quarantined (exit code 3) until one copy is removed
+            # (test_a_restarted_halted_copy_is_quarantined).
             self.duplicate_detected = True
             self._quarantine()
             raise

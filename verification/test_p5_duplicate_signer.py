@@ -81,6 +81,39 @@ class DuplicateSignerTest(LiveWitnesses):
         self.assertIsNone(a.pending_attempt())
         self.assertEqual(self.held("wit1")[:2], (0, 1))
 
+    def test_one_refusal_without_a_backing_is_a_plain_shortfall(self) -> None:
+        # Contract review of dd60da5: the test above never reaches the refusal count, because its
+        # request is backed. Here it is not: wit1 and wit3 back it, wit4 refuses it, wit2 is down.
+        a, b = self.two_live_copies()
+        self.only("wit4")
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(b, 1)                       # the other copy's operation reaches wit4 only
+        self.only("wit1", "wit3", "wit4")
+        with self.assertRaises(m.WitnessShortfall) as caught:
+            self.nil_prevote(a, 0)
+        self.assertIs(type(caught.exception), m.WitnessShortfall, "one refusal must not raise DuplicateSignerDetected")
+        self.assertFalse(a.duplicate_detected)
+        self.assertIsNotNone(a.pending_attempt(), "the request stays pending and is repeated later")
+
+    def test_a_restarted_halted_copy_is_quarantined(self) -> None:
+        # After the 2-2 split a restarted copy finds two witnesses with its pending request and
+        # two with the other copy's operation at the same sequence number: never three, so the
+        # start-up check is final (quarantined), not a second DUPLICATE_SIGNER_HALT.
+        a, b = self.two_live_copies()
+        self.only("wit1", "wit2")
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(a, 0)
+        self.only("wit3", "wit4")
+        with self.assertRaises(m.WitnessShortfall):
+            self.nil_prevote(b, 1)
+        self.only(*ALL)
+        with self.assertRaises(m.DuplicateSignerDetected):
+            a.settle_pending()
+        self.close(a)
+        again = self.open()
+        self.assertEqual(self.starts(again), "quarantined")
+        self.assertFalse(again.duplicate_detected)
+
     def test_refusals_are_recorded_per_witness(self) -> None:
         a, b = self.two_live_copies()
         self.only("wit3", "wit4")

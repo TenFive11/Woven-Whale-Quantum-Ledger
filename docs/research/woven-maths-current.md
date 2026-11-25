@@ -278,11 +278,12 @@ The property is one operation per sequence number across all copies. Results, ea
 config:
 - **One faulty witness** (lying; or wiped and restored at will), every copy behaviour, one
   operation per copy: **safe, complete** (1,680,554 and 8,308,268 distinct states). The old
-  replay rule gives the same counts, as Lemma 3 says. At two operations: no violation in
-  60.9 million states, **not complete**.
+  replay rule gives the same counts, as Lemma 3 says. At two operations only the lying witness
+  has been run: no violation in 60.9 million states, **not complete**.
 - **The registration race:** change 27 as first written is violated with a 25-state trace that
   is the race of `registration_race_probe.py`. Change 32 is **safe, complete** in the same
-  configuration (718,999 states).
+  configuration (718,999 states). That configuration is the probe's: the second copy replaces
+  the first (single live), the clone is taken after the first operation, no crash or resend.
 - **The residuals of §5.7:** violated, as expected (16-, 20-, 15- and 17-state traces).
 - **No digest binding** (a negative control for change 24): violated, 13-state trace.
 
