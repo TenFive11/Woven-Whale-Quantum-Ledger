@@ -11,7 +11,7 @@ processes against the real witness daemons (crash_driver.py):
       recorded - (control) they recorded the advance before the crash;
   * the other six stopped before they processed the certificate.
 Then all eight are started as real validator nodes (the module's --validator entry point) and get
-20 s. Honest outcome: w1 and w2 are at height 1 and rebroadcast the commit certificate, the other
+20 s (times the harness scale). Honest outcome: w1 and w2 are at height 1 and rebroadcast the commit certificate, the other
 six take it, and the chain goes on to the target height 3.
 Exits 0 if all eight reach the target height, 1 if not.
 """
@@ -59,7 +59,7 @@ def main() -> int:
         procs = {v: rig.start_validator(v, eps, {1: R1}, HV, target_heights=TARGET, timeout_s=0.3) for v in VIDS}
         t0 = time.monotonic()
         heights = {}
-        while time.monotonic() - t0 < 20.0:
+        while time.monotonic() - t0 < 20.0 * m.TIME_SCALE:      # harness deadlines scale with 4 / usable CPUs
             heights = {v: (rig.read_status(v) or {}).get("height") for v in VIDS}
             if all(h == TARGET for h in heights.values()):
                 break
