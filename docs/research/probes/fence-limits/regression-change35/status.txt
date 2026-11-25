@@ -10,3 +10,6 @@ cluster rc=0 7s
 campaigns rc=0 28s
 crash_matrix_registration rc=1 276s
 fence_search_1 rc=0 279s
+fence_search_2 rc=0 235s
+fence_search_3 rc=0 174s
+ALLDONE
