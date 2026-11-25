@@ -88,5 +88,15 @@
     "title": "Three PDFs supplied on 2026-11-25: 'CPC-Consensus Integration Architecture' report, its Python source printed to PDF (MedicalChainCore v4.0, Contextual Proof-of-Condition), and 'Holographic Micro-Token Networks' ('Dark flow proofs'); kept outside the repository",
     "url": "docs/research/cpc-uploads-2026-11-25-assessment.md",
     "kind": "post"
+  },
+  "post:uploads-2026-11-25-r3": {
+    "title": "Revision 3 uploads of 2026-11-25: the independent PR #2 ruling, the Revision 3 maths and assessments (CPC, Dark Flow, O1-32C model review, PR #3 Track B checklist), the 32B candidate, diagnostic and protected-test diffs, reproduce_r3.py and r3_math.json; kept outside the repository",
+    "url": "docs/research/r3-uploads-2026-11-25-assessment.md",
+    "kind": "post"
+  },
+  "repo:probes-r3-2026-11-25": {
+    "title": "This repository's reproductions of the Revision 3 numerical claims (r3_checks.py and its output) and the change-35 tests",
+    "url": "docs/research/probes/r3-2026-11-25/r3_checks.out",
+    "kind": "repo"
   }
 }

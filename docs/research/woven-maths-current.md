@@ -4,7 +4,7 @@ This document gathers in one place every formula, rule and theorem that the prot
 tests rely on. For each one it states how far it is established, and it ends with the open
 items, each with an acceptance criterion.
 
-The code it describes is `verification/run_p5_multiheight_testnet.py` (P5, through change 32)
+The code it describes is `verification/run_p5_multiheight_testnet.py` (P5, through change 35)
 and the canonical TLA+ spec `formal/formal_p2_corrected/WovenP2_Core.tla`. Longer derivations
 stay where they were written: `rule-of-five-and-unasking.md` (RoF),
 `p5-timeouts-availability-registration.md` (TAR) and `formal/tlc/README.md` (TLC). Section
@@ -170,7 +170,7 @@ bound, Lemma 1 applies to that axis.
 
 ---
 
-## 5. The witness fence (P5 changes 17 to 32)
+## 5. The witness fence (P5 changes 17 to 35)
 
 **5.1 Watermark.** A witness stores, per validator key, the tuple
 `(h, seq, mr, lr, lv, digest)`:
@@ -197,61 +197,93 @@ bound, Lemma 1 applies to that axis.
 - A request returns once 3 receipts state exactly it.
 - Crash matrix: 826 SIGKILL stops, 0 anomalies.
 
-**5.5 Start-up continuity decision (changes 23, 27, 30, 32). Implemented, Argued and tested
-(`test_p5_liveness.py`, `test_p5_registration.py`, crash matrix); not model-checked.** Let
-`fits` be the signer's recorded state and its journalled request. Query every witness. Then:
-- `same` = the number of answers holding a state in `fits`;
-- `behind` = the answers holding an older state, not "nothing";
-- `silent` = the witnesses with no usable answer.
+**5.5 Start-up continuity decision (changes 23, 25, 27, 30, 32, 35). Implemented, Argued and
+tested (`test_p5_exact_target.py`, `test_p5_liveness.py`, `test_p5_registration.py`, crash
+matrix); model-checked as in §5.9.** Change 35 is the owner's decision O1-32B, EXACT_TARGET
+(Revision 3 ruling, 2026-11-25). Let `R` be the signer's recorded state and `J` its journalled
+request, if any, validated before the check (`_restore_pending`); the targets are `F = {J, R}`
+(or `{R}`), `J` first. A state is the whole tuple `(key, h, seq, mr, lr, lv, digest)`. Query every
+witness, counting each configured witness once:
+- `c_x` = the answers equal to target `x`, the whole tuple (a matching digest with any other
+  field different is not a match);
+- `L_x` = the answers holding an older state of the key: `h` and `seq` each no greater than
+  `x`'s, not both equal. "Nothing", a conflicting state at the same `(h, seq)` and a newer state
+  are not in `L_x`;
+- `U` = the witnesses with no usable answer (an answer about another key is none).
 
-The replay (change 27, narrowed by change 32):
-- The replay needs a recorded operation (a non-empty digest). A fresh, unregistered database has
-  none and sends nothing.
-- If `same < t`, `behind ≠ ∅` and `same ≥ t − 1`, send the last recorded operation to the
-  witnesses that are behind. Each one that answers with a receipt for it adds 1 to `same`. Each
-  one that was sent it and gave no receipt is counted as silent.
-- If `same < t − 1`, send nothing; `held_back = |behind|`.
+**The counts of different targets are never added.** Changes 25 to 32 counted every witness
+holding `R` or `J` toward one total and replayed `R`.
+
+The repair (changes 27, 32, 35):
+- Only when no target has `c_x ≥ t`. At most one target `x` is chosen, `J` first: the first with
+  a non-empty digest, `c_x ≥ t − 1` and `L_x ≠ ∅`.
+- `x` is sent to the witnesses in `L_x` only. A witness that answers with a receipt equal to `x`
+  replaces its earlier answer; one that does not counts as silent. No second target is tried in
+  the same check.
+- A witness that holds nothing for the key is never written to at start-up.
 
 The decision:
 
 ```
-start        iff  same ≥ t
-mismatch     iff  same + silent + (held_back if same + silent ≥ t − 1 else 0) < t     (final: quarantine)
-undecided    otherwise                                                                 (retry every base timeout)
+start      iff  ∃ x ∈ F : c_x ≥ t                     (after the repair, if one was made)
+wait       iff  not start, and ∃ x ∈ F :  c_x + U ≥ t
+                   or (digest(x) ≠ "" and c_x + U ≥ t − 1 and c_x + U + |L_x| ≥ t)
+mismatch   otherwise                                   (final: quarantine)
 ```
 
-A witness that holds nothing for the key is never written to at start-up.
+A wait raises `ExactTargetWait`, whose diagnostic `RECOVERY_WAIT_EXACT_TARGET` (`held_targets`:
+each target's full tuple without the key, as canonical JSON, to `c_x`, zero included;
+`silent_witnesses`: `U`; `journalled_state`: `J` or null) the node logs on every retry and writes
+to its status file. No wait, retry budget or timeout starts a signer. Starting is not signing:
+`J` still settles through `settle_pending`, three exact ADVANCE receipts and a durable record
+before anything is released.
 
-**5.6 Lemma 3: a stale copy cannot start with at most one faulty witness (Argued).**
-- Let `N` be the key's latest backed operation. A copy is stale when its `fits` (its recorded
-  state and any journalled request) do not contain `N`; call its recorded state `k < N`.
-- `N` was backed by at least 3 witnesses, so at least 2 honest witnesses hold `≥ N`. Honest
-  witnesses never go back (§5.2), so they neither hold `k` nor are behind it.
-- At most 2 witnesses remain: the faulty one and at most one honest witness older than `N`.
-  So `same + brought_up ≤ 2 < t`.
-- This holds with or without the replay.
+**5.6 Lemma 3: a stale copy cannot start with at most one faulty witness (Argued; snapshot
+scope).**
+- Fix `N`, an operation backed before the check began. The copy is stale when each of its
+  targets is older than `N` in the order of §5.2, or conflicts with it at `N`'s `(h, seq)`.
+- `N` was backed by at least 3 witnesses, so at least 2 honest witnesses hold `N` or later.
+  Honest witnesses never go back (§5.2), so they neither hold a stale target nor accept its
+  repair.
+- That leaves the faulty witness and at most one honest witness, so for every stale target `x`,
+  `c_x + |brought up| ≤ 2 < t`. Counting per target only narrows this; the bound is the same
+  for the pooled count of changes 25 to 32.
+- The queries are not one atomic snapshot. If another live copy backs a newer operation while
+  the check runs, the lemma says nothing about it; that is two live copies (§5.3, change 34).
 
-**5.7 What change 32 adds, for two or more faults (Argued, tested).**
-- A replay now needs two witnesses that already hold the copy's exact state. So witnesses put
-  back to any older state they once held no longer make up a stale copy's shortfall. These
-  include restored backups, and wiped witnesses that a second copy's late registration wrote
-  to.
-- The registration race (shown on 26a2cc2, `registration_race_probe.py`) is closed.
-- The restored-backup case with a lying third witness is now refused.
-- **Remaining:** two witnesses restored to EXACTLY the stale state hold it (`same = 2`), and
-  then one more witness completes three. That witness is either one that agrees with
-  everything (3 faulty) or an honest witness that is behind the stale state (2 faulty plus 1
-  honest-behind). A unit check records the first. The model of §5.9 reproduces it, and finds two
-  more cases of the same residual, also with two faulty witnesses:
-  - a copy taken at the registration state starts with three holders and no replay, once a
-    stray registration puts that exact state back on two wiped witnesses;
+**5.7 What changes 32 and 35 add, and what they cost (Argued, tested).**
+- **Change 32:** the replay needs two witnesses that already hold the copy's state. Witnesses
+  put back to an older state they once held (restored backups, and wiped witnesses that a second
+  copy's late registration wrote to) no longer make up a stale copy's shortfall. The registration
+  race (`registration_race_probe.py`, shown on 26a2cc2) is closed; the restored-backup case with a
+  lying third witness is refused.
+- **Change 35:** the two must hold the **same exact** target; one at `R` and one at `J` are one
+  each. The repair may now send `J`, and only after two witnesses hold it exactly.
+- **Cost, with one faulty witness too.** The earlier statement here, "with at most one faulty
+  witness nothing changes", held for change 32's pooled count and is **withdrawn for change 35**:
+
+  | `R`/`J` | witnesses | change 32 | change 35 |
+  |---|---|---|---|
+  | D1/D2 | D1 D2 D0 silent | start (D0 brought up to D1) | **wait**, nothing sent |
+  | D1/D2 | D2 D2 D1 silent | start, nothing sent | D1's witness brought up to D2, start on the third exact D2 |
+  | D1/D2 | D1 D1 D2 silent | start | **wait** (one silent witness, no fault) |
+  | D1/D2 | D1 D1 D2 D2 | start | both D1 witnesses brought up to D2, start |
+
+  The third row arises when an honest signer's request reached one witness before a crash and
+  one witness is down at the restart; the signer starts once that witness answers. It is the
+  availability cost the owner accepted; no pending-operation recovery that would remove it is
+  authorised before O5 (O5.1). Two existing liveness expectations encoded the old outcome and
+  now state the wait (`KNOWN_DIFFERENCE_O1_32B`), as do the three method changes made for change
+  32 (one holder, two behind and one silent waits; with the fourth holding nothing or another
+  state it is final).
+- **Remaining, all with two faulty witnesses:**
+  - two witnesses restored to exactly a stale target hold it (`c_x = 2`), and one more completes
+    three: one that agrees with everything, or an honest witness that is behind (repaired);
+  - a copy taken at the registration state starts with three exact holders and no repair, once
+    a stray registration puts that state back on two wiped witnesses (one honest witness never
+    left it);
   - two live copies at once with two witnesses that forget break the 3-of-4 overlap itself.
-- **Cost, also with two faulty witnesses only.** An honest, up-to-date validator now waits if it
-  has one holder, two witnesses behind and one silent. It is quarantined (final) if it has one
-  holder, two behind and the fourth holding nothing or another state; it used to start in both
-  cases. In that situation it cannot tell itself from a stale copy. With at most one faulty
-  witness nothing changes, because its last operation is held by at least two witnesses.
-  Three existing test methods changed expectation for this, each with its reason in the test.
+  Only an anchor that a restore or a wipe cannot roll back closes these (O5).
 
 **5.8 Bootstrap registration (change 30) (Argued, tested).**
 - A fresh database first queries all four witnesses. It writes nothing unless each holds
@@ -260,7 +292,7 @@ A witness that holds nothing for the key is never written to at start-up.
 - It then needs all 4 receipts.
 - **Consequence:** an honest witness of a registered key never holds "nothing". One that never
   received a request holds `G_key`, an older state, and §5.5 brings it up once two hold the
-  state.
+  same target exactly.
 - The accepted restart wait and its sibling case are closed for registered keys. Crash matrix
   with registration: 826 stops, 0 anomalies, 0 waits.
 - **Cost:** a new key cannot start while any witness is down.
@@ -334,7 +366,13 @@ unsafe_product(B) ⟺ |B ∩ W| ≥ 2 ∧ |B ∩ E| ≥ 2             unsafe_fla
 - Two backends give identical bytes (Measured: RFC 8032 tests 1 to 3, 200 derived keys, S + L
   refused): the pure-Python reference, and libcrypto through ctypes (change 31; constant-time
   per OpenSSL's claim).
-- Not checked: agreement of the two backends on non-canonical point encodings (see O12).
+- **The backends do not agree on every input (Measured, `probes/r3-2026-11-25/r3_checks.py`,
+  ledger c063).** Called directly with `R` = identity and `S = 0`, both accept the canonical
+  identity public key; OpenSSL (3.0.13 here, 3.5.5 in the independent ruling) also accepts the
+  non-canonical encoding `y = 2^255 − 18` and the negative-zero encoding of the identity, which
+  the pure-Python code rejects. These are artificial low-order keys, not a forged vote against
+  the pinned roster, but acceptance is provider-dependent. O12 holds the strict policy that
+  closes it.
 
 **7.2 Digests.**
 - SHA-256 with distinct prefixes: `woven.p5.witness.v2|VOTE|`, `|HEIGHT|` and `|REGISTER|`.
@@ -368,7 +406,25 @@ So at `α = 0.1` a threshold of 3.0 is unreachable except by rounding.
   - The headline metrics are hard-coded.
   - Two Dark-flow statements are corrected: `E‖D‖² = N·G`, not O(N/S), and a per-migration
     increment of up to `2 p_max`, not `p_max`.
-  - Ledger rows c057 to c061; `cpc-uploads-2026-11-25-assessment.md`.
+  - Ledger rows c057 to c061; `cpc-uploads-2026-11-25-assessment.md`. One point of that
+    assessment is corrected (Revision 3 review): a destination drawn from the `S − 1` other
+    subnets of a uniform source is still uniform; the simulator's defect is that it may skip an
+    empty source, so its migrations are not independent uniform pairs.
+- **Revision 3 rulings and assessments (2026-11-25):** `r3-uploads-2026-11-25-assessment.md`,
+  ledger c062 to c069.
+  - Owner's decision O1-32B (exact target) is change 35 (§5.5). The proposed pending-operation
+    recovery O1-32C is not promoted: a trace with two witnesses restored to a non-genesis
+    recorded state passes all its gates and starts a stale copy (c065).
+  - Reproduced: the Dark-flow denominator (35 of 231 quorum-lacking masks have a zero dipole;
+    63.64 % of the stall probability at `p = 0.01`, c067), and the CPC gate counts (four states,
+    geofence and environment mandatory: 10, 808 and 206 of 1,024; c068). The pair behind the
+    three-state counts 7, 163, 73 is geofence and environment, not biometric and environment
+    (c069).
+  - The fence term: with one common 3-of-4 fence of independent witnesses unavailable with
+    probability `u`, availability is multiplied by `B(u) = (1 − u)⁴ + 4u(1 − u)³`; at
+    `p = u = 0.01` the product quorum is live with probability 0.998225 and a flat 6-of-8 with
+    the same fence 0.999354; registering a new key (all four witnesses) 0.960596. Static,
+    independent failures only (O13).
 
 ---
 
@@ -380,19 +436,24 @@ in this repository.
 
 | ID | Open item | Acceptance criterion | Needs |
 |---|---|---|---|
-| O1 | **Done in part (2026-11-25).** `formal/witness_fence/` (§5.9): safe and complete with one faulty witness of any kind at one operation; at two operations bounded only | Remaining: a complete run at two operations per copy (more cores or a further sound reduction); a refinement argument from the code to the model | engineering |
+| O1 | **Done in part (2026-11-25).** Change 35 implements the owner's exact-target rule (§5.5), with failing-first tests and the `RECOVERY_WAIT_EXACT_TARGET` diagnostic. `formal/witness_fence/` (§5.9) models it, with backing kept apart from recording | Remaining: a complete run at two operations per copy (more cores or a further sound reduction); a refinement argument from the code to the model; modelling distinct reply kinds (unasked, in flight, refused) and query-to-write interleavings, which the model folds into one atomic start-up step; the wait's frequency in a real deployment (O7) | engineering |
 | O2 | No liveness proof or model for P5 | A TLA+ liveness property (eventual commit) under weak fairness after GST, checked for MaxRound ≤ 2 at 4 × 4 (1 faulty per axis); or a TLAPS proof | engineering |
 | O3 | Regimes 1 and 2 at MaxRound = 2 are incomplete (§2.4) | Complete TLC runs: more cores or time, or a further sound reduction validated as in the TLC README | engineering (compute) |
-| O4 | Withdrawal certificate not chosen; three rounds at 4 + 1 and 4 × 4 incomplete; not in the testnet | Owner chooses (recommended: `both`). Complete TLC at 3 rounds (4 + 1). Implementation in P5 with a failing test first. Crash matrix and campaigns stay green | owner, then engineering |
-| O5 | Exact restored backups (§5.7 residual) | An authenticated monotonic anchor per witness (hardware counter or quorum-signed high-water mark) that a restore cannot roll back. Test: 2 witnesses restored to exactly the stale state, plus a liar or an honest-behind witness, are refused | owner (design), engineering |
+| O4 | The owner chose the `both` certificate for research (2026-11-25); no canonical or P5 change is authorised. Three rounds at 4 + 1 and 4 × 4 are incomplete; the planted-lock case (§4.4) is a real liveness limit | Complete TLC at 3 rounds (4 + 1) and a refinement before any P5 integration; then an implementation with a failing test first. No round cap, forced withdrawal or forced unlock | engineering, then owner |
+| O5 | Exact restored backups and wiped witnesses that a stray registration refills (§5.7 residuals) | Per witness, an independently anchored identity, generation and high-water mark that a restore cannot roll back, bound atomically to the witness's durable state; updates and receipts bound to the generation; old generations refused; controlled re-enrollment. A quorum-signed high-water mark kept in rollbackable storage is not enough, nor a counter not bound to the state. Test: two witnesses restored to exactly the stale state, plus a liar or an honest witness behind it, are refused | owner (design), engineering |
+| O5.1 | Pending-operation recovery for the honest partial write (two at `R`, one at `J`, one silent), research only and only after O5 | A design and a TLA+ model first (four witnesses, threshold 3, one faulty, two concurrent copies, crash and journal boundaries, delayed receipts, restores, generations); the two-restore residual reproduced without the anchor. A request that reached one witness has no quorum proof, so any recovery needs a separate authorised phase before partial application, with its own uniqueness and rollback argument. No timeout, mixed count or genesis-only rule (O1-32C is rejected for promotion) | owner (anchor), engineering |
 | O6 | **Done (change 34, 2026-11-25).** A request that two distinct witnesses refuse as `conflicting_equal_sequence_advance` halts the signer and the node (exit code 4, `DUPLICATE_SIGNER_HALT`); one refusal does not. `test_p5_duplicate_signer.py` | Remaining: nothing for detection. Recovery stays an operator's act (remove one copy) | — |
 | O7 | Witnesses are not independent; gate G2 | 4 witnesses on 4 hosts under separate operators; testnet across at least 2 machines with real WAN delay; all campaigns pass | external site |
 | O8 | Missing artifacts: `--require-all-four` exits 3 | The SIGKILL/mTLS suite, the multi-height/HSM suite, the TLAPS stack with logs, the P5 matrix runner and the P6 manifest builder are supplied and pass through `ingest-drop`; then the command exits 0 | owner (supply) |
 | O9 | No TLAPS proof is checked here. An uploaded `tlapm` log (`tlapm_unfolded_refinement_nofp.txt`, supplied in the session of 2026-11-25 and not in the repository) reports "All 246 obligations proved" for files whose hashes do not match this repository's; claim c046 records the earlier P6 manifest's 6,420 |  The `.tla` sources whose hashes match the log are supplied; `tlapm --nofp` is re-run here | owner (supply) |
 | O10 | Late-lock gap (RoF §5.1, end) | A failing timing check first; then a wait before proposing or leaving a round, or a re-send of the lock certificate | engineering |
 | O11 | **Done (change 33, 2026-11-25).** One pinned TLS connection per peer: C1 p50 607–673 ms before, 325–392 ms after. The A/B re-run with a k = 4 arm (90 runs): no adaptive arm significantly different from fixed (smallest p = 0.3095) | Remaining: a multi-host measurement (O7) | — |
-| O12 | The two Ed25519 backends are not compared on non-canonical encodings | A vector set of non-canonical R and A values, with both backends agreeing or the difference documented; one backend pinned per deployment | engineering |
-| O13 | Availability omits repair times and the fence's own term | A continuous-time Markov model with failure and repair rates per axis, the fence term (3 of 4) included; exact steady state | engineering |
+| O12 | The two Ed25519 backends accept different inputs (§7.1): OpenSSL accepts non-canonical encodings of the identity key that the Python code rejects | One strict, versioned policy for both, applied to validator, witness, certificate and roster paths: exact lengths; canonical `y < p` for `A` and `R`; `x = 0` only with sign bit 0; `S < L`; `A` and `R` in the prime-order subgroup and not the identity; duplicate roster keys refused; full admission for any uncached key. The pinned provider fails closed when absent or not the approved build. Negative controls for all 8 torsion points, mixed-order points, non-canonical and negative-zero encodings, lengths and `S ≥ L`; RFC 8032 vectors and the 200 derived keys still pass on both. Not a claim of constant time or key custody (PR #3 Track B, queued behind PR #2) | engineering |
+| O13 | Availability omits repair times; the fence's own term is static only (§9) | A continuous-time Markov model with failure and repair rates per axis, the fence term (3 of 4) included, and common-cause faults between validators and witnesses; exact steady state | engineering |
 | O14 | Witness ADVANCE requests are authenticated by TLS pin only (D5) | Requests signed with the validator key as in rev 3; a negative control | engineering |
 | O15 | Per-axis threshold signatures (from the CPC review); optional | If adopted: a commit certificate carries one aggregate signature per axis from a vetted library; a verifier accepts it iff the signer set holds at least Q_A of axis A, and refuses forged, duplicate and short sets (negative controls); the certificate byte size and latency are measured against the current 6+ Ed25519 signatures. It needs a dependency outside the stdlib-only suites | owner (decision) |
-| O16 | Deployment rule from §6 | Written deployment requirement: axes as independent trust domains, each axis spread over crash domains | owner |
+| O16 | Deployment rule from §6 | Written deployment requirement: axes as independent trust domains (no shared administrators, custody, update roots or crash domains), each axis spread over crash domains | owner |
+| O17 | CPC as an authenticated validity adapter (application layer only; research) | Canonical binding of policy, transaction, sensor, epoch and a single-use challenge; enrolled sensors with real signatures, freshness and replay checks; negative controls for forgery, replay, withheld readings and substitution. No consensus or signing authority | engineering |
+| O18 | CPC/Mu four-state gate (application layer only; reference) | The four-state rule of §9 with typed states from O17; the 1,024-assignment counts reproduced (c068); no fresh draw after a withheld result within an epoch | engineering |
+| O19 | Dark Flow as a read-only observer (research) | Direct per-axis counts of authenticated votes and witness answers alongside any dipole; the rank and null-space audit of the layout; calibration and false-alarm measurement. No path from its output to quorum, lock, witness or signer decisions | engineering |
+| O20 | Merkle audit proofs for applications (research) | Versioned leaf encoding, domain-separated hashes, root, index and size bound to a finalised block; negative controls for tampering, order, index and replay. Inclusion is not validity or finality | engineering |
