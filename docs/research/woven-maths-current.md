@@ -241,7 +241,11 @@ A witness that holds nothing for the key is never written to at start-up.
 - **Remaining:** two witnesses restored to EXACTLY the stale state hold it (`same = 2`), and
   then one more witness completes three. That witness is either one that agrees with
   everything (3 faulty) or an honest witness that is behind the stale state (2 faulty plus 1
-  honest-behind). A unit check records the first.
+  honest-behind). A unit check records the first. The model of §5.9 reproduces it, and finds two
+  more cases of the same residual, also with two faulty witnesses:
+  - a copy taken at the registration state starts with three holders and no replay, once a
+    stray registration puts that exact state back on two wiped witnesses;
+  - two live copies at once with two witnesses that forget break the 3-of-4 overlap itself.
 - **Cost, also with two faulty witnesses only.** An honest, up-to-date validator now waits if it
   has one holder, two witnesses behind and one silent. It is quarantined (final) if it has one
   holder, two behind and the fourth holding nothing or another state; it used to start in both
@@ -261,7 +265,28 @@ A witness that holds nothing for the key is never written to at start-up.
   with registration: 826 stops, 0 anomalies, 0 waits.
 - **Cost:** a new key cannot start while any witness is down.
 
-**5.9 None of §5 is model-checked.** See O1.
+**5.9 Model-checked (O1, `formal/witness_fence/`, TLC 1.7.4, 2026-11-25).**
+`WitnessFence.tla` models one key, four witnesses with threshold 3, and the witness storage rule
+of changes 20 and 24. It has:
+- two signer copies, which may be a clone, a second live copy or a fresh database, and may
+  crash and restart;
+- delivery that is late or lost;
+- liars, wipes and restores as faults;
+- the §5.5 decision with a switch for the replay rule, and query-first registration.
+
+The property is one operation per sequence number across all copies. Results, each with its
+config:
+- **One faulty witness** (lying; or wiped and restored at will), every copy behaviour, one
+  operation per copy: **safe, complete** (1,680,554 and 8,308,268 distinct states). The old
+  replay rule gives the same counts, as Lemma 3 says. At two operations: no violation in
+  60.9 million states, **not complete**.
+- **The registration race:** change 27 as first written is violated with a 25-state trace that
+  is the race of `registration_race_probe.py`. Change 32 is **safe, complete** in the same
+  configuration (718,999 states).
+- **The residuals of §5.7:** violated, as expected (16-, 20-, 15- and 17-state traces).
+- **No digest binding** (a negative control for change 24): violated, 13-state trace.
+
+The model's correspondence to the code rests on reading, and liveness is not modelled.
 
 ---
 
@@ -354,17 +379,17 @@ in this repository.
 
 | ID | Open item | Acceptance criterion | Needs |
 |---|---|---|---|
-| O1 | Witness fence not model-checked (§5) | A TLA+ model of 4 witnesses, 1–2 faulty (lie, wipe, restore), 2 signer copies, crash/resume, the §5.5 decision and the change-32 replay. TLC complete for at most 3 operations. Invariant: no two different operations both backed at one `(h, seq)`, and no stale copy starts, with at most 1 faulty witness. The model must also reproduce the §5.7 residual as a violation with 2 exact-restored witnesses | engineering |
+| O1 | **Done in part (2026-11-25).** `formal/witness_fence/` (§5.9): safe and complete with one faulty witness of any kind at one operation; at two operations bounded only | Remaining: a complete run at two operations per copy (more cores or a further sound reduction); a refinement argument from the code to the model | engineering |
 | O2 | No liveness proof or model for P5 | A TLA+ liveness property (eventual commit) under weak fairness after GST, checked for MaxRound ≤ 2 at 4 × 4 (1 faulty per axis); or a TLAPS proof | engineering |
 | O3 | Regimes 1 and 2 at MaxRound = 2 are incomplete (§2.4) | Complete TLC runs: more cores or time, or a further sound reduction validated as in the TLC README | engineering (compute) |
 | O4 | Withdrawal certificate not chosen; three rounds at 4 + 1 and 4 × 4 incomplete; not in the testnet | Owner chooses (recommended: `both`). Complete TLC at 3 rounds (4 + 1). Implementation in P5 with a failing test first. Crash matrix and campaigns stay green | owner, then engineering |
 | O5 | Exact restored backups (§5.7 residual) | An authenticated monotonic anchor per witness (hardware counter or quorum-signed high-water mark) that a restore cannot roll back. Test: 2 witnesses restored to exactly the stale state, plus a liar or an honest-behind witness, are refused | owner (design), engineering |
-| O6 | Two live copies split the witnesses 2 against 2 and the validator stalls (§5.3 cost) | At least detection: 2 refusals for `conflicting_equal_sequence` raise an explicit duplicate-signer halt with a diagnosis. A test with two copies | engineering |
+| O6 | **Done (change 34, 2026-11-25).** A request that two distinct witnesses refuse as `conflicting_equal_sequence_advance` halts the signer and the node (exit code 4, `DUPLICATE_SIGNER_HALT`); one refusal does not. `test_p5_duplicate_signer.py` | Remaining: nothing for detection. Recovery stays an operator's act (remove one copy) | — |
 | O7 | Witnesses are not independent; gate G2 | 4 witnesses on 4 hosts under separate operators; testnet across at least 2 machines with real WAN delay; all campaigns pass | external site |
 | O8 | Missing artifacts: `--require-all-four` exits 3 | The SIGKILL/mTLS suite, the multi-height/HSM suite, the TLAPS stack with logs, the P5 matrix runner and the P6 manifest builder are supplied and pass through `ingest-drop`; then the command exits 0 | owner (supply) |
 | O9 | No TLAPS proof is checked here. An uploaded `tlapm` log (`tlapm_unfolded_refinement_nofp.txt`, supplied in the session of 2026-11-25 and not in the repository) reports "All 246 obligations proved" for files whose hashes do not match this repository's; claim c046 records the earlier P6 manifest's 6,420 |  The `.tla` sources whose hashes match the log are supplied; `tlapm --nofp` is re-run here | owner (supply) |
 | O10 | Late-lock gap (RoF §5.1, end) | A failing timing check first; then a wait before proposing or leaving a round, or a re-send of the lock certificate | engineering |
-| O11 | Per-message cost dominates latency (about 1 s per height) | Persistent peer connections; then re-run the A/B, including a `k = 4` arm | engineering |
+| O11 | **Done (change 33, 2026-11-25).** One pinned TLS connection per peer: C1 p50 607–673 ms before, 325–392 ms after. The A/B re-run with a k = 4 arm (90 runs): no adaptive arm significantly different from fixed (smallest p = 0.3095) | Remaining: a multi-host measurement (O7) | — |
 | O12 | The two Ed25519 backends are not compared on non-canonical encodings | A vector set of non-canonical R and A values, with both backends agreeing or the difference documented; one backend pinned per deployment | engineering |
 | O13 | Availability omits repair times and the fence's own term | A continuous-time Markov model with failure and repair rates per axis, the fence term (3 of 4) included; exact steady state | engineering |
 | O14 | Witness ADVANCE requests are authenticated by TLS pin only (D5) | Requests signed with the validator key as in rev 3; a negative control | engineering |
