@@ -1,6 +1,6 @@
 # formal/: which spec is which
 
-Six directories. One spec is canonical; the others are kept for the record and are labelled below so nobody builds on the wrong one.
+Seven directories. One spec is canonical; the others are kept for the record and are labelled below so nobody builds on the wrong one.
 
 | Directory | What it is | Status |
 |-----------|------------|--------|
@@ -9,7 +9,7 @@ Six directories. One spec is canonical; the others are kept for the record and a
 | `tlc/` | The TLC harness (`run.sh`, `run_core.sh`), reductions and `README.md` with every run, complete or not | Current. |
 | `formal_p2_folded/` | An earlier `WovenP2_Core.tla` that folds every Byzantine key into every signer set | **Superseded and defective.** The folding removes abstention; locks are not monotone in that extra power, so a pass there does not transfer. Kept as supplied. Do not use its results. |
 | `formal_p2/` | The first supplied `WovenP2_Core.tla` with six configs, and `WovenP2_Proofs.tla` | **Superseded.** No TLC result for this spec is recorded in this repository. `WovenP2_Proofs.tla` is described below. |
-| `witness_fence/` | `WitnessFence.tla`: the P5 witness fence (changes 17 to 32) as a model, with 13 configs (open item O1, 2026-11-25) | **Model of the code, not of the P2 spec.** Safe and complete with one faulty witness of any kind at one operation; the change-32 replay rule closes the registration race where the old rule fails; the residuals with two faulty witnesses are reproduced as violations. Every run and what it means is in its `README.md`. |
+| `witness_fence/` | `WitnessFence.tla`: the P5 witness fence (changes 17 to 32) as a model, with 14 configs (open item O1, 2026-11-25) | **Model of the code, not of the P2 spec.** Safe and complete with one faulty witness of any kind at one operation; the change-32 replay rule closes the registration race where the old rule fails (in the probe's configuration: single live, clone after the first operation, no crash or resend); the residuals with two faulty witnesses are reproduced as violations. Every run and what it means is in its `README.md`. |
 | `research_rof5_mu5/` | Two TLA+ sketches pasted with the ROF-5 / MU-5 material of 2026-11-24 (kept verbatim in `supplied/`), the smallest repairs that let TLC read them, and a corrected ask/un-ask model | **Research only.** Not the canonical spec and not a refinement of it. Neither sketch can be checked as written; every run is in its `README.md`, and what the runs mean is in `docs/research/rof5-mu5-assessment.md`. Withdrawal in consensus stays in `formal_p2_corrected/WovenP2_Unask.tla`. |
 
 ## What `formal_p2/WovenP2_Proofs.tla` does and does not establish

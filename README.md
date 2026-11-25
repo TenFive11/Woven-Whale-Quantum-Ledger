@@ -78,8 +78,8 @@ Each is shown by a test, a probe or a crash-matrix run, and none is a proof; the
 - With one witness down for good, every request needs the other three, so a slow one among them costs each request what it takes.
 - That one faulty witness cannot give two copies different votes rests on the other three being honest and independent; the four witnesses here are processes on one machine. Witness and signer databases from before witness protocol 2 are not migrated. **Model-checked since 2026-11-25** (`formal/witness_fence/`, open item O1).
   - Safe and complete with one faulty witness of any kind (lying, or wiped and restored at will), two copies in any arrangement and one operation each.
-  - At two operations: bounded only.
-  - The same model shows that change 32 closes the registration race where the old rule fails.
+  - At two operations: one run only, with a lying witness, and it is bounded (no violation in 60.9 million states, not complete). Wipe or restore at two operations has not been run.
+  - The same model shows that change 32 closes the registration race where the old rule fails, in the configuration of the probe: the second copy replaces the first (single live), the clone is taken after the first operation, and there is no crash or resend.
   - It reproduces as violations the residuals that need two faulty witnesses, including a new one: a copy taken at the registration state, whose exact state a stray registration puts back on two wiped witnesses.
   - The model's correspondence to the code rests on reading.
 - Randomized searches are not proofs. The about 26,500 runs of an earlier review (on `bfb28c2`) did see two live copies release different prevotes, the limit since closed; the search kept here finds that conflict on `b30f8f2` in 6 of 300 schedules and no conflict in 5,300 on the current code.
