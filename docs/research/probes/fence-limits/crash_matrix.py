@@ -163,8 +163,10 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
                         got = (p["height"], p["seq"], p["max_round"], p["lock_round"], p["lock_val"], p["op_digest"])
                         if not is_open:
                             # Change 27: during the start-up check the signer's last recorded operation may be
-                            # sent again to a witness that is behind. It is never ahead of the journalled request.
-                            if not (got[0] <= row[2] and got[1] <= row[3] and got != tuple(row[2:8])):
+                            # sent again to a witness that is behind. It is the operation just before the
+                            # journalled one: a vote is numbered one above it, a height advance one height above.
+                            before = (row[2], row[3] - 1) if row[1] == "VOTE" else (row[2] - 1, row[3])
+                            if got[:2] != before:
                                 anomalies.append(f"{tag}: START-UP REPLAY IS NOT THE RECORDED STATE: sent {got}, journalled {row[2:8]}")
                         elif got != tuple(row[2:8]):
                             anomalies.append(f"{tag}: RESUMED REQUEST DIFFERS: sent {got}, journalled {row[2:8]}")

@@ -245,7 +245,8 @@ Each was shown first on the code as it was at commit b30f8f2
      at start (open_witness_db): there is no migration, because a watermark without a
      digest names no operation.
      The client refuses a witness set whose identities, signing keys or TLS pins are not
-     pairwise distinct: three of four means nothing if two of the four are one witness.
+     pairwise distinct (keys and pins compared as bytes, so another hexadecimal spelling
+     of one key is that key): three of four means nothing if two of the four are one witness.
      Not closed by this: that the four are independent (four machines, four operators);
      on a loopback testnet they are not.
      What it costs: two live copies that ask for different votes at the same moment can
@@ -302,6 +303,21 @@ stop of the whole cluster at the moment a height commits (docs/research/probes/f
      behind gains nothing: a state that three witnesses backed leaves at most one witness
      older than itself, and one witness brought up, with or without one that agrees with
      everything, is not three.
+     The operation is sent only to witnesses that answered with an older state, and never to
+     one that holds nothing for the key (unless the signer's whole history is one operation,
+     where a witness with nothing is simply one behind). As first written (commit afa77be)
+     it went to every witness and every witness brought up counted, and a review showed what
+     that gave away: a witness that lost its database holds nothing, is behind everything
+     and takes whatever is ahead, so with three such witnesses a copy of the signer that was
+     behind started and signed, where the code at b30f8f2 refused it. A witness that holds
+     nothing is now left alone at start-up; it takes the next request the validator makes.
+     What stays: witnesses put back to an OLDER state they once held (a restored backup, not
+     an empty database) look like witnesses that are behind. Two of those and the one honest
+     witness that may be behind bring a signer that is behind to three; before this change
+     it took three witnesses at exactly its state. The fence is built for one faulty witness
+     of four and holds for one either way.
+     The replay returns as soon as its receipts make three (as first written it waited for
+     every witness, 1.5 s longer with one that never answers).
      Earlier behaviour: two witnesses holding the state, one behind and one silent decided
      nothing, and the validator waited for the fourth witness. Change 26 made that common:
      a request returns on three receipts, so a validator stopped right after recording
@@ -1118,9 +1134,14 @@ class PinnedMTLSWitnessClient:
                 seen.add(ep.host)
         # Change 24: three of four receipts mean something only if the four are four. Witnesses
         # that share an identity, a signing key or a TLS pin are one witness counted twice.
-        for what, values in (("identities", [ep.witness_id for ep in endpoints]),
-                             ("signing keys", [ep.ed25519_pub_hex for ep in endpoints]),
-                             ("TLS pins", [ep.tls_cert_sha256 for ep in endpoints])):
+        # Keys and pins are compared as the bytes they spell: receipts are verified with
+        # bytes.fromhex(key), which reads "AB" and "ab" as one key.
+        try:
+            keys = [bytes.fromhex(ep.ed25519_pub_hex) for ep in endpoints]
+            pins = [bytes.fromhex(ep.tls_cert_sha256) for ep in endpoints]
+        except (TypeError, ValueError):
+            raise SignerRejection("Witness set refused: a signing key or a TLS pin is not hexadecimal") from None
+        for what, values in (("identities", [ep.witness_id for ep in endpoints]), ("signing keys", keys), ("TLS pins", pins)):
             if len(set(values)) != len(values):
                 raise SignerRejection(f"Witness set refused: {what} are not pairwise distinct")
         self.endpoints = endpoints
@@ -1165,9 +1186,11 @@ class PinnedMTLSWitnessClient:
 
     def _rpc_all(
         self, payload: Dict[str, Any], enough: Optional[Callable[[List[Optional[Dict[str, Any]]]], bool]] = None,
+        only: Optional[Set[int]] = None,
     ) -> List[Optional[Dict[str, Any]]]:
-        """Contact every witness at once, one short-lived daemon thread each (TLS and socket I/O
-        release the GIL). One result per endpoint; None for a witness with no usable answer.
+        """Contact every witness at once (or only the endpoints whose indexes are in `only`),
+        one short-lived daemon thread each (TLS and socket I/O release the GIL). One result
+        per endpoint; None for a witness with no usable answer.
         Change 26: returns as soon as enough(results) holds, without waiting for the rest;
         otherwise when every witness has answered or run out of time. A witness still busy
         with an earlier exchange is not asked again and counts as silent this time, so a slow
@@ -1191,10 +1214,14 @@ class PinnedMTLSWitnessClient:
         results: List[Optional[Dict[str, Any]]] = [None] * len(self.endpoints)
         waiting = 0
         for i, ep in enumerate(self.endpoints):
-            if busy.get(ep.witness_id):
+            if busy.get(ep.witness_id) or (only is not None and i not in only):
                 continue
             busy[ep.witness_id] = True
-            threading.Thread(target=ask, args=(i, ep), daemon=True).start()
+            try:
+                threading.Thread(target=ask, args=(i, ep), daemon=True).start()
+            except RuntimeError:                     # no thread to be had: silent this time, and asked again next time
+                busy[ep.witness_id] = False
+                continue
             waiting += 1
         give_up = time.monotonic() + WITNESS_EXCHANGE_DEADLINE_S + 1.0
         while waiting and not (enough is not None and enough(results)):
@@ -1233,29 +1260,40 @@ class PinnedMTLSWitnessClient:
         (height, seq, max round, lock round, lock value, digest). A witness that already
         recorded it holds the signer's state as much as one that did not.
         Change 27: a witness that answers with an older state of this key is sent the signer's
-        last recorded operation again, and counts if it then holds it. That operation was
-        backed before it was recorded, so it is part of the key's history; a witness stores it
-        only if it is ahead of what the witness holds, and one that holds something newer
-        refuses it. A signer whose database is behind gains nothing: at most one witness can
-        be older than a state three have backed."""
+        last recorded operation again, and counts if it then answers with a receipt for it.
+        That operation was backed before it was recorded, so it is part of the key's history;
+        a witness stores it only if it is ahead of what the witness holds. It is sent to no
+        other witness, and never to one that holds nothing for the key: that is what a
+        witness that lost its database looks like, and such a witness cannot say that nothing
+        newer was backed. (The one exception is a signer whose whole history is one
+        operation, where a witness with nothing is simply one behind.)"""
         state = (kid, h, seq, mr, lr, lv, digest)
         fits = [state] + ([(kid,) + tuple(pending)] if pending is not None else [])
+        nothing = (kid, 0, 0, -1, -1, "Nil", "")
+        first_operation = (h, seq) in ((0, 1), (1, 0))
 
-        def held(results: List[Optional[Dict[str, Any]]]) -> int:
-            return sum(1 for r in results if r is not None and r.get("key_id") == kid and receipt_states(r) in fits)
+        def holds(r: Optional[Dict[str, Any]]) -> bool:
+            return r is not None and r.get("key_id") == kid and receipt_states(r) in fits
 
         def behind(r: Optional[Dict[str, Any]]) -> bool:
             if r is None or r.get("key_id") != kid or not (_is_int(r.get("height")) and _is_int(r.get("max_seq"))):
                 return False
+            if receipt_states(r) == nothing and not first_operation:
+                return False
             return r["height"] <= h and r["max_seq"] <= seq and (r["height"], r["max_seq"]) != (h, seq)
 
-        results = self._rpc_all({"op": "QUERY", "key_id": kid}, enough=lambda rs: held(rs) >= self.threshold)
-        if held(results) < self.threshold and digest and any(behind(r) for r in results):
+        results = self._rpc_all({"op": "QUERY", "key_id": kid}, enough=lambda rs: sum(map(holds, rs)) >= self.threshold)
+        same = sum(map(holds, results))
+        lagging = {i for i, r in enumerate(results) if behind(r)}
+        if same < self.threshold and digest and lagging:
+            def brought_up(replies: List[Optional[Dict[str, Any]]]) -> int:
+                return sum(1 for new in replies if new is not None and receipt_states(new) == state)
+
             replayed = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": h, "seq": seq,
-                                      "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest})
-            results = [new if new is not None and receipt_states(new) == state else old for old, new in zip(results, replayed)]
+                                      "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest},
+                                     enough=lambda rs: same + brought_up(rs) >= self.threshold, only=lagging)
+            same += brought_up(replayed)
         answers = [r for r in results if r is not None and r.get("key_id") == kid]
-        same = held(results)
         silent = len(self.endpoints) - len(answers)
         if same >= self.threshold:
             return True
@@ -1263,6 +1301,7 @@ class PinnedMTLSWitnessClient:
             return False
         raise WitnessShortfall(f"start-up check undecided: {same} of {len(answers)} answers hold this state, "
                                f"{silent} of {len(self.endpoints)} witnesses silent")
+
 
 # =============================================================================
 # 5. MULTI-HEIGHT MANDATORY DURABLE SIGNER (MAdvanceHeight + PinnedPolicy)
@@ -1969,12 +2008,14 @@ class MultiHeightDurableSigner:
         advance. With change 24 (the request names its operation by digest) one that is at
         the same state, or exactly one behind, is refused unless its request is for the very
         same vote or advance.
-        From the moment the request is journalled it is the only one this signer sends, until
-        it is backed and recorded (_record). No signature exists for it before that. The same
-        request, unchanged, is repeated by settle_pending, in this process or after a restart
-        (change 25), so a witness that already recorded it sees a replay, never a second
-        request under the same sequence number (F1), and no witness is ever ahead of the
-        request being repeated."""
+        From the moment the request is journalled it is the only new request this signer
+        makes, until it is backed and recorded (_record). No signature exists for it before
+        that. The same request, unchanged, is repeated by settle_pending, in this process or
+        after a restart (change 25), so a witness that already recorded it sees a replay,
+        never a second request under the same sequence number (F1), and no witness is ever
+        ahead of the request being repeated. (The one other thing a signer may send while a
+        request is pending is its last recorded operation, again, to a witness that is behind
+        at start-up: change 27. That operation is older than the pending request.)"""
         self._pending = attempt
         self.fence.attest_advance(self.validator_id, attempt.height, attempt.seq,
                                   attempt.max_round, attempt.lock_round, attempt.lock_val, attempt.op_digest)

@@ -219,24 +219,28 @@ class Fence:
         fits = [state] + ([tuple(pending)] if pending is not None else [])
         answered = [i for i in range(4) if i not in w.down and w.rng.random() >= 0.05]
         counted = {i for i in answered if i == w.liar or w.held(i) in fits}
-        if not OLD and len(counted) < 3 and state[5] and any(
-                i != w.liar and w.held(i)[0] <= state[0] and w.held(i)[1] <= state[1] and w.held(i)[:2] != state[:2]
-                for i in answered):
-            # Change 27: the signer's last recorded operation is sent again, to every witness, over
-            # the same adversarial network; a witness counts if it answers with a receipt for it.
-            for i in range(4):
-                if i in w.down or i == w.liar:
+        same = len(counted)
+        if not OLD and same < 3 and state[5]:
+            # Change 27: the signer's last recorded operation is sent again, over the same
+            # adversarial network, to each witness that answered with an older state of the key
+            # (never to one that holds nothing, unless the signer's history is one operation
+            # long); such a witness counts if it answers with a receipt for it.
+            nothing = (0, 0, -1, -1, "Nil", "")
+            first_operation = tuple(state[:2]) in ((0, 1), (1, 0))
+            for i in answered:
+                at = w.held(i)
+                if i == w.liar or (at == nothing and not first_operation):
+                    continue
+                if not (at[0] <= state[0] and at[1] <= state[1] and at[:2] != state[:2]):
                     continue
                 mode = w.mode()
                 if mode == "now" and w.store(i, state):
-                    counted.add(i)
-                    if i not in answered:
-                        answered.append(i)
+                    same += 1
                 elif mode == "now_lost":
                     w.store(i, state)
                 elif mode == "late":
                     w.inflight.append((i, state))
-        same, silent = len(counted), 4 - len(answered)
+        silent = 4 - len(answered)
         if same >= 3:
             return True
         if same + silent < 3:

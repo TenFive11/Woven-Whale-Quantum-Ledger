@@ -6,7 +6,7 @@
 A request is refused while two witnesses are down (the two that are up record it). The witnesses
 come back and the validator has meanwhile been pulled to a later round. Can it sign again?
 usage: python3 -I probe_f1_alone.py <80ca7c0 testnet file> <current testnet file>"""
-import importlib.util, sqlite3, sys, tempfile, threading
+import importlib.util, inspect, sqlite3, sys, tempfile, threading
 from pathlib import Path
 sys.dont_write_bytecode = True
 
@@ -17,6 +17,10 @@ def load(name, path):
 
 old = load("p5_at_80ca7c0", sys.argv[1])
 now = load("p5_current", sys.argv[2])
+# Since P5 change 24 the witness rule also compares an operation digest. The signer of 80ca7c0
+# sends none: one constant digest for every request leaves max round, lock round and lock value
+# to decide, which is the F1 rule this probe is about.
+DIGEST = ("0" * 64,) if "digest" in inspect.signature(now.witness_store_advance).parameters else ()
 ROSTER = old.Roster("woven.probe", 1, ("w1", "w2", "w3", "w4"), ("e1", "e2", "e3", "e4"))
 KEYS = old.Ed25519Keyring(ROSTER.all_validators)
 
@@ -31,7 +35,7 @@ class Witnesses:
         self.lock, self.down, self.answers = threading.Lock(), set(), []
 
     def attest_advance(self, kid, h, seq, mr, lr, lv):
-        got = ["down" if i in self.down else (now.witness_store_advance(c, self.lock, kid, h, seq, mr, lr, lv) or "ok")
+        got = ["down" if i in self.down else (now.witness_store_advance(c, self.lock, kid, h, seq, mr, lr, lv, *DIGEST) or "ok")
                for i, c in enumerate(self.conns)]
         self.answers.append(((h, seq, mr, lr, lv), got))
         if got.count("ok") < 3:
