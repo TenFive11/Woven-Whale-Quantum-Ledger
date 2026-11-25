@@ -136,34 +136,44 @@ class ModelWitnesses:
 
     def verify_continuity(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str,
                           pending: Optional[tuple] = None) -> bool:
-        # As the client decides: three that hold the signer's state, or the request it journalled,
-        # start the signer; a mismatch only if not even the silent witnesses could make three;
-        # otherwise nothing is decided. Change 27: before that, a witness that answers with an
-        # older state is sent the signer's last recorded operation again; change 32: only when
-        # two already hold the state, and until then the ones behind count only if two can still be reached.
-        fits = [(h, seq, mr, lr, lv, digest)] + ([tuple(pending)] if pending is not None else [])
+        # As the client decides (change 35, O1-32B EXACT_TARGET): each target, the journalled
+        # request first and then the recorded state, is counted on its own by its whole tuple,
+        # never added to the other. Three exact holders start the signer. Otherwise one target
+        # that two hold exactly is sent to the witnesses that hold an older state (never to one
+        # that holds nothing), and three exact receipts start it. Otherwise a wait if some target
+        # could still be reached by the silent witnesses (and, with two, by those behind it), else
+        # a mismatch. The liar agrees with every target. Changes 27 and 32 before it: one total
+        # for both, and the recorded state replayed once two held either.
+        recorded = (h, seq, mr, lr, lv, digest)
+        targets = ([tuple(pending)] if pending is not None and tuple(pending) != recorded else []) + [recorded]
         up = [i for i in range(4) if i not in self.down]
-        same = sum(1 for i in up if i == self.liar or self.held(i, kid) in fits)
+        nothing = (0, 0, -1, -1, "Nil", "")                          # may have lost its database: never written to
 
-        def is_behind(i: int) -> bool:
-            at = self.held(i, kid)
-            has_nothing = at == (0, 0, -1, -1, "Nil", "")           # may have lost its database: never written to
-            return i != self.liar and not has_nothing and at[0] <= h and at[1] <= seq and at[:2] != (h, seq)
+        def count(x: tuple) -> int:
+            return sum(1 for i in up if i == self.liar or self.held(i, kid) == x)
 
-        behind = [i for i in up if is_behind(i)]
-        held_back = 0
-        if digest and same < 3 and behind and same < 2:
-            held_back = len(behind)
-        elif digest and same < 3:
-            for i in behind:
-                self.catch_ups.append(i)
-                same += m.witness_store_advance(self.conns[i], self.lock, kid, h, seq, mr, lr, lv, digest) is None
-        silent = len(self.down & {0, 1, 2, 3})
-        if same >= 3:
+        refused: set = set()                                         # sent the target, no receipt: silent
+
+        def behind(x: tuple) -> list:
+            return [i for i in up if i != self.liar and i not in refused and self.held(i, kid) != nothing
+                    and self.held(i, kid)[0] <= x[0] and self.held(i, kid)[1] <= x[1] and self.held(i, kid)[:2] != x[:2]]
+
+        if any(count(x) >= 3 for x in targets):
             return True
-        if same + silent + (held_back if same + silent >= 2 else 0) < 3:
-            return False
-        raise m.WitnessShortfall(f"model witnesses: {same} agree and {silent} of 4 are silent: the start-up check is undecided")
+        chosen = next((x for x in targets if x[5] and count(x) >= 2 and behind(x)), None)
+        if chosen is not None:
+            for i in behind(chosen):
+                self.catch_ups.append(i)
+                if m.witness_store_advance(self.conns[i], self.lock, kid, *chosen) is not None:
+                    refused.add(i)
+            if count(chosen) >= 3:
+                return True
+        silent = len(self.down & {0, 1, 2, 3}) + len(refused)
+        for x in targets:
+            if count(x) + silent >= 3 or (x[5] and count(x) + silent >= 2 and count(x) + silent + len(behind(x)) >= 3):
+                raise m.WitnessShortfall(f"model witnesses: exact counts {[count(y) for y in targets]}, {silent} of 4 "
+                                         "silent: the start-up check is undecided")
+        return False
 
 
 class RoundTimeoutTest(unittest.TestCase):
@@ -1122,10 +1132,22 @@ class SignerSequenceTest(unittest.TestCase):
         self.assert_resumes_the_round_1_prevote(again)
         self.assertEqual(self.nil_prevote(again, 2).round_num, 2)
 
-    def test_restart_with_one_holding_the_request_and_another_down_still_votes(self) -> None:
-        # Change 25. Witness 0 holds the request, witness 3 is down at the restart and stays
-        # down. Before, the validator could not vote until the fourth witness returned.
-        again = self.unbacked_then_restart(recorded_by=1, down_at_restart=frozenset({3}))
+    def test_restart_with_one_holding_the_request_and_another_down_waits_then_votes(self) -> None:
+        # Change 25. Witness 0 holds the request, witness 3 is down at the restart.
+        # KNOWN_DIFFERENCE_O1_32B (change 35, owner's decision O1-32B EXACT_TARGET, Revision 3
+        # ruling of 2026-11-25; this test was ..._another_down_still_votes). Two witnesses hold the
+        # recorded state, one the request and one is silent: neither target has three and neither
+        # may be repaired, so the signer waits. This is the one-fault availability cost the owner
+        # accepted (the ruling's row "D1/D2: D1 D1 D2 silent"). Until change 35 the counts were
+        # added and the validator voted with witness 3 down for good. It starts once witness 3
+        # answers for the start-up check, and then carries on with three witnesses as before.
+        waiting = self.unbacked_then_restart(recorded_by=1, down_at_restart=frozenset({3}))
+        self.assertEqual((waiting.quarantined, waiting.continuity_undecided), (True, True), "a wait, not a mismatch")
+        self.assertEqual(self.witnesses.catch_ups, [], "nothing is sent")
+        waiting.close()
+        self.witnesses.down = set()
+        again = self.open()
+        self.witnesses.down = {3}
         self.assert_resumes_the_round_1_prevote(again)
         self.assertEqual(self.nil_prevote(again, 2).round_num, 2, "and it carries on with three witnesses")
         self.assertEqual(self.marks()[:3], [(0, 3, 2, -1, "Nil")] * 3)
@@ -1175,6 +1197,16 @@ class SignerSequenceTest(unittest.TestCase):
             self.nil_prevote(self.signer, 2)
         self.signer.close()
         self.witnesses.down = {1}
+        # KNOWN_DIFFERENCE_O1_32B (change 35, owner's decision O1-32B EXACT_TARGET, Revision 3
+        # ruling of 2026-11-25). With witness 1 down the witnesses hold the request, the recorded
+        # state and an older state: one exact holder of each target, so nothing is sent and the
+        # signer waits (the ruling's row "D1/D2: D1 D2 D0 silent"). Until change 35 the two
+        # holders were added and the signer started here at once. It starts once witness 1, which
+        # holds the recorded state, answers; from there the test is as before.
+        waiting = self.open()
+        self.assertEqual((waiting.quarantined, waiting.continuity_undecided, self.witnesses.catch_ups), (True, True, []))
+        waiting.close()
+        self.witnesses.down = set()
         again = self.open()
         self.assertEqual((again.quarantined, again.resumed_request, self.witnesses.catch_ups), (False, True, [3]))
         self.assertEqual(again.pending_attempt(), (0, 3, 2, -1, "Nil"))
@@ -1975,10 +2007,29 @@ class WitnessReplyTest(unittest.TestCase):
                 with self.assertRaises(m.WitnessShortfall):
                     check(*answers)
         self.assertFalse(check(hold, self.signed(op_digest=D2), other, other), "the same numbers for another operation do not agree")
-        # Change 25: a witness that recorded the journalled request holds the signer's state too.
+        # KNOWN_DIFFERENCE_O1_32B (change 35, owner's decision O1-32B EXACT_TARGET, Revision 3
+        # ruling of 2026-11-25). Until change 35 a witness holding the journalled request counted
+        # toward the same total as one holding the recorded state (change 25), and both lines
+        # below were assertTrue. The recorded state and the journalled request are now separate
+        # exact targets whose counts are never added:
         ahead, pending = self.signed(max_seq=3, max_round=1, op_digest=D2), (0, 3, 1, -1, "Nil", D2)
-        self.assertTrue(check(hold, hold, ahead, None, pending))
-        self.assertTrue(check(ahead, ahead, hold, None, pending))
+        with self.assertRaises(m.ExactTargetWait, msg="two at the recorded state and one at the request are not three"):
+            check(hold, hold, ahead, None, pending)
+        # Two exact holders of the request: the witness at the recorded state is sent the request,
+        # and the start needs its exact receipt. This fixture answers every exchange with the same
+        # static reply, so the write is simulated: wit2 answers the ADVANCE with a receipt for it.
+        client = self.client({"wit0": ahead, "wit1": ahead, "wit2": hold, "wit3": None})
+        old_exchange, writes = client._exchange, []
+
+        def exchange(ep: "m.WitnessEndpoint", payload: dict) -> object:
+            if payload["op"] == "ADVANCE":
+                writes.append((ep.witness_id, payload["seq"], payload["op_digest"]))
+                return (json.dumps(ahead) + "\n").encode() if ep.witness_id == "wit2" else None
+            return old_exchange(ep, payload)
+
+        client._exchange = exchange
+        self.assertTrue(client.verify_continuity("w1", 0, 2, 0, -1, "Nil", D, pending))
+        self.assertEqual(writes, [("wit2", 3, D2)], "only the witness behind the request is written to, with the request")
         self.assertTrue(check(ahead, ahead, ahead, ahead, pending), "backed by all four and never recorded")
         with self.assertRaises(m.WitnessShortfall, msg="without the journalled request this decides nothing"):
             check(hold, hold, ahead, None)

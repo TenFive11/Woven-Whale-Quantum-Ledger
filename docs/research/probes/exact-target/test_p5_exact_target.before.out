@@ -1,0 +1,236 @@
+.FFE/usr/local/lib/python3.13/unittest/case.py:650: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/tmpc51v_so2/w1.lock' mode='a+' encoding='utf-8'>
+  with outcome.testPartExecutor(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/usr/local/lib/python3.13/unittest/case.py:650: ResourceWarning: unclosed file <_io.BufferedWriter name='/tmp/tmpc51v_so2/w1.db'>
+  with outcome.testPartExecutor(self):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+E.....FFF..FF.FFF
+======================================================================
+ERROR: test_the_signer_keeps_the_diagnostic (__main__.DiagnosticTest.test_the_signer_keeps_the_diagnostic)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 203, in test_the_signer_keeps_the_diagnostic
+    s = m.MultiHeightDurableSigner("w1", 1, {1: m.Roster("woven.p5", 1, vids[:4], vids[4:])},
+                                   m.Ed25519Keyring(vids), Path(tmp) / "w1.db", WaitingFence())
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/run_p5_multiheight_testnet.py", line 1883, in __init__
+    self._startup_reconstruct()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/run_p5_multiheight_testnet.py", line 2106, in _startup_reconstruct
+    same = self.fence.verify_continuity(
+        self.validator_id, active_h, local_seq, local_max_r, rec_round, rec_str, local_digest,
+        None if resumed is None else (resumed.height, resumed.seq, resumed.max_round,
+                                      resumed.lock_round, resumed.lock_val, resumed.op_digest))
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 199, in verify_continuity
+    raise m.ExactTargetWait({"x": 1}, 1, None)
+          ^^^^^^^^^^^^^^^^^
+AttributeError: module 'run_p5_multiheight_testnet' has no attribute 'ExactTargetWait'
+
+======================================================================
+ERROR: test_zero_counts_and_no_journal_are_reported (__main__.DiagnosticTest.test_zero_counts_and_no_journal_are_reported)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 189, in test_zero_counts_and_no_journal_are_reported
+    self.assertEqual(diag["held_targets"], {json.dumps(list(D1), separators=(",", ":")): 0})
+                     ~~~~^^^^^^^^^^^^^^^^
+TypeError: 'NoneType' object is not subscriptable
+
+======================================================================
+FAIL: test_a_wait_carries_the_exact_counts (__main__.DiagnosticTest.test_a_wait_carries_the_exact_counts)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 182, in test_a_wait_carries_the_exact_counts
+    self.assertEqual(outcome, "wait")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+AssertionError: True != 'wait'
+
+======================================================================
+FAIL: test_every_retry_logs_it_and_giving_up_authorises_nothing (__main__.DiagnosticTest.test_every_retry_logs_it_and_giving_up_authorises_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 229, in test_every_retry_logs_it_and_giving_up_authorises_nothing
+    self.assertEqual(lines, [diag] * 3, "one line per base-timeout retry")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [] != [{'event': 'RECOVERY_WAIT_EXACT_TARGET', '[283 chars]one}]
+
+Second list contains 3 additional elements.
+First extra element 0:
+{'event': 'RECOVERY_WAIT_EXACT_TARGET', 'held_targets': {}, 'silent_witnesses': 1, 'journalled_state': None}
+
+- []
++ [{'event': 'RECOVERY_WAIT_EXACT_TARGET',
++   'held_targets': {},
++   'journalled_state': None,
++   'silent_witnesses': 1},
++  {'event': 'RECOVERY_WAIT_EXACT_TARGET',
++   'held_targets': {},
++   'journalled_state': None,
++   'silent_witnesses': 1},
++  {'event': 'RECOVERY_WAIT_EXACT_TARGET',
++   'held_targets': {},
++   'journalled_state': None,
++   'silent_witnesses': 1}] : one line per base-timeout retry
+
+======================================================================
+FAIL: test_a_repair_that_gets_no_exact_receipt_does_not_start (__main__.ExactTargetTableTest.test_a_repair_that_gets_no_exact_receipt_does_not_start)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 128, in test_a_repair_that_gets_no_exact_receipt_does_not_start
+    self.assertEqual((outcome, writes), ("wait", [("wit2", D2)]), "the third exact receipt is required")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (True, []) != ('wait', [('wit2', (0, 3, 1, -1, 'Nil', 'c[63 chars]'))])
+
+First differing element 0:
+True
+'wait'
+
+- (True, [])
++ ('wait',
++  [('wit2',
++    (0,
++     3,
++     1,
++     -1,
++     'Nil',
++     'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'))]) : the third exact receipt is required
+
+======================================================================
+FAIL: test_an_honest_partial_pending_write_waits (__main__.ExactTargetTableTest.test_an_honest_partial_pending_write_waits)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 134, in test_an_honest_partial_pending_write_waits
+    self.assertEqual((outcome, writes), ("wait", []))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (True, []) != ('wait', [])
+
+First differing element 0:
+True
+'wait'
+
+- (True, [])
++ ('wait', [])
+
+======================================================================
+FAIL: test_mixed_recorded_and_journalled_states_are_not_added (__main__.ExactTargetTableTest.test_mixed_recorded_and_journalled_states_are_not_added)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 120, in test_mixed_recorded_and_journalled_states_are_not_added
+    self.assertEqual((outcome, writes), ("wait", []), "one D1 and one D2 are one each, not two")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (True, [('wit2', (0, 2, 0, -1, 'Nil', 'bbb[61 chars]'))]) != ('wait', [])
+
+First differing element 0:
+True
+'wait'
+
++ ('wait', [])
+- (True,
+-  [('wit2',
+-    (0,
+-     2,
+-     0,
+-     -1,
+-     'Nil',
+-     'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'))]) : one D1 and one D2 are one each, not two
+
+======================================================================
+FAIL: test_the_journalled_state_is_preferred_when_both_have_two (__main__.ExactTargetTableTest.test_the_journalled_state_is_preferred_when_both_have_two)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 139, in test_the_journalled_state_is_preferred_when_both_have_two
+    self.assertEqual(sorted(writes), [("wit0", D2), ("wit1", D2)])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [] != [('wit0', (0, 3, 1, -1, 'Nil', 'cccccccccc[153 chars]c'))]
+
+Second list contains 2 additional elements.
+First extra element 0:
+('wit0', (0, 3, 1, -1, 'Nil', 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'))
+
+- []
++ [('wit0',
++   (0,
++    3,
++    1,
++    -1,
++    'Nil',
++    'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc')),
++  ('wit1',
++   (0,
++    3,
++    1,
++    -1,
++    'Nil',
++    'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'))]
+
+======================================================================
+FAIL: test_two_exact_journalled_holders_bring_the_recorded_one_up (__main__.ExactTargetTableTest.test_two_exact_journalled_holders_bring_the_recorded_one_up)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 124, in test_two_exact_journalled_holders_bring_the_recorded_one_up
+    self.assertEqual((outcome, writes), (True, [("wit2", D2)]))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (True, []) != (True, [('wit2', (0, 3, 1, -1, 'Nil', 'cccccccccc[54 chars]'))])
+
+First differing element 1:
+[]
+[('wit2', (0, 3, 1, -1, 'Nil', 'cccccccccc[53 chars]c'))]
+
+- (True, [])
+?       ----
+
++ (True,
++  [('wit2',
++    (0,
++     3,
++     1,
++     -1,
++     'Nil',
++     'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'))])
+
+======================================================================
+FAIL: test_a_node_logs_the_diagnostic_on_each_retry (__main__.RealProcessTest.test_a_node_logs_the_diagnostic_on_each_retry)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 304, in test_a_node_logs_the_diagnostic_on_each_retry
+    self.assertEqual(rc, 3)
+    ~~~~~~~~~~~~~~~~^^^^^^^
+AssertionError: 0 != 3
+
+======================================================================
+FAIL: test_an_exact_pending_pair_brings_the_third_witness_up (__main__.RealProcessTest.test_an_exact_pending_pair_brings_the_third_witness_up)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 289, in test_an_exact_pending_pair_brings_the_third_witness_up
+    self.assertEqual(self.r.held("wit3"), jour, "wit3 was brought up to the journalled request")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (0, 1, 0, -1, 'Nil', '96ac3b1f8d98274197a0416[38 chars]bda') != (0, 2, 0, -1, 'Nil', '6222a8e7e360b6fa1f22b6d[38 chars]6cd')
+
+First differing element 1:
+1
+2
+
+  (0,
+-  1,
++  2,
+   0,
+   -1,
+   'Nil',
+-  '96ac3b1f8d98274197a04167a19afa2cf703f35edd894be59375f2a31b225bda')
++  '6222a8e7e360b6fa1f22b6db6891c79b38d4cbae8b1bfe20d6ee5ac615c3c6cd') : wit3 was brought up to the journalled request
+
+======================================================================
+FAIL: test_an_honest_partial_pending_write_waits_until_a_witness_answers (__main__.RealProcessTest.test_an_honest_partial_pending_write_waits_until_a_witness_answers)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/frozen/before/verification/test_p5_exact_target.py", line 271, in test_an_honest_partial_pending_write_waits_until_a_witness_answers
+    self.assertEqual(self.r.starts(s), "waits")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'started' != 'waits'
+- started
++ waits
+
+
+----------------------------------------------------------------------
+Ran 21 tests in 6.837s
+
+FAILED (failures=10, errors=2)
+rc=1 (code: git archive of ebc0016 verification/, with this test file copied in)
