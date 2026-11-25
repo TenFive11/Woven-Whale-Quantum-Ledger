@@ -269,7 +269,7 @@ def main() -> int:
     log(event="open", quarantined=s.quarantined, undecided=s.continuity_undecided, resumed=s.resumed_request,
         pending=s.pending_attempt(), height=s.height, epoch=s.epoch, r_max=s.r_max_signed, min_new=s.min_new_signing_round,
         locked=[str(s.locked_val), s.locked_round], waits=s.startup_waits, open_ms=round((time.monotonic() - t0) * 1000),
-        state=db_state(s))
+        state=db_state(s), wait_diag=getattr(s, "recovery_wait_diagnostic", None))
     if s.quarantined:
         s.close()
         return 3

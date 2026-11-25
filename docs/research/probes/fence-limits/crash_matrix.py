@@ -10,10 +10,14 @@ Every case is a fresh validator key. Life 1 runs a prelude and a target operatio
 (SIGKILL, by itself, at an exact point). Life 2 reopens the same database (optionally with a
 witness down, optionally killed again while it resumes). The last life reopens with every
 witness up. After every life the parent checks:
-  * the signer is not quarantined when at least three witnesses answer (one case is counted
-    apart and must start in the next life: three answer, one of them holds nothing for the
-    key, which the start-up replay of change 27 does not write to);
+  * the signer is not quarantined when at least three witnesses answer (two cases are counted
+    apart and must start in the next life, when every witness is up: three answer and one of
+    them holds nothing for the key, which the start-up replay of change 27 does not write to;
+    and, since change 35, an exact-target wait, RECOVERY_WAIT_EXACT_TARGET, with one witness
+    down);
   * a journalled request is resumed, and every ADVANCE sent for it equals the journal row;
+    at start-up only the recorded operation (change 27) or, since change 35, the journalled
+    request exactly may be sent (the check before change 35 allowed the recorded one only);
   * the vote finally recorded has exactly the journalled bytes;
   * a signature is made only when >= 3 witness databases hold the request's digest;
   * the signer signs again afterwards (new round, height advance, first vote of the new height).
@@ -132,6 +136,7 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
     db = root / f"val_{sid}.db"
     anomalies: List[str] = []
     waits: List[str] = []
+    exact_waits: List[str] = []
     lives_out = []
     journal_before: List[Tuple[Any, ...]] = []
     for li, life in enumerate(case["lives"]):
@@ -170,6 +175,15 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
             waits.append(tag)
             journal_before = read_journal(db)
             continue
+        if opened["quarantined"] and opened["undecided"] and live == 3 and \
+                (opened.get("wait_diag") or {}).get("event") == "RECOVERY_WAIT_EXACT_TARGET":
+            # Change 35 (O1-32B): an exact-target wait with one witness down (for example two
+            # witnesses at the recorded state and one at the journalled request), the one-fault
+            # cost the owner accepted. Counted, not an anomaly; the next life, with every witness
+            # up, must start. Before change 35 this was an anomaly (it did not occur).
+            exact_waits.append(f"{tag} {opened['wait_diag']['held_targets']}")
+            journal_before = read_journal(db)
+            continue
         if opened["quarantined"]:
             anomalies.append(f"{tag}: QUARANTINED (undecided={opened['undecided']}) with {live} witnesses up; state={opened['state']}")
             break
@@ -191,8 +205,10 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
                             # Change 27: during the start-up check the signer's last recorded operation may be
                             # sent again to a witness that is behind. It is the operation just before the
                             # journalled one: a vote is numbered one above it, a height advance one height above.
+                            # Change 35 (O1-32B): or the journalled request itself, exactly, once two
+                            # witnesses hold it exactly. Nothing else may be sent at start-up.
                             before = (row[2], row[3] - 1) if row[1] == "VOTE" else (row[2] - 1, row[3])
-                            if got[:2] != before:
+                            if got[:2] != before and got != tuple(row[2:8]):
                                 anomalies.append(f"{tag}: START-UP REPLAY IS NOT THE RECORDED STATE: sent {got}, journalled {row[2:8]}")
                         elif got != tuple(row[2:8]):
                             anomalies.append(f"{tag}: RESUMED REQUEST DIFFERS: sent {got}, journalled {row[2:8]}")
@@ -229,7 +245,8 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
             if end is not None and (end["state"]["journal"] or end["state"]["unresolved"]):
                 anomalies.append(f"{tag}: journal/intent left at a clean end: {end['state']['journal']} {end['state']['unresolved']}")
         journal_before = read_journal(db)
-    return {"name": case["name"], "sid": sid, "anomalies": anomalies, "waits": waits, "lives": lives_out}
+    return {"name": case["name"], "sid": sid, "anomalies": anomalies, "waits": waits, "exact_waits": exact_waits,
+            "lives": lives_out}
 
 
 def main() -> int:
@@ -278,7 +295,11 @@ def main() -> int:
     waited = [r for r in results if r["waits"]]
     for r in waited:
         print(f"WAITED {r['name']} ({r['sid']}): {', '.join(r['waits'])} waited for the witness that was down (another held nothing for the key)")
-    print(f"\nSUMMARY: {len(results)} cases, {len(bad)} with anomalies, {len(waited)} waited for a fourth witness, {time.monotonic() - t0:.0f}s")
+    exact = [r for r in results if r["exact_waits"]]
+    for r in exact:
+        print(f"EXACT-TARGET WAIT {r['name']} ({r['sid']}): {'; '.join(r['exact_waits'])}")
+    print(f"\nSUMMARY: {len(results)} cases, {len(bad)} with anomalies, {len(waited)} waited for a fourth witness, "
+          f"{len(exact)} exact-target waits (change 35), {time.monotonic() - t0:.0f}s")
     return 1 if bad else 0
 
 
