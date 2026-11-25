@@ -313,8 +313,8 @@ stop of the whole cluster at the moment a height commits (docs/research/probes/f
      still wrote to it when the signer's history was one operation long; a contract review
      showed a copy at its first operation starting with two emptied witnesses and the one
      honest witness that was behind). Such a witness takes the next request the validator
-     makes. The cost: a validator restarted while one witness holds nothing for its key and
-     another is down waits until the one that is down answers, as before this change.
+     makes. The cost was that a validator restarted while one witness held nothing for its key
+     and another was down waited until the one that was down answered; change 28 ends that.
      What stays: witnesses put back to an OLDER state they once held (a restored backup, not
      an empty database) look like witnesses that are behind. Two of those and the one honest
      witness that may be behind bring a signer that is behind to three; before this change
@@ -335,6 +335,31 @@ stop of the whole cluster at the moment a height commits (docs/research/probes/f
      so after a stop of all eight validators at the moment of commit the two that had begun
      to advance moved to the next height and never sent it, and the other six stayed at the
      old height (3 of 3 runs; all eight reach the target after).
+
+Change 28 closes the case change 27 left open (2026-11-25).
+ 28. At start-up a witness that holds nothing for the key is sent the signer's last recorded
+     operation too, when threshold - 1 witnesses (two of four) hold the signer's state, or its
+     journalled request, on their own; it counts if it takes it. A validator restarted while
+     two witnesses hold its state, one holds nothing and one is down now starts at once.
+     Why two on their own is safe under one faulty witness of any kind: the newest operation
+     was backed by three, so at least two honest witnesses hold it or something newer. A
+     signer that is behind therefore finds at most one honest witness at its own state, plus
+     at most one faulty witness that says so: two only when the fault is a liar, and then
+     every witness is accounted for and none holds nothing. With a lost database as the
+     fault it finds at most one, and writes to no empty witness.
+     Checked, not only argued: StartupCheckExhaustiveTest runs the real verify_continuity over
+     every history of three operations backed by any three or four witnesses, every signer
+     state and every placement of one fault (a liar with each answer it can give, a lost
+     database, a witness down): an up-to-date signer always starts and a signer that is
+     behind never does. On commit 69b81ea that check fails: one lost database with a fourth
+     witness that had never received a request quarantined an up-to-date validator for good
+     (two held its state, two held nothing, none silent: a final mismatch).
+     What it gives up, under two faults: a liar and a lost database together, with the one
+     honest witness that stayed at the stale signer's state, let a stale copy start (two
+     liars already did at b30f8f2). Two holding, one empty and one answering a newer state is
+     also what an up-to-date signer sees with one liar answering ahead and one witness that
+     never received a request, so no rule over these four answers tells the two apart; the
+     fence is built for one fault and keeps the up-to-date signer live there.
 """
 
 from __future__ import annotations
@@ -1270,9 +1295,9 @@ class PinnedMTLSWitnessClient:
         last recorded operation again, and counts if it then answers with a receipt for it.
         That operation was backed before it was recorded, so it is part of the key's history;
         a witness stores it only if it is ahead of what the witness holds. It is sent to no
-        other witness, and never to one that holds nothing for the key: that is what a
-        witness that lost its database looks like, and such a witness cannot say that nothing
-        newer was backed."""
+        other witness. A witness that holds nothing for the key (what one that lost its
+        database looks like) is sent it only when threshold - 1 witnesses hold the state, or
+        the journalled request, on their own (change 28)."""
         state = (kid, h, seq, mr, lr, lv, digest)
         fits = [state] + ([(kid,) + tuple(pending)] if pending is not None else [])
         nothing = (kid, 0, 0, -1, -1, "Nil", "")
@@ -1291,6 +1316,11 @@ class PinnedMTLSWitnessClient:
         same = sum(map(holds, results))
         answers = sum(1 for r in results if r is not None and r.get("key_id") == kid)
         lagging = {i for i, r in enumerate(results) if behind(r)}
+        if same >= self.threshold - 1:
+            # Change 28: with threshold - 1 witnesses holding the state on their own, a witness
+            # that holds nothing for the key is sent the operation too.
+            lagging |= {i for i, r in enumerate(results)
+                        if r is not None and r.get("key_id") == kid and receipt_states(r) == nothing}
         if same < self.threshold and digest and lagging:
             def brought_up(replies: List[Optional[Dict[str, Any]]]) -> int:
                 return sum(1 for new in replies if new is not None and receipt_states(new) == state)

@@ -144,10 +144,11 @@ class ModelWitnesses:
         up = [i for i in range(4) if i not in self.down]
         same = sum(1 for i in up if i == self.liar or self.held(i, kid) in fits)
         if digest and same < 3:
+            on_own = same
             for i in up:
                 at = self.held(i, kid)
-                has_nothing = at == (0, 0, -1, -1, "Nil", "")       # may have lost its database: never written to
-                if i != self.liar and not has_nothing and at[0] <= h and at[1] <= seq and at[:2] != (h, seq):
+                has_nothing = at == (0, 0, -1, -1, "Nil", "")       # change 28: written to only when two hold the state
+                if i != self.liar and (not has_nothing or on_own >= 2) and at[0] <= h and at[1] <= seq and at[:2] != (h, seq):
                     self.catch_ups.append(i)
                     same += m.witness_store_advance(self.conns[i], self.lock, kid, h, seq, mr, lr, lv, digest) is None
         silent = len(self.down & {0, 1, 2, 3})
@@ -1706,24 +1707,45 @@ class StartupContinuityTest(unittest.TestCase):
         self.assertEqual([self.witnesses.held(i, "w1") for i in (1, 2, 3)], [self.NOTHING] * 3, "and none of them was written to")
         self.assertEqual(self.witnesses.catch_ups, [])
 
-    def test_a_witness_that_holds_nothing_is_left_alone_until_the_next_request(self) -> None:
-        # The price of the rule above, for an honest signer: a witness that lost its database is
-        # not brought up at start-up. With another witness down the validator waits, as it did
-        # before change 27; with four answering it starts, and its next request reaches the
-        # empty witness like any other.
+    def test_a_restart_with_two_holding_one_empty_and_one_down_starts(self) -> None:
+        # Change 28, the case change 27 left open. Two witnesses hold the signer's state, witness
+        # 3 holds nothing for its key (it lost its database, or never received a request for this
+        # key) and witness 0 is down. Two that hold the state on their own are threshold - 1, so
+        # the empty witness is sent the last operation, takes it, and makes three. Before change
+        # 28 the validator waited until witness 0 answered.
         first = self.make()
         self.sign_rounds(first, 0, 1)
         first.close()
         self.lose_database(3)
         self.witnesses.down = {0}
-        self.assertEqual(self.open_copy(Path(self._tmp.name) / "w1.db"), (True, True), "two hold it, one has nothing, one is silent")
-        self.assertEqual(self.witnesses.catch_ups, [])
-        self.witnesses.down = set()
         signer = self.make()
-        self.assertFalse(signer.quarantined, "three hold the state")
-        self.assertEqual(self.witnesses.held(3, "w1"), self.NOTHING)
+        self.assertEqual((signer.quarantined, signer.continuity_undecided, self.witnesses.catch_ups), (False, False, [3]))
+        self.assertEqual(self.witnesses.held(3, "w1"), self.witnesses.held(1, "w1"), "witness 3 now holds the state")
         self.sign_rounds(signer, 2)
-        self.assertEqual(self.witnesses.held(3, "w1"), self.witnesses.held(0, "w1"), "the next request brings it up")
+        self.assertEqual([self.witnesses.watermark(i, "w1") for i in (1, 2, 3)], [self.witnesses.watermark(1, "w1")] * 3)
+
+    def test_a_witness_that_never_received_a_request_is_brought_up_at_start_up(self) -> None:
+        # The same with a witness that is empty because it missed every request (it was down for
+        # the whole history), not because it lost anything, and one of the three others down.
+        first = self.make()
+        self.witnesses.down = {3}
+        self.sign_rounds(first, 0, 1, 2)
+        first.close()
+        self.assertEqual(self.witnesses.held(3, "w1"), self.NOTHING)
+        self.witnesses.down = {1}
+        signer = self.make()
+        self.assertEqual((signer.quarantined, self.witnesses.catch_ups), (False, [3]))
+
+    def test_one_holding_and_empty_witnesses_is_not_enough(self) -> None:
+        # The condition is two on their own. One that holds the state, two empty witnesses and one
+        # down (three faults): a mismatch for an honest signer too, and nothing is written.
+        first = self.make()
+        self.sign_rounds(first, 0)
+        first.close()
+        self.lose_database(2, 3)
+        self.witnesses.down = {0}
+        self.assertEqual(self.open_copy(Path(self._tmp.name) / "w1.db"), (True, False))
+        self.assertEqual(([self.witnesses.held(i, "w1") for i in (2, 3)], self.witnesses.catch_ups), ([self.NOTHING] * 2, []))
 
     def test_an_honest_signer_starts_with_one_witness_down_however_far_the_fourth_is_behind(self) -> None:
         # The last operation was backed by three, so with one of them down two hold it on their
@@ -2015,20 +2037,24 @@ class WitnessReplyTest(unittest.TestCase):
         self.assertEqual(check({"wit0": hold, "wit1": older, "wit2": older, "wit3": None}, takes=("wit1", "wit2")), (True, ["wit1", "wit2"]),
                          "two that are behind, each with an older state of its own")
 
-    def test_the_client_never_writes_to_a_witness_that_holds_nothing(self) -> None:
-        # A witness with no record for the key may have lost its database. It is not sent the
-        # operation, whatever it would answer, and whatever the signer's own history.
+    def test_the_client_writes_to_an_empty_witness_only_when_two_hold_the_state(self) -> None:
+        # Change 28. A witness with no record for the key may have lost its database, so it is
+        # sent the operation only when threshold - 1 witnesses hold the state on their own.
         hold, nothing = self.signed(), self.signed(max_seq=0, max_round=-1, op_digest="")
         everyone = ("wit0", "wit1", "wit2", "wit3")
         check = lambda holds, **kw: self.continuity(holds, takes=everyone, **kw)[:2]
-        self.assertEqual(check({"wit0": hold, "wit1": hold, "wit2": nothing, "wit3": None}), ("undecided", []))
-        self.assertEqual(check({"wit0": hold, "wit1": nothing, "wit2": nothing, "wit3": nothing}), (False, []))
-        self.assertEqual(check({"wit0": nothing, "wit1": nothing, "wit2": nothing, "wit3": nothing}), (False, []),
-                         "four witnesses with nothing and a signer with a history")
+        self.assertEqual(check({"wit0": hold, "wit1": hold, "wit2": nothing, "wit3": None}), (True, ["wit2"]),
+                         "two hold it, one is empty, one is down: the case change 27 left waiting")
+        self.assertEqual(check({"wit0": hold, "wit1": hold, "wit2": nothing, "wit3": nothing}), (True, ["wit2", "wit3"]))
+        self.assertEqual(check({"wit0": hold, "wit1": nothing, "wit2": nothing, "wit3": nothing}), (False, []),
+                         "one holds it: empty witnesses are not written to")
+        self.assertEqual(check({"wit0": nothing, "wit1": nothing, "wit2": nothing, "wit3": nothing}), (False, []))
         first = self.signed(max_seq=1)                          # a signer whose whole history is one operation
-        self.assertEqual(check({"wit0": first, "wit1": first, "wit2": nothing, "wit3": None}, seq=1), ("undecided", []),
-                         "no exception for a signer at its first operation")
-        self.assertEqual(check({"wit0": first, "wit1": nothing, "wit2": nothing, "wit3": nothing}, seq=1), (False, []))
+        self.assertEqual(check({"wit0": first, "wit1": first, "wit2": nothing, "wit3": None}, seq=1), (True, ["wit2"]))
+        self.assertEqual(check({"wit0": first, "wit1": nothing, "wit2": nothing, "wit3": nothing}, seq=1), (False, []),
+                         "the copy of commit b619ca4's review: one holds it, two emptied")
+        self.assertEqual(self.continuity({"wit0": hold, "wit1": hold, "wit2": nothing, "wit3": None}, takes=())[:2],
+                         ("undecided", ["wit2"]), "an empty witness that does not take it does not count")
 
     def test_the_replay_returns_on_the_third_receipt(self) -> None:
         # Two hold the state and two are behind; one of those answers at once and the other after
@@ -2071,6 +2097,122 @@ class WitnessReplyTest(unittest.TestCase):
                 client.attest_advance("w1", 0, 2, 0, -1, "Nil", D)
         finally:
             m.parse_witness_reply = orig
+
+
+class StartupCheckExhaustiveTest(unittest.TestCase):
+    """Change 28. The client's start-up check (verify_continuity, the real code; only the
+    exchange with the four witnesses is replaced by a model of them) over every history of three
+    operations, each backed by any three or all four witnesses, every signer state (up to date,
+    one operation behind, two behind) and every placement of faults:
+      liar   answers a QUERY with any state (the signer's, none, each operation, one ahead of
+             everything, or silence) and backs or ignores the replay;
+      lost   lost its database after the history: holds nothing and takes what it is sent;
+      down   silent throughout.
+    An honest witness holds the newest operation it backed and takes a replay only if it is ahead
+    of what it holds (witness_store_advance's rule)."""
+
+    OPS = 3
+    LIAR_ANSWERS = ("agree", 0, 1, 2, 3, "ahead", None)
+
+    @staticmethod
+    def receipt(k: object) -> Optional[dict]:
+        if k is None:
+            return None
+        if k == "ahead":
+            return {"ok": True, "key_id": "w1", "height": 0, "max_seq": 9, "max_round": 8, "lock_round": -1,
+                    "lock_val": "Nil", "op_digest": "f" * 64}
+        return {"ok": True, "key_id": "w1", "height": 0, "max_seq": k, "max_round": k - 1 if k else -1, "lock_round": -1,
+                "lock_val": "Nil", "op_digest": hashlib.sha256(bytes([k])).hexdigest() if k else ""}
+
+    def start(self, held: list, faults: dict, signer_at: int) -> object:
+        """verify_continuity for a signer whose last recorded operation is `signer_at`."""
+        held = list(held)
+        client = bare_client(four_endpoints())
+
+        def rpc_all(payload: dict, enough: object = None, only: object = None) -> list:
+            out = []
+            for i in range(4):
+                kind = faults.get(i, ("honest",))
+                if (only is not None and i not in only) or kind[0] == "down":
+                    out.append(None)
+                elif payload["op"] == "QUERY":
+                    if kind[0] == "liar":
+                        out.append(self.receipt(signer_at if kind[1] == "agree" else kind[1]))
+                    else:
+                        out.append(self.receipt(held[i]))
+                else:
+                    k = payload["seq"]
+                    if kind[0] == "liar":
+                        out.append(self.receipt(k) if kind[2] else None)
+                    elif k >= held[i]:
+                        held[i] = k
+                        out.append(self.receipt(k))
+                    else:
+                        out.append(None)                         # refused: monotonic_regression
+            return out
+
+        client._rpc_all = rpc_all
+        r = self.receipt(signer_at)
+        try:
+            return client.verify_continuity("w1", 0, signer_at, r["max_round"], -1, "Nil", r["op_digest"])
+        except m.WitnessShortfall:
+            return "undecided"
+
+    def histories(self):
+        import itertools
+        sets = [frozenset(c) for c in itertools.combinations(range(4), 3)] + [frozenset(range(4))]
+        for backing in itertools.product(sets, repeat=self.OPS):
+            yield backing, [max([j + 1 for j, b in enumerate(backing) if i in b], default=0) for i in range(4)]
+
+    def fault_kinds(self):
+        yield ("lost",)
+        yield ("down",)
+        for answer in self.LIAR_ANSWERS:
+            for backs in (True, False):
+                yield ("liar", answer, backs)
+
+    def outcomes(self, faults_per_case: int):
+        import itertools
+        for backing, held in self.histories():
+            for where in itertools.combinations(range(4), faults_per_case):
+                for kinds in itertools.product(list(self.fault_kinds()), repeat=faults_per_case):
+                    faults = dict(zip(where, kinds))
+                    start_held = [0 if faults.get(i, ("honest",))[0] == "lost" else held[i] for i in range(4)]
+                    for signer_at in range(1, self.OPS + 1):
+                        yield backing, faults, signer_at, self.start(start_held, faults, signer_at)
+
+    def test_no_fault_or_one_fault_of_any_kind(self) -> None:
+        cases = stale_starts = current_waits = 0
+        for n in (0, 1):
+            for backing, faults, signer_at, outcome in self.outcomes(n):
+                cases += 1
+                if signer_at == self.OPS and outcome is not True:
+                    current_waits += 1
+                    self.fail(f"an up-to-date signer did not start: backing {backing}, faults {faults}: {outcome}")
+                if signer_at < self.OPS and outcome is True:
+                    stale_starts += 1
+                    self.fail(f"a signer {self.OPS - signer_at} behind started: backing {backing}, faults {faults}")
+        self.assertGreater(cases, 15000)
+
+    def test_two_faults_what_is_given_up(self) -> None:
+        # Two faults are beyond what three-of-four witnesses are built for (two liars let even the
+        # code at b30f8f2 start a stale copy). Counted, and the kinds of the faults that let a stale
+        # copy start are pinned, so a change to them is seen.
+        stale = current = stale_starts = current_waits = 0
+        kinds = set()
+        for backing, faults, signer_at, outcome in self.outcomes(2):
+            if signer_at < self.OPS:
+                stale += 1
+                if outcome is True:
+                    stale_starts += 1
+                    kinds.add(tuple(sorted(f[0] for f in faults.values())))
+            else:
+                current += 1
+                current_waits += outcome is not True
+        self.two_fault_counts = (stale, stale_starts, current, current_waits, sorted(kinds))
+        print(f"[two faults] stale signers: {stale_starts} of {stale} start; up-to-date signers: {current - current_waits} "
+              f"of {current} start; fault pairs that let a stale signer start: {sorted(kinds)}", file=sys.stderr)
+        self.assertEqual(sorted(kinds), [("liar", "liar"), ("liar", "lost")])
 
 
 class WitnessSetTest(unittest.TestCase):

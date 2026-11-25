@@ -7,9 +7,8 @@ Every case is a fresh validator key. Life 1 runs a prelude and a target operatio
 (SIGKILL, by itself, at an exact point). Life 2 reopens the same database (optionally with a
 witness down, optionally killed again while it resumes). The last life reopens with every
 witness up. After every life the parent checks:
-  * the signer is not quarantined when at least three witnesses answer (one case is counted
-    apart and must start in the next life: three answer, one of them holds nothing for the
-    key, which the start-up replay of change 27 does not write to);
+  * the signer is not quarantined when at least three witnesses answer (since change 28 with
+    no exception: before it, three answering with one holding nothing for the key waited);
   * a journalled request is resumed, and every ADVANCE sent for it equals the journal row;
   * the vote finally recorded has exactly the journalled bytes;
   * a signature is made only when >= 3 witness databases hold the request's digest;
@@ -156,14 +155,6 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
         if life.get("expect_undecided"):
             if not (opened["quarantined"] and opened["undecided"]):
                 anomalies.append(f"{tag}: with {live} witnesses up expected an undecided start, got {opened}")
-            journal_before = read_journal(db)
-            continue
-        if opened["quarantined"] and opened["undecided"] and live == 3 and any(
-                holds_nothing(ctx["wit_dbs"][i], sid) for i in range(4) if i not in life.get("dead", [])):
-            # The one case change 27 leaves waiting: a witness that holds nothing for the key is
-            # not written to at start-up, so with another witness down nothing is decided until
-            # that one answers. The next life, with more witnesses up, must start.
-            waits.append(tag)
             journal_before = read_journal(db)
             continue
         if opened["quarantined"]:

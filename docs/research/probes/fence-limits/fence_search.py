@@ -223,12 +223,13 @@ class Fence:
         if not OLD and same < 3 and state[5]:
             # Change 27: the signer's last recorded operation is sent again, over the same
             # adversarial network, to each witness that answered with an older state of the key
-            # (never to one that holds nothing); such a witness counts if it answers with a
-            # receipt for it, and is as good as silent if it does not.
+            # (to one that holds nothing only when two hold the state on their own); such a
+            # witness counts if it answers with a receipt for it, and is as good as silent if not.
             nothing = (0, 0, -1, -1, "Nil", "")
+            on_own = same
             for i in list(answered):
                 at = w.held(i)
-                if i == w.liar or at == nothing:
+                if i == w.liar or (at == nothing and on_own < 2):     # change 28: an empty witness only when two hold it
                     continue
                 if not (at[0] <= state[0] and at[1] <= state[1] and at[:2] != state[:2]):
                     continue
