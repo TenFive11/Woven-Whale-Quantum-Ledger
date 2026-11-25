@@ -108,7 +108,7 @@ highest round `r' > r` with such a set of votes.
 **3.3 Proposer runs (Measured, exhaustive).** With at most `f` faulty validators per axis,
 the longest run of consecutive faulty proposers is `f_W + f_E`: 2 at 4 × 4.
 
-**3.4 Adaptive base timeout, change 29 (Proved as an inequality; design target in use).**
+**3.4 Adaptive base timeout, change 29 (the inequality is Proved; the option is implemented and OFF by default).**
 - **Estimator.** For each channel `c` (proposal, third Warp prevote, third Weft prevote) the
   node keeps an exponentially weighted mean and variance (alpha = 1/8):
 
@@ -117,7 +117,8 @@ the longest run of consecutive faulty proposers is `f_W + f_E`: 2 at 4 × 4.
   ```
 
 - **Base.** `base = min(ceiling, max_c (μ_c + k σ_c))`, with `k = √((1 − ε')/ε')` and
-  `ε' = ε/3`. At `ε = 0.05`, `k = √59 = 7.68`.
+  `ε' = ε/3`. At `ε = 0.05`, `k = √59 = 7.68`. Until every channel has `warmup = 4`
+  samples, the base stays at the configured `timeout_s`.
 - **Bound.** Cantelli: `P(X − μ ≥ kσ) ≤ 1/(1 + k²) = ε'`. The union bound over 3 channels
   gives a total of at most `ε`, for delays whose true moments are `(μ, σ)`. The estimates come
   from correlated samples, so this is a target, not a guarantee.
@@ -196,15 +197,19 @@ bound, Lemma 1 applies to that axis.
 - A request returns once 3 receipts state exactly it.
 - Crash matrix: 826 SIGKILL stops, 0 anomalies.
 
-**5.5 Start-up continuity decision (changes 23, 27, 30, 32).** Let `fits` be the signer's
-recorded state and its journalled request. Query every witness. Then:
+**5.5 Start-up continuity decision (changes 23, 27, 30, 32). Implemented, Argued and tested
+(`test_p5_liveness.py`, `test_p5_registration.py`, crash matrix); not model-checked.** Let
+`fits` be the signer's recorded state and its journalled request. Query every witness. Then:
 - `same` = the number of answers holding a state in `fits`;
 - `behind` = the answers holding an older state, not "nothing";
 - `silent` = the witnesses with no usable answer.
 
 The replay (change 27, narrowed by change 32):
+- The replay needs a recorded operation (a non-empty digest). A fresh, unregistered database has
+  none and sends nothing.
 - If `same < t`, `behind ≠ ∅` and `same ≥ t − 1`, send the last recorded operation to the
-  witnesses that are behind. Each one that answers with a receipt for it adds 1 to `same`.
+  witnesses that are behind. Each one that answers with a receipt for it adds 1 to `same`. Each
+  one that was sent it and gave no receipt is counted as silent.
 - If `same < t − 1`, send nothing; `held_back = |behind|`.
 
 The decision:
@@ -218,7 +223,8 @@ undecided    otherwise                                                          
 A witness that holds nothing for the key is never written to at start-up.
 
 **5.6 Lemma 3: a stale copy cannot start with at most one faulty witness (Argued).**
-- Let `N` be the key's latest backed operation and `k < N` a stale copy's state.
+- Let `N` be the key's latest backed operation. A copy is stale when its `fits` (its recorded
+  state and any journalled request) do not contain `N`; call its recorded state `k < N`.
 - `N` was backed by at least 3 witnesses, so at least 2 honest witnesses hold `≥ N`. Honest
   witnesses never go back (§5.2), so they neither hold `k` nor are behind it.
 - At most 2 witnesses remain: the faulty one and at most one honest witness older than `N`.
@@ -236,6 +242,12 @@ A witness that holds nothing for the key is never written to at start-up.
   then one more witness completes three. That witness is either one that agrees with
   everything (3 faulty) or an honest witness that is behind the stale state (2 faulty plus 1
   honest-behind). A unit check records the first.
+- **Cost, also with two faulty witnesses only.** An honest, up-to-date validator now waits if it
+  has one holder, two witnesses behind and one silent. It is quarantined (final) if it has one
+  holder, two behind and the fourth holding nothing or another state; it used to start in both
+  cases. In that situation it cannot tell itself from a stale copy. With at most one faulty
+  witness nothing changes, because its last operation is held by at least two witnesses.
+  Three existing test methods changed expectation for this, each with its reason in the test.
 
 **5.8 Bootstrap registration (change 30) (Argued, tested).**
 - A fresh database first queries all four witnesses. It writes nothing unless each holds
@@ -350,11 +362,11 @@ in this repository.
 | O6 | Two live copies split the witnesses 2 against 2 and the validator stalls (§5.3 cost) | At least detection: 2 refusals for `conflicting_equal_sequence` raise an explicit duplicate-signer halt with a diagnosis. A test with two copies | engineering |
 | O7 | Witnesses are not independent; gate G2 | 4 witnesses on 4 hosts under separate operators; testnet across at least 2 machines with real WAN delay; all campaigns pass | external site |
 | O8 | Missing artifacts: `--require-all-four` exits 3 | The SIGKILL/mTLS suite, the multi-height/HSM suite, the TLAPS stack with logs, the P5 matrix runner and the P6 manifest builder are supplied and pass through `ingest-drop`; then the command exits 0 | owner (supply) |
-| O9 | TLAPS log (246 obligations) is for other files | The `.tla` sources whose hashes match the log are supplied; `tlapm --nofp` is re-run here | owner (supply) |
+| O9 | No TLAPS proof is checked here. An uploaded `tlapm` log (`tlapm_unfolded_refinement_nofp.txt`, supplied in the session of 2026-11-25 and not in the repository) reports "All 246 obligations proved" for files whose hashes do not match this repository's; claim c046 records the earlier P6 manifest's 6,420 |  The `.tla` sources whose hashes match the log are supplied; `tlapm --nofp` is re-run here | owner (supply) |
 | O10 | Late-lock gap (RoF §5.1, end) | A failing timing check first; then a wait before proposing or leaving a round, or a re-send of the lock certificate | engineering |
 | O11 | Per-message cost dominates latency (about 1 s per height) | Persistent peer connections; then re-run the A/B, including a `k = 4` arm | engineering |
 | O12 | The two Ed25519 backends are not compared on non-canonical encodings | A vector set of non-canonical R and A values, with both backends agreeing or the difference documented; one backend pinned per deployment | engineering |
 | O13 | Availability omits repair times and the fence's own term | A continuous-time Markov model with failure and repair rates per axis, the fence term (3 of 4) included; exact steady state | engineering |
 | O14 | Witness ADVANCE requests are authenticated by TLS pin only (D5) | Requests signed with the validator key as in rev 3; a negative control | engineering |
-| O15 | Per-axis threshold signatures (from the CPC review) | Optional: an aggregate signature per axis in place of 6+ Ed25519 signatures. It needs a vetted library, so it falls outside the stdlib-only suites | owner (decision) |
+| O15 | Per-axis threshold signatures (from the CPC review); optional | If adopted: a commit certificate carries one aggregate signature per axis from a vetted library; a verifier accepts it iff the signer set holds at least Q_A of axis A, and refuses forged, duplicate and short sets (negative controls); the certificate byte size and latency are measured against the current 6+ Ed25519 signatures. It needs a dependency outside the stdlib-only suites | owner (decision) |
 | O16 | Deployment rule from §6 | Written deployment requirement: axes as independent trust domains, each axis spread over crash domains | owner |

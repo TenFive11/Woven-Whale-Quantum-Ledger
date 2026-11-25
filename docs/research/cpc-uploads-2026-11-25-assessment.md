@@ -30,7 +30,9 @@ data or text addressed to an AI. The ledger rows are c057 to c061; the probe is
 - The "ZKP" and the "VDF" are SHA-256 constructions, labelled "Simulate" in the code.
 
 **The headline numbers are not measurements (c057, c058).**
-- 14.2 %, 48.1 % and 99.2 % are literals in the code, which I checked against the page. The
+- 14.2 %, 48.1 % and 99.2 % are literals in the code. This one quote was verified against the
+  rendered page (p12), as the `ingest-drop` procedure allows for a specific quote; the rest
+  rests on the reader's extraction. The
   script prints "ALL TARGET METRICS EXCEEDED" unconditionally.
 - 0.85 s, the per-layer success rates, the 99.3 % sync integrity figure and the 72 hours of
   offline operation appear nowhere in the code.
@@ -41,7 +43,10 @@ data or text addressed to an AI. The ledger rows are c057 to c061; the probe is
 - Of its mathematics, the standard parts are stated correctly: Hoeffding's inequality, the
   OLS variance formulas, and Grönwall for exponential decay.
 - Two of its own statements are wrong as written. The probe recomputes both:
-  - (c060) E‖D‖² = N·G, linear in N, not "O(N/S)";
+  - (c060) E‖D‖² = N·G, linear in N, not "O(N/S)". This holds in general, as
+    (N/S)·Σ‖p_i − p̄‖² = N·G, with G the mean as the upload defines it (p3, quoted by the
+    reader: `G ≡ (1/S) Σ ‖p_i − p̄‖²`). The probe checks it on unit rings. If G were the sum,
+    O(N/S) would be right;
   - (c061) one migration moves D by up to 2·p_max, not p_max.
 - Its "provable thresholds" also rest on further gaps:
   - it treats in-migration counts as if they were imbalances, ignoring out-migrations and the
