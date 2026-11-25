@@ -270,8 +270,10 @@ scope).**
   | D1/D2 | D1 D1 D2 D2 | start | both D1 witnesses brought up to D2, start |
 
   The third row arises when an honest signer's request reached one witness before a crash and
-  one witness is down at the restart; the signer starts once that witness answers. It is the
-  availability cost the owner accepted; no pending-operation recovery that would remove it is
+  one witness is down at the restart; the signer starts once that witness answers. The crash
+  matrix with registration measures it: 42 of 826 SIGKILL stops wait (5.1 %), all with `R` held
+  twice and `J` once, and all start once the fourth witness answers; 0 anomalies
+  (`probes/fence-limits/regression-change35/`). It is the availability cost the owner accepted; no pending-operation recovery that would remove it is
   authorised before O5 (O5.1). Two existing liveness expectations encoded the old outcome and
   now state the wait (`KNOWN_DIFFERENCE_O1_32B`), as do the three method changes made for change
   32 (one holder, two behind and one silent waits; with the fourth holding nothing or another

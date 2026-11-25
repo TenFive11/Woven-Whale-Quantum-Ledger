@@ -1,0 +1,12 @@
+progress: 250 schedules, violations=0, released=1229
+progress: 500 schedules, violations=0, released=2390
+progress: 750 schedules, violations=0, released=3508
+progress: 1000 schedules, violations=0, released=4593
+progress: 1250 schedules, violations=0, released=5687
+progress: 1500 schedules, violations=0, released=6850
+progress: 1750 schedules, violations=0, released=7949
+progress: 2000 schedules, violations=0, released=9113
+progress: 2250 schedules, violations=0, released=10277
+progress: 2500 schedules, violations=0, released=11383
+progress: 2750 schedules, violations=0, released=12546
+schedules=3000 seeds=1000..3999 ops=70 old=False rule27=False directed=False violations=0 totals={"advances": 4871, "backed": 16426, "copies": 5746, "late_landed": 32636, "late_stored": 2733, "quarantined": 12711, "released": 13581, "restarts": 19345, "resumed": 2946, "shortfall": 38375, "stops": 3187}
