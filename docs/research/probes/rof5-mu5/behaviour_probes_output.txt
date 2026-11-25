@@ -1,0 +1,27 @@
+HOLDS     a fifth outbound contact is refused inside one interaction (cap of four contacts, the fifth stage is Mu)
+GAP       the budget belongs to an interaction id, not to the pair: 8 contacts to one recipient through two ids, nothing links them (the text asks for a per-pair limit and a cooldown; neither is in the code)
+DEFECT    after one unanswered contact, AGREEMENT with actor='joint' is accepted and the state becomes 'MUTUAL': the actor is a caller-supplied string, so the initiator alone can record mutual agreement
+HOLDS     after a refusal no further contact is accepted
+HOLDS     the initiator cannot reopen a refused interaction
+NOTE      a recipient's REOPEN turns REFUSED into 'MUTUAL' (not back into an open thread); further contact refused: True
+NOTE      all 8 events x 3 actors: 58 reachable states (the package's checker explores 7 events with one actor each and reports 48); states reached: ['MUTUAL', 'OPEN', 'REFRAMED', 'REFUSED', 'WITHDRAWN']
+GAP       'EXHAUSTED' is declared as an ending but no event ever produces it: after the fourth contact the thread stays OPEN until a party chooses MU, REFRAME or REFUSE; nothing closes it
+NOTE      open states with all four contacts used: 3; silence there leaves the thread open for good
+GAP       a first event CERTIFIED with a value is accepted with no authorization and no certificate (a withdrawal needs an authorization string; a certification does not)
+HOLDS     a certified answer cannot be withdrawn
+GAP       supersession needs a non-empty authorizations tuple and accepts any string in it; the original event stays in the list (events kept: ['CERTIFIED', 'SUPERSEDED']), which is a plain list with no hash chain
+HOLDS     a Mu certificate is accepted with a verifier that accepts and refused with one that rejects every signature (the package's own tests only ever use a verifier that accepts)
+HOLDS     one bad signature in the quorum of six refuses the certificate
+HOLDS     Mu at round 1 without evidence that round 0 failed is refused
+GAP       with min_round=0 a Mu certificate at round 0 is accepted with no failed-round evidence at all (our model's `mu0` configs are the counterpart: Mu in round 0)
+GAP       the adapter keeps no state: the same six signers pass as a certificate for YES and for MU_WITHDRAWN at one height and round; noticing the conflict is left to the caller
+NOTE      mode='either' accepts a failed round on three Warp signers alone: True; mode='both' does not: False. The Mu certificate itself always needs both axes.
+HOLDS     a sensor that reported NEG cannot be changed to POS in the same epoch
+NOTE      a sensor that reported MISSING can be replaced by POS under a new nonce: True; there is no limit on how often
+NOTE      forged evidence, failed tries withheld and the sensor asked again 0 times: the shipped adapter ACCEPTS 0.0555 of 40000 seeded runs (exact value of the model 0.0572)
+NOTE      forged evidence, failed tries withheld and the sensor asked again 1 times: the shipped adapter ACCEPTS 0.2588 of 40000 seeded runs (exact value of the model 0.2639)
+NOTE      forged evidence, failed tries withheld and the sensor asked again 3 times: the shipped adapter ACCEPTS 0.7048 of 40000 seeded runs (exact value of the model 0.7043)
+DEFECT    forged evidence, failed tries withheld and the sensor asked again 5 times: the shipped adapter ACCEPTS 0.9107 of 40000 seeded runs (exact value of the model 0.9104)
+NOTE      the same forger when every failed try is delivered as NEG: accepted 0.0598 (exact 0.0572): the adapter stops re-rolling only if failures reach it
+
+25 findings: HOLDS 8, FAILS 0, GAP 6, DEFECT 2, NOTE 9
