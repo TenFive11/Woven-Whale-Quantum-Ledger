@@ -261,7 +261,8 @@ def main() -> int:
     fence = make_fence()
 
     def make() -> m.MultiHeightDurableSigner:
-        return m.MultiHeightDurableSigner(SID, 1, ROSTERS, KEYS, Path(cfg["db"]), fence, timeout_duration_s=0.3, clock=CLK)
+        return m.MultiHeightDurableSigner(SID, 1, ROSTERS, KEYS, Path(cfg["db"]), fence, timeout_duration_s=0.3, clock=CLK,
+                                          **({"bootstrap_registration": True} if cfg.get("registration") else {}))
 
     t0 = time.monotonic()
     s = m.open_signer_when_witnesses_answer(make, retry_s=0.1, give_up_at=time.monotonic() + float(cfg.get("open_wait_s", 0.0)))

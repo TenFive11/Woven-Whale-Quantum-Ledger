@@ -1,0 +1,462 @@
+{
+  "all_conflicting_commits": 0,
+  "all_finished": true,
+  "harness": {
+    "adaptive": {
+      "alpha": 0.125,
+      "ceiling_s": 5.0,
+      "eps": 0.05,
+      "floor_s": 0.05,
+      "warmup": 4
+    },
+    "base_timeout_s": 0.3,
+    "heights": 8,
+    "scenarios": {
+      "DEAD_PROPOSERS": {
+        "dead": [
+          "w3",
+          "e3"
+        ],
+        "net_delay": null
+      },
+      "LAN": {
+        "dead": [],
+        "net_delay": null
+      },
+      "SPIKE_20_TO_160": {
+        "dead": [],
+        "net_delay": {
+          "cross_ms": 20,
+          "intra_ms": 20,
+          "jitter_ms": 5,
+          "steps": [
+            [
+              8.0,
+              8.0
+            ]
+          ]
+        }
+      },
+      "WAN_HEAVY_180": {
+        "dead": [],
+        "net_delay": {
+          "cross_ms": 180,
+          "intra_ms": 180,
+          "jitter_ms": 60
+        }
+      },
+      "WAN_SPLIT_10_90": {
+        "dead": [],
+        "net_delay": {
+          "cross_ms": 90,
+          "intra_ms": 10,
+          "jitter_ms": 30
+        }
+      },
+      "WAN_UNIFORM_60": {
+        "dead": [],
+        "net_delay": {
+          "cross_ms": 60,
+          "intra_ms": 60,
+          "jitter_ms": 20
+        }
+      }
+    },
+    "time_scale": 1.0,
+    "trials": 5,
+    "usable_cpus": 4
+  },
+  "suite": "WOVEN_P5_TIMEOUT_AB_LOOPBACK",
+  "summary": {
+    "DEAD_PROPOSERS": {
+      "adaptive_vs_fixed": {
+        "mann_whitney_u": 18.0,
+        "median_change_pct": 4.6,
+        "p_two_sided_exact": 0.3095
+      },
+      "arms": {
+        "ADAPTIVE": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            3,
+            2,
+            2,
+            2,
+            2
+          ],
+          "median_of_run_medians_ms": 781.3,
+          "median_wall_s": 8.51,
+          "nil_votes_on_timeout_per_run": [
+            24,
+            23,
+            20,
+            24,
+            20
+          ],
+          "run_medians_ms": [
+            781.3,
+            770.05,
+            843.78,
+            729.14,
+            803.05
+          ],
+          "runs": 5
+        },
+        "FIXED": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "median_of_run_medians_ms": 746.6,
+          "median_wall_s": 7.84,
+          "nil_votes_on_timeout_per_run": [
+            24,
+            24,
+            24,
+            24,
+            23
+          ],
+          "run_medians_ms": [
+            718.41,
+            731.6,
+            746.59,
+            761.58,
+            804.27
+          ],
+          "runs": 5
+        }
+      }
+    },
+    "LAN": {
+      "adaptive_vs_fixed": {
+        "mann_whitney_u": 14.0,
+        "median_change_pct": 0.4,
+        "p_two_sided_exact": 0.8413
+      },
+      "arms": {
+        "ADAPTIVE": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "median_of_run_medians_ms": 1028.8,
+          "median_wall_s": 8.9,
+          "nil_votes_on_timeout_per_run": [
+            0,
+            1,
+            1,
+            0,
+            0
+          ],
+          "run_medians_ms": [
+            914.38,
+            995.52,
+            1112.26,
+            1055.9,
+            1028.76
+          ],
+          "runs": 5
+        },
+        "FIXED": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "median_of_run_medians_ms": 1024.4,
+          "median_wall_s": 8.59,
+          "nil_votes_on_timeout_per_run": [
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "run_medians_ms": [
+            1072.32,
+            959.98,
+            1024.42,
+            986.56,
+            1052.63
+          ],
+          "runs": 5
+        }
+      }
+    },
+    "SPIKE_20_TO_160": {
+      "adaptive_vs_fixed": {
+        "mann_whitney_u": 7.0,
+        "median_change_pct": -5.7,
+        "p_two_sided_exact": 0.3095
+      },
+      "arms": {
+        "ADAPTIVE": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "median_of_run_medians_ms": 1044.0,
+          "median_wall_s": 9.05,
+          "nil_votes_on_timeout_per_run": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "run_medians_ms": [
+            1011.1,
+            950.17,
+            1128.4,
+            1044.04,
+            1174.58
+          ],
+          "runs": 5
+        },
+        "FIXED": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          "median_of_run_medians_ms": 1107.1,
+          "median_wall_s": 9.69,
+          "nil_votes_on_timeout_per_run": [
+            0,
+            1,
+            21,
+            1,
+            0
+          ],
+          "run_medians_ms": [
+            1024.62,
+            1054.93,
+            1209.57,
+            1391.77,
+            1107.14
+          ],
+          "runs": 5
+        }
+      }
+    },
+    "WAN_HEAVY_180": {
+      "adaptive_vs_fixed": {
+        "mann_whitney_u": 11.0,
+        "median_change_pct": 1.0,
+        "p_two_sided_exact": 0.8413
+      },
+      "arms": {
+        "ADAPTIVE": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            0,
+            0,
+            2,
+            2,
+            2
+          ],
+          "median_of_run_medians_ms": 1346.3,
+          "median_wall_s": 13.99,
+          "nil_votes_on_timeout_per_run": [
+            1,
+            5,
+            27,
+            25,
+            22
+          ],
+          "run_medians_ms": [
+            1219.01,
+            1322.68,
+            1366.65,
+            1346.26,
+            1355.24
+          ],
+          "runs": 5
+        },
+        "FIXED": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            1,
+            1,
+            1,
+            4,
+            1
+          ],
+          "median_of_run_medians_ms": 1333.3,
+          "median_wall_s": 11.85,
+          "nil_votes_on_timeout_per_run": [
+            17,
+            16,
+            19,
+            58,
+            21
+          ],
+          "run_medians_ms": [
+            1234.51,
+            1252.75,
+            1366.7,
+            2299.84,
+            1333.32
+          ],
+          "runs": 5
+        }
+      }
+    },
+    "WAN_SPLIT_10_90": {
+      "adaptive_vs_fixed": {
+        "mann_whitney_u": 15.0,
+        "median_change_pct": 1.4,
+        "p_two_sided_exact": 0.6905
+      },
+      "arms": {
+        "ADAPTIVE": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          "median_of_run_medians_ms": 1114.1,
+          "median_wall_s": 9.6,
+          "nil_votes_on_timeout_per_run": [
+            2,
+            0,
+            0,
+            1,
+            0
+          ],
+          "run_medians_ms": [
+            1060.96,
+            1079.98,
+            1114.14,
+            1184.09,
+            1131.68
+          ],
+          "runs": 5
+        },
+        "FIXED": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          "median_of_run_medians_ms": 1098.6,
+          "median_wall_s": 9.07,
+          "nil_votes_on_timeout_per_run": [
+            1,
+            1,
+            0,
+            12,
+            1
+          ],
+          "run_medians_ms": [
+            1036.41,
+            1059.57,
+            1127.91,
+            1098.63,
+            1197.39
+          ],
+          "runs": 5
+        }
+      }
+    },
+    "WAN_UNIFORM_60": {
+      "adaptive_vs_fixed": {
+        "mann_whitney_u": 12.0,
+        "median_change_pct": -5.9,
+        "p_two_sided_exact": 1.0
+      },
+      "arms": {
+        "ADAPTIVE": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "median_of_run_medians_ms": 1074.5,
+          "median_wall_s": 9.11,
+          "nil_votes_on_timeout_per_run": [
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          "run_medians_ms": [
+            1033.16,
+            1074.47,
+            1187.59,
+            1050.81,
+            1095.01
+          ],
+          "runs": 5
+        },
+        "FIXED": {
+          "conflicting_commits": 0,
+          "finished": 5,
+          "heights_needing_a_later_round_per_run": [
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          "median_of_run_medians_ms": 1142.0,
+          "median_wall_s": 9.58,
+          "nil_votes_on_timeout_per_run": [
+            14,
+            0,
+            0,
+            0,
+            18
+          ],
+          "run_medians_ms": [
+            1026.18,
+            1008.71,
+            1242.12,
+            1141.96,
+            1167.83
+          ],
+          "runs": 5
+        }
+      }
+    }
+  }
+}
