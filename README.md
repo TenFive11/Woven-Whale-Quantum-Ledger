@@ -48,6 +48,11 @@ Measurements of 2026-11-25 (`docs/research/p5-timeouts-availability-registration
 - **Exact availability under correlated failures** (product quorum, 3 + 3 on 4 + 4, against a flat 6-of-8 quorum):
   - The product quorum stalls more often in every model: about 22× more with independent failures at p = 0.01.
   - It is about 2× safer with independent faults, and about 180× safer when compromise is correlated per axis (axis-shock probability 0.01). When the correlated unit mixes the axes, it has no safety advantage.
+- **Persistent peer connections (change 33, open item O11):** one pinned TLS connection per peer replaces a handshake per message.
+  - C1 commit latency, three alternated runs per side: p50 607–673 ms before and 325–392 ms after; p99 854–1963 ms before and 536–659 ms after (`docs/research/probes/peer-transport/`).
+  - The A/B re-run on the new transport, with a k = 4 arm (90 runs, `docs/research/probes/timeout-ab/o11-three-arms/`): 0 conflicting commits, and no adaptive arm differs significantly from fixed (smallest p = 0.3095). Adaptive timeouts stay off.
+  - Per-height latency fell from about 1024 to 317 ms on LAN and from 1333 to 865 ms with 180 ms delays.
+- **Two live copies that split the witnesses now halt (change 34, open item O6).** Before, both copies retried silently for ever. Now a request that two distinct witnesses refuse as `conflicting_equal_sequence_advance` quarantines the signer, and the node exits with code 4 and `DUPLICATE_SIGNER_HALT`. One refusal is not enough. `verification/test_p5_duplicate_signer.py` covers it on real witnesses and a real node process.
 - **Withdrawal with crash and resume** (`formal/tlc/README.md`): safe and complete at 4 Warp + 1 Weft over two rounds, for both certificates (8.8 and 13.2 million distinct states). Three rounds at 4 + 1 are still incomplete (no violation in 37.5 million states).
 
 ## Open limits in the witness fence
@@ -69,9 +74,14 @@ Each is shown by a test, a probe or a crash-matrix run, and none is a proof; the
     - one holding, two behind and the fourth holding nothing or another state: it is now **quarantined (final)** instead of starting. This is the price of refusing stale copies in the same situation, because the validator cannot tell which of the two it is.
     - With at most one faulty witness, nothing changes for an honest validator: its last operation is held by at least two witnesses.
   - **Still open:** two witnesses restored to exactly the stale copy's state hold it. With one more, either a witness that agrees with everything or an honest witness behind that state, the copy reaches three (a unit check records the first case). Only a monotonic anchor that a restore cannot roll back closes this.
-- Two live copies of one signer that ask for different votes at the same moment can split the witnesses two and two; neither is ever backed and that validator signs nothing more until one copy is removed. A copy that advances the height first leaves the other with a pending vote that can never be backed.
+- Two live copies of one signer that ask for different votes at the same moment can split the witnesses two and two; neither is ever backed. Since change 34 both copies detect it (two distinct witnesses refuse their request as conflicting) and halt with a diagnosis instead of retrying silently; the validator stays down until one copy is removed. A copy that advances the height first leaves the other with a pending vote that can never be backed.
 - With one witness down for good, every request needs the other three, so a slow one among them costs each request what it takes.
-- That one faulty witness cannot give two copies different votes rests on the other three being honest and independent; the four witnesses here are processes on one machine. Witness and signer databases from before witness protocol 2 are not migrated. None of this is model-checked.
+- That one faulty witness cannot give two copies different votes rests on the other three being honest and independent; the four witnesses here are processes on one machine. Witness and signer databases from before witness protocol 2 are not migrated. **Model-checked since 2026-11-25** (`formal/witness_fence/`, open item O1).
+  - Safe and complete with one faulty witness of any kind (lying, or wiped and restored at will), two copies in any arrangement and one operation each.
+  - At two operations: bounded only.
+  - The same model shows that change 32 closes the registration race where the old rule fails.
+  - It reproduces as violations the residuals that need two faulty witnesses, including a new one: a copy taken at the registration state, whose exact state a stray registration puts back on two wiped witnesses.
+  - The model's correspondence to the code rests on reading.
 - Randomized searches are not proofs. The about 26,500 runs of an earlier review (on `bfb28c2`) did see two live copies release different prevotes, the limit since closed; the search kept here finds that conflict on `b30f8f2` in 6 of 300 schedules and no conflict in 5,300 on the current code.
 
 ## App
