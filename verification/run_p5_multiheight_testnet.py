@@ -303,12 +303,13 @@ stop of the whole cluster at the moment a height commits (docs/research/probes/f
      behind gains nothing: a state that three witnesses backed leaves at most one witness
      older than itself, and one witness brought up, with or without one that agrees with
      everything, is not three.
-     The operation is sent only to witnesses that answered with an older state, and never to
-     one that holds nothing for the key. As first written (commit afa77be) it went to every
+     The operation is sent only to witnesses that answered with an older state; as change 27
+     stood, never to one that holds nothing for the key (change 28 below now sends it to such
+     a witness when two others hold the state on their own). As first written (commit afa77be) it went to every
      witness and every witness brought up counted, and a review showed what that gave away:
      a witness that lost its database holds nothing, is behind everything and takes whatever
      is ahead, so with three such witnesses a copy of the signer that was behind started and
-     signed, where the code at b30f8f2 refused it. A witness that holds nothing is now left
+     signed, where the code at b30f8f2 refused it. A witness that holds nothing was then left
      alone at start-up, whatever the signer's own history (a second form, commit b619ca4,
      still wrote to it when the signer's history was one operation long; a contract review
      showed a copy at its first operation starting with two emptied witnesses and the one
