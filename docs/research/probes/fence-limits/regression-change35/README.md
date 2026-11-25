@@ -20,7 +20,7 @@ and run times.
 | `campaigns.out` | `python3 -I verification/run_p5_multiheight_testnet.py` | C1 to C4 PASS; C1 p50 378 ms |
 | `crash_matrix_registration.out` | `crash_matrix.py verification <tmp> --jobs 3 --registration` (probe of `3a62b8e`) | **826 cases, 0 anomalies, 42 exact-target waits** |
 | `crash_matrix_registration.oldcheck.out` | the same, with the probe of `812c72d` | exit 1, 203 cases flagged: its checks still assumed the start-up repair could only send the recorded state, and that no wait occurs with three witnesses up (below) |
-| `fence_search_{1,2,3}.out` | `fence_search.py verification 1000 3000`, `200000 1500 --directed`, `100000 800 --ops 200` (change-35 model) | see `status.txt` |
+| `fence_search_{1,2,3}.out` | `fence_search.py verification 1000 3000`, `200000 1500 --directed`, `100000 800 --ops 200` (change-35 model) | 5,300 schedules, 0 violations (3,000, 1,500 and 800) |
 
 ## The 42 waits
 
