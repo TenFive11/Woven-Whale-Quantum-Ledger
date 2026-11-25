@@ -423,6 +423,21 @@ Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance 
      silently. The refusals are the witnesses' answers over their pinned connections; only the
      error code of each witness's last answer to the exact request (key, height, seq, digest) is
      kept. verification/test_p5_duplicate_signer.py (real witnesses and a real node process).
+
+ 35. The start-up check counts one exact state at a time (owner's decision O1-32B,
+     EXACT_TARGET; verify_continuity). The recorded state and the journalled request are
+     separate targets, counted by equality of the whole tuple and never added together; a start
+     needs three exact holders of one of them. The repair goes to at most one target, the
+     journalled request first, that two witnesses already hold exactly, and only to witnesses
+     holding an older state of the key. Before, a witness at either state counted toward one
+     total and the recorded state was replayed. An undecided check raises ExactTargetWait with
+     the diagnostic RECOVERY_WAIT_EXACT_TARGET (exact counts per target, silent witnesses, the
+     journalled state), which the node logs on every retry and writes to its status file. Cost,
+     also with one faulty witness: two witnesses at the recorded state, one at the journalled
+     request and one silent now wait until a fourth answers, where the signer used to start.
+     Not closed: two witnesses restored to exactly a stale state (open item O5), and a copy at
+     the registration state whose exact state a stray registration puts back on two wiped
+     witnesses. verification/test_p5_exact_target.py.
 """
 
 from __future__ import annotations
@@ -828,6 +843,23 @@ class DuplicateSignerDetected(WitnessShortfall):
     can have put it there, so the signer halts: it is quarantined and signs nothing more. It is
     a WitnessShortfall so that every caller that already handles a request the witnesses did not
     back handles this one too; the node then sees duplicate_detected and stops."""
+
+
+class ExactTargetWait(WitnessShortfall):
+    """Change 35 (O1-32B): the start-up check is undecided. It carries the diagnostic
+    RECOVERY_WAIT_EXACT_TARGET, logged on every retry, so an operator can tell one silent
+    witness from an irreconcilable set: held_targets maps each eligible target (its full state
+    tuple without the key, as canonical JSON) to the number of witnesses that hold it exactly,
+    zero included; silent_witnesses counts the witnesses with no usable answer; journalled_state
+    is the journalled request, or None. It grants nothing: no wait and no timeout starts a signer."""
+
+    def __init__(self, held_targets: Dict[str, int], silent_witnesses: int,
+                 journalled_state: Optional[List[Any]]) -> None:
+        super().__init__(f"start-up check undecided (exact target): held {held_targets}, "
+                         f"{silent_witnesses} witnesses silent")
+        self.diagnostic: Dict[str, Any] = {"event": "RECOVERY_WAIT_EXACT_TARGET", "held_targets": held_targets,
+                                           "silent_witnesses": silent_witnesses,
+                                           "journalled_state": journalled_state}
 
 
 class RegistrationRefused(SignerRejection):
@@ -1678,48 +1710,74 @@ class PinnedMTLSWitnessClient:
         reachable only if the silent ones could still make two, so a start that can no longer
         reach the threshold is still final. Earlier behaviour: one witness holding the state was
         enough to bring two that were behind up to it, and with two wiped witnesses and a second
-        copy's late registration a stale copy started (registration_race_probe.py on 26a2cc2)."""
-        state = (kid, h, seq, mr, lr, lv, digest)
-        fits = [state] + ([(kid,) + tuple(pending)] if pending is not None else [])
+        copy's late registration a stale copy started (registration_race_probe.py on 26a2cc2).
+        Change 35 (owner's decision O1-32B, EXACT_TARGET, Revision 3 ruling of 2026-11-25): one
+        exact state at a time. Changes 25 to 32 counted a witness holding the recorded state and
+        one holding the journalled request toward one total, and replayed the recorded state.
+        Now each target (the journalled request first, then the recorded state) is counted on
+        its own, by equality of the whole tuple (key, height, seq, max round, lock round, lock
+        value, digest) and never added to the other's count:
+          start   iff  some target is held exactly by the threshold of witnesses;
+          repair  at most one target, the journalled request first: one with a digest that
+                  threshold - 1 witnesses hold exactly, sent only to the witnesses that hold an
+                  older state of the key (height and seq each no greater, not both equal; never
+                  one that holds nothing, a conflicting state at the same seq, or a newer one).
+                  Only a receipt for exactly that target counts, and it replaces that witness's
+                  answer; a witness that gives none counts as silent. Start iff that target then
+                  has the threshold of exact receipts;
+          wait    (ExactTargetWait, RECOVERY_WAIT_EXACT_TARGET) iff some target could still reach
+                  the threshold: its holders plus the silent witnesses reach it, or, for a target
+                  with a digest, reach threshold - 1 and, with the witnesses behind it, the threshold;
+          final   mismatch otherwise.
+        `pending` is validated before this is called (_restore_pending). Starting is not signing:
+        a journalled request still settles through settle_pending and three exact ADVANCE
+        receipts before anything is released. The cost (with one faulty witness too): two
+        witnesses at the recorded state, one at the journalled request and one silent now wait,
+        where they used to start; and the journalled request may now be the one sent at start-up."""
+        t = self.threshold
+        recorded = (kid, h, seq, mr, lr, lv, digest)
+        journalled = None if pending is None else (kid,) + tuple(pending)
+        targets = ([journalled] if journalled is not None and journalled != recorded else []) + [recorded]
         nothing = (kid, 0, 0, -1, -1, "Nil", "")
 
-        def holds(r: Optional[Dict[str, Any]]) -> bool:
-            return r is not None and r.get("key_id") == kid and receipt_states(r) in fits
+        def held(r: Optional[Dict[str, Any]]) -> Optional[Tuple[Any, ...]]:
+            return receipt_states(r) if r is not None and r.get("key_id") == kid else None
 
-        def behind(r: Optional[Dict[str, Any]]) -> bool:
-            if r is None or r.get("key_id") != kid or not (_is_int(r.get("height")) and _is_int(r.get("max_seq"))):
+        def count(rs: List[Optional[Dict[str, Any]]], x: Tuple[Any, ...]) -> int:
+            return sum(1 for r in rs if held(r) == x)
+
+        def behind(r: Optional[Dict[str, Any]], x: Tuple[Any, ...]) -> bool:
+            s = held(r)
+            if s is None or s == nothing or not (_is_int(s[1]) and _is_int(s[2])):
                 return False
-            if receipt_states(r) == nothing:
-                return False
-            return r["height"] <= h and r["max_seq"] <= seq and (r["height"], r["max_seq"]) != (h, seq)
+            return s[1] <= x[1] and s[2] <= x[2] and (s[1], s[2]) != (x[1], x[2])
 
-        results = self._rpc_all({"op": "QUERY", "key_id": kid}, enough=lambda rs: sum(map(holds, rs)) >= self.threshold)
-        same = sum(map(holds, results))
-        answers = sum(1 for r in results if r is not None and r.get("key_id") == kid)
-        lagging = {i for i, r in enumerate(results) if behind(r)}
-        held_back = 0                                   # change 32: lagging witnesses not sent the operation
-        if same < self.threshold and digest and lagging and same < self.threshold - 1:
-            held_back = len(lagging)
-        elif same < self.threshold and digest and lagging:
-            def brought_up(replies: List[Optional[Dict[str, Any]]]) -> int:
-                return sum(1 for new in replies if new is not None and receipt_states(new) == state)
-
-            replayed = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": h, "seq": seq,
-                                      "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest},
-                                     enough=lambda rs: same + brought_up(rs) >= self.threshold, only=lagging)
-            same += brought_up(replayed)
-            # A witness that was sent the operation and gave no receipt for it has said nothing
-            # final: it may take it the next time. Until then it is as good as silent.
-            answers -= len(lagging) - brought_up(replayed)
-        silent = len(self.endpoints) - answers
-        if same >= self.threshold:
+        results = self._rpc_all({"op": "QUERY", "key_id": kid},
+                                enough=lambda rs: any(count(rs, x) >= t for x in targets))
+        if any(count(results, x) >= t for x in targets):
             return True
-        # Change 32: witnesses held back could be brought up later, but only once two hold the state.
-        reachable = same + silent + (held_back if same + silent >= self.threshold - 1 else 0)
-        if reachable < self.threshold:
-            return False
-        raise WitnessShortfall(f"start-up check undecided: {same} of {answers} answers hold this state, "
-                               f"{silent} of {len(self.endpoints)} witnesses silent, {held_back} behind and not yet sent")
+        chosen = next((x for x in targets if x[-1] and count(results, x) >= t - 1
+                       and any(behind(r, x) for r in results)), None)
+        if chosen is not None:
+            lagging = {i for i, r in enumerate(results) if behind(r, chosen)}
+            have = count(results, chosen)
+            _, ch, cs, cm, cl, cv, cd = chosen
+            replies = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": ch, "seq": cs,
+                                     "max_round": cm, "lock_round": cl, "lock_val": cv, "op_digest": cd},
+                                    enough=lambda rs: have + sum(1 for i in lagging if held(rs[i]) == chosen) >= t,
+                                    only=lagging)
+            for i in lagging:                            # replace, never add: one answer per witness
+                results[i] = replies[i] if held(replies[i]) == chosen else None
+            if count(results, chosen) >= t:
+                return True
+        silent = sum(1 for r in results if held(r) is None)
+        for x in targets:
+            potential = count(results, x) + silent
+            older = sum(1 for r in results if behind(r, x))
+            if potential >= t or (x[-1] and potential >= t - 1 and potential + older >= t):
+                raise ExactTargetWait({json.dumps(list(y[1:]), separators=(",", ":")): count(results, y) for y in targets},
+                                      silent, None if journalled is None else list(journalled[1:]))
+        return False
 
 
 # =============================================================================
@@ -1873,6 +1931,7 @@ class MultiHeightDurableSigner:
         self.min_new_signing_round: int = 0
         self.quarantined: bool = True
         self.continuity_undecided: bool = False                      # change 23: too few witnesses answered at start-up
+        self.recovery_wait_diagnostic: Optional[Dict[str, Any]] = None   # change 35: RECOVERY_WAIT_EXACT_TARGET
         self._step_started: Dict[Tuple[int, int, str], float] = {}
         self._latest_round_started: Tuple[int, int] = (-1, -1)      # (height, round) of the newest step clock
         self._pending: Optional[PendingAttempt] = None              # change 17: the request the witnesses have yet to back
@@ -2107,9 +2166,10 @@ class MultiHeightDurableSigner:
                 self.validator_id, active_h, local_seq, local_max_r, rec_round, rec_str, local_digest,
                 None if resumed is None else (resumed.height, resumed.seq, resumed.max_round,
                                               resumed.lock_round, resumed.lock_val, resumed.op_digest))
-        except WitnessShortfall:
+        except WitnessShortfall as exc:
             # Change 23: too few witnesses answered. Nothing is decided and nothing may be signed;
             # the caller opens the signer again later (open_signer_when_witnesses_answer).
+            self.recovery_wait_diagnostic = getattr(exc, "diagnostic", None)     # change 35
             self.continuity_undecided = True
             self._quarantine()
             return
@@ -2531,11 +2591,16 @@ def open_signer_when_witnesses_answer(
 ) -> MultiHeightDurableSigner:
     """Change 23. Open the signer. While too few witnesses answer for its start-up check to be
     decided, close it, wait retry_s and open it again, until give_up_at. A check that was
-    decided, either way, is final: a mismatch is never waited out."""
+    decided, either way, is final: a mismatch is never waited out.
+    Change 35: each retry of an exact-target wait writes its diagnostic (RECOVERY_WAIT_EXACT_TARGET)
+    as one JSON line to stderr. Running out of time grants nothing: the signer stays quarantined."""
     pause = max(retry_s, 0.05)                       # never a busy loop, whatever the configured timeout
     waits = 0
     signer = make()
     while signer.quarantined and signer.continuity_undecided and clock() + pause <= give_up_at:
+        diagnostic = getattr(signer, "recovery_wait_diagnostic", None)
+        if diagnostic is not None:
+            print(json.dumps(diagnostic, sort_keys=True), file=sys.stderr, flush=True)
         signer.close()
         sleep(pause)
         waits += 1
@@ -2684,7 +2749,9 @@ def run_validator_node(cfg_path: str) -> int:
     )
     if signer.quarantined:
         status_path.write_text(json.dumps({"validator_id": vid, "quarantined": True,
-                                           "witnesses_silent": signer.continuity_undecided}), encoding="utf-8")
+                                           "witnesses_silent": signer.continuity_undecided,
+                                           "recovery_wait": getattr(signer, "recovery_wait_diagnostic", None)}),
+                                encoding="utf-8")
         signer.close()
         return 3
 

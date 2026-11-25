@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Randomized search for a safety break of the witness fence (changes 24 to 26).
 
-Usage: python3 -I fence_search.py <verification dir> <first seed> <count> [--old] [--ops N] [--quiet]
+Usage: python3 -I fence_search.py <verification dir> <first seed> <count> [--old] [--rule27] [--ops N] [--quiet]
+
+The model's start-up check follows change 35 (O1-32B, exact target) by default: each target
+(the journalled request, then the recorded state) counted on its own; one target that two hold
+exactly is sent to the witnesses behind it. --rule27 keeps the earlier model (changes 25 and 27:
+one total for both, the recorded state replayed), which the runs in fence_search.after.out used.
 
 Model: four witnesses, each an in-memory database written by the module's own
 witness_store_advance. The network between a signer process and a witness is adversarial:
@@ -46,6 +51,7 @@ import run_p5_multiheight_testnet as m  # noqa: E402
 OLD = "--old" in sys.argv
 QUIET = "--quiet" in sys.argv
 OPS = int(sys.argv[sys.argv.index("--ops") + 1]) if "--ops" in sys.argv else 70
+RULE27 = "--rule27" in sys.argv          # the start-up check of changes 25 and 27 (before change 35)
 DIRECTED = "--directed" in sys.argv      # copies follow the natural order of an honest node and dead copies are replaced
 
 ROSTER = m.Roster("woven.fuzz", 1, ("w1", "w2", "w3", "w4"), ("e1", "e2", "e3", "e4"))
@@ -216,8 +222,10 @@ class Fence:
             state, pending = tuple(args[:5]), None
         else:
             state, pending = tuple(args[:6]), (args[6] if len(args) > 6 else None)
-        fits = [state] + ([tuple(pending)] if pending is not None else [])
         answered = [i for i in range(4) if i not in w.down and w.rng.random() >= 0.05]
+        if not OLD and not RULE27:
+            return self.exact_target(state, pending, answered)
+        fits = [state] + ([tuple(pending)] if pending is not None else [])
         counted = {i for i in answered if i == w.liar or w.held(i) in fits}
         same = len(counted)
         if not OLD and same < 3 and state[5]:
@@ -247,6 +255,43 @@ class Fence:
         if same + silent < 3:
             return False
         raise m.WitnessShortfall("fuzz witnesses: start-up check undecided")
+
+    def exact_target(self, recorded: Tuple[Any, ...], pending: Optional[Any], answered: List[int]) -> bool:
+        """Change 35 over the same adversarial network. The liar agrees with every target."""
+        w, nothing = self.w, (0, 0, -1, -1, "Nil", "")
+        journ = None if pending is None else tuple(pending)
+        targets = ([journ] if journ is not None and journ != recorded else []) + [recorded]
+        view = {i: w.held(i) for i in answered}
+
+        def count(x: Tuple[Any, ...]) -> int:
+            return sum(1 for i in answered if i == w.liar or view[i] == x)
+
+        def behind(x: Tuple[Any, ...]) -> List[int]:
+            return [i for i in answered if i != w.liar and view[i] != nothing
+                    and view[i][0] <= x[0] and view[i][1] <= x[1] and view[i][:2] != x[:2]]
+
+        if any(count(x) >= 3 for x in targets):
+            return True
+        chosen = next((x for x in targets if x[5] and count(x) >= 2 and behind(x)), None)
+        if chosen is not None:
+            for i in behind(chosen):
+                mode = w.mode()
+                if mode == "now" and w.store(i, chosen):
+                    view[i] = chosen
+                    continue
+                if mode == "now_lost":
+                    w.store(i, chosen)
+                elif mode == "late":
+                    w.inflight.append((i, chosen))
+                answered.remove(i)                   # no receipt for exactly the target: silent
+            if count(chosen) >= 3:
+                return True
+        silent = 4 - len(answered)
+        for x in targets:
+            potential = count(x) + silent
+            if potential >= 3 or (x[5] and potential >= 2 and potential + len(behind(x)) >= 3):
+                raise m.WitnessShortfall("fuzz witnesses: start-up check undecided (exact target)")
+        return False
 
 
 class Proc:
@@ -675,7 +720,7 @@ def main() -> int:
             shutil.rmtree(root, ignore_errors=True)
             if (seed - first + 1) % 250 == 0 and seed - first + 1 < count:
                 print(f"progress: {seed - first + 1} schedules, violations={bad}, released={total['released']}", flush=True)
-    print(f"schedules={count} seeds={first}..{first + count - 1} ops={OPS} old={OLD} directed={DIRECTED} violations={bad} "
+    print(f"schedules={count} seeds={first}..{first + count - 1} ops={OPS} old={OLD} rule27={RULE27} directed={DIRECTED} violations={bad} "
           f"totals={json.dumps(total, sort_keys=True)}")
     return 1 if bad else 0
 
