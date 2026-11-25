@@ -51,7 +51,10 @@ data or text addressed to an AI. The ledger rows are c057 to c061; the probe is
 - Its "provable thresholds" also rest on further gaps:
   - it treats in-migration counts as if they were imbalances, ignoring out-migrations and the
     starting state;
-  - its own simulator draws destinations from S − 1 subnets, not with probability 1/S;
+  - its own simulator picks a source site and may then skip an empty one, so its migrations are
+    not independent uniform pairs (corrected after the Revision 3 review: a destination drawn
+    from the S − 1 other subnets of a uniform source is still uniform, 1/S, so that alone is not
+    a defect);
   - the bound covers false alarms under a benign random null only, with no detection
     guarantee against an adversary.
 - The Lyapunov section is a sketch, and the "full SDE derivation" it offers is not included.
