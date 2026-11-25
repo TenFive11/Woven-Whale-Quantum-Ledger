@@ -1,0 +1,5 @@
+cpus=4
+sign    openssl                 159.8 us per call
+sign    python                 5301.5 us per call
+verify  openssl                 228.6 us per call
+verify  python (uncached)      5436.2 us per call
