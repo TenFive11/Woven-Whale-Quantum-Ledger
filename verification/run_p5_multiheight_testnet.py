@@ -19,8 +19,8 @@ Multi-host WAN P5 + tc netem + paired CometBFT + G2 physical isolation remain OP
 Disposition: RESEARCH_GO / PRODUCTION_NO_GO.
 
 Changes from the supplied Drop B (SHA-256 fd2cf7f5...), each covered by
-verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 16),
-verification/test_p0_f1_f2_controls.py (17 to 19) or the campaigns:
+verification/test_p5_liveness.py, verification/test_p5_hidden_lock.py (9 to 16, 23 and 25),
+verification/test_p0_f1_f2_controls.py (17 to 20 and 24) or the campaigns:
   1. Round skip on a weak certificate: a node jumps to the highest round r' > r in
      which current-roster votes include more than fW Warp or more than fE Weft
      signers, i.e. at least one honest validator (skip_target_round).
@@ -151,17 +151,10 @@ verification/test_p0_f1_f2_controls.py (17 to 19) or the campaigns:
      id of its durable intent. Failed attempts then gained numbers, and a stale copy of a
      signer database passed the witnesses after as many shortfalls as it was behind (shown
      with eight; the copy then signed a prevote for V where the original had signed Nil).
-     A shortfall also records its intent in unbacked_intents (the supplied intents table
-     keeps its schema): no signature exists for it. If the process ends before the request
-     is backed, that intent does not by itself quarantine the validator at restart; the
-     signer compares its signed slots with what the witnesses hold, as before: it starts if
-     at least three still hold its state and is quarantined otherwise. Two witnesses that
-     each recorded an unbacked request are enough for that, whether the same request or,
-     after two such restarts, one each. An intent left unresolved by a crash on a first
-     attempt still quarantines.
-     Not closed, and the same in the supplied design: two live copies at the same state can
-     each sign a different prevote in one round, because the request for a prevote does not
-     carry the vote's value: both ask for the same thing, and the second is a replay.
+     As first written, the pending request lived in memory only: a restart dropped it, and
+     a validator restarted while two witnesses held it was quarantined. And the request for
+     a prevote did not carry the vote's value, so two live copies at the same state could
+     each sign a different prevote in one round. Changes 25 and 24 close those two.
  18. F2 (P4 defect D1, open in Drop B). Timeouts are decided on the signer's own monotonic
      clock (constructor argument clock, time.monotonic by default). start_step_clock takes
      no time from the caller and reads that clock; clocks start only at the signer's height
@@ -187,8 +180,8 @@ is in the supplied file too, and each was shown with a failing check before its 
      Nil for one round, every request answered ok by all four witnesses. With this change
      a copy two or more signatures behind is refused in every vote and every advance, and
      a copy exactly one behind is refused unless its request equals the last one the
-     witnesses recorded (the prevote replay named under change 17). A copy at the same
-     state that advances first shuts the original out instead.
+     witnesses recorded (since change 24: unless it asks for the very same vote or
+     advance). A copy at the same state that advances first shuts the original out instead.
  21. The signer signs no new vote in a round below one it has already voted in
      (_retransmit_or_fence; a vote for a value that it has signed is still handed out again,
      a Nil vote of an older round is not, because change 18 checks its timeout first). Earlier
@@ -227,10 +220,99 @@ is in the supplied file too, and each was shown with a failing check before its 
      read_reply_line). Earlier behaviour, also in the supplied file: each socket operation
      had 1.5 s and the reply as a whole no limit, so one witness sending a byte a second
      stopped every validator that asked it (shown on a real validator process: 0 votes in
-     10 s). What stays: every request still waits for all four witnesses, so a witness
-     that is slow costs each request up to that deadline.
-     Not changed: a validator stopped while a request is unbacked, or stopped by SIGTERM in
-     the very turn that sends one, is quarantined at restart if two witnesses recorded it.
+     10 s). As first written every request still waited for all four witnesses, so a slow
+     witness cost each request up to that deadline; change 26 ends that.
+
+Changes 24 to 26 close the three limits recorded when change 23 was reviewed (2026-11-24).
+Each was shown first on the code as it was at commit b30f8f2
+(docs/research/probes/fence-limits/ holds the probes and their output before and after).
+ 24. A witness request names the exact operation it is for. The request, the watermark and
+     the signed receipt carry op_digest: SHA-256, under a versioned prefix, of the bytes
+     that will be signed (a vote), or of the height left, the value committed there and the
+     epoch that follows (a height advance). A witness accepts an equal (height, seq) only
+     if the digest is equal too, so one sequence number stands for one vote or one advance
+     and for no other. Earlier behaviour: a prevote changes no witness field, so the
+     request of a second copy for another prevote in the same round was a replay; shown
+     with two live copies, PREVOTE V and PREVOTE Nil both released for one round, both
+     signatures valid, every request answered ok by all four witnesses.
+     With it, a copy at the same state, or exactly one behind, is refused unless it asks
+     for the very same vote or advance, and then it is given that one. Any two sets of
+     three witnesses out of four share two, so this holds with one witness that signs
+     whatever it is asked, as long as the other three are honest.
+     The protocol is versioned (WITNESS_PROTOCOL = 2; "v" in the request and inside what
+     the receipt signs). A witness refuses a request in another version and a client counts
+     such a receipt as silence. A witness database written before this change is refused
+     at start (open_witness_db): there is no migration, because a watermark without a
+     digest names no operation.
+     The client refuses a witness set whose identities, signing keys or TLS pins are not
+     pairwise distinct: three of four means nothing if two of the four are one witness.
+     Not closed by this: that the four are independent (four machines, four operators);
+     on a loopback testnet they are not.
+     What it costs: two live copies that ask for different votes at the same moment can
+     split the witnesses two and two. Neither is then ever backed, and that validator
+     signs nothing more until one copy is removed. Safe, and an operator's error to make.
+ 25. The pending request is durable. In the transaction that records the intent, and before
+     any witness is asked, the signer writes the request and everything needed to finish it
+     (the bytes to sign, the proposal and certificates, or the commit certificate of a
+     height advance) to pending_requests. Recording the result deletes that row in the
+     transaction that inserts the signed slot (or the height commit) and resolves the
+     intent. At start-up one unresolved intent with its journal row is a request to
+     resume: it is checked against the signed slots (height, epoch, next sequence number,
+     round order, the slot not signed yet, the digest of its bytes, the certificate behind a
+     lock or a commit) and becomes the pending request again, to be repeated unchanged
+     before anything else is signed (settle_pending; the node's step 3a; the metric
+     resumed_requests). A journal that does not fit quarantines. The start-up check counts
+     a witness as holding the signer's state if it holds the recorded state or that
+     journalled request. unbacked_intents (change 17) is gone.
+     Earlier behaviour: the pending request and what to do when it was backed were a
+     closure in memory. A restart dropped it. With two witnesses holding it the validator
+     was quarantined for good; with one, the validator voted differently under that
+     sequence number, that witness refused it from then on, and one more witness down
+     stopped the validator until the fourth returned. Shown on the real processes too: two
+     validators killed during a witness outage and started again both ended quarantined
+     (test_p5_hidden_lock.py, fifth check), and with one Byzantine validator per axis the
+     height could not commit.
+     A signer database written before this change that holds an unresolved intent is
+     quarantined at start (no journal row explains it); one without is read as before.
+ 26. A request returns when three receipts for it are in. _rpc_all asks every witness at
+     once, one daemon thread each, and stops waiting as soon as the threshold of valid
+     receipts for this request (or, at start-up, of answers that hold the signer's state)
+     is reached; otherwise it waits until every witness has answered or run out of time. A
+     witness still inside an earlier exchange is not asked again and counts as silent for
+     that request, so a slow witness holds one thread, not one per request, and sees the
+     requests it does get in order. A request that arrives late is one that was backed, or
+     the pending one, since the signer sends no other; the witness stores it if it is ahead
+     of what it holds and refuses it otherwise.
+     Earlier behaviour: every request waited for all four, so one slow witness cost each
+     request the full deadline (measured on a real validator process with one witness
+     sending a byte a second: 1,504 ms a request; 22 ms after).
+     Not changed: 1.5 s is a limit on socket I/O with numeric addresses. It does not bound
+     name resolution, thread scheduling, or the time to verify a receipt.
+
+Change 27 and one repair of change 25 come from the review of changes 24 to 26 (2026-11-24
+and 25): a matrix of 826 stops with real SIGKILL against the real witness daemons, and a
+stop of the whole cluster at the moment a height commits (docs/research/probes/fence-limits/).
+ 27. At start-up a witness that is behind the signer's recorded state is brought up to it.
+     When fewer than three witnesses hold the signer's state (or its journalled request) and
+     one of those that answered holds an older state of this key, verify_continuity sends the
+     signer's last recorded operation again and counts a witness that answers with a receipt
+     for it. That operation was backed by three witnesses before it was recorded, so it is
+     part of the key's history; a witness stores it only if it is ahead of what the witness
+     holds, and one that holds anything newer refuses it. A signer whose own database is
+     behind gains nothing: a state that three witnesses backed leaves at most one witness
+     older than itself, and one witness brought up, with or without one that agrees with
+     everything, is not three.
+     Earlier behaviour: two witnesses holding the state, one behind and one silent decided
+     nothing, and the validator waited for the fourth witness. Change 26 made that common:
+     a request returns on three receipts, so a validator stopped right after recording
+     leaves the fourth witness one operation behind. In the matrix, 20 of 826 stops ended
+     that way with three witnesses up; none after.
+     Repair of change 25 (node loop, step 3a): a height advance resumed after a restart puts
+     its commit certificate back into commit_certs, from which it is re-sent. Earlier
+     behaviour: the certificate was in the memory of the process that journalled the advance,
+     so after a stop of all eight validators at the moment of commit the two that had begun
+     to advance moved to the next height and never sent it, and the other six stayed at the
+     old height (3 of 3 runs; all eight reach the target after).
 """
 
 from __future__ import annotations
@@ -242,7 +324,6 @@ import ipaddress
 import json
 import os
 import queue
-from concurrent.futures import ThreadPoolExecutor
 import shutil
 import signal
 import socket
@@ -768,20 +849,52 @@ CREATE TABLE IF NOT EXISTS watermarks (
     max_seq     INTEGER NOT NULL,
     max_round   INTEGER NOT NULL,
     lock_round  INTEGER NOT NULL,
-    lock_val    TEXT NOT NULL
+    lock_val    TEXT NOT NULL,
+    op_digest   TEXT NOT NULL
 );
 """
+
+WITNESS_PROTOCOL = 2      # change 24: a request and its receipt name the exact operation by digest
+
+
+def vote_digest(body: bytes) -> str:
+    """Change 24. What a witness is asked to back when the request is for a vote: a digest of
+    the exact bytes that will be signed (domain, epoch, height, round, kind, value, signer)."""
+    return hashlib.sha256(b"woven.p5.witness.v2|VOTE|" + body).hexdigest()
+
+
+def advance_digest(domain: str, epoch: int, height: int, value: str, next_epoch: int, validator: str) -> str:
+    """Change 24. The same for a height advance: the height left, what was committed there and
+    the epoch that follows. The round and the certificate are left out: two certificates for
+    one value are the same advance."""
+    return hashlib.sha256(b"woven.p5.witness.v2|HEIGHT|" + canonical_json({
+        "domain": domain, "epoch": epoch, "height": height, "value": value,
+        "next_epoch": next_epoch, "validator": validator})).hexdigest()
+
+
+def open_witness_db(path: str) -> sqlite3.Connection:
+    """A witness's database. One written before change 24 has no operation digest and is
+    refused: there is no migration, and guessing a digest would attest what was never asked."""
+    conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    conn.executescript(WITNESS_SCHEMA)
+    if "op_digest" not in [row[1] for row in conn.execute("PRAGMA table_info(watermarks)")]:
+        conn.close()
+        raise RuntimeError("witness database predates witness protocol 2 (no op_digest column): refused, no migration")
+    return conn
 
 
 SQLITE_INT_LIMIT = 2 ** 63
 WITNESS_LOCK_VAL_MAX = MAX_PROPOSAL_VALUE_LEN
 
 
-def witness_request_storable(h: Any, seq: Any, mr: Any, lr: Any, lv: Any) -> bool:
+def witness_request_storable(h: Any, seq: Any, mr: Any, lr: Any, lv: Any, digest: Any) -> bool:
     """Change 14. True if the fields of an ADVANCE request can be stored: height and seq are
     integers from 0, the two rounds integers from -1, all below SQLite's 2^63, and the lock
-    value is non-empty UTF-8 text of at most WITNESS_LOCK_VAL_MAX bytes."""
+    value is non-empty UTF-8 text of at most WITNESS_LOCK_VAL_MAX bytes. Change 24: the
+    operation digest is 64 lower-case hex digits."""
     if not (all(_is_int(x) for x in (h, seq, mr, lr)) and isinstance(lv, str)):
+        return False
+    if not (isinstance(digest, str) and len(digest) == 64 and all(c in "0123456789abcdef" for c in digest)):
         return False
     if not (0 <= h < SQLITE_INT_LIMIT and 0 <= seq < SQLITE_INT_LIMIT
             and -1 <= mr < SQLITE_INT_LIMIT and -1 <= lr < SQLITE_INT_LIMIT):
@@ -792,16 +905,18 @@ def witness_request_storable(h: Any, seq: Any, mr: Any, lr: Any, lv: Any) -> boo
 
 def witness_store_advance(
     conn: sqlite3.Connection, db_lock: threading.Lock, kid: str, h: int, seq: int, mr: int, lr: int, lv: str,
+    digest: str,
 ) -> Optional[str]:
     """Change 14. Store an ADVANCE watermark; None on success, else the error to report. The
     daemon's one connection serves every validator, so whatever a statement raises, the
-    transaction is rolled back before the lock is released."""
+    transaction is rolled back before the lock is released. Change 24: the watermark names
+    the operation it was asked for, by digest."""
     with db_lock:
         cur = conn.cursor()
         cur.execute("BEGIN IMMEDIATE")
         try:
             row = cur.execute(
-                "SELECT height, max_seq, max_round, lock_round, lock_val FROM watermarks WHERE key_id=?", (kid,)
+                "SELECT height, max_seq, max_round, lock_round, lock_val, op_digest FROM watermarks WHERE key_id=?", (kid,)
             ).fetchone()
             # Change 20: neither the height nor the sequence number may go down. (Earlier the pair
             # was compared height first, so a higher height excused any sequence number.)
@@ -810,12 +925,15 @@ def witness_store_advance(
                 return "monotonic_regression"
             if row is not None and (h, seq) == (row[0], row[1]):
                 # Change 17 (F1): an equal (height, seq) is a replay only if nothing else differs.
+                # Change 24: "nothing else" includes the operation, so one sequence number
+                # stands for one vote (or one advance) and for no other.
                 cur.execute("ROLLBACK")
-                return None if (mr, lr, lv) == (row[2], row[3], row[4]) else "conflicting_equal_sequence_advance"
+                same = (mr, lr, lv, digest) == (row[2], row[3], row[4], row[5])
+                return None if same else "conflicting_equal_sequence_advance"
             cur.execute(
                 "INSERT OR REPLACE INTO watermarks "
-                "(key_id, height, max_seq, max_round, lock_round, lock_val) "
-                "VALUES (?, ?, ?, ?, ?, ?)", (kid, h, seq, mr, lr, lv),
+                "(key_id, height, max_seq, max_round, lock_round, lock_val, op_digest) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)", (kid, h, seq, mr, lr, lv, digest),
             )
             cur.execute("COMMIT")
             return None
@@ -831,8 +949,7 @@ def run_witness_daemon(cfg_path: str) -> None:
     seed = bytes.fromhex(cfg["seed_hex"])
     pin_to_key: Dict[str, str] = cfg["pin_to_key"]
     db_lock = threading.Lock()
-    conn = sqlite3.connect(cfg["db_path"], isolation_level=None, check_same_thread=False)
-    conn.executescript(WITNESS_SCHEMA)
+    conn = open_witness_db(cfg["db_path"])
 
     srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
@@ -840,11 +957,12 @@ def run_witness_daemon(cfg_path: str) -> None:
     srv_ctx.load_verify_locations(cafile=cfg["ca_crt"])
     srv_ctx.verify_mode = ssl.CERT_REQUIRED
 
-    def sign_receipt(kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> Dict[str, Any]:
-        body = canonical_json({"w": witness_id, "k": kid, "h": h, "seq": seq, "mr": mr, "lr": lr, "lv": lv})
+    def sign_receipt(kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str) -> Dict[str, Any]:
+        body = canonical_json({"v": WITNESS_PROTOCOL, "w": witness_id, "k": kid, "h": h, "seq": seq,
+                               "mr": mr, "lr": lr, "lv": lv, "d": digest})
         return {
-            "ok": True, "witness_id": witness_id, "key_id": kid,
-            "height": h, "max_seq": seq, "max_round": mr, "lock_round": lr, "lock_val": lv,
+            "ok": True, "v": WITNESS_PROTOCOL, "witness_id": witness_id, "key_id": kid,
+            "height": h, "max_seq": seq, "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest,
             "sig_hex": ed25519_sign(seed, body).hex(),
         }
 
@@ -880,24 +998,27 @@ def run_witness_daemon(cfg_path: str) -> None:
                     kid = str(req.get("key_id", ""))
                     if kid != bound_kid:
                         resp = {"ok": False, "error": "cross_validator_spoof_refused"}
+                    elif op == "ADVANCE" and req.get("v") != WITNESS_PROTOCOL:
+                        resp = {"ok": False, "error": "unsupported_protocol"}      # change 24
                     elif op == "ADVANCE" and not witness_request_storable(
-                            req.get("height"), req.get("seq"), req.get("max_round"), req.get("lock_round"), req.get("lock_val")):
+                            req.get("height"), req.get("seq"), req.get("max_round"), req.get("lock_round"),
+                            req.get("lock_val"), req.get("op_digest")):
                         resp = {"ok": False, "error": "bad_request"}      # change 14
                     elif op == "ADVANCE":
                         h, seq = req["height"], req["seq"]
-                        mr, lr, lv = req["max_round"], req["lock_round"], req["lock_val"]
-                        error = witness_store_advance(conn, db_lock, kid, h, seq, mr, lr, lv)
-                        resp = sign_receipt(kid, h, seq, mr, lr, lv) if error is None else {"ok": False, "error": error}
+                        mr, lr, lv, digest = req["max_round"], req["lock_round"], req["lock_val"], req["op_digest"]
+                        error = witness_store_advance(conn, db_lock, kid, h, seq, mr, lr, lv, digest)
+                        resp = sign_receipt(kid, h, seq, mr, lr, lv, digest) if error is None else {"ok": False, "error": error}
                     elif op == "QUERY":
                         with db_lock:
                             row = conn.execute(
-                                "SELECT height, max_seq, max_round, lock_round, lock_val FROM watermarks WHERE key_id=?",
+                                "SELECT height, max_seq, max_round, lock_round, lock_val, op_digest FROM watermarks WHERE key_id=?",
                                 (kid,),
                             ).fetchone()
                         if row is None:
-                            resp = sign_receipt(kid, 0, 0, -1, -1, "Nil")
+                            resp = sign_receipt(kid, 0, 0, -1, -1, "Nil", "")      # nothing recorded for this key
                         else:
-                            resp = sign_receipt(kid, row[0], row[1], row[2], row[3], row[4])
+                            resp = sign_receipt(kid, row[0], row[1], row[2], row[3], row[4], row[5])
                     else:
                         resp = {"ok": False, "error": "unknown_op"}
                 ssock.sendall((json.dumps(resp) + "\n").encode("utf-8"))
@@ -938,11 +1059,13 @@ def parse_witness_reply(raw: bytes, ep: WitnessEndpoint, verify_sig: bool) -> Op
             return None
         if verify_sig and resp.get("witness_id") != ep.witness_id:
             return None                              # a receipt must name the witness that signed it
+        if verify_sig and resp.get("v") != WITNESS_PROTOCOL:
+            return None                              # change 24: and speak this protocol
         if verify_sig:
             body = canonical_json({
-                "w": resp["witness_id"], "k": resp["key_id"], "h": resp["height"],
+                "v": resp["v"], "w": resp["witness_id"], "k": resp["key_id"], "h": resp["height"],
                 "seq": resp["max_seq"], "mr": resp["max_round"],
-                "lr": resp["lock_round"], "lv": resp["lock_val"],
+                "lr": resp["lock_round"], "lv": resp["lock_val"], "d": resp["op_digest"],
             })
             if not ed25519_verify(bytes.fromhex(ep.ed25519_pub_hex), body, bytes.fromhex(resp["sig_hex"])):
                 return None
@@ -974,9 +1097,10 @@ def read_reply_line(sock: Any, deadline_s: float, clock: Callable[[], float] = t
 
 
 def receipt_states(resp: Dict[str, Any]) -> Tuple[Any, ...]:
-    """What a witness's receipt states: (key, height, sequence number, max round, lock round, lock value)."""
+    """What a witness's receipt states: (key, height, sequence number, max round, lock round,
+    lock value, operation digest)."""
     return (resp.get("key_id"), resp.get("height"), resp.get("max_seq"),
-            resp.get("max_round"), resp.get("lock_round"), resp.get("lock_val"))
+            resp.get("max_round"), resp.get("lock_round"), resp.get("lock_val"), resp.get("op_digest"))
 
 
 class PinnedMTLSWitnessClient:
@@ -992,8 +1116,16 @@ class PinnedMTLSWitnessClient:
                 if ep.host in seen or len(ep.tls_cert_sha256) != 64:
                     raise SignerRejection("PRODUCTION_NO_GO: Duplicate host or missing TLS pin")
                 seen.add(ep.host)
+        # Change 24: three of four receipts mean something only if the four are four. Witnesses
+        # that share an identity, a signing key or a TLS pin are one witness counted twice.
+        for what, values in (("identities", [ep.witness_id for ep in endpoints]),
+                             ("signing keys", [ep.ed25519_pub_hex for ep in endpoints]),
+                             ("TLS pins", [ep.tls_cert_sha256 for ep in endpoints])):
+            if len(set(values)) != len(values):
+                raise SignerRejection(f"Witness set refused: {what} are not pairwise distinct")
         self.endpoints = endpoints
         self.threshold = threshold
+        self._busy: Dict[str, bool] = {}             # change 26: witnesses still inside an earlier exchange
         self._ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         self._ctx.minimum_version = ssl.TLSVersion.TLSv1_3
         self._ctx.load_verify_locations(cafile=str(ca_crt))
@@ -1031,28 +1163,99 @@ class PinnedMTLSWitnessClient:
         raw = self._exchange(ep, payload)
         return None if raw is None else parse_witness_reply(raw, ep, verify_sig)
 
-    def _rpc_all(self, payload: Dict[str, Any]) -> List[Optional[Dict[str, Any]]]:
-        """Contact every witness concurrently (TLS and socket I/O release the GIL) and
-        wait for all of them; one result per endpoint, None for a failed witness."""
-        with ThreadPoolExecutor(max_workers=max(1, len(self.endpoints))) as pool:
-            return list(pool.map(lambda ep: self.rpc_one(ep, payload), self.endpoints))
+    def _rpc_all(
+        self, payload: Dict[str, Any], enough: Optional[Callable[[List[Optional[Dict[str, Any]]]], bool]] = None,
+    ) -> List[Optional[Dict[str, Any]]]:
+        """Contact every witness at once, one short-lived daemon thread each (TLS and socket I/O
+        release the GIL). One result per endpoint; None for a witness with no usable answer.
+        Change 26: returns as soon as enough(results) holds, without waiting for the rest;
+        otherwise when every witness has answered or run out of time. A witness still busy
+        with an earlier exchange is not asked again and counts as silent this time, so a slow
+        witness holds one thread, not one per request.
+        A request that arrives late can only be one that was backed, or one that is still
+        pending and will be repeated unchanged (changes 17 and 25): the signer sends nothing
+        else. A witness stores it if it is ahead of what it holds and refuses it otherwise."""
+        busy = self._busy
+        done: "queue.Queue[Tuple[int, Optional[Dict[str, Any]]]]" = queue.Queue()
 
-    def attest_advance(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> None:
-        results = self._rpc_all({"op": "ADVANCE", "key_id": kid, "height": h, "seq": seq,
-                                 "max_round": mr, "lock_round": lr, "lock_val": lv})
+        def ask(i: int, ep: WitnessEndpoint) -> None:
+            reply: Optional[Dict[str, Any]] = None
+            try:
+                reply = self.rpc_one(ep, payload)
+            except Exception:
+                reply = None
+            finally:
+                busy[ep.witness_id] = False
+                done.put((i, reply))
+
+        results: List[Optional[Dict[str, Any]]] = [None] * len(self.endpoints)
+        waiting = 0
+        for i, ep in enumerate(self.endpoints):
+            if busy.get(ep.witness_id):
+                continue
+            busy[ep.witness_id] = True
+            threading.Thread(target=ask, args=(i, ep), daemon=True).start()
+            waiting += 1
+        give_up = time.monotonic() + WITNESS_EXCHANGE_DEADLINE_S + 1.0
+        while waiting and not (enough is not None and enough(results)):
+            try:
+                i, reply = done.get(timeout=max(0.0, give_up - time.monotonic()))
+            except queue.Empty:
+                break
+            results[i] = reply
+            waiting -= 1
+        return results
+
+    def attest_advance(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str) -> None:
         # Change 23: a receipt backs this request only if it states this request.
-        ok = sum(1 for r in results if r is not None and receipt_states(r) == (kid, h, seq, mr, lr, lv))
-        if ok < self.threshold:
+        # Change 24: the request, and so the receipt, names the operation by digest.
+        want = (kid, h, seq, mr, lr, lv, digest)
+
+        def backed(results: List[Optional[Dict[str, Any]]]) -> bool:
+            return sum(1 for r in results if r is not None and receipt_states(r) == want) >= self.threshold
+
+        results = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": h, "seq": seq,
+                                 "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest}, enough=backed)
+        if not backed(results):
+            ok = sum(1 for r in results if r is not None and receipt_states(r) == want)
             raise WitnessShortfall(f"mTLS witness quorum failed: {ok} < {self.threshold}")
 
-    def verify_continuity(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> bool:
+    def verify_continuity(
+        self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str,
+        pending: Optional[Tuple[int, int, int, int, str, str]] = None,
+    ) -> bool:
         """Change 23. True if at least the threshold of witnesses hold exactly this state. False
         if that cannot be so whatever the silent witnesses hold: the answers that agree, plus
         every witness that did not answer, are still fewer than the threshold. Otherwise
         nothing can be decided yet, and that is a WitnessShortfall, not a mismatch.
-        An answer about another key is no answer."""
-        answers = [r for r in self._rpc_all({"op": "QUERY", "key_id": kid}) if r is not None and r.get("key_id") == kid]
-        same = sum(1 for r in answers if receipt_states(r) == (kid, h, seq, mr, lr, lv))
+        An answer about another key is no answer.
+        Change 25: `pending` is the request the signer journalled and has yet to see backed
+        (height, seq, max round, lock round, lock value, digest). A witness that already
+        recorded it holds the signer's state as much as one that did not.
+        Change 27: a witness that answers with an older state of this key is sent the signer's
+        last recorded operation again, and counts if it then holds it. That operation was
+        backed before it was recorded, so it is part of the key's history; a witness stores it
+        only if it is ahead of what the witness holds, and one that holds something newer
+        refuses it. A signer whose database is behind gains nothing: at most one witness can
+        be older than a state three have backed."""
+        state = (kid, h, seq, mr, lr, lv, digest)
+        fits = [state] + ([(kid,) + tuple(pending)] if pending is not None else [])
+
+        def held(results: List[Optional[Dict[str, Any]]]) -> int:
+            return sum(1 for r in results if r is not None and r.get("key_id") == kid and receipt_states(r) in fits)
+
+        def behind(r: Optional[Dict[str, Any]]) -> bool:
+            if r is None or r.get("key_id") != kid or not (_is_int(r.get("height")) and _is_int(r.get("max_seq"))):
+                return False
+            return r["height"] <= h and r["max_seq"] <= seq and (r["height"], r["max_seq"]) != (h, seq)
+
+        results = self._rpc_all({"op": "QUERY", "key_id": kid}, enough=lambda rs: held(rs) >= self.threshold)
+        if held(results) < self.threshold and digest and any(behind(r) for r in results):
+            replayed = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": h, "seq": seq,
+                                      "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest})
+            results = [new if new is not None and receipt_states(new) == state else old for old, new in zip(results, replayed)]
+        answers = [r for r in results if r is not None and r.get("key_id") == kid]
+        same = held(results)
         silent = len(self.endpoints) - len(answers)
         if same >= self.threshold:
             return True
@@ -1060,7 +1263,6 @@ class PinnedMTLSWitnessClient:
             return False
         raise WitnessShortfall(f"start-up check undecided: {same} of {len(answers)} answers hold this state, "
                                f"{silent} of {len(self.endpoints)} witnesses silent")
-
 
 # =============================================================================
 # 5. MULTI-HEIGHT MANDATORY DURABLE SIGNER (MAdvanceHeight + PinnedPolicy)
@@ -1095,8 +1297,16 @@ CREATE TABLE IF NOT EXISTS precommit_intents (
     height INTEGER NOT NULL, round_num INTEGER NOT NULL, kind TEXT NOT NULL,
     value TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0 CHECK (resolved IN (0, 1))
 );
-CREATE TABLE IF NOT EXISTS unbacked_intents (
-    intent_id INTEGER PRIMARY KEY
+CREATE TABLE IF NOT EXISTS pending_requests (
+    intent_id    INTEGER PRIMARY KEY,
+    op           TEXT NOT NULL CHECK (op IN ('VOTE', 'HEIGHT')),
+    height       INTEGER NOT NULL,
+    seq          INTEGER NOT NULL,
+    max_round    INTEGER NOT NULL,
+    lock_round   INTEGER NOT NULL,
+    lock_val     TEXT NOT NULL,
+    op_digest    TEXT NOT NULL,
+    payload_json TEXT NOT NULL
 );
 CREATE TRIGGER IF NOT EXISTS no_upd_slots BEFORE UPDATE ON signed_slots BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 CREATE TRIGGER IF NOT EXISTS no_del_slots BEFORE DELETE ON signed_slots BEGIN SELECT RAISE(ABORT, 'append-only'); END;
@@ -1109,13 +1319,16 @@ CREATE TRIGGER IF NOT EXISTS no_del_hc BEFORE DELETE ON height_commits BEGIN SEL
 class PendingAttempt:
     """Change 17. A witness request that was not backed, kept exactly as it was sent, with what
     to do once it is: `finish` records the signature (or the new height) and returns
-    ("VOTE", vote, certificate behind a new lock or None) or ("HEIGHT", (height, epoch), None)."""
+    ("VOTE", vote, certificate behind a new lock or None) or ("HEIGHT", (height, epoch), None).
+    Change 25: the same record is in the signer's database (pending_requests) before any
+    witness is asked, so a restarted signer has it again."""
     intent_id: int
     height: int
     seq: int
     max_round: int
     lock_round: int
     lock_val: str
+    op_digest: str
     finish: Callable[[], Tuple[str, Any, Optional["QuorumCert"]]]
 
 
@@ -1191,6 +1404,7 @@ class MultiHeightDurableSigner:
         self._step_started: Dict[Tuple[int, int, str], float] = {}
         self._latest_round_started: Tuple[int, int] = (-1, -1)      # (height, round) of the newest step clock
         self._pending: Optional[PendingAttempt] = None              # change 17: the request the witnesses have yet to back
+        self.resumed_request: bool = False                           # change 25: start-up found a journalled request
         self.committed_chain: Dict[int, Tuple[int, int, str, QuorumCert]] = {}
         self.attest_ms: List[float] = []
         self._startup_reconstruct()
@@ -1284,14 +1498,17 @@ class MultiHeightDurableSigner:
         self.locked_val, self.locked_round, self.quarantined = LOCKED_UNKNOWN, -2, True
 
     def _startup_reconstruct(self) -> None:
-        # Change 17: an intent recorded as not backed by the witnesses had nothing signed or
-        # released for it, and the process that would have repeated its request is gone; the
-        # continuity check below decides. Any other unresolved intent means a crash between
-        # asking and recording.
-        unres = self._conn.execute(
-            "SELECT COUNT(*) FROM precommit_intents WHERE resolved=0 "
-            "AND intent_id NOT IN (SELECT intent_id FROM unbacked_intents)").fetchone()[0]
-        if unres > 0:
+        # Change 25: a request is journalled (pending_requests) in the transaction that records
+        # its intent, before any witness is asked. So one unresolved intent with its journal row
+        # is a request to resume, whatever point the process stopped at. Anything else
+        # unresolved (no journal row, a journal row without its intent, more than one) cannot
+        # be explained, and quarantines.
+        unresolved = [row[0] for row in self._conn.execute(
+            "SELECT intent_id FROM precommit_intents WHERE resolved=0 ORDER BY intent_id")]
+        journal = self._conn.execute(
+            "SELECT intent_id, op, height, seq, max_round, lock_round, lock_val, op_digest, payload_json "
+            "FROM pending_requests ORDER BY intent_id").fetchall()
+        if [row[0] for row in journal] != unresolved or len(journal) > 1:
             self._quarantine()
             return
 
@@ -1367,8 +1584,28 @@ class MultiHeightDurableSigner:
             rec_val, rec_round = next(iter(at_max))
             rec_str = rec_val
 
+        # Change 24: the witnesses also hold the digest of the last operation they backed.
+        if act_rows:
+            local_digest = vote_digest(bytes(act_rows[-1][6]))
+        elif hc_rows:
+            p_h, p_ep, _p_rn, p_val, p_next, _p_qc = hc_rows[-1]
+            local_digest = advance_digest(self.pinned_rosters[p_ep].domain, p_ep, p_h, p_val, p_next, self.validator_id)
+        else:
+            local_digest = ""
+
+        resumed: Optional[PendingAttempt] = None
+        if journal:
+            resumed = self._restore_pending(journal[0], active_h, cur_e, active_roster,
+                                            local_seq, local_max_r, rec_round, rec_str)
+            if resumed is None:
+                self._quarantine()
+                return
         try:
-            same = self.fence.verify_continuity(self.validator_id, active_h, local_seq, local_max_r, rec_round, rec_str)
+            # Positional on purpose: a fence need only take the arguments in this order.
+            same = self.fence.verify_continuity(
+                self.validator_id, active_h, local_seq, local_max_r, rec_round, rec_str, local_digest,
+                None if resumed is None else (resumed.height, resumed.seq, resumed.max_round,
+                                              resumed.lock_round, resumed.lock_val, resumed.op_digest))
         except WitnessShortfall:
             # Change 23: too few witnesses answered. Nothing is decided and nothing may be signed;
             # the caller opens the signer again later (open_signer_when_witnesses_answer).
@@ -1387,6 +1624,55 @@ class MultiHeightDurableSigner:
         self.r_max_signed = local_max_r
         self.min_new_signing_round = local_max_r + 1 if local_max_r >= 0 else 0
         self.quarantined = False
+        self._pending = resumed                      # change 25: the journalled request comes first, unchanged
+        self.resumed_request = resumed is not None
+
+    def _restore_pending(
+        self, row: Tuple[Any, ...], active_h: int, cur_e: int, roster: Roster,
+        local_seq: int, local_max_r: int, rec_round: int, rec_str: str,
+    ) -> Optional[PendingAttempt]:
+        """Change 25. The journalled request as a PendingAttempt, or None if it does not fit the
+        state the signed slots give; the journal is then not to be trusted and the signer is
+        quarantined. Nothing is taken on trust from the row: the request's numbers are checked
+        against the slots, the digest against the bytes, and the certificates it carries are
+        verified again."""
+        intent_id, op, height, seq, mr, lr, lv, digest, payload_json = row
+        try:
+            pl = json.loads(payload_json)
+            if op == "VOTE":
+                body = bytes.fromhex(pl["body_hex"])
+                rnd, kind, value, locks = pl["round"], pl["kind"], pl["value"], pl["update_lock"]
+                unsigned = SignedVote(roster.domain, cur_e, active_h, rnd, kind, value, self.validator_id, "")
+                ok = (
+                    (pl["domain"], pl["epoch"], pl["height"]) == (roster.domain, cur_e, active_h)
+                    and kind in ("PREVOTE", "PRECOMMIT") and _is_int(rnd) and rnd >= max(local_max_r, 0)
+                    and isinstance(value, str) and isinstance(locks, bool)
+                    and unsigned.body_bytes() == body and digest == vote_digest(body)
+                    and (height, seq, mr) == (active_h, local_seq + 1, max(local_max_r, rnd)) and pl["new_mr"] == mr
+                    and (lr, lv) == ((rnd, value) if locks else (rec_round, rec_str))
+                    and self._conn.execute(
+                        "SELECT 1 FROM signed_slots WHERE domain=? AND epoch=? AND height=? AND round_num=? AND kind=?",
+                        (roster.domain, cur_e, active_h, rnd, kind)).fetchone() is None
+                )
+                if ok and locks:
+                    ok = kind == "PRECOMMIT" and value != "Nil" and rnd > rec_round
+                    self.verify_qc_for_roster(roster, QuorumCert.from_dict(json.loads(pl["curr_qc_json"])),
+                                              active_h, rnd, "PREVOTE", value)
+            elif op == "HEIGHT":
+                next_e = next_epoch_from_value(pl["value"], cur_e)
+                ok = (
+                    (pl["old_h"], pl["old_e"], pl["next_e"]) == (active_h, cur_e, next_e) and next_e in self.pinned_rosters
+                    and (height, seq, mr, lr, lv) == (active_h + 1, local_seq, -1, -1, "Nil")
+                    and digest == advance_digest(roster.domain, cur_e, active_h, pl["value"], next_e, self.validator_id)
+                )
+                if ok:
+                    self.verify_qc_for_roster(roster, QuorumCert.from_dict(json.loads(pl["commit_qc_json"])),
+                                              active_h, pl["round"], "PRECOMMIT", pl["value"])
+            else:
+                ok = False
+        except Exception:
+            return None
+        return self._attempt(intent_id, op, height, seq, mr, lr, lv, digest, pl) if ok else None
 
     def _ensure_active_member(self) -> None:
         if self.quarantined or self.locked_val is LOCKED_UNKNOWN:
@@ -1560,84 +1846,138 @@ class MultiHeightDurableSigner:
         new_mr = max(self.r_max_signed, round_num)
         next_seq = self._conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM signed_slots").fetchone()[0]
 
-        cur = self._conn.cursor()
-        cur.execute("BEGIN IMMEDIATE")
-        cur.execute(
-            "INSERT INTO precommit_intents (height, round_num, kind, value, resolved) VALUES (?, ?, ?, ?, 0)",
-            (self.height, round_num, kind, value),
-        )
-        intent_id = cur.lastrowid
-        cur.execute("COMMIT")
-
-        def finish() -> Tuple[str, Any, Optional[QuorumCert]]:
-            # Runs after the witnesses backed the request, and again if recording it failed.
-            # Nothing else was signed in between (change 17), so the state the vote was checked
-            # against still holds. The signature is made here and not before: none exists, even
-            # in memory, for a request the witnesses have not backed.
-            sig = self.keyring.sign_hex(self.validator_id, body)
-            signed = SignedVote(unsigned.domain, unsigned.epoch, unsigned.height, round_num, kind, value, self.validator_id, sig)
-            try:
-                cur.execute("BEGIN IMMEDIATE")
-                cur.execute(
-                    "INSERT INTO signed_slots "
-                    "(domain, epoch, height, round_num, kind, value, body_bytes, sig_hex, proposal_json, prior_qc_json, curr_qc_json) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        signed.domain, signed.epoch, signed.height, round_num, kind, value, body, sig,
-                        json.dumps(prop.to_dict()) if prop else None,
-                        json.dumps(prior_qc.to_dict()) if prior_qc else None,
-                        json.dumps(curr_qc.to_dict()) if curr_qc else None,
-                    ),
-                )
-                if update_lock:
-                    cur.execute(
-                        "INSERT INTO lock_history (height, epoch, lock_round, lock_val, qc_json) VALUES (?, ?, ?, ?, ?)",
-                        (signed.height, signed.epoch, round_num, value, json.dumps(curr_qc.to_dict())),
-                    )
-                cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
-                cur.execute("COMMIT")
-            except Exception:
-                if self._conn.in_transaction:
-                    cur.execute("ROLLBACK")
-                raise
-
-            self.r_max_signed = new_mr
-            if update_lock:
-                self.locked_val, self.locked_round = value, round_num
-            return "VOTE", signed, (curr_qc if update_lock else None)
-
-        attempt = PendingAttempt(intent_id, self.height, next_seq, new_mr, new_lr, new_lv, finish)
+        payload = {
+            "domain": unsigned.domain, "epoch": unsigned.epoch, "height": unsigned.height,
+            "round": round_num, "kind": kind, "value": value, "body_hex": body.hex(),
+            "proposal_json": json.dumps(prop.to_dict()) if prop else None,
+            "prior_qc_json": json.dumps(prior_qc.to_dict()) if prior_qc else None,
+            "curr_qc_json": json.dumps(curr_qc.to_dict()) if curr_qc else None,
+            "update_lock": update_lock, "new_mr": new_mr,
+        }
+        attempt = self._journal("VOTE", (self.height, round_num, kind, value),
+                                self.height, next_seq, new_mr, new_lr, new_lv, vote_digest(body), payload)
         t_attest = time.monotonic()
         self._attest(attempt)
         self.attest_ms.append(round((time.monotonic() - t_attest) * 1000.0, 1))
         del self.attest_ms[:-200]
         return self._record(attempt)[1]
 
+    def _journal(
+        self, op: str, intent: Tuple[int, int, str, str], height: int, seq: int, mr: int, lr: int, lv: str,
+        digest: str, payload: Dict[str, Any],
+    ) -> PendingAttempt:
+        """Change 25. Record the intent and, in the same transaction, the request about to be
+        made with everything needed to finish it. Only then is a witness asked. Whatever stops
+        the process afterwards, the next start finds this request and repeats it unchanged."""
+        cur = self._conn.cursor()
+        try:
+            cur.execute("BEGIN IMMEDIATE")
+            cur.execute("INSERT INTO precommit_intents (height, round_num, kind, value, resolved) VALUES (?, ?, ?, ?, 0)", intent)
+            intent_id = cur.lastrowid
+            cur.execute(
+                "INSERT INTO pending_requests "
+                "(intent_id, op, height, seq, max_round, lock_round, lock_val, op_digest, payload_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (intent_id, op, height, seq, mr, lr, lv, digest, json.dumps(payload, sort_keys=True)),
+            )
+            cur.execute("COMMIT")
+        except Exception:
+            if self._conn.in_transaction:
+                cur.execute("ROLLBACK")
+            raise
+        return self._attempt(intent_id, op, height, seq, mr, lr, lv, digest, payload)
+
+    def _attempt(
+        self, intent_id: int, op: str, height: int, seq: int, mr: int, lr: int, lv: str, digest: str, payload: Dict[str, Any],
+    ) -> PendingAttempt:
+        finish = (lambda: self._finish_vote(intent_id, payload)) if op == "VOTE" else (lambda: self._finish_height(intent_id, payload))
+        return PendingAttempt(intent_id, height, seq, mr, lr, lv, digest, finish)
+
+    def _finish_vote(self, intent_id: int, pl: Dict[str, Any]) -> Tuple[str, Any, Optional[QuorumCert]]:
+        """Runs after the witnesses backed the request, and again if recording it failed; after
+        a restart it runs from the journalled payload, which is all it reads. Nothing else was
+        signed in between (change 17), so the state the vote was checked against still holds.
+        The signature is made here and not before: none exists, in memory or on disk, for a
+        request the witnesses have not backed. One transaction records the slot, the lock,
+        resolves the intent and removes the journal row."""
+        body = bytes.fromhex(pl["body_hex"])
+        sig = self.keyring.sign_hex(self.validator_id, body)
+        signed = SignedVote(pl["domain"], pl["epoch"], pl["height"], pl["round"], pl["kind"], pl["value"], self.validator_id, sig)
+        cur = self._conn.cursor()
+        try:
+            cur.execute("BEGIN IMMEDIATE")
+            cur.execute(
+                "INSERT INTO signed_slots "
+                "(domain, epoch, height, round_num, kind, value, body_bytes, sig_hex, proposal_json, prior_qc_json, curr_qc_json) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (signed.domain, signed.epoch, signed.height, signed.round_num, signed.kind, signed.value, body, sig,
+                 pl["proposal_json"], pl["prior_qc_json"], pl["curr_qc_json"]),
+            )
+            if pl["update_lock"]:
+                cur.execute(
+                    "INSERT INTO lock_history (height, epoch, lock_round, lock_val, qc_json) VALUES (?, ?, ?, ?, ?)",
+                    (signed.height, signed.epoch, signed.round_num, signed.value, pl["curr_qc_json"]),
+                )
+            cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
+            cur.execute("DELETE FROM pending_requests WHERE intent_id=?", (intent_id,))
+            cur.execute("COMMIT")
+        except Exception:
+            if self._conn.in_transaction:
+                cur.execute("ROLLBACK")
+            raise
+
+        self.r_max_signed = pl["new_mr"]
+        if pl["update_lock"]:
+            self.locked_val, self.locked_round = signed.value, signed.round_num
+        return "VOTE", signed, (QuorumCert.from_dict(json.loads(pl["curr_qc_json"])) if pl["update_lock"] else None)
+
+    def _finish_height(self, intent_id: int, pl: Dict[str, Any]) -> Tuple[str, Any, Optional[QuorumCert]]:
+        """The height advance's counterpart of _finish_vote."""
+        old_h, old_e, next_e = pl["old_h"], pl["old_e"], pl["next_e"]
+        cur = self._conn.cursor()
+        try:
+            cur.execute("BEGIN IMMEDIATE")
+            cur.execute(
+                "INSERT INTO height_commits (height, epoch, round_num, value, next_epoch, commit_qc_json) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (old_h, old_e, pl["round"], pl["value"], next_e, pl["commit_qc_json"]),
+            )
+            cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
+            cur.execute("DELETE FROM pending_requests WHERE intent_id=?", (intent_id,))
+            cur.execute("COMMIT")
+        except Exception:
+            if self._conn.in_transaction:
+                cur.execute("ROLLBACK")
+            raise
+
+        self.committed_chain[old_h] = (old_e, pl["round"], pl["value"], QuorumCert.from_dict(json.loads(pl["commit_qc_json"])))
+        self.height = old_h + 1
+        self.epoch = next_e
+        self.roster = self.pinned_rosters[next_e]
+        self.locked_val = NIL
+        self.locked_round = -1
+        self.r_max_signed = -1
+        self.min_new_signing_round = 0
+        return "HEIGHT", (self.height, self.epoch), None
+
     def _attest(self, attempt: PendingAttempt) -> None:
-        """Changes 16 and 17. Ask the witnesses to advance this validator's watermark.
+        """Changes 16, 17 and 24. Ask the witnesses to advance this validator's watermark.
         A vote is numbered with the next signed slot's sequence number and a height advance
         keeps the current one, as supplied: only a signature spends a number. With change 20
         (a witness never lets the number go down) a signer whose database is two or more
         signatures behind the witnesses is refused in every request it can make, a vote or an
-        advance; one exactly one behind is refused unless its request equals the last one
-        the witnesses recorded.
-        From the moment the request is sent it is the only one this signer sends, until it is
-        backed and recorded (_record). A shortfall records its intent as not backed; no
-        signature exists for it. The same request, unchanged, is repeated by settle_pending,
-        so a witness that already recorded it sees a replay, never a second request under the
-        same sequence number (F1). Within one process no witness is ever ahead of the request
-        being repeated; after a restart that dropped an unbacked height advance, a witness
-        that recorded it is, until the advance is backed.
-        A failure other than a shortfall on the first attempt leaves the intent unresolved and
-        unmarked, which quarantines the signer at restart; on a repeat the start-up check
-        against the witnesses decides."""
+        advance. With change 24 (the request names its operation by digest) one that is at
+        the same state, or exactly one behind, is refused unless its request is for the very
+        same vote or advance.
+        From the moment the request is journalled it is the only one this signer sends, until
+        it is backed and recorded (_record). No signature exists for it before that. The same
+        request, unchanged, is repeated by settle_pending, in this process or after a restart
+        (change 25), so a witness that already recorded it sees a replay, never a second
+        request under the same sequence number (F1), and no witness is ever ahead of the
+        request being repeated."""
         self._pending = attempt
-        try:
-            self.fence.attest_advance(self.validator_id, attempt.height, attempt.seq,
-                                      attempt.max_round, attempt.lock_round, attempt.lock_val)
-        except WitnessShortfall:
-            self._conn.execute("INSERT OR IGNORE INTO unbacked_intents (intent_id) VALUES (?)", (attempt.intent_id,))
-            raise
+        self.fence.attest_advance(self.validator_id, attempt.height, attempt.seq,
+                                  attempt.max_round, attempt.lock_round, attempt.lock_val, attempt.op_digest)
 
     def _record(self, attempt: PendingAttempt) -> Tuple[str, Any, Optional[QuorumCert]]:
         """The witnesses backed the request: sign and record what it was for. Only when that has
@@ -1660,42 +2000,12 @@ class MultiHeightDurableSigner:
         old_h, old_e, next_h = self.height, self.epoch, self.height + 1
         cur_seq = self._conn.execute("SELECT COALESCE(MAX(seq), 0) FROM signed_slots").fetchone()[0]
 
-        cur = self._conn.cursor()
-        cur.execute("BEGIN IMMEDIATE")
-        cur.execute(
-            "INSERT INTO precommit_intents (height, round_num, kind, value, resolved) VALUES (?, ?, 'HEIGHT_ADVANCE', ?, 0)",
-            (old_h, round_num, f"{value}:{next_e}"),
-        )
-        intent_id = cur.lastrowid
-        cur.execute("COMMIT")
-
-        def finish() -> Tuple[str, Any, Optional[QuorumCert]]:
-            try:
-                cur.execute("BEGIN IMMEDIATE")
-                cur.execute(
-                    "INSERT INTO height_commits (height, epoch, round_num, value, next_epoch, commit_qc_json) "
-                    "VALUES (?, ?, ?, ?, ?, ?)",
-                    (old_h, old_e, round_num, value, next_e, json.dumps(commit_qc.to_dict())),
-                )
-                cur.execute("UPDATE precommit_intents SET resolved=1 WHERE intent_id=?", (intent_id,))
-                cur.execute("COMMIT")
-            except Exception:
-                if self._conn.in_transaction:
-                    cur.execute("ROLLBACK")
-                raise
-
-            self.committed_chain[old_h] = (old_e, round_num, value, commit_qc)
-            self.height = next_h
-            self.epoch = next_e
-            self.roster = self.pinned_rosters[next_e]
-            self.locked_val = NIL
-            self.locked_round = -1
-            self.r_max_signed = -1
-            self.min_new_signing_round = 0
-            return "HEIGHT", (self.height, self.epoch), None
-
+        payload = {"old_h": old_h, "old_e": old_e, "round": round_num, "value": value, "next_e": next_e,
+                   "commit_qc_json": json.dumps(commit_qc.to_dict())}
         # Advance witness watermark strictly to (h+1, cur_seq, -1, -1, "Nil")
-        attempt = PendingAttempt(intent_id, next_h, cur_seq, -1, -1, "Nil", finish)
+        attempt = self._journal("HEIGHT", (old_h, round_num, "HEIGHT_ADVANCE", f"{value}:{next_e}"),
+                                next_h, cur_seq, -1, -1, "Nil",
+                                advance_digest(self.roster.domain, old_e, old_h, value, next_e, self.validator_id), payload)
         self._attest(attempt)
         return self._record(attempt)[1]
 
@@ -1775,7 +2085,7 @@ def run_validator_node(cfg_path: str) -> int:
     inbox: queue.Queue = queue.Queue()
     stop_evt = threading.Event()
     metrics = {"msgs_sent": 0, "bytes_sent": 0, "timeouts": 0, "round_skips": 0, "commit_latencies_ms": [], "fail_closed_halted": False,
-               "startup_waits": signer.startup_waits}
+               "startup_waits": signer.startup_waits, "resumed_requests": int(signer.resumed_request)}
 
     class PeerHandler(socketserver.BaseRequestHandler):
         def handle(self) -> None:
@@ -2023,6 +2333,10 @@ def run_validator_node(cfg_path: str) -> int:
                     else:
                         metrics["repeats_backed"] = metrics.get("repeats_backed", 0) + 1
                         if what == "HEIGHT":
+                            # The certificate behind an advance resumed after a restart was in the
+                            # memory of the process that journalled it. Take it back from the signer:
+                            # the validators that are still at this height need it re-sent.
+                            commit_certs.setdefault(h, signer.committed_chain[h])
                             entered_next_height(h, ep)
                         else:
                             sent_votes[(settled.epoch, settled.height, settled.round_num, settled.kind)] = settled
@@ -2035,6 +2349,16 @@ def run_validator_node(cfg_path: str) -> int:
                                 metrics["timeouts"] += 1
                             elif pending_cause == "nil_on_reject":
                                 metrics["nil_on_reject"] = metrics.get("nil_on_reject", 0) + 1
+                            if (settled.epoch, settled.height) == (ep, h) and settled.round_num > cur_round:
+                                # Change 25: only after a restart. The journalled vote is for a later
+                                # round than the one this node restarted in (it had skipped ahead).
+                                # A prevote is taken up just below; after a precommit the next round begins.
+                                step = "PROPOSE"
+                                if settled.kind == "PREVOTE":
+                                    cur_round = settled.round_num
+                                else:
+                                    cur_round = settled.round_num + 1
+                                    signer.start_step_clock(h, cur_round, "PROPOSE")
                             # A round skip may have moved this node on; the vote is then only sent.
                             if (settled.epoch, settled.height, settled.round_num) == (ep, h, cur_round):
                                 if settled.kind == "PREVOTE" and step == "PROPOSE":

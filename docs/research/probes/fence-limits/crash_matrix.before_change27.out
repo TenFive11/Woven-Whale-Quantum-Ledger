@@ -1,0 +1,61 @@
+826 cases; issuing certificates ...
+rig up in 33.1s
+  ... 50/826 done, 0 with anomalies, 54s
+ANOMALY first_nil_prevote/post_record_3wit/dead0 (s0057):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': []}
+ANOMALY nil_precommit_same_round/post_journal/2post_record (s0075):
+    life3: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'Nil'], [4, 1, 0, 1, 'PRECOMMIT', 'Nil']], 'unresolved': []}
+  ... 100/826 done, 2 with anomalies, 80s
+ANOMALY nil_precommit_same_round/post_record_3wit/dead0 (s0116):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'Nil'], [4, 1, 0, 1, 'PRECOMMIT', 'Nil']], 'unresolved': []}
+  ... 150/826 done, 3 with anomalies, 104s
+ANOMALY nil_prevote_later_round/post_record_3wit/dead0 (s0175):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'Nil']], 'unresolved': []}
+  ... 200/826 done, 4 with anomalies, 128s
+ANOMALY value_prevote/post_record_3wit/dead0 (s0234):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'V']], 'unresolved': []}
+  ... 250/826 done, 5 with anomalies, 154s
+  ... 300/826 done, 5 with anomalies, 179s
+ANOMALY locking_precommit/post_record_3wit/dead0 (s0293):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'V'], [4, 1, 0, 1, 'PRECOMMIT', 'V']], 'unresolved': []}
+ANOMALY vote_after_round_skip/post_journal/2post_record (s0311):
+    life3: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 4, 'PREVOTE', 'Nil']], 'unresolved': []}
+  ... 350/826 done, 7 with anomalies, 201s
+ANOMALY vote_after_round_skip/post_record_3wit/dead0 (s0352):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 4, 'PREVOTE', 'Nil']], 'unresolved': []}
+  ... 400/826 done, 8 with anomalies, 223s
+ANOMALY prevote_with_unlock_proof/post_record_3wit/dead0 (s0411):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'V'], [2, 1, 0, 0, 'PRECOMMIT', 'V'], [3, 1, 0, 1, 'PREVOTE', 'W']], 'unresolved': []}
+  ... 450/826 done, 9 with anomalies, 248s
+ANOMALY relock_precommit_after_unlock/post_record_3wit/dead0 (s0470):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'V'], [2, 1, 0, 0, 'PRECOMMIT', 'V'], [3, 1, 0, 1, 'PREVOTE', 'W'], [4, 1, 0, 1, 'PRECOMMIT', 'W']], 'unresolved': []}
+  ... 500/826 done, 10 with anomalies, 273s
+ANOMALY height_advance/post_record_3wit/dead0 (s0529):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk', 1]], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'blk'], [2, 1, 0, 0, 'PRECOMMIT', 'blk']], 'unresolved': []}
+  ... 550/826 done, 11 with anomalies, 300s
+ANOMALY height_advance_epoch_change/wit01/2wit1 (s0557):
+    life3: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[2, 'HEIGHT', 1, 1, -1, -1, 'Nil', 'e94394231f338ca1e4de0fb5bb3d454a82d25075e6fb30ae19405ec8d4d82cbb']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': [[2]]}
+ANOMALY height_advance_epoch_change/post_record_3wit/dead0 (s0588):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk|next_epoch=2', 2]], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': []}
+  ... 600/826 done, 13 with anomalies, 326s
+ANOMALY height_advance_no_votes/post_journal/2post_record (s0606):
+    life3: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk', 1]], 'journal': [], 'slots': [], 'unresolved': []}
+  ... 650/826 done, 14 with anomalies, 349s
+ANOMALY height_advance_no_votes/post_record_3wit/dead0 (s0647):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk', 1]], 'journal': [], 'slots': [], 'unresolved': []}
+  ... 700/826 done, 15 with anomalies, 376s
+ANOMALY first_vote_of_new_height/post_record_3wit/dead0 (s0706):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk', 1]], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 1, 0, 'PREVOTE', 'Nil']], 'unresolved': []}
+ANOMALY first_vote_of_new_epoch/post_journal/2post_record (s0724):
+    life3: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk|next_epoch=2', 2]], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 2, 1, 0, 'PREVOTE', 'X']], 'unresolved': []}
+  ... 750/826 done, 17 with anomalies, 405s
+ANOMALY first_vote_of_new_epoch/post_record_3wit/dead0 (s0765):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk|next_epoch=2', 2]], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 2, 1, 0, 'PREVOTE', 'X']], 'unresolved': []}
+  ... 800/826 done, 18 with anomalies, 435s
+ANOMALY third_height_no_votes/wit01/2post_record (s0797):
+    life3: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'a', 1], [1, 1, 'b', 1], [2, 1, 'c', 1]], 'journal': [], 'slots': [], 'unresolved': []}
+ANOMALY third_height_no_votes/post_record_3wit/dead0 (s0824):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'a', 1], [1, 1, 'b', 1], [2, 1, 'c', 1]], 'journal': [], 'slots': [], 'unresolved': []}
+
+SUMMARY: 826 cases, 20 with anomalies, 455s
+exit=1
