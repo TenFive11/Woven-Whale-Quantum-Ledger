@@ -19,13 +19,16 @@ delays had exactly the estimated moments would outlast the base with probability
 The estimates come from correlated samples, so this is a design target, not a guarantee.
 
 **Safety.** Timeouts decide liveness only. The signer owns the floor (`set_timeout_base` never
-goes below `timeout_floor_s`), so the node process cannot make it accept an early Nil vote. With
-the option off, the floor is the configured base and nothing changes it
-(`verification/test_p5_adaptive_timeout.py`, 12 checks).
+goes below `timeout_floor_s`), so nothing that goes through the signer's API makes it accept a
+Nil vote before the floor. The floor itself comes from the node configuration, which could
+already set `timeout_s`; the signer and the node share one process here, so this is a boundary
+of the API, not of the process. With the option off, the floor is the configured base and
+nothing changes it (`verification/test_p5_adaptive_timeout.py`, 13 checks).
 
 **Method.** `python3 -I docs/research/probes/timeout-ab/timeout_ab.py --trials 5 --heights 8 --out <dir>`.
 - Each run: 4 witness daemons, 8 validator processes, real mTLS, SQLite signers and Ed25519,
-  8 heights. Arms alternate within each trial.
+  8 heights. Arms alternate within each trial. The delay draws are seeded per run directory,
+  so both arms get the same scenario settings but not the same draws.
 - Scenarios:
   - `LAN`: no added delay;
   - `DEAD_PROPOSERS`: w3 and e3 never start;
@@ -53,7 +56,7 @@ proposers, and 1506 ms against 1314 ms in the spike.
 
 **Reading.**
 1. No latency difference is significant in any scenario. With 5 runs per arm the smallest
-   possible p is 0.008, and the smallest observed is 0.31.
+   possible p is 0.008, and the smallest observed is 0.3095.
 2. Under added delay the adaptive base removes most premature Nil votes: 32 → 1 in total at
    60 ms, and 23 → 0 in the spike. Where the fixed base gave a bad run (58 Nil votes, 4 heights
    needing a later round) the adaptive arm had none that bad.
@@ -111,10 +114,11 @@ the unsafe column. Models:
 1. Liveness: the product rule is worse in every model. With independent failures it is about
    22× more likely to stall, and correlation within an axis widens the gap. Under whole-group
    shocks both rules are dominated by q.
-2. Safety: the product rule's advantage is real only when compromise is correlated per axis, as
-   with one client implementation or one operator per axis. Then a whole axis turning Byzantine
-   stalls it but cannot fork it: about 180× safer at q = 0.01. When the correlated unit mixes the
-   axes (regions of 2 + 2) the advantage is gone and the liveness cost stays.
+2. Safety: with independent faults the product rule is about 2× safer (3.5e-7 against 6.8e-7).
+   The large advantage needs compromise correlated per axis, as with one client implementation
+   or one operator per axis. Then a whole axis turning Byzantine stalls it but cannot fork it:
+   about 180× safer at q = 0.01. When the correlated unit mixes the axes (regions of 2 + 2) the
+   advantage is gone and the liveness cost stays.
 3. So the product rule pays only if the axes are deployed as independent trust domains:
    different implementations, operators and keys per axis. Each axis must then be spread so
    that no single crash domain holds two of its members. Nothing in the testnet enforces either.
@@ -132,9 +136,20 @@ empty for an active key; a failing test would come first").
   - A signer database that has signed nothing, committed nothing and journalled nothing
     registers its key first: an ADVANCE at (height 0, seq 0, rounds −1, lock Nil) under
     `registration_digest(key)`.
-  - Every witness of the set must store it and return a receipt; three are not enough. Until
-    then the start-up is undecided, as with too few answers, and the node retries. The database
-    records the registration only after that.
+  - First every witness is asked what it holds for the key. Nothing is written unless all four
+    answer, each holding nothing or exactly this registration. If any holds anything else, the
+    key has a history: the signer is quarantined (final) and no witness is written to. If any
+    does not answer, the start-up is undecided and the node retries, again with nothing written.
+  - Then every witness of the set must store it and return a receipt; three are not enough. The
+    database records the registration only after that.
+  - The query-first step came from the contract review of `cf68550`, which found a real safety
+    defect in the first form. That form sent the seq-0 ADVANCE at once, so a registration that
+    failed overall still left the registration on witnesses that had lost their databases. The
+    start-up replay of change 27 then took them for witnesses that were behind and brought them
+    up to a stale copy's state. With two wiped witnesses that copy started, in a round it had
+    already signed in: the case an earlier review blocked for change 27. The test
+    `test_a_failed_registration_writes_nothing_so_a_stale_copy_stays_refused` failed on
+    `cf68550` and passes now.
   - No operation has seq 0. A witness that holds anything for the key refuses the request, and
     one that holds this registration answers it as a replay.
   - The node turns this on (`bootstrap_registration`, default true in the node configuration).
@@ -149,9 +164,11 @@ empty for an active key; a failing test would come first").
     none down), which was quarantined before.
 - **Tests.** `verification/test_p5_registration.py` runs real witness daemons that are stopped,
   restarted and wiped. On the code before change 30 the registration tests fail, and the two
-  unregistered cases still give the recorded wait and quarantine. On the new code all 10 checks
+  unregistered cases still give the recorded wait and quarantine. On the new code all 11 checks
   pass, among them:
-  - a fresh database for a key with history never starts;
+  - a fresh database for a key with history is quarantined, and nothing is written to a wiped
+    witness;
+  - a failed registration writes nothing, so a stale copy with two wiped witnesses stays refused;
   - a database copied at registration is refused once the key has signed;
   - registration needs all four witnesses and records nothing until then.
 
@@ -176,7 +193,9 @@ empty for an active key; a failing test would come first").
     wrong lengths and S + L.
 - **Backend choice.** `WOVEN_ED25519_BACKEND=python` keeps the old code, `=openssl` requires
   libcrypto, and unset uses libcrypto when it loads. Results files record which backend ran.
-- **Speed.** Measured: signing about 120 µs against about 4 ms in pure Python.
+- **Speed.** `probes/ed25519-speed/speed.out`, measured on 4 CPUs while other tests ran:
+  - signing: 160 µs against 5.3 ms in pure Python;
+  - verifying, without the pure-Python cache: 229 µs against 5.4 ms.
 - **Caveats.**
   - Constant-time behaviour is OpenSSL's claim for its curve25519 code; no test here shows it.
   - Validators that use different backends could disagree on edge-case encodings that RFC 8032

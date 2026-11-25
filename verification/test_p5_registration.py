@@ -179,10 +179,34 @@ class RegistrationSafetyTest(LiveWitnesses):
         s = self.open()
         self.nil_round(s, 0)
         self.close(s)
-        self.wipe("wit4")                                  # one faulty witness takes the registration again
+        self.wipe("wit4")                                  # one faulty witness that would take a registration
         fresh = self.open(db="fresh.db")
-        self.assertEqual(self.starts(fresh), "waits", "three witnesses with history refuse the registration")
+        self.assertEqual(self.starts(fresh), "quarantined", "three witnesses hold history for the key: final")
         self.assertIsNone(fresh._conn.execute("SELECT digest FROM key_registration").fetchone())
+        self.assertEqual(self.held("wit4"), (0, 0, -1, -1, "Nil", ""), "nothing was written to the wiped witness")
+
+    def test_a_failed_registration_writes_nothing_so_a_stale_copy_stays_refused(self) -> None:
+        # Found by the contract review of cf68550: a registration that failed overall still stored
+        # the seq-0 watermark on the witnesses that held nothing; the start-up replay then counted
+        # them as behind and brought them up to a stale copy's state, which started.
+        s = self.open()
+        self.stop("wit4")
+        self.nil_round(s, 0)                               # seq 2 on wit1..wit3; wit4 holds the registration
+        self.close(s)
+        shutil.copy(self.root / "w1.db", self.root / "stale.db")
+        s = self.open()
+        self.nil_round(s, 1)                               # seq 4 on wit1..wit3
+        self.close(s)
+        self.start("wit4")
+        self.wipe("wit1")
+        self.wipe("wit2")                                  # two witnesses lose their databases
+        fresh = self.open(db="fresh.db")                   # an empty database for the same key, started once
+        self.assertEqual(self.starts(fresh), "quarantined")
+        self.close(fresh)
+        for w in ("wit1", "wit2"):
+            self.assertEqual(self.held(w), (0, 0, -1, -1, "Nil", ""), f"{w} was written to by a failed registration")
+        stale = self.open(db="stale.db")
+        self.assertEqual(self.starts(stale), "quarantined", "a copy two operations behind must not start")
 
     def test_a_copy_taken_at_registration_is_refused_after_the_key_signed(self) -> None:
         s = self.open()

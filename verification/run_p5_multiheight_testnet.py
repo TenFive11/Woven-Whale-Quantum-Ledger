@@ -375,6 +375,12 @@ Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance 
      nothing and one down was a wait (3 of 826 crash-matrix stops), and two holding it and two
      holding nothing with none down was a quarantine. The crash matrix with registration: 826
      stops, no anomaly, no wait (docs/research/probes/fence-limits/crash_matrix.registration.out).
+     Nothing is written before every witness has answered that it holds nothing for the key or
+     exactly this registration; a witness holding anything else makes it final (RegistrationRefused,
+     quarantine). As first committed (cf68550) the ADVANCE went out at once, so a failed
+     registration left the seq-0 watermark on witnesses that had lost their databases, the
+     replay of change 27 then counted them as behind, and with two wiped witnesses a stale copy
+     started (found in the contract review; the test that shows it failed on cf68550).
      What it costs: a new key cannot start while any witness is down, so one faulty witness can
      keep new validators from starting (not make them sign). A witness restored to the
      registration-only state looks behind, like any restored backup. Databases from before this
@@ -782,6 +788,11 @@ class SignerRejection(RuntimeError):
 class WitnessShortfall(SignerRejection):
     """Change 16: fewer witnesses than the threshold attested. Nothing was signed, and the same
     request may be made again; the node loop retries instead of exiting or halting."""
+
+
+class RegistrationRefused(SignerRejection):
+    """Change 30: a witness holds a history for a key that a fresh database tried to register.
+    Final: the signer is quarantined and nothing was written to any witness."""
 
 
 class QuarantineHalt(RuntimeError):
@@ -1517,9 +1528,26 @@ class PinnedMTLSWitnessClient:
         registration watermark (0, 0, -1, -1, Nil, digest) and returns a receipt for it. It is an
         ADVANCE request at seq 0, so a witness that holds anything for the key refuses it
         (monotonic_regression, or conflicting_equal_sequence_advance for another digest at
-        seq 0) and one that already holds this registration answers it as a replay."""
+        seq 0) and one that already holds this registration answers it as a replay.
+        Nothing is written unless every witness first answers that it holds nothing for the key
+        or exactly this registration. Any other answer means the key has a history: that is
+        final (RegistrationRefused), and no witness is written to. A witness that does not
+        answer makes it undecided (WitnessShortfall), again with nothing written. Found in the
+        contract review of cf68550: as first written the ADVANCE went out at once, so a failed
+        registration still left the seq-0 watermark on witnesses that had lost their databases;
+        the start-up replay of change 27 then took them for witnesses that were behind and
+        brought them up to a stale copy's state, and with two wiped witnesses that copy started."""
         want = (kid, 0, 0, -1, -1, "Nil", digest)
+        nothing = (kid, 0, 0, -1, -1, "Nil", "")
         everyone = len(self.endpoints)
+        held = [receipt_states(r) if r is not None and r.get("key_id") == kid else None
+                for r in self._rpc_all({"op": "QUERY", "key_id": kid})]
+        history = [s for s in held if s is not None and s not in (nothing, want)]
+        if history:
+            raise RegistrationRefused(f"{len(history)} of {everyone} witnesses hold a history for this key")
+        if any(s is None for s in held):
+            raise WitnessShortfall(f"bootstrap registration needs every witness to answer: "
+                                   f"{sum(s is not None for s in held)} of {everyone}")
 
         def backed(results: List[Optional[Dict[str, Any]]]) -> bool:
             return sum(1 for r in results if r is not None and receipt_states(r) == want) >= everyone
@@ -1942,6 +1970,9 @@ class MultiHeightDurableSigner:
             except WitnessShortfall:
                 self.continuity_undecided = True
                 self._quarantine()
+                return
+            except RegistrationRefused:
+                self._quarantine()                   # final: the key already has a history
                 return
             self._conn.execute("INSERT INTO key_registration (id, digest) VALUES (1, ?)", (reg_digest,))
             reg_row = (reg_digest,)
