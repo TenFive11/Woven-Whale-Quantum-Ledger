@@ -1,0 +1,18 @@
+[resumed] before the crash, w1: signed ['valpv:BLK0', 'lockpc']; process ended rc=-9
+[resumed] before the crash, w2: signed ['valpv:BLK0', 'lockpc']; process ended rc=-9
+[resumed] before the crash, w3: signed ['valpv:BLK0', 'lockpc']; process ended rc=0
+[resumed] before the crash, w4: signed ['valpv:BLK0', 'lockpc']; process ended rc=0
+[resumed] before the crash, e1: signed ['valpv:BLK0', 'lockpc']; process ended rc=0
+[resumed] before the crash, e2: signed ['valpv:BLK0', 'lockpc']; process ended rc=0
+[resumed] before the crash, e3: signed ['valpv:BLK0', 'lockpc']; process ended rc=0
+[resumed] before the crash, e4: signed ['valpv:BLK0', 'lockpc']; process ended rc=0
+[resumed] module: verification; 20.1s after the restart of all eight: heights {'w1': 1, 'w2': 1, 'w3': 0, 'w4': 0, 'e1': 0, 'e2': 0, 'e3': 0, 'e4': 0}
+    w1: height=1 round=10 resumed_requests=1 commit certificates sent=0 quarantined=False last_reject='None'
+    w2: height=1 round=10 resumed_requests=1 commit certificates sent=0 quarantined=False last_reject='None'
+    w3: height=0 round=11 resumed_requests=0 commit certificates sent=0 quarantined=False last_reject='None'
+    w4: height=0 round=11 resumed_requests=0 commit certificates sent=0 quarantined=False last_reject='None'
+    e1: height=0 round=11 resumed_requests=0 commit certificates sent=0 quarantined=False last_reject='None'
+    e2: height=0 round=11 resumed_requests=0 commit certificates sent=0 quarantined=False last_reject='None'
+    e3: height=0 round=11 resumed_requests=0 commit certificates sent=0 quarantined=False last_reject='None'
+    e4: height=0 round=11 resumed_requests=0 commit certificates sent=0 quarantined=False last_reject='None'
+[resumed] chain reached height 3 on all eight validators: False

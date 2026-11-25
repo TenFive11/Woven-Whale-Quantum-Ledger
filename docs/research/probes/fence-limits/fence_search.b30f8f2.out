@@ -1,0 +1,8 @@
+VIOLATION seed=1010 liar=1 profile=calm: I2: two votes released for (1, 1, 1, 'PREVOTE'): {'Nil': 'p0', 'V': 'p2'}
+VIOLATION seed=1034 liar=None profile=calm: I2: two votes released for (1, 2, 0, 'PREVOTE'): {'Nil': 'p0', 'W': 'p1'}
+VIOLATION seed=1051 liar=None profile=calm: I2: two votes released for (1, 0, 1, 'PREVOTE'): {'Nil': 'p1', 'V': 'p0'}
+VIOLATION seed=1054 liar=None profile=calm: I2: two votes released for (1, 1, 2, 'PREVOTE'): {'W': 'p2', 'V': 'p0'}
+VIOLATION seed=1062 liar=None profile=lossy: I2: two votes released for (1, 0, 0, 'PREVOTE'): {'Nil': 'p0', 'V': 'p1'}
+VIOLATION seed=1143 liar=1 profile=late: I2: two votes released for (1, 0, 2, 'PREVOTE'): {'V': 'p1', 'W': 'p0'}
+progress: 250 schedules, violations=6, released=650
+schedules=300 seeds=1000..1299 ops=70 old=True directed=False violations=6 totals={"advances": 259, "backed": 900, "copies": 578, "late_landed": 1507, "late_stored": 225, "quarantined": 1654, "released": 748, "restarts": 1891, "resumed": 0, "shortfall": 1722, "stops": 174}

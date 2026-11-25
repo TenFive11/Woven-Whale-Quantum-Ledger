@@ -1,0 +1,13 @@
+{
+  "base": "0000000000000000000000000000000000000000",
+  "goal": "One sentence: the outcome, e.g. 'quorum-scan reports the first breaking key set for n = 7'",
+  "constraints": ["public exports of src/lib unchanged", "no new dependencies"],
+  "files_to_change": ["src/lib/quorum-scan.ts", "src/lib/quorum-scan-n7.test.ts"],
+  "test_first": "src/lib/quorum-scan-n7.test.ts",
+  "done_when": [
+    "the new test fails before the change and passes after it",
+    "npm run check passes",
+    "only files_to_change were touched"
+  ],
+  "checks": ["npm run check"]
+}
