@@ -159,17 +159,18 @@ def make_fence() -> m.PinnedMTLSWitnessClient:
     fence = m.PinnedMTLSWitnessClient(tuple(eps), Path(cfg["ca"]), Path(cfg["crt"]), Path(cfg["key"]))
     real_rpc_all = fence._rpc_all
 
-    def rpc_all(payload: Dict[str, Any], enough: Any = None) -> List[Optional[Dict[str, Any]]]:
+    def rpc_all(payload: Dict[str, Any], enough: Any = None, only: Any = None) -> List[Optional[Dict[str, Any]]]:
         if payload.get("op") != "ADVANCE":
-            return real_rpc_all(payload, enough)
-        log(event="advance_request", payload=payload)
+            return real_rpc_all(payload, enough, only)
+        log(event="advance_request", payload=payload, only=sorted(only) if only is not None else None)
         deliver = ARMED["deliver"]
         if deliver is None:
-            res = real_rpc_all(payload, enough)
+            res = real_rpc_all(payload, enough, only)
         else:
             res = [None] * len(fence.endpoints)
             for i in deliver:                      # one after the other, so the count is exact
-                res[i] = fence.rpc_one(fence.endpoints[i], payload)
+                if only is None or i in only:
+                    res[i] = fence.rpc_one(fence.endpoints[i], payload)
         log(event="advance_replies", ok=[r is not None for r in res])
         if ARMED["point"] == "wit":
             kill_self("wit:" + ",".join(str(i) for i in (deliver or [])))

@@ -223,23 +223,24 @@ class Fence:
         if not OLD and same < 3 and state[5]:
             # Change 27: the signer's last recorded operation is sent again, over the same
             # adversarial network, to each witness that answered with an older state of the key
-            # (never to one that holds nothing, unless the signer's history is one operation
-            # long); such a witness counts if it answers with a receipt for it.
+            # (never to one that holds nothing); such a witness counts if it answers with a
+            # receipt for it, and is as good as silent if it does not.
             nothing = (0, 0, -1, -1, "Nil", "")
-            first_operation = tuple(state[:2]) in ((0, 1), (1, 0))
-            for i in answered:
+            for i in list(answered):
                 at = w.held(i)
-                if i == w.liar or (at == nothing and not first_operation):
+                if i == w.liar or at == nothing:
                     continue
                 if not (at[0] <= state[0] and at[1] <= state[1] and at[:2] != state[:2]):
                     continue
                 mode = w.mode()
                 if mode == "now" and w.store(i, state):
                     same += 1
-                elif mode == "now_lost":
+                    continue
+                if mode == "now_lost":
                     w.store(i, state)
                 elif mode == "late":
                     w.inflight.append((i, state))
+                answered.remove(i)
         silent = 4 - len(answered)
         if same >= 3:
             return True
