@@ -1,0 +1,73 @@
+{
+  "cpc": {
+    "four_weighted_70": {
+      "ACCEPT": 34,
+      "MU_MISSING": 668,
+      "REJECT": 322
+    },
+    "four_weighted_70_geo_env": {
+      "ACCEPT": 10,
+      "MU_MISSING": 206,
+      "REJECT": 808
+    },
+    "three_equal_4_of_5": {
+      "ACCEPT": 11,
+      "MU_MISSING": 101,
+      "REJECT": 131
+    },
+    "three_weighted_70": {
+      "ACCEPT": 19,
+      "MU_MISSING": 109,
+      "REJECT": 115
+    },
+    "three_weighted_70_bio_env": {
+      "ACCEPT": 11,
+      "MU_MISSING": 77,
+      "REJECT": 155
+    },
+    "three_weighted_70_geo_env": {
+      "ACCEPT": 7,
+      "MU_MISSING": 73,
+      "REJECT": 163
+    }
+  },
+  "darkflow": {
+    "invisible": 35,
+    "invisible_by_down": {
+      "2": 8,
+      "4": 18,
+      "6": 8,
+      "8": 1
+    },
+    "invisible_probability": "1506714069287/2000000000000000",
+    "lacking": 231,
+    "lacking_by_down": {
+      "2": 12,
+      "3": 56,
+      "4": 70,
+      "5": 56,
+      "6": 28,
+      "7": 8,
+      "8": 1
+    },
+    "stall_probability": "11837095004791/10000000000000000",
+    "unweighted": "5/33",
+    "weighted_share": "1076224335205/1691013572113",
+    "weighted_share_percent": 63.643743
+  },
+  "ed25519": {
+    "identity": {
+      "openssl": true,
+      "python": true
+    },
+    "identity_negative_zero": {
+      "openssl": true,
+      "python": false
+    },
+    "identity_noncanonical_y": {
+      "openssl": true,
+      "python": false
+    }
+  },
+  "openssl_version": "OpenSSL 3.0.13 30 Jan 2024"
+}

@@ -25,8 +25,12 @@
  *  - Registration is split as in the code: the query (RegQuery) and the sending of the seq-0
  *    request (RegSend) are separate steps, so faults can fall between them.
  *
- * Property: one operation per sequence number across both copies (NoConflict). A stale copy
+ * Properties: one operation per sequence number across both copies (NoConflict). A stale copy
  * that starts and signs its next operation breaks it, so it also covers "no stale copy signs".
+ * Since change 35 the model also keeps every receipt ever given (acc), apart from what a copy
+ * records: an operation is backed once three witnesses gave a receipt for it, whether or not a
+ * copy then recorded it or crashed first. NoConflictBacked: no two operations at one sequence
+ * number are both backed. SignedBacked: every signed operation is backed.
  *
  * SINGLE_LIVE: the second copy may start only after the first has stopped for good (a restore
  * of the validator from a backup); otherwise both may run at once (an operator's error).
@@ -42,16 +46,22 @@
  * Switches: REPLAY_MIN is the number of witnesses that must already hold the copy's state
  * before the replay is sent (0 = change 27 as first written, 2 = change 32); BIND_DIGEST is
  * change 24 (without it a witness answers an equal seq with another digest as a replay).
+ * EXACT is change 35 (O1-32B, EXACT_TARGET): the recorded state and the pending request are
+ * counted apart, each by exact value; a start needs three holders of one of them; otherwise one
+ * of them (the pending request first) that two witnesses hold exactly is sent to the honest
+ * witnesses holding an older value, and the start needs three. With EXACT, REPLAY_MIN is unused.
+ * Liars count as holders of every target at once: more than one answer can give, so on the
+ * adversary's side.
  *)
 EXTENDS Integers, FiniteSets, TLC
 
-CONSTANTS Witnesses, Liars, Wipers, Restorers, Ops, MaxSeq, REPLAY_MIN, BIND_DIGEST,
+CONSTANTS Witnesses, Liars, Wipers, Restorers, Ops, MaxSeq, REPLAY_MIN, BIND_DIGEST, EXACT,
           ALLOW_CLONE, ALLOW_FRESH, SINGLE_LIVE, STRAY_REG, CLONE_MIN_SEQ,
           ALLOW_CRASH, ALLOW_RESEND, SPLIT_OPS
 
 ASSUME /\ Liars \subseteq Witnesses /\ Wipers \subseteq Witnesses /\ Restorers \subseteq Witnesses
        /\ Cardinality(Witnesses) = 4 /\ MaxSeq \in 1..4 /\ REPLAY_MIN \in 0..3
-       /\ BIND_DIGEST \in BOOLEAN /\ ALLOW_CLONE \in BOOLEAN /\ ALLOW_FRESH \in BOOLEAN
+       /\ BIND_DIGEST \in BOOLEAN /\ EXACT \in BOOLEAN /\ ALLOW_CLONE \in BOOLEAN /\ ALLOW_FRESH \in BOOLEAN
        /\ SINGLE_LIVE \in BOOLEAN /\ STRAY_REG \in BOOLEAN /\ CLONE_MIN_SEQ \in 0..MaxSeq
        /\ ALLOW_CRASH \in BOOLEAN /\ ALLOW_RESEND \in BOOLEAN /\ SPLIT_OPS \in BOOLEAN
        /\ (SPLIT_OPS => Cardinality(Ops) = 2)
@@ -66,8 +76,8 @@ OpVals  == {[s |-> n, d |-> x] : n \in 1..MaxSeq, x \in Ops}
 Vals    == OpVals \cup {Reg}
 Honest  == Witnesses \ Liars
 
-VARIABLES wm, held, msgs, live, last, pending, rcpt, started, refused, regok, signed, stray
-vars == <<wm, held, msgs, live, last, pending, rcpt, started, refused, regok, signed, stray>>
+VARIABLES wm, held, msgs, live, last, pending, rcpt, started, refused, regok, signed, stray, acc
+vars == <<wm, held, msgs, live, last, pending, rcpt, started, refused, regok, signed, stray, acc>>
 
 TypeOK ==
   /\ wm \in [Witnesses -> Vals \cup {Nothing}]
@@ -82,6 +92,7 @@ TypeOK ==
   /\ regok \in [Copies -> BOOLEAN]
   /\ signed \subseteq OpVals
   /\ stray \in {"idle", "ok", "sent"}
+  /\ acc \subseteq (Witnesses \X OpVals)
 
 Init ==
   /\ wm = [w \in Witnesses |-> Reg]                     \* the key was registered on all four
@@ -96,6 +107,7 @@ Init ==
   /\ regok = [c \in Copies |-> FALSE]
   /\ signed = {}
   /\ stray = "idle"
+  /\ acc = {}
 
 \* Witness storage rule (changes 20 and 24): never go back; an equal seq is a replay only with
 \* the same digest (without BIND_DIGEST, any equal seq is answered as a replay).
@@ -119,13 +131,13 @@ Request(c, x) ==
        /\ pending' = [pending EXCEPT ![c] = v]
        /\ rcpt' = [rcpt EXCEPT ![c] = {}]
        /\ msgs' = msgs \cup {<<w, v>> : w \in Witnesses}
-  /\ UNCHANGED <<stray, wm, held, live, last, started, refused, regok, signed>>
+  /\ UNCHANGED <<stray, acc, wm, held, live, last, started, refused, regok, signed>>
 
 Resend(c) ==
   /\ ALLOW_RESEND
   /\ live[c] /\ started[c] /\ pending[c] \in OpVals
   /\ msgs' = msgs \cup {<<w, pending[c]>> : w \in Witnesses}
-  /\ UNCHANGED <<stray, wm, held, live, last, pending, rcpt, started, refused, regok, signed>>
+  /\ UNCHANGED <<stray, acc, wm, held, live, last, pending, rcpt, started, refused, regok, signed>>
 
 \* ---- a witness takes one request ---------------------------------------------------------
 Deliver(w, v) ==
@@ -135,6 +147,7 @@ Deliver(w, v) ==
        /\ wm' = IF w \in Liars \/ ~ok THEN wm ELSE [wm EXCEPT ![w] = Stored(wm[w], v)]
        /\ held' = IF w \in Liars \/ ~ok THEN held ELSE held \cup {Stored(wm[w], v)}
        /\ rcpt' = [c \in Copies |-> IF ok /\ live[c] /\ pending[c] = v THEN rcpt[c] \cup {w} ELSE rcpt[c]]
+       /\ acc' = IF ok /\ v \in OpVals THEN acc \cup {<<w, v>>} ELSE acc
   /\ UNCHANGED <<stray, live, last, pending, started, refused, regok, signed>>
 
 \* ---- three receipts: the copy signs and records (four for a registration) ---------------
@@ -144,14 +157,14 @@ Back(c) ==
   /\ last' = [last EXCEPT ![c] = pending[c]]
   /\ pending' = [pending EXCEPT ![c] = NoReq]
   /\ rcpt' = [rcpt EXCEPT ![c] = {}]
-  /\ UNCHANGED <<stray, wm, held, msgs, live, started, refused, regok>>
+  /\ UNCHANGED <<stray, acc, wm, held, msgs, live, started, refused, regok>>
 
 RegBack(c) ==
   /\ live[c] /\ pending[c] = Reg /\ rcpt[c] = Witnesses
   /\ last' = [last EXCEPT ![c] = Reg]
   /\ pending' = [pending EXCEPT ![c] = NoReq]
   /\ rcpt' = [rcpt EXCEPT ![c] = {}]
-  /\ UNCHANGED <<stray, wm, held, msgs, live, started, refused, regok, signed>>
+  /\ UNCHANGED <<stray, acc, wm, held, msgs, live, started, refused, regok, signed>>
 
 \* ---- the second copy appears ------------------------------------------------------------
 Clone ==
@@ -160,12 +173,12 @@ Clone ==
   /\ live' = [live EXCEPT !["c2"] = TRUE]
   /\ last' = [last EXCEPT !["c2"] = last["c1"]]
   /\ pending' = [pending EXCEPT !["c2"] = pending["c1"]]
-  /\ UNCHANGED <<stray, wm, held, msgs, rcpt, started, refused, regok, signed>>
+  /\ UNCHANGED <<stray, acc, wm, held, msgs, rcpt, started, refused, regok, signed>>
 
 Fresh ==
   /\ ALLOW_FRESH /\ ~live["c2"] /\ last["c2"] = Empty /\ ~refused["c2"] /\ ~regok["c2"]
   /\ live' = [live EXCEPT !["c2"] = TRUE]
-  /\ UNCHANGED <<stray, wm, held, msgs, last, pending, rcpt, started, refused, regok, signed>>
+  /\ UNCHANGED <<stray, acc, wm, held, msgs, last, pending, rcpt, started, refused, regok, signed>>
 
 \* ---- registration of a fresh database (change 30, query first) ---------------------------
 RegQuery(c) ==
@@ -173,7 +186,7 @@ RegQuery(c) ==
   /\ IF \E w \in Honest : wm[w] \notin {Nothing, Reg}
        THEN /\ refused' = [refused EXCEPT ![c] = TRUE] /\ UNCHANGED regok
        ELSE /\ regok' = [regok EXCEPT ![c] = TRUE] /\ UNCHANGED refused
-  /\ UNCHANGED <<stray, wm, held, msgs, live, last, pending, rcpt, started, signed>>
+  /\ UNCHANGED <<stray, acc, wm, held, msgs, live, last, pending, rcpt, started, signed>>
 
 RegSend(c) ==
   /\ live[c] /\ last[c] = Empty /\ regok[c]
@@ -181,7 +194,7 @@ RegSend(c) ==
   /\ rcpt' = [rcpt EXCEPT ![c] = {}]
   /\ regok' = [regok EXCEPT ![c] = FALSE]              \* a retry queries again first
   /\ msgs' = msgs \cup {<<w, Reg>> : w \in Witnesses}
-  /\ UNCHANGED <<stray, wm, held, live, last, started, refused, signed>>
+  /\ UNCHANGED <<stray, acc, wm, held, live, last, started, refused, signed>>
 
 \* ---- crash and the start-up check (verify_continuity, changes 23, 25, 27, 32) ------------
 Crash(c) ==
@@ -189,20 +202,42 @@ Crash(c) ==
   /\ live[c] /\ started[c]
   /\ started' = [started EXCEPT ![c] = FALSE]
   /\ rcpt' = [rcpt EXCEPT ![c] = {}]
-  /\ UNCHANGED <<stray, wm, held, msgs, live, last, pending, refused, regok, signed>>
+  /\ UNCHANGED <<stray, acc, wm, held, msgs, live, last, pending, refused, regok, signed>>
+
+\* Changes 23 to 32: one total for the recorded state and the pending request; the recorded
+\* state is replayed to the honest witnesses behind it once REPLAY_MIN witnesses hold either.
+StartPooled(c) ==
+  LET fits    == {last[c]} \cup (IF pending[c] = NoReq THEN {} ELSE {pending[c]})
+      holders == {w \in Witnesses : w \in Liars \/ wm[w] \in fits}
+      behind  == {w \in Honest : wm[w] # Nothing /\ wm[w].s < last[c].s}
+      same    == Cardinality(holders)
+      replay  == same < T /\ same >= REPLAY_MIN /\ behind # {}
+      brought == IF replay THEN behind ELSE {}
+  IN /\ wm' = [w \in Witnesses |-> IF w \in brought THEN last[c] ELSE wm[w]]
+     /\ held' = IF brought = {} THEN held ELSE held \cup {last[c]}
+     /\ acc' = IF last[c] \in OpVals THEN acc \cup {<<w, last[c]>> : w \in brought} ELSE acc
+     /\ started' = [started EXCEPT ![c] = same + Cardinality(brought) >= T]
+
+\* Change 35 (O1-32B, EXACT_TARGET).
+StartExact(c) ==
+  LET R       == last[c]
+      J       == pending[c]
+      hasJ    == J \in OpVals /\ J # R
+      Hold(x) == {w \in Witnesses : w \in Liars \/ wm[w] = x}
+      Bh(x)   == {w \in Honest : wm[w] # Nothing /\ wm[w].s < x.s}
+      Can(x)  == Cardinality(Hold(x)) >= T - 1 /\ Bh(x) # {}
+      auth    == Cardinality(Hold(R)) >= T \/ (hasJ /\ Cardinality(Hold(J)) >= T)
+      ch      == IF hasJ /\ Can(J) THEN J ELSE IF Can(R) THEN R ELSE NoReq
+      brought == IF auth \/ ch = NoReq THEN {} ELSE Bh(ch)
+  IN /\ wm' = [w \in Witnesses |-> IF w \in brought THEN ch ELSE wm[w]]
+     /\ held' = IF brought = {} THEN held ELSE held \cup {ch}
+     /\ acc' = IF ch \in OpVals THEN acc \cup {<<w, ch>> : w \in brought} ELSE acc
+     /\ started' = [started EXCEPT ![c] = auth \/ (ch # NoReq /\ Cardinality(Hold(ch)) + Cardinality(brought) >= T)]
 
 StartCheck(c) ==
   /\ live[c] /\ ~started[c] /\ last[c] \in Vals /\ pending[c] # Reg
   /\ (SINGLE_LIVE /\ c = "c2") => ~live["c1"]
-  /\ LET fits    == {last[c]} \cup (IF pending[c] = NoReq THEN {} ELSE {pending[c]})
-         holders == {w \in Witnesses : w \in Liars \/ wm[w] \in fits}
-         behind  == {w \in Honest : wm[w] # Nothing /\ wm[w].s < last[c].s}
-         same    == Cardinality(holders)
-         replay  == same < T /\ same >= REPLAY_MIN /\ behind # {}
-         brought == IF replay THEN behind ELSE {}
-     IN /\ wm' = [w \in Witnesses |-> IF w \in brought THEN last[c] ELSE wm[w]]
-        /\ held' = IF brought = {} THEN held ELSE held \cup {last[c]}
-        /\ started' = [started EXCEPT ![c] = same + Cardinality(brought) >= T]
+  /\ IF EXACT THEN StartExact(c) ELSE StartPooled(c)
   /\ UNCHANGED <<stray, msgs, live, last, pending, rcpt, refused, regok, signed>>
 
 \* ---- SINGLE_LIVE: the second copy replaces the first (a restore of the validator from a backup):
@@ -211,34 +246,34 @@ Retire ==
   /\ SINGLE_LIVE /\ live["c1"] /\ live["c2"]
   /\ live' = [live EXCEPT !["c1"] = FALSE]
   /\ started' = [started EXCEPT !["c1"] = FALSE]
-  /\ UNCHANGED <<stray, wm, held, msgs, last, pending, rcpt, refused, regok, signed>>
+  /\ UNCHANGED <<stray, acc, wm, held, msgs, last, pending, rcpt, refused, regok, signed>>
 
 \* ---- STRAY_REG: a third, fresh database for the key that only registers (the race of
 \* registration_race_probe.py): its query and its send are separate steps.
 StrayQuery ==
   /\ STRAY_REG /\ stray = "idle" /\ \A w \in Honest : wm[w] \in {Nothing, Reg}
   /\ stray' = "ok"
-  /\ UNCHANGED <<wm, held, msgs, live, last, pending, rcpt, started, refused, regok, signed>>
+  /\ UNCHANGED <<acc, wm, held, msgs, live, last, pending, rcpt, started, refused, regok, signed>>
 
 StraySend ==
   /\ stray = "ok"
   /\ stray' = "sent"
   /\ msgs' = msgs \cup {<<w, Reg>> : w \in Witnesses}
-  /\ UNCHANGED <<wm, held, live, last, pending, rcpt, started, refused, regok, signed>>
+  /\ UNCHANGED <<acc, wm, held, live, last, pending, rcpt, started, refused, regok, signed>>
 
 \* ---- witness faults ------------------------------------------------------------------------
 Wipe(w) ==
   /\ w \in Wipers /\ wm[w] # Nothing
   /\ wm' = [wm EXCEPT ![w] = Nothing]
   /\ msgs' = {m \in msgs : m[1] # w}
-  /\ UNCHANGED <<stray, held, live, last, pending, rcpt, started, refused, regok, signed>>
+  /\ UNCHANGED <<stray, acc, held, live, last, pending, rcpt, started, refused, regok, signed>>
 
 Restore(w, v) ==
   /\ w \in Restorers /\ v \in held /\ v # wm[w]
   /\ wm[w] = Nothing \/ v.s <= wm[w].s
   /\ wm' = [wm EXCEPT ![w] = v]
   /\ msgs' = {m \in msgs : m[1] # w}
-  /\ UNCHANGED <<stray, held, live, last, pending, rcpt, started, refused, regok, signed>>
+  /\ UNCHANGED <<stray, acc, held, live, last, pending, rcpt, started, refused, regok, signed>>
 
 Next ==
   \/ \E c \in Copies, x \in Ops : Request(c, x)
@@ -257,5 +292,10 @@ SymW == Permutations(Witnesses \ (Liars \cup Wipers \cup Restorers))      \* wit
 
 \* One operation per sequence number, across both copies.
 NoConflict == \A v1, v2 \in signed : v1.s = v2.s => v1 = v2
+
+\* Backing, kept apart from recording: three witnesses gave a receipt for it, ever.
+Backed(v) == Cardinality({w \in Witnesses : <<w, v>> \in acc}) >= T
+NoConflictBacked == \A v1, v2 \in OpVals : (Backed(v1) /\ Backed(v2) /\ v1.s = v2.s) => v1 = v2
+SignedBacked == \A v \in signed : Backed(v)
 
 =============================================================================
