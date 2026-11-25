@@ -328,7 +328,7 @@ stop of the whole cluster at the moment a height commits (docs/research/probes/f
      leaves the fourth witness one operation behind. In the matrix, 20 of 826 stops ended
      that way with three witnesses up. With the replay none does where the witness that is
      behind holds an older state; the counts on the final code, and the stops that still
-     wait under the rule below, are in docs/research/probes/fence-limits/crash_matrix.after.out.
+     wait under the rule above, are in docs/research/probes/fence-limits/crash_matrix.after.out.
      Repair of change 25 (node loop, step 3a): a height advance resumed after a restart puts
      its commit certificate back into commit_certs, from which it is re-sent. Earlier
      behaviour: the certificate was in the memory of the process that journalled the advance,
