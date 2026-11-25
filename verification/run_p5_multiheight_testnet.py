@@ -335,6 +335,56 @@ stop of the whole cluster at the moment a height commits (docs/research/probes/f
      so after a stop of all eight validators at the moment of commit the two that had begun
      to advance moved to the next height and never sent it, and the other six stayed at the
      old height (3 of 3 runs; all eight reach the target after).
+
+Change 29 is a measured option, off by default (2026-11-25; docs/research/probes/timeout-ab/timeout_ab.py
+runs the A/B, verification/test_p5_adaptive_timeout.py tests it). With it off, every path
+below runs as before: the base timeout is the configured timeout_s and nothing changes it.
+ 29. Adaptive base timeout (cfg "adaptive_timeout"). The node measures, for each round it
+     takes part in, how long after its propose step began the proposal was processed, and how
+     long after its prevote step began the third Warp and the third Weft prevote for the
+     proposed value were processed. AdaptiveTimeoutEstimator keeps an exponentially weighted
+     mean and variance per channel and sets the base to the largest mu + k * sigma, with k from
+     Cantelli's inequality at eps / 3 per channel (k = 7.68 at eps = 0.05), clamped to a ceiling.
+     By Cantelli and the union bound, a step whose delays had exactly those moments would outlast
+     the base with probability at most eps; the moments are estimates from correlated samples,
+     so this is a design target, not a guarantee. Until each channel has `warmup` samples the
+     base stays at timeout_s. The signer owns a floor (timeout_floor_s) and set_timeout_base
+     never goes below it, so the node process cannot make the signer accept an early timeout;
+     without the option the floor is timeout_s itself. Timeouts decide liveness only: no rule
+     that decides what is signed reads the base except _verify_timeout, which reads it from the
+     signer. The round backoff (change 2) applies on top of the adaptive base.
+     Delay injection (cfg "net_delay", harness only): each received peer message is handed to
+     the node after a delay chosen by injected_delay_s from the sender's and receiver's axes.
+     The witness exchanges are not delayed.
+     Measured (docs/research/p5-timeouts-availability-registration.md, section 1): no scenario
+     differed significantly in latency, so the option stays off.
+
+Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance criterion names
+(2026-11-25; verification/test_p5_registration.py failed on the code before it).
+ 30. Bootstrap registration. A signer database that has signed nothing, committed nothing and
+     journalled nothing first registers its key on EVERY witness: an ADVANCE at (height 0,
+     seq 0, rounds -1, lock Nil) under registration_digest(key), recorded in key_registration
+     only once all four have returned a receipt for it (register_key). Until then the start-up
+     is undecided, as with too few answers. No operation has seq 0; a witness that holds
+     anything for the key refuses it, and one that holds this registration answers it as a
+     replay. So an honest witness of a registered key is never empty: one that never received a
+     request holds the registration, an older state, and the start-up replay of change 27 brings
+     it up; a witness that holds nothing has lost its database and is still never written to.
+     The validator node turns it on (cfg "bootstrap_registration", default true); the signer
+     class defaults to off. Earlier behaviour: two witnesses holding the state, one holding
+     nothing and one down was a wait (3 of 826 crash-matrix stops), and two holding it and two
+     holding nothing with none down was a quarantine. The crash matrix with registration: 826
+     stops, no anomaly, no wait (docs/research/probes/fence-limits/crash_matrix.registration.out).
+     What it costs: a new key cannot start while any witness is down, so one faulty witness can
+     keep new validators from starting (not make them sign). A witness restored to the
+     registration-only state looks behind, like any restored backup. Databases from before this
+     change are not registered and behave as before.
+
+ 31. Ed25519 by the system's OpenSSL libcrypto (LibcryptoEd25519, through ctypes), so signing
+     keys are used by OpenSSL's constant-time code. Signatures are deterministic, so the bytes
+     are those of the pure-Python code, which stays as the reference and as a fallback
+     (WOVEN_ED25519_BACKEND=python|openssl; unset: libcrypto when it loads and reproduces RFC 8032
+     test 1). verification/test_ed25519_libcrypto.py checks both against each other.
 """
 
 from __future__ import annotations
@@ -342,10 +392,14 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import hmac
+import ctypes
+import ctypes.util
 import ipaddress
 import json
+import math
 import os
 import queue
+import random
 import shutil
 import signal
 import socket
@@ -507,16 +561,134 @@ def _ed25519_verify_uncached(pub: bytes, msg: bytes, sig: bytes) -> bool:
     return _point_equal(_scalar_mult(s, _B_POINT), _point_add(r_pt, _scalar_mult(k, a_pt)))
 
 
+class LibcryptoEd25519:
+    """Change 31. Ed25519 by the system's OpenSSL libcrypto (EVP raw keys) through ctypes, so the
+    signing key is used by OpenSSL's constant-time code and not by the variable-time pure-Python
+    scalar multiplication above. Stdlib only: ctypes and the libcrypto the openssl CLI already
+    needs. Signatures are deterministic (RFC 8032), so both backends give the same bytes; the
+    loader checks that on RFC 8032 test 1 and refuses a library that differs."""
+
+    NID_ED25519 = 1087
+    RFC8032_T1 = ("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+                  "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+                  "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065"
+                  "224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")
+
+    def __init__(self, path: str) -> None:
+        lib = ctypes.CDLL(path)
+        vp, sz, cp = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p
+        for name, res, args in (
+            ("EVP_PKEY_new_raw_private_key", vp, [ctypes.c_int, vp, cp, sz]),
+            ("EVP_PKEY_new_raw_public_key", vp, [ctypes.c_int, vp, cp, sz]),
+            ("EVP_PKEY_get_raw_public_key", ctypes.c_int, [vp, cp, ctypes.POINTER(sz)]),
+            ("EVP_PKEY_free", None, [vp]),
+            ("EVP_MD_CTX_new", vp, []),
+            ("EVP_MD_CTX_free", None, [vp]),
+            ("EVP_DigestSignInit", ctypes.c_int, [vp, vp, vp, vp, vp]),
+            ("EVP_DigestSign", ctypes.c_int, [vp, cp, ctypes.POINTER(sz), cp, sz]),
+            ("EVP_DigestVerifyInit", ctypes.c_int, [vp, vp, vp, vp, vp]),
+            ("EVP_DigestVerify", ctypes.c_int, [vp, cp, sz, cp, sz]),
+        ):
+            fn = getattr(lib, name)
+            fn.restype, fn.argtypes = res, args
+        self._lib = lib
+        seed, pub, sig = (bytes.fromhex(x) for x in self.RFC8032_T1)
+        if self.public_key(seed) != pub or self.sign(seed, b"") != sig or not self.verify(pub, b"", sig):
+            raise RuntimeError("libcrypto Ed25519 does not reproduce RFC 8032 test 1")
+
+    def _private(self, seed: bytes) -> int:
+        if len(seed) != 32:
+            raise ValueError("an Ed25519 seed is 32 bytes")
+        key = self._lib.EVP_PKEY_new_raw_private_key(self.NID_ED25519, None, bytes(seed), 32)
+        if not key:
+            raise RuntimeError("libcrypto refused the Ed25519 seed")
+        return key
+
+    def public_key(self, seed: bytes) -> bytes:
+        key = self._private(seed)
+        try:
+            out, n = ctypes.create_string_buffer(32), ctypes.c_size_t(32)
+            if self._lib.EVP_PKEY_get_raw_public_key(key, out, ctypes.byref(n)) != 1 or n.value != 32:
+                raise RuntimeError("libcrypto gave no Ed25519 public key")
+            return out.raw
+        finally:
+            self._lib.EVP_PKEY_free(key)
+
+    def sign(self, seed: bytes, msg: bytes) -> bytes:
+        key = self._private(seed)
+        ctx = self._lib.EVP_MD_CTX_new()
+        try:
+            if not ctx or self._lib.EVP_DigestSignInit(ctx, None, None, None, key) != 1:
+                raise RuntimeError("libcrypto Ed25519 sign init failed")
+            out, n = ctypes.create_string_buffer(64), ctypes.c_size_t(64)
+            if self._lib.EVP_DigestSign(ctx, out, ctypes.byref(n), bytes(msg), len(msg)) != 1 or n.value != 64:
+                raise RuntimeError("libcrypto Ed25519 sign failed")
+            return out.raw
+        finally:
+            if ctx:
+                self._lib.EVP_MD_CTX_free(ctx)
+            self._lib.EVP_PKEY_free(key)
+
+    def verify(self, pub: bytes, msg: bytes, sig: bytes) -> bool:
+        if len(pub) != 32 or len(sig) != 64:
+            return False
+        key = self._lib.EVP_PKEY_new_raw_public_key(self.NID_ED25519, None, bytes(pub), 32)
+        if not key:
+            return False
+        ctx = self._lib.EVP_MD_CTX_new()
+        try:
+            if not ctx or self._lib.EVP_DigestVerifyInit(ctx, None, None, None, key) != 1:
+                return False
+            return self._lib.EVP_DigestVerify(ctx, bytes(sig), 64, bytes(msg), len(msg)) == 1
+        finally:
+            if ctx:
+                self._lib.EVP_MD_CTX_free(ctx)
+            self._lib.EVP_PKEY_free(key)
+
+
+def _load_ed25519_backend() -> Tuple[str, Optional[LibcryptoEd25519]]:
+    """Change 31. WOVEN_ED25519_BACKEND=python keeps the pure-Python code; =openssl requires
+    libcrypto; unset uses libcrypto when it loads and passes its self-check, else pure Python."""
+    want = os.environ.get("WOVEN_ED25519_BACKEND", "")
+    if want not in ("", "openssl", "python"):
+        raise RuntimeError(f"WOVEN_ED25519_BACKEND must be openssl or python, not {want!r}")
+    if want == "python":
+        return "python", None
+    path = ctypes.util.find_library("crypto")
+    try:
+        if path is None:
+            raise OSError("libcrypto not found")
+        return "openssl", LibcryptoEd25519(path)
+    except (OSError, AttributeError, RuntimeError):
+        if want == "openssl":
+            raise
+        return "python", None
+
+
+ED25519_BACKEND, _LIBCRYPTO = _load_ed25519_backend()
+
+
+def ed25519_sign_any(seed: bytes, msg: bytes) -> bytes:
+    """Change 31. Sign with the selected backend."""
+    return _LIBCRYPTO.sign(seed, msg) if _LIBCRYPTO is not None else ed25519_sign(seed, msg)
+
+
+def ed25519_verify_any(pub: bytes, msg: bytes, sig: bytes) -> bool:
+    """Change 31. Verify with the selected backend."""
+    return _LIBCRYPTO.verify(pub, msg, sig) if _LIBCRYPTO is not None else ed25519_verify(pub, msg, sig)
+
+
 class Ed25519Keyring:
     def __init__(self, ids: Tuple[str, ...], domain_seed: str = "woven-p5-ed25519") -> None:
         self._seeds = {vid: hashlib.sha256(f"{domain_seed}:{vid}".encode()).digest() for vid in ids}
-        self._pubs = {vid: ed25519_public_key(s) for vid, s in self._seeds.items()}
+        self._pubs = {vid: (_LIBCRYPTO.public_key(s) if _LIBCRYPTO is not None else ed25519_public_key(s))
+                      for vid, s in self._seeds.items()}
 
     def pub_hex(self, vid: str) -> str:
         return self._pubs[vid].hex()
 
     def sign_hex(self, vid: str, msg: bytes) -> str:
-        return ed25519_sign(self._seeds[vid], msg).hex()
+        return ed25519_sign_any(self._seeds[vid], msg).hex()
 
     def verify_hex(self, vid: str, msg: bytes, sig_hex: str) -> bool:
         if vid not in self._pubs:
@@ -525,7 +697,7 @@ class Ed25519Keyring:
             sig = bytes.fromhex(sig_hex)
         except ValueError:
             return False
-        return ed25519_verify(self._pubs[vid], msg, sig)
+        return ed25519_verify_any(self._pubs[vid], msg, sig)
 
 
 # =============================================================================
@@ -779,6 +951,86 @@ def round_timeout(base_s: float, round_num: int) -> float:
     return base_s * (1.0 + TIMEOUT_BACKOFF * round_num)
 
 
+def cantelli_k(eps: float) -> float:
+    """Change 29. Cantelli's inequality: P(X - mu >= k * sigma) <= 1 / (1 + k^2) for any X with
+    mean mu and deviation sigma. This k makes the right side eps."""
+    if not 0.0 < eps < 1.0:
+        raise ValueError(f"eps must be in (0, 1), got {eps}")
+    return math.sqrt((1.0 - eps) / eps)
+
+
+class AdaptiveTimeoutEstimator:
+    """Change 29. Exponentially weighted mean and variance of step delays per channel; the base
+    timeout is the largest mu + k * sigma, k = cantelli_k(eps / channels), capped at ceiling_s.
+    The floor is not here: the signer applies it (MultiHeightDurableSigner.set_timeout_base)."""
+
+    CHANNELS = ("PROPOSAL", "WARP", "WEFT")
+
+    def __init__(self, initial_s: float, ceiling_s: float, eps: float = 0.05,
+                 alpha: float = 0.125, warmup: int = 4) -> None:
+        if not (math.isfinite(initial_s) and initial_s > 0.0):
+            raise ValueError(f"initial_s must be positive, got {initial_s}")
+        if not (math.isfinite(ceiling_s) and ceiling_s >= initial_s):
+            raise ValueError(f"ceiling_s must be at least initial_s, got {ceiling_s}")
+        if not 0.0 < alpha <= 1.0:
+            raise ValueError(f"alpha must be in (0, 1], got {alpha}")
+        if warmup < 1:
+            raise ValueError(f"warmup must be at least 1, got {warmup}")
+        self.initial_s = float(initial_s)
+        self.ceiling_s = float(ceiling_s)
+        self.alpha = float(alpha)
+        self.warmup = int(warmup)
+        self.k = cantelli_k(eps / len(self.CHANNELS))
+        self._mu: Dict[str, float] = {c: 0.0 for c in self.CHANNELS}
+        self._var: Dict[str, float] = {c: 0.0 for c in self.CHANNELS}
+        self._n: Dict[str, int] = {c: 0 for c in self.CHANNELS}
+
+    def observe(self, channel: str, sample_s: float) -> None:
+        if channel not in self._n:
+            raise ValueError(f"unknown channel {channel!r}")
+        x = float(sample_s)
+        if not math.isfinite(x):
+            raise ValueError(f"sample must be finite, got {sample_s}")
+        x = max(0.0, x)
+        if self._n[channel] == 0:
+            self._mu[channel], self._var[channel] = x, 0.0
+        else:
+            d = x - self._mu[channel]
+            inc = self.alpha * d
+            self._mu[channel] += inc
+            self._var[channel] = (1.0 - self.alpha) * (self._var[channel] + d * inc)
+        self._n[channel] += 1
+
+    def bound(self, channel: str) -> Optional[float]:
+        """mu + k * sigma for one channel, or None before its first sample."""
+        if self._n[channel] == 0:
+            return None
+        return self._mu[channel] + self.k * math.sqrt(self._var[channel])
+
+    def base_s(self) -> float:
+        if any(n < self.warmup for n in self._n.values()):
+            return self.initial_s
+        return min(self.ceiling_s, max(b for b in (self.bound(c) for c in self.CHANNELS) if b is not None))
+
+
+def injected_delay_s(spec: Dict[str, Any], sender_axis: Optional[str], receiver_axis: Optional[str],
+                     elapsed_s: float, u: float) -> float:
+    """Change 29 (harness only). One-way delay for a received peer message, in seconds:
+    intra_ms between validators of one axis, cross_ms otherwise (an unknown axis counts as the
+    other axis), times the factor of the last step in spec["steps"] ([after_s, factor] pairs)
+    whose after_s has passed, plus jitter_ms * (2u - 1), never below zero. u is in [0, 1)."""
+    if not 0.0 <= u < 1.0:
+        raise ValueError(f"u must be in [0, 1), got {u}")
+    same = sender_axis is not None and sender_axis == receiver_axis
+    base_ms = float(spec.get("intra_ms", 0.0) if same else spec.get("cross_ms", 0.0))
+    factor = 1.0
+    for after_s, f in sorted((float(a), float(b)) for a, b in spec.get("steps", [])):
+        if elapsed_s >= after_s:
+            factor = f
+    ms = base_ms * factor + float(spec.get("jitter_ms", 0.0)) * (2.0 * u - 1.0)
+    return max(0.0, ms) / 1000.0
+
+
 def skip_target_round(cur_round: int, round_signers: Dict[int, Set[str]], roster: Roster) -> Optional[int]:
     """Highest round above cur_round whose signers form a weak certificate, else None."""
     members = set(roster.all_validators)
@@ -894,6 +1146,13 @@ def advance_digest(domain: str, epoch: int, height: int, value: str, next_epoch:
         "next_epoch": next_epoch, "validator": validator})).hexdigest()
 
 
+def registration_digest(validator: str) -> str:
+    """Change 30. What a witness holds for a key registered at bootstrap and not yet used: the
+    watermark (height 0, seq 0, no rounds, lock Nil) under this digest. No operation has seq 0,
+    and the prefix differs from every operation digest's."""
+    return hashlib.sha256(b"woven.p5.witness.v2|REGISTER|" + canonical_json({"validator": validator})).hexdigest()
+
+
 def open_witness_db(path: str) -> sqlite3.Connection:
     """A witness's database. One written before change 24 has no operation digest and is
     refused: there is no migration, and guessing a digest would attest what was never asked."""
@@ -985,7 +1244,7 @@ def run_witness_daemon(cfg_path: str) -> None:
         return {
             "ok": True, "v": WITNESS_PROTOCOL, "witness_id": witness_id, "key_id": kid,
             "height": h, "max_seq": seq, "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest,
-            "sig_hex": ed25519_sign(seed, body).hex(),
+            "sig_hex": ed25519_sign_any(seed, body).hex(),
         }
 
     class Handler(socketserver.BaseRequestHandler):
@@ -1089,7 +1348,7 @@ def parse_witness_reply(raw: bytes, ep: WitnessEndpoint, verify_sig: bool) -> Op
                 "seq": resp["max_seq"], "mr": resp["max_round"],
                 "lr": resp["lock_round"], "lv": resp["lock_val"], "d": resp["op_digest"],
             })
-            if not ed25519_verify(bytes.fromhex(ep.ed25519_pub_hex), body, bytes.fromhex(resp["sig_hex"])):
+            if not ed25519_verify_any(bytes.fromhex(ep.ed25519_pub_hex), body, bytes.fromhex(resp["sig_hex"])):
                 return None
         return resp
     except Exception:
@@ -1253,6 +1512,25 @@ class PinnedMTLSWitnessClient:
             ok = sum(1 for r in results if r is not None and receipt_states(r) == want)
             raise WitnessShortfall(f"mTLS witness quorum failed: {ok} < {self.threshold}")
 
+    def register_key(self, kid: str, digest: str) -> None:
+        """Change 30. Bootstrap registration: every witness of the set, not three, stores the
+        registration watermark (0, 0, -1, -1, Nil, digest) and returns a receipt for it. It is an
+        ADVANCE request at seq 0, so a witness that holds anything for the key refuses it
+        (monotonic_regression, or conflicting_equal_sequence_advance for another digest at
+        seq 0) and one that already holds this registration answers it as a replay."""
+        want = (kid, 0, 0, -1, -1, "Nil", digest)
+        everyone = len(self.endpoints)
+
+        def backed(results: List[Optional[Dict[str, Any]]]) -> bool:
+            return sum(1 for r in results if r is not None and receipt_states(r) == want) >= everyone
+
+        results = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": 0, "seq": 0,
+                                 "max_round": -1, "lock_round": -1, "lock_val": "Nil", "op_digest": digest},
+                                enough=backed)
+        if not backed(results):
+            ok = sum(1 for r in results if r is not None and receipt_states(r) == want)
+            raise WitnessShortfall(f"bootstrap registration needs every witness: {ok} of {everyone}")
+
     def verify_continuity(
         self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str,
         pending: Optional[Tuple[int, int, int, int, str, str]] = None,
@@ -1359,6 +1637,12 @@ CREATE TRIGGER IF NOT EXISTS no_upd_slots BEFORE UPDATE ON signed_slots BEGIN SE
 CREATE TRIGGER IF NOT EXISTS no_del_slots BEFORE DELETE ON signed_slots BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 CREATE TRIGGER IF NOT EXISTS no_upd_hc BEFORE UPDATE ON height_commits BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 CREATE TRIGGER IF NOT EXISTS no_del_hc BEFORE DELETE ON height_commits BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TABLE IF NOT EXISTS key_registration (
+    id     INTEGER PRIMARY KEY CHECK (id = 1),
+    digest TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS no_upd_reg BEFORE UPDATE ON key_registration BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TRIGGER IF NOT EXISTS no_del_reg BEFORE DELETE ON key_registration BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 """
 
 
@@ -1398,9 +1682,17 @@ class MultiHeightDurableSigner:
         unlock_enabled: bool = True,
         timeout_duration_s: float = 0.30,
         clock: Callable[[], float] = time.monotonic,
+        timeout_floor_s: Optional[float] = None,
+        bootstrap_registration: bool = False,
     ) -> None:
         if genesis_epoch not in pinned_rosters:
             raise SignerRejection("GenesisEpoch not in PinnedPolicy")
+        # Change 29: the lowest base timeout this signer accepts; by default the configured one.
+        floor_s = float(timeout_duration_s if timeout_floor_s is None else timeout_floor_s)
+        if not (math.isfinite(floor_s) and 0.0 < floor_s <= timeout_duration_s):
+            raise SignerRejection("Timeout floor must be positive and at most the base timeout")
+        self.timeout_floor_s = floor_s
+        self.bootstrap_registration = bootstrap_registration      # change 30
         self.validator_id = validator_id
         self.genesis_epoch = genesis_epoch
         self.pinned_rosters = pinned_rosters
@@ -1489,6 +1781,14 @@ class MultiHeightDurableSigner:
             raise SignerRejection("Step clock refused: the prevote step begins with this validator's prevote")
         self._step_started.setdefault((height, round_num, step), self._clock())
         self._latest_round_started = (height, round_num)
+
+    def set_timeout_base(self, base_s: float) -> float:
+        """Change 29. Set the base timeout, never below this signer's floor. Returns the base."""
+        b = float(base_s)
+        if not math.isfinite(b):
+            raise SignerRejection("Timeout base must be finite")
+        self.timeout_duration_s = max(self.timeout_floor_s, b)
+        return self.timeout_duration_s
 
     def _verify_timeout(self, ev: TimeoutEvidence, exp_r: int, exp_step: str) -> None:
         key = (self.height, exp_r, exp_step)
@@ -1631,12 +1931,29 @@ class MultiHeightDurableSigner:
             rec_val, rec_round = next(iter(at_max))
             rec_str = rec_val
 
+        # Change 30: a database that has signed nothing, committed nothing and journalled nothing
+        # registers its key on every witness before anything else, and records that only once
+        # all four have stored it. Until then the start-up is undecided, as with too few answers.
+        reg_row = self._conn.execute("SELECT digest FROM key_registration WHERE id=1").fetchone()
+        if reg_row is None and self.bootstrap_registration and not all_rows and not hc_rows and not journal:
+            reg_digest = registration_digest(self.validator_id)
+            try:
+                self.fence.register_key(self.validator_id, reg_digest)
+            except WitnessShortfall:
+                self.continuity_undecided = True
+                self._quarantine()
+                return
+            self._conn.execute("INSERT INTO key_registration (id, digest) VALUES (1, ?)", (reg_digest,))
+            reg_row = (reg_digest,)
+
         # Change 24: the witnesses also hold the digest of the last operation they backed.
         if act_rows:
             local_digest = vote_digest(bytes(act_rows[-1][6]))
         elif hc_rows:
             p_h, p_ep, _p_rn, p_val, p_next, _p_qc = hc_rows[-1]
             local_digest = advance_digest(self.pinned_rosters[p_ep].domain, p_ep, p_h, p_val, p_next, self.validator_id)
+        elif reg_row is not None:
+            local_digest = str(reg_row[0])            # change 30: registered, nothing signed yet
         else:
             local_digest = ""
 
@@ -2094,6 +2411,14 @@ def run_validator_node(cfg_path: str) -> int:
     byzantine_equivocate: bool = bool(cfg.get("byzantine_equivocate", False))
     timeout_s: float = float(cfg.get("timeout_s", 0.30))
     status_path = Path(cfg["status_path"])
+    # Change 29: both options are absent unless a harness sets them.
+    adaptive_cfg: Optional[Dict[str, Any]] = cfg.get("adaptive_timeout")
+    net_delay: Optional[Dict[str, Any]] = cfg.get("net_delay")
+    estimator: Optional[AdaptiveTimeoutEstimator] = None
+    if adaptive_cfg is not None:
+        estimator = AdaptiveTimeoutEstimator(
+            timeout_s, float(adaptive_cfg["ceiling_s"]), eps=float(adaptive_cfg.get("eps", 0.05)),
+            alpha=float(adaptive_cfg.get("alpha", 0.125)), warmup=int(adaptive_cfg.get("warmup", 4)))
 
     wit_eps = tuple(WitnessEndpoint(**ep) for ep in cfg["witness_endpoints"])
     fence = PinnedMTLSWitnessClient(
@@ -2103,6 +2428,8 @@ def run_validator_node(cfg_path: str) -> int:
         lambda: MultiHeightDurableSigner(
             vid, genesis_epoch, pinned_rosters, kr, Path(cfg["db_path"]), fence,
             unlock_enabled=True, timeout_duration_s=timeout_s,
+            timeout_floor_s=None if adaptive_cfg is None else float(adaptive_cfg["floor_s"]),
+            bootstrap_registration=bool(cfg.get("bootstrap_registration", True)),
         ),
         retry_s=timeout_s, give_up_at=time.monotonic() + float(cfg.get("max_runtime_s", 25.0)),
     )
@@ -2117,6 +2444,14 @@ def run_validator_node(cfg_path: str) -> int:
         k: (v["host"], int(v["port"]), v["pin"]) for k, v in cfg["peers"].items()
     }
     valid_peer_pins: Set[str] = {p[2] for p in peer_map.values()}
+    pin_to_vid: Dict[str, str] = {p[2]: k for k, p in peer_map.items()}
+    axis_of: Dict[str, str] = {}
+    for r_pin in pinned_rosters.values():
+        axis_of.update({x: "W" for x in r_pin.warp})
+        axis_of.update({x: "E" for x in r_pin.weft})
+    delay_rng = random.Random(f"{net_delay.get('seed', 0)}:{vid}") if net_delay is not None else None
+    delay_lock = threading.Lock()
+    node_t0 = time.monotonic()
 
     srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
@@ -2143,10 +2478,13 @@ def run_validator_node(cfg_path: str) -> int:
                 ssock = srv_ctx.wrap_socket(self.request, server_side=True)
             except (ssl.SSLError, OSError):
                 return
+            got: Optional[Dict[str, Any]] = None
+            sender: Optional[str] = None
             try:
                 der = ssock.getpeercert(binary_form=True)
                 if not der or hashlib.sha256(der).hexdigest() not in valid_peer_pins:
                     return
+                sender = pin_to_vid.get(hashlib.sha256(der).hexdigest())
                 buf = b""
                 while not buf.endswith(b"\n") and len(buf) < 262144:
                     c = ssock.recv(8192)
@@ -2154,7 +2492,7 @@ def run_validator_node(cfg_path: str) -> int:
                         break
                     buf += c
                 if buf:
-                    inbox.put(json.loads(buf.decode("utf-8")))
+                    got = json.loads(buf.decode("utf-8"))
             except (ssl.SSLError, OSError, json.JSONDecodeError):
                 return
             finally:
@@ -2162,6 +2500,15 @@ def run_validator_node(cfg_path: str) -> int:
                     ssock.close()
                 except OSError:
                     pass
+            if got is None:
+                return
+            if net_delay is not None and delay_rng is not None:
+                # Change 29 (harness only): hand the message over after the injected one-way delay.
+                with delay_lock:
+                    u = delay_rng.random()
+                time.sleep(injected_delay_s(net_delay, axis_of.get(sender or ""), axis_of.get(vid),
+                                            time.monotonic() - node_t0, u))
+            inbox.put(got)
 
     class PeerSrv(socketserver.ThreadingMixIn, socketserver.TCPServer):
         allow_reuse_address = True
@@ -2248,6 +2595,17 @@ def run_validator_node(cfg_path: str) -> int:
 
     learn_lock_cert(signer.lock_proof()[1])      # a lock that survived a restart
 
+    # Change 29: when each proposal and vote was processed, and the rounds already measured.
+    arrived: Dict[Tuple[Any, ...], float] = {}
+    measured: Set[Tuple[str, int, int]] = set()
+
+    def measure(channel: str, sample_s: float) -> None:
+        if estimator is None:
+            return
+        estimator.observe(channel, sample_s)
+        metrics["timeout_base_s"] = round(signer.set_timeout_base(estimator.base_s()), 4)
+        metrics["timeout_samples"] = metrics.get("timeout_samples", 0) + 1
+
     cur_round = max(0, signer.min_new_signing_round)
     step = "PROPOSE"
     sign_retry_at = 0.0      # change 16: after a witness shortfall, nothing is signed before this time
@@ -2268,6 +2626,8 @@ def run_validator_node(cfg_path: str) -> int:
         """The signer has advanced past old_h: start round 0 of the new height."""
         nonlocal cur_round, step, height_start_s
         lock_certs.pop((old_ep, old_h), None)
+        for a_key in [k for k in arrived if k[2] <= old_h]:
+            del arrived[a_key]
         metrics["commit_latencies_ms"].append(round((time.monotonic() - height_start_s) * 1000.0, 2))
         cur_round = 0
         step = "PROPOSE"
@@ -2331,6 +2691,8 @@ def run_validator_node(cfg_path: str) -> int:
                             try:
                                 signer.verify_proposal(p, p.height, p.round_num)
                                 proposals.setdefault((p.epoch, p.height, p.round_num), p)
+                                if estimator is not None:
+                                    arrived.setdefault(("P", p.epoch, p.height, p.round_num), time.monotonic())
                                 learn_lock_cert(p.proof_qc)
                             except SignerRejection:
                                 pass
@@ -2340,6 +2702,8 @@ def run_validator_node(cfg_path: str) -> int:
                         if vote_fits_certificate(v, pinned_rosters) and kr.verify_hex(v.signer, v.body_bytes(), v.sig_hex):
                             bucket = prevotes if v.kind == "PREVOTE" else precommits
                             bucket.setdefault((v.epoch, v.height, v.round_num, v.value), {})[v.signer] = v
+                            if estimator is not None:
+                                arrived.setdefault((v.kind, v.epoch, v.height, v.round_num, v.value, v.signer), time.monotonic())
                         if msg.get("lock_cert") is not None:
                             learn_lock_cert(QuorumCert.from_dict(msg["lock_cert"]))
                     elif mtype == "COMMIT_CERT":
@@ -2462,6 +2826,12 @@ def run_validator_node(cfg_path: str) -> int:
                 now = time.monotonic()
                 if step == "PROPOSE":
                     prop = proposals.get((ep, h, cur_round))
+                    if prop is not None and estimator is not None and ("P", h, cur_round) not in measured:
+                        measured.add(("P", h, cur_round))
+                        t_start = signer._step_started.get((h, cur_round, "PROPOSE"))
+                        t_got = arrived.get(("P", ep, h, cur_round))
+                        if t_start is not None and t_got is not None:
+                            measure("PROPOSAL", t_got - t_start)
                     if prop is not None:
                         v_pv: Optional[SignedVote] = None
                         try:
@@ -2485,7 +2855,7 @@ def run_validator_node(cfg_path: str) -> int:
                             bcast({"type": "VOTE", "payload": v_pv.to_dict()})
                             step = "PREVOTE"
                             signer.start_step_clock(h, cur_round, "PREVOTE")
-                    elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(timeout_s, cur_round):
+                    elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(signer.timeout_duration_s, cur_round):
                         try:
                             v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
                         except WitnessShortfall as exc:
@@ -2502,6 +2872,15 @@ def run_validator_node(cfg_path: str) -> int:
                     prop = proposals.get((ep, h, cur_round))
                     pv_map = prevotes.get((ep, h, cur_round, prop.value), {}) if prop is not None else {}
                     if prop is not None and roster.is_quorum(set(pv_map.keys())):
+                        if estimator is not None and ("V", h, cur_round) not in measured:
+                            measured.add(("V", h, cur_round))
+                            t_start = signer._step_started.get((h, cur_round, "PREVOTE"))
+                            for channel, members, need in (("WARP", roster.warp, roster.qw), ("WEFT", roster.weft, roster.qe)):
+                                times = sorted(arrived[("PREVOTE", ep, h, cur_round, prop.value, s_id)]
+                                               for s_id in pv_map if s_id in members
+                                               and ("PREVOTE", ep, h, cur_round, prop.value, s_id) in arrived)
+                                if t_start is not None and len(times) >= need:
+                                    measure(channel, times[need - 1] - t_start)
                         qc_pv = QuorumCert(roster.domain, ep, h, cur_round, "PREVOTE", prop.value, tuple(pv_map.values()))
                         try:
                             v_pc = signer.sign_precommit_and_lock(cur_round, prop, qc_pv)
@@ -2515,7 +2894,7 @@ def run_validator_node(cfg_path: str) -> int:
                             shortfall(f"h={h} r={cur_round} PREVOTE", exc)
                         except SignerRejection as exc:
                             metrics["last_reject"] = f"h={h} r={cur_round} PREVOTE: {exc}"
-                    elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(timeout_s, cur_round):
+                    elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(signer.timeout_duration_s, cur_round):
                         try:
                             v_pc = signer.sign_precommit_nil(cur_round, TimeoutEvidence(cur_round, "PREVOTE", now))
                         except WitnessShortfall as exc:
@@ -2530,7 +2909,7 @@ def run_validator_node(cfg_path: str) -> int:
                             signer.start_step_clock(h, cur_round, "PROPOSE")
 
                 elif step == "PRECOMMIT":
-                    if now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= 2.0 * round_timeout(timeout_s, cur_round):
+                    if now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= 2.0 * round_timeout(signer.timeout_duration_s, cur_round):
                         cur_round += 1
                         step = "PROPOSE"
                         signer.start_step_clock(h, cur_round, "PROPOSE")
@@ -2652,6 +3031,7 @@ class TestnetRig:
     def start_validator(
         self, vid: str, wit_eps: List[Dict[str, Any]], pinned_rosters: Dict[int, Roster],
         height_values: Dict[int, str], target_heights: int, byz: bool = False, timeout_s: float = 0.30,
+        extra_cfg: Optional[Dict[str, Any]] = None,
     ) -> subprocess.Popen:
         key, crt, _ = self.pki.validator_certs[vid]
         peers = {
@@ -2671,6 +3051,8 @@ class TestnetRig:
             "db_path": str(self.root / f"val_{vid}.db"),
             "status_path": str(self.root / f"status_{vid}.json"),
         }
+        if extra_cfg:
+            cfg.update(extra_cfg)                    # change 29: harness options (adaptive_timeout, net_delay, max_runtime_s)
         cfg_p = self.root / f"cfg_val_{vid}.json"
         cfg_p.write_text(json.dumps(cfg), encoding="utf-8")
         p = subprocess.Popen(
@@ -2908,7 +3290,7 @@ def main() -> int:
         "suite": "WOVEN_P5_MULTIHEIGHT_MTLS_TESTNET_LOOPBACK",
         "disposition": "RESEARCH_GO_PRODUCTION_NO_GO",
         "gates_status": {"P2": "OPEN", "P3": "OPEN", "P4": "OPEN", "P5": "OPEN", "P6_P7": "OPEN", "G2": "OPEN"},
-        "harness": {"usable_cpus": _usable_cpus(), "time_scale": TIME_SCALE},
+        "harness": {"usable_cpus": _usable_cpus(), "time_scale": TIME_SCALE, "ed25519_backend": ED25519_BACKEND},
         "results": results,
     }, indent=2, sort_keys=True) + "\n").encode("utf-8")
     out_path.write_bytes(raw)

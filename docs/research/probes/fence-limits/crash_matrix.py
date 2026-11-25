@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Deterministic crash-point matrix for change 25, on real witness daemons with real SIGKILL.
 
-usage: python3 -I crash_matrix.py <verification dir> <workdir> [filter-substring] [--jobs N]
+usage: python3 -I crash_matrix.py <verification dir> <workdir> [filter-substring] [--jobs N] [--registration]
+
+With --registration every signer is opened with bootstrap_registration (change 30): its key is
+registered on all four witnesses before life 1 signs anything.
 
 Every case is a fresh validator key. Life 1 runs a prelude and a target operation and is killed
 (SIGKILL, by itself, at an exact point). Life 2 reopens the same database (optionally with a
@@ -139,6 +142,7 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
             "module_dir": MODULE_DIR, "sid": sid, "db": str(db), "out": str(out), "wit_dbs": ctx["wit_dbs"], "eps": ctx["eps"],
             "dead": life.get("dead", []), "dead_port": ctx["dead_port"], "ca": ctx["ca"], "crt": str(crt), "key": str(key),
             "ops": life["ops"], "crash": life.get("crash"), "open_wait_s": life.get("open_wait_s", 6.0),
+            "registration": ctx["registration"],
         }))
         try:
             proc = subprocess.run([sys.executable, "-I", str(HERE / "crash_driver.py"), str(cfgp)], capture_output=True, text=True, timeout=120)
@@ -252,7 +256,8 @@ def main() -> int:
         return kr_cache[sid]
 
     ctx = {"root": root, "eps": eps, "wit_dbs": [str(root / f"{w}.db") for w in rig.wit_ids], "dead_port": m._free_port(),
-           "ca": str(rig.pki.ca_crt), "certs": rig.pki.validator_certs, "keys": keys}
+           "ca": str(rig.pki.ca_crt), "certs": rig.pki.validator_certs, "keys": keys,
+           "registration": "--registration" in sys.argv}
     results = []
     try:
         with cf.ThreadPoolExecutor(jobs) as ex:
