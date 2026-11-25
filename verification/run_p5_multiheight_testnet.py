@@ -396,6 +396,13 @@ Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance 
      registration-only state looks behind, like any restored backup. Databases from before this
      change are not registered and behave as before.
 
+ 32. The start-up replay of change 27 is sent only when two witnesses already hold the signer's
+     state (owner's decision of 2026-11-25; verify_continuity). Closes the registration race
+     above: it no longer starts a stale copy (registration_race_probe.after.out), and neither do
+     two restored witnesses with one that agrees with everything. Still open: two witnesses
+     restored to EXACTLY a stale copy's state, plus a liar or an honest witness that is behind
+     it. Crash matrix with registration: 826 stops, 0 anomalies, 0 waits.
+
  31. Ed25519 by the system's OpenSSL libcrypto (LibcryptoEd25519, through ctypes), so signing
      keys are used by OpenSSL's constant-time code. Signatures are deterministic, so the bytes
      are those of the pure-Python code, which stays as the reference and as a fallback
@@ -1588,7 +1595,17 @@ class PinnedMTLSWitnessClient:
         a witness stores it only if it is ahead of what the witness holds. It is sent to no
         other witness, and never to one that holds nothing for the key: that is what a
         witness that lost its database looks like, and such a witness cannot say that nothing
-        newer was backed."""
+        newer was backed.
+        Change 32 (owner's decision of 2026-11-25): the operation is sent only when at least
+        threshold - 1 witnesses (two of four) already hold the signer's state or its journalled
+        request. A stale copy then needs two witnesses at exactly its stale state before any
+        witness is brought up to it; witnesses put back to an older state they once held (a
+        restored backup, or a wiped one that a second copy's registration landed on) no longer
+        make up the difference. Until two hold it, the lagging witnesses are counted as
+        reachable only if the silent ones could still make two, so a start that can no longer
+        reach the threshold is still final. Earlier behaviour: one witness holding the state was
+        enough to bring two that were behind up to it, and with two wiped witnesses and a second
+        copy's late registration a stale copy started (registration_race_probe.py on 26a2cc2)."""
         state = (kid, h, seq, mr, lr, lv, digest)
         fits = [state] + ([(kid,) + tuple(pending)] if pending is not None else [])
         nothing = (kid, 0, 0, -1, -1, "Nil", "")
@@ -1607,7 +1624,10 @@ class PinnedMTLSWitnessClient:
         same = sum(map(holds, results))
         answers = sum(1 for r in results if r is not None and r.get("key_id") == kid)
         lagging = {i for i, r in enumerate(results) if behind(r)}
-        if same < self.threshold and digest and lagging:
+        held_back = 0                                   # change 32: lagging witnesses not sent the operation
+        if same < self.threshold and digest and lagging and same < self.threshold - 1:
+            held_back = len(lagging)
+        elif same < self.threshold and digest and lagging:
             def brought_up(replies: List[Optional[Dict[str, Any]]]) -> int:
                 return sum(1 for new in replies if new is not None and receipt_states(new) == state)
 
@@ -1621,10 +1641,12 @@ class PinnedMTLSWitnessClient:
         silent = len(self.endpoints) - answers
         if same >= self.threshold:
             return True
-        if same + silent < self.threshold:
+        # Change 32: witnesses held back could be brought up later, but only once two hold the state.
+        reachable = same + silent + (held_back if same + silent >= self.threshold - 1 else 0)
+        if reachable < self.threshold:
             return False
         raise WitnessShortfall(f"start-up check undecided: {same} of {answers} answers hold this state, "
-                               f"{silent} of {len(self.endpoints)} witnesses silent")
+                               f"{silent} of {len(self.endpoints)} witnesses silent, {held_back} behind and not yet sent")
 
 
 # =============================================================================

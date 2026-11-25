@@ -1,0 +1,6 @@
+before_advance: {'wit1': (0, 0), 'wit2': (0, 0), 'wit3': (0, 4), 'wit4': (0, 0)}
+fresh_copy: waits
+after_advance: {'wit1': (0, 0), 'wit2': (0, 0), 'wit3': (0, 4), 'wit4': (0, 0)}
+stale_copy_seq2: quarantined
+stale_min_new_signing_round: 0
+RESULT: limit not shown
