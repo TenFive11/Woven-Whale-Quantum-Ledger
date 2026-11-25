@@ -1,0 +1,7 @@
+59 cases; issuing certificates ...
+rig up in 2.3s
+  ... 50/59 done, 0 with anomalies, 18s
+ANOMALY first_nil_prevote/post_record_3wit/dead0 (s0057):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': []}
+
+SUMMARY: 59 cases, 1 with anomalies, 0 waited for a fourth witness, 25s
