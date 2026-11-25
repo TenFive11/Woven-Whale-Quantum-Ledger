@@ -150,6 +150,19 @@ empty for an active key; a failing test would come first").
     already signed in: the case an earlier review blocked for change 27. The test
     `test_a_failed_registration_writes_nothing_so_a_stale_copy_stays_refused` failed on
     `cf68550` and passes now.
+  - **Not closed: the window between the query and the write.** A second contract review, of
+    `e7810f1`, found it. The query-first check holds at query time only. Inside one exchange
+    (1.5 s) the key's history can move on and witnesses can lose their databases; the
+    registration write then puts back the state they held before, and they look behind. With
+    two wiped witnesses and a second live copy of the key in that window, a stale copy at seq 2
+    started while the real history was at seq 4
+    (`probes/fence-limits/registration_race_probe.py`, output `.e7810f1.out`). This is the
+    restored-backup limit reached by another way: two faulty witnesses plus an operator's
+    second copy.
+
+    It would close with a narrower change-27 replay: bring witnesses up only when at least two
+    already hold the exact state. That changes a behaviour an existing test checks, so it is
+    left to the owner.
   - No operation has seq 0. A witness that holds anything for the key refuses the request, and
     one that holds this registration answers it as a replay.
   - The node turns this on (`bootstrap_registration`, default true in the node configuration).
@@ -176,7 +189,8 @@ empty for an active key; a failing test would come first").
   `probes/fence-limits/crash_matrix.registration.out`.
 - **What it costs, and what it does not change.**
   - A new key cannot start while any witness is down. One faulty witness can keep new
-    validators from starting, but it cannot make them sign.
+    validators from starting, but it cannot make them sign. One lying witness can also make a
+    fresh key's refusal final (`RegistrationRefused`) where it used to be a wait.
   - A witness restored to the registration-only state now looks like one that is behind, so it
     joins the existing restored-backup limit (two restored witnesses and one that lies bring a
     signer that is behind to three).

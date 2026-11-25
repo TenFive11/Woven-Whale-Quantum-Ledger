@@ -349,7 +349,9 @@ below runs as before: the base timeout is the configured timeout_s and nothing c
      the base with probability at most eps; the moments are estimates from correlated samples,
      so this is a design target, not a guarantee. Until each channel has `warmup` samples the
      base stays at timeout_s. The signer owns a floor (timeout_floor_s) and set_timeout_base
-     never goes below it, so the node process cannot make the signer accept an early timeout;
+     never goes below it, so nothing through the signer's API makes it accept a timeout before
+     the floor (the floor itself comes from the node configuration, which could already set
+     timeout_s, and the two share a process here: an API boundary, not a process boundary);
      without the option the floor is timeout_s itself. Timeouts decide liveness only: no rule
      that decides what is signed reads the base except _verify_timeout, which reads it from the
      signer. The round backoff (change 2) applies on top of the adaptive base.
@@ -365,7 +367,8 @@ Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance 
      journalled nothing first registers its key on EVERY witness: an ADVANCE at (height 0,
      seq 0, rounds -1, lock Nil) under registration_digest(key), recorded in key_registration
      only once all four have returned a receipt for it (register_key). Until then the start-up
-     is undecided, as with too few answers. No operation has seq 0; a witness that holds
+     is undecided, as with too few answers, unless a witness holds a history for the key, which
+     is final (below). No operation has seq 0; a witness that holds
      anything for the key refuses it, and one that holds this registration answers it as a
      replay. So an honest witness of a registered key is never empty: one that never received a
      request holds the registration, an older state, and the start-up replay of change 27 brings
@@ -381,8 +384,15 @@ Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance 
      registration left the seq-0 watermark on witnesses that had lost their databases, the
      replay of change 27 then counted them as behind, and with two wiped witnesses a stale copy
      started (found in the contract review; the test that shows it failed on cf68550).
+     Not closed: the check holds at QUERY time only. Between the QUERY and the ADVANCE (one
+     exchange, 1.5 s) the key's history can move on and witnesses can lose their databases; the
+     ADVANCE then puts the registration back on them, the state they held before, and they look
+     behind. With two wiped witnesses and a second live copy of the key in that window a stale
+     copy started (docs/research/probes/fence-limits/registration_race_probe.py and its .out):
+     the restored-backup limit below, reached by another way.
      What it costs: a new key cannot start while any witness is down, so one faulty witness can
-     keep new validators from starting (not make them sign). A witness restored to the
+     keep new validators from starting (not make them sign), and one lying witness can make a
+     fresh key's refusal final (RegistrationRefused) where it used to be a wait. A witness restored to the
      registration-only state looks behind, like any restored backup. Databases from before this
      change are not registered and behave as before.
 
