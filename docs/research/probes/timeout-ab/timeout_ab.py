@@ -6,7 +6,9 @@ Each run starts 4 witness daemons and 8 validator processes (4 Warp + 4 Weft, pr
 validator has committed `--heights` heights. The two arms differ only in the validators'
 "adaptive_timeout" option:
   FIXED     base timeout timeout_s = 0.30 s, as in the campaigns;
-  ADAPTIVE  starts at 0.30 s, then per-axis Cantelli bound (eps 0.05), floor 0.05 s, ceiling 5 s.
+  ADAPTIVE  starts at 0.30 s, then per-axis Cantelli bound (eps 0.05, k = 7.68), floor 0.05 s, ceiling 5 s.
+  ADAPTIVE_K4  the same with k = 4 (Jacobson's constant; eps = 3/17), added with change 33
+            (2026-11-25, open item O11); --arms selects arms (default FIXED,ADAPTIVE).
 Scenarios inject one-way delays on validator-to-validator messages (harness option "net_delay",
 applied by the receiver; witness exchanges are not delayed) or leave proposers dead.
 Arms alternate inside every trial (A B, then B A) so drift in the machine's load hits both.
@@ -38,13 +40,14 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "verification"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "verification"))   # <repo>/verification
 import run_p5_multiheight_testnet as m  # noqa: E402
 
 VIDS = ("w1", "w2", "w3", "w4", "e1", "e2", "e3", "e4")
 ROSTER = m.Roster("woven.p5", 1, ("w1", "w2", "w3", "w4"), ("e1", "e2", "e3", "e4"))
 BASE_TIMEOUT_S = 0.30
 ADAPTIVE = {"floor_s": 0.05, "ceiling_s": 5.0, "eps": 0.05, "alpha": 0.125, "warmup": 4}
+ARM_CFG = {"FIXED": None, "ADAPTIVE": ADAPTIVE, "ADAPTIVE_K4": dict(ADAPTIVE, eps=3.0 / 17.0)}
 
 SCENARIOS: Dict[str, Dict[str, Any]] = {
     "LAN": {"net_delay": None, "dead": ()},
@@ -84,9 +87,10 @@ def one_run(root: Path, scenario: str, arm: str, heights: int, deadline_s: float
     extra: Dict[str, Any] = {"max_runtime_s": (deadline_s + 10.0) * m.TIME_SCALE}
     if spec["net_delay"] is not None:
         extra["net_delay"] = dict(spec["net_delay"], seed=hashlib.sha256(str(root).encode()).hexdigest()[:8])
-    if arm == "ADAPTIVE":
-        extra["adaptive_timeout"] = dict(ADAPTIVE, floor_s=ADAPTIVE["floor_s"] * m.TIME_SCALE,
-                                         ceiling_s=ADAPTIVE["ceiling_s"] * m.TIME_SCALE)
+    if ARM_CFG[arm] is not None:
+        a_cfg = ARM_CFG[arm]
+        extra["adaptive_timeout"] = dict(a_cfg, floor_s=a_cfg["floor_s"] * m.TIME_SCALE,
+                                         ceiling_s=a_cfg["ceiling_s"] * m.TIME_SCALE)
     rig = m.TestnetRig(root, VIDS)
     try:
         wit_eps = rig.start_witnesses()
@@ -132,12 +136,12 @@ def one_run(root: Path, scenario: str, arm: str, heights: int, deadline_s: float
     }
 
 
-def summarise(runs: List[Dict[str, Any]]) -> Dict[str, Any]:
+def summarise(runs: List[Dict[str, Any]], arm_names: Tuple[str, ...] = ("FIXED", "ADAPTIVE")) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     for sc in dict.fromkeys(r["scenario"] for r in runs):
         arms: Dict[str, Any] = {}
         per_run: Dict[str, List[float]] = {}
-        for arm in ("FIXED", "ADAPTIVE"):
+        for arm in arm_names:
             rs = [r for r in runs if r["scenario"] == sc and r["arm"] == arm]
             meds = [r["median_latency_ms_h1_on"] for r in rs if r["finished"] and r["median_latency_ms_h1_on"] is not None]
             per_run[arm] = meds
@@ -151,11 +155,14 @@ def summarise(runs: List[Dict[str, Any]]) -> Dict[str, Any]:
                 "heights_needing_a_later_round_per_run": [r["heights_needing_a_later_round"] for r in rs],
             }
         entry: Dict[str, Any] = {"arms": arms}
-        if per_run["FIXED"] and per_run["ADAPTIVE"]:
-            u, p = mann_whitney_exact(per_run["ADAPTIVE"], per_run["FIXED"])
-            f, a = arms["FIXED"]["median_of_run_medians_ms"], arms["ADAPTIVE"]["median_of_run_medians_ms"]
-            entry["adaptive_vs_fixed"] = {"median_change_pct": round(100.0 * (a - f) / f, 1) if f else None,
-                                          "mann_whitney_u": u, "p_two_sided_exact": round(p, 4)}
+        for arm in arm_names:
+            if arm == "FIXED" or not (per_run.get("FIXED") and per_run.get(arm)):
+                continue
+            u, p = mann_whitney_exact(per_run[arm], per_run["FIXED"])
+            f, a = arms["FIXED"]["median_of_run_medians_ms"], arms[arm]["median_of_run_medians_ms"]
+            key = "adaptive_vs_fixed" if arm == "ADAPTIVE" else f"{arm.lower()}_vs_fixed"
+            entry[key] = {"median_change_pct": round(100.0 * (a - f) / f, 1) if f else None,
+                          "mann_whitney_u": u, "p_two_sided_exact": round(p, 4)}
         out[sc] = entry
     return out
 
@@ -167,17 +174,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--deadline-s", type=float, default=90.0)
     ap.add_argument("--scenarios", default=",".join(SCENARIOS))
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--arms", default="FIXED,ADAPTIVE")
     args = ap.parse_args(argv)
     scenarios = [s for s in args.scenarios.split(",") if s]
     unknown = [s for s in scenarios if s not in SCENARIOS]
     if unknown:
         ap.error(f"unknown scenarios: {unknown}")
+    arm_names = tuple(a for a in args.arms.split(",") if a)
+    if "FIXED" not in arm_names or any(a not in ARM_CFG for a in arm_names):
+        ap.error(f"--arms must include FIXED and name only {sorted(ARM_CFG)}")
     args.out.mkdir(parents=True, exist_ok=True)
     runs: List[Dict[str, Any]] = []
     with tempfile.TemporaryDirectory() as tmp:
         for trial in range(args.trials):
             for sc in scenarios:
-                order = ("FIXED", "ADAPTIVE") if trial % 2 == 0 else ("ADAPTIVE", "FIXED")
+                order = arm_names if trial % 2 == 0 else tuple(reversed(arm_names))
                 for arm in order:
                     r = one_run(Path(tmp) / f"t{trial}_{sc}_{arm}", sc, arm, args.heights, args.deadline_s)
                     r["trial"] = trial
@@ -191,9 +202,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     result = {
         "suite": "WOVEN_P5_TIMEOUT_AB_LOOPBACK",
         "harness": {"usable_cpus": m._usable_cpus(), "time_scale": m.TIME_SCALE, "trials": args.trials,
-                    "heights": args.heights, "base_timeout_s": BASE_TIMEOUT_S, "adaptive": ADAPTIVE,
+                    "heights": args.heights, "base_timeout_s": BASE_TIMEOUT_S, "adaptive": ADAPTIVE, "arms": {a: ARM_CFG[a] for a in arm_names},
                     "scenarios": {s: SCENARIOS[s] for s in scenarios}},
-        "summary": summarise(runs),
+        "summary": summarise(runs, arm_names),
         "all_conflicting_commits": sum(r["conflicting_commits"] for r in runs),
         "all_finished": all(r["finished"] for r in runs),
     }

@@ -210,6 +210,16 @@ class MannWhitneyTest(unittest.TestCase):
         self.assertEqual(u, 0.0)
         self.assertAlmostEqual(p, 2 / 252)                                           # the smallest p at 5 + 5
 
+    def test_the_harness_runs_as_a_script_on_its_own(self) -> None:
+        # Found 2026-11-25: after the harness moved to docs/research/probes/timeout-ab/ it looked for
+        # the testnet module one directory too high and failed at import when run as a script; the
+        # test above imports it with verification/ already on sys.path, so it did not notice.
+        import subprocess
+        path = Path(__file__).resolve().parents[1] / "docs" / "research" / "probes" / "timeout-ab" / "timeout_ab.py"
+        r = subprocess.run([sys.executable, "-I", str(path), "--help"], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr[-400:])
+        self.assertIn("--arms", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
