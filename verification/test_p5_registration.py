@@ -208,6 +208,43 @@ class RegistrationSafetyTest(LiveWitnesses):
         stale = self.open(db="stale.db")
         self.assertEqual(self.starts(stale), "quarantined", "a copy two operations behind must not start")
 
+    def test_a_registration_that_lands_after_two_witnesses_are_wiped_lets_no_stale_copy_start(self) -> None:
+        # The race the second contract review found on e7810f1 (registration_race_probe.py): a second
+        # copy's registration passes its query, and before its ADVANCE lands the key signs on, a copy
+        # is taken at seq 2, the key reaches seq 4 and wit1 and wit2 lose their databases. The
+        # ADVANCE puts the registration back on them, so they look behind. Change 32: the start-up
+        # replay brings witnesses up only when two already hold the exact state; here none does.
+        s = self.open()
+        self.close(s)
+        orig = self.client._rpc_all
+        armed = {"on": True}
+
+        def hooked(payload, enough=None, only=None):
+            if armed["on"] and payload.get("op") == "ADVANCE" and payload.get("seq") == 0:
+                armed["on"] = False
+                self.stop("wit4")
+                s1 = self.open()
+                self.nil_round(s1, 0)
+                self.close(s1)
+                shutil.copy(self.root / "w1.db", self.root / "stale.db")
+                s1 = self.open()
+                self.nil_round(s1, 1)
+                self.close(s1)
+                self.start("wit4")
+                self.wipe("wit1")
+                self.wipe("wit2")
+            return orig(payload, enough=enough, only=only)
+
+        self.client._rpc_all = hooked
+        fresh = self.open(db="fresh.db")
+        self.close(fresh)
+        self.client._rpc_all = orig
+        g = m.registration_digest("w1")
+        self.assertEqual(self.held("wit1")[5], g, "the race happened: the registration landed on a wiped witness")
+        stale = self.open(db="stale.db")
+        self.assertEqual(self.starts(stale), "quarantined", "a copy two operations behind must not start")
+        self.assertEqual(self.held("wit1")[:2], (0, 0), "and nothing was replayed to the witnesses it put back")
+
     def test_a_copy_taken_at_registration_is_refused_after_the_key_signed(self) -> None:
         s = self.open()
         self.close(s)

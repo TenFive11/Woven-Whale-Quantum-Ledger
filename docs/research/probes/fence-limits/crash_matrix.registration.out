@@ -1,20 +1,20 @@
 826 cases; issuing certificates ...
-rig up in 37.9s
-  ... 50/826 done, 0 with anomalies, 49s
-  ... 100/826 done, 0 with anomalies, 59s
-  ... 150/826 done, 0 with anomalies, 70s
-  ... 200/826 done, 0 with anomalies, 81s
-  ... 250/826 done, 0 with anomalies, 92s
-  ... 300/826 done, 0 with anomalies, 104s
-  ... 350/826 done, 0 with anomalies, 115s
-  ... 400/826 done, 0 with anomalies, 125s
-  ... 450/826 done, 0 with anomalies, 136s
-  ... 500/826 done, 0 with anomalies, 148s
-  ... 550/826 done, 0 with anomalies, 159s
-  ... 600/826 done, 0 with anomalies, 170s
-  ... 650/826 done, 0 with anomalies, 181s
-  ... 700/826 done, 0 with anomalies, 192s
-  ... 750/826 done, 0 with anomalies, 203s
-  ... 800/826 done, 0 with anomalies, 214s
+rig up in 35.9s
+  ... 50/826 done, 0 with anomalies, 46s
+  ... 100/826 done, 0 with anomalies, 56s
+  ... 150/826 done, 0 with anomalies, 67s
+  ... 200/826 done, 0 with anomalies, 77s
+  ... 250/826 done, 0 with anomalies, 87s
+  ... 300/826 done, 0 with anomalies, 98s
+  ... 350/826 done, 0 with anomalies, 109s
+  ... 400/826 done, 0 with anomalies, 119s
+  ... 450/826 done, 0 with anomalies, 131s
+  ... 500/826 done, 0 with anomalies, 142s
+  ... 550/826 done, 0 with anomalies, 152s
+  ... 600/826 done, 0 with anomalies, 162s
+  ... 650/826 done, 0 with anomalies, 172s
+  ... 700/826 done, 0 with anomalies, 183s
+  ... 750/826 done, 0 with anomalies, 193s
+  ... 800/826 done, 0 with anomalies, 204s
 
-SUMMARY: 826 cases, 0 with anomalies, 0 waited for a fourth witness, 220s
+SUMMARY: 826 cases, 0 with anomalies, 0 waited for a fourth witness, 209s

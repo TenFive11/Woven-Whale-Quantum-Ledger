@@ -83,5 +83,10 @@
     "title": "Independent merge review of commit b30f8f2 (WOVEN_B30F8F2_MERGE_REVIEW_2026-11-24.md), supplied on 2026-11-24 and kept outside the repository",
     "url": "docs/research/probes/fence-limits/README.md",
     "kind": "post"
+  },
+  "post:uploads-2026-11-25-cpc": {
+    "title": "Three PDFs supplied on 2026-11-25: 'CPC-Consensus Integration Architecture' report, its Python source printed to PDF (MedicalChainCore v4.0, Contextual Proof-of-Condition), and 'Holographic Micro-Token Networks' ('Dark flow proofs'); kept outside the repository",
+    "url": "docs/research/cpc-uploads-2026-11-25-assessment.md",
+    "kind": "post"
   }
 }
