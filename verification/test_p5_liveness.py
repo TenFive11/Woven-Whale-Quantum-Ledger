@@ -1644,6 +1644,8 @@ class StartupContinuityTest(unittest.TestCase):
         # operation; witness 1 is honest and still at that operation; witnesses 2 and 3 lost
         # their databases; witness 0 holds the newer state. On b619ca4 the two emptied witnesses
         # took the replay and the copy started with three. Now one holds its state: refused.
+        # (This check runs on the model witnesses' copy of the rule. The client's own rule at a
+        # first operation is held by test_the_client_never_writes_to_a_witness_that_holds_nothing.)
         first = self.make()
         self.sign_rounds(first, 0)
         stale = Path(self._tmp.name) / "stale.db"
