@@ -408,6 +408,21 @@ Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance 
      are those of the pure-Python code, which stays as the reference and as a fallback
      (WOVEN_ED25519_BACKEND=python|openssl; unset: libcrypto when it loads and reproduces RFC 8032
      test 1). verification/test_ed25519_libcrypto.py checks both against each other.
+
+ 33. Persistent peer connections (open item O11; PeerTransport, read_peer_lines). One pinned TLS
+     connection per peer carries every message; the pin is checked when it opens. Before, each
+     message to each peer had its own connection and TLS handshake. C1 commit latency p50 607 to
+     673 ms before and 325 to 392 ms after, three alternated runs each
+     (docs/research/probes/peer-transport/). verification/test_p5_peer_transport.py.
+
+ 34. Two live copies that split the witnesses halt (open item O6). A request that two distinct
+     witnesses refuse as conflicting_equal_sequence_advance raises DuplicateSignerDetected: the
+     signer is quarantined and signs nothing more, and the node stops with exit code 4, the
+     status flag duplicate_signer_halted and "DUPLICATE_SIGNER_HALT" on stdout. One refusal is
+     not enough. Before, both copies repeated their requests for ever and signed nothing,
+     silently. The refusals are the witnesses' answers over their pinned connections; only the
+     error code of each witness's last answer to the exact request (key, height, seq, digest) is
+     kept. verification/test_p5_duplicate_signer.py (real witnesses and a real node process).
 """
 
 from __future__ import annotations
@@ -805,6 +820,14 @@ class SignerRejection(RuntimeError):
 class WitnessShortfall(SignerRejection):
     """Change 16: fewer witnesses than the threshold attested. Nothing was signed, and the same
     request may be made again; the node loop retries instead of exiting or halting."""
+
+
+class DuplicateSignerDetected(WitnessShortfall):
+    """Change 34 (O6): two distinct witnesses refused this signer's pending request because each
+    holds another operation under the same sequence number. Only another live copy of the key
+    can have put it there, so the signer halts: it is quarantined and signs nothing more. It is
+    a WitnessShortfall so that every caller that already handles a request the witnesses did not
+    back handles this one too; the node then sees duplicate_detected and stops."""
 
 
 class RegistrationRefused(SignerRejection):
@@ -1357,6 +1380,26 @@ class WitnessEndpoint:
     tls_cert_sha256: str
 
 
+def advance_request_key(payload: Dict[str, Any]) -> Tuple[Any, ...]:
+    """Change 34. What identifies one ADVANCE request: key, height, sequence number, digest."""
+    return (payload.get("key_id"), payload.get("height"), payload.get("seq"), payload.get("op_digest"))
+
+
+def parse_witness_refusal(raw: bytes) -> Optional[str]:
+    """Change 34. The error code of a witness's refusal ({"ok": false, "error": "<code>"}), or None
+    for anything else. Only codes of lower-case letters and underscores, at most 64 long."""
+    try:
+        resp = json.loads(raw.decode("utf-8"))
+    except Exception:
+        return None
+    if not isinstance(resp, dict) or resp.get("ok") is not False:
+        return None
+    err = resp.get("error")
+    if not isinstance(err, str) or not 0 < len(err) <= 64 or any(c not in "abcdefghijklmnopqrstuvwxyz_" for c in err):
+        return None
+    return err
+
+
 def parse_witness_reply(raw: bytes, ep: WitnessEndpoint, verify_sig: bool) -> Optional[Dict[str, Any]]:
     """Change 23. The receipt in a witness's reply, or None. Whatever the bytes are and whatever
     reading them raises (a list, null, a number where the signature belongs, nesting too deep
@@ -1475,7 +1518,27 @@ class PinnedMTLSWitnessClient:
 
     def rpc_one(self, ep: WitnessEndpoint, payload: Dict[str, Any], verify_sig: bool = True) -> Optional[Dict[str, Any]]:
         raw = self._exchange(ep, payload)
-        return None if raw is None else parse_witness_reply(raw, ep, verify_sig)
+        reply = None if raw is None else parse_witness_reply(raw, ep, verify_sig)
+        if raw is not None and payload.get("op") == "ADVANCE":
+            # Change 34 (O6): remember what this witness last said about this exact request. The
+            # answer came over the connection pinned to this witness's certificate.
+            refusals, lock = self.__dict__.setdefault("_refusals", {}), self.__dict__.setdefault("_refusal_lock", threading.Lock())
+            key = advance_request_key(payload)
+            with lock:
+                if reply is not None:
+                    refusals.pop(ep.witness_id, None)
+                else:
+                    err = parse_witness_refusal(raw)
+                    if err is not None:
+                        refusals[ep.witness_id] = (key, err)
+        return reply
+
+    def refused_by(self, payload: Dict[str, Any], error: str) -> List[str]:
+        """Change 34. The witnesses whose last answer to this exact ADVANCE request was `error`."""
+        key = advance_request_key(payload)
+        refusals, lock = self.__dict__.setdefault("_refusals", {}), self.__dict__.setdefault("_refusal_lock", threading.Lock())
+        with lock:
+            return sorted(w for w, (k, e) in refusals.items() if k == key and e == error)
 
     def _rpc_all(
         self, payload: Dict[str, Any], enough: Optional[Callable[[List[Optional[Dict[str, Any]]]], bool]] = None,
@@ -1534,10 +1597,20 @@ class PinnedMTLSWitnessClient:
         def backed(results: List[Optional[Dict[str, Any]]]) -> bool:
             return sum(1 for r in results if r is not None and receipt_states(r) == want) >= self.threshold
 
-        results = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": h, "seq": seq,
-                                 "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest}, enough=backed)
+        payload = {"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": h, "seq": seq,
+                   "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest}
+        results = self._rpc_all(payload, enough=backed)
         if not backed(results):
             ok = sum(1 for r in results if r is not None and receipt_states(r) == want)
+            # Change 34 (O6): two distinct witnesses hold another operation under this sequence
+            # number. One witness saying so is not enough: one faulty witness must not stop a
+            # validator. Two cannot both be wrong within the fault model, and only another live
+            # copy of this key asks for another operation at the same number.
+            conflicting = self.refused_by(payload, "conflicting_equal_sequence_advance")
+            if len(conflicting) >= 2:
+                raise DuplicateSignerDetected(
+                    f"another live copy of {kid} holds seq {seq} at height {h} on witnesses {', '.join(conflicting)}; "
+                    f"this copy halts and signs nothing more (remove one copy)")
             raise WitnessShortfall(f"mTLS witness quorum failed: {ok} < {self.threshold}")
 
     def register_key(self, kid: str, digest: str) -> None:
@@ -1804,6 +1877,7 @@ class MultiHeightDurableSigner:
         self._latest_round_started: Tuple[int, int] = (-1, -1)      # (height, round) of the newest step clock
         self._pending: Optional[PendingAttempt] = None              # change 17: the request the witnesses have yet to back
         self.resumed_request: bool = False                           # change 25: start-up found a journalled request
+        self.duplicate_detected: bool = False                        # change 34: another live copy split the witnesses
         self.committed_chain: Dict[int, Tuple[int, int, str, QuorumCert]] = {}
         self.attest_ms: List[float] = []
         self._startup_reconstruct()
@@ -2405,8 +2479,17 @@ class MultiHeightDurableSigner:
         request is pending is its last recorded operation, again, to a witness that is behind
         at start-up: change 27. That operation is older than the pending request.)"""
         self._pending = attempt
-        self.fence.attest_advance(self.validator_id, attempt.height, attempt.seq,
-                                  attempt.max_round, attempt.lock_round, attempt.lock_val, attempt.op_digest)
+        if self.duplicate_detected:
+            raise DuplicateSignerDetected("halted: another live copy of this key was detected (change 34)")
+        try:
+            self.fence.attest_advance(self.validator_id, attempt.height, attempt.seq,
+                                      attempt.max_round, attempt.lock_round, attempt.lock_val, attempt.op_digest)
+        except DuplicateSignerDetected:
+            # Change 34 (O6): halt. The request stays journalled, so a restarted process asks the
+            # same thing, is refused the same way and halts again until one copy is removed.
+            self.duplicate_detected = True
+            self._quarantine()
+            raise
 
     def _record(self, attempt: PendingAttempt) -> Tuple[str, Any, Optional[QuorumCert]]:
         """The witnesses backed the request: sign and record what it was for. Only when that has
@@ -2800,9 +2883,19 @@ def run_validator_node(cfg_path: str) -> int:
 
     signal.signal(signal.SIGTERM, lambda *_: stop_evt.set())
     deadline = time.monotonic() + float(cfg.get("max_runtime_s", 25.0))
+    exit_code = 0
 
     try:
         while not stop_evt.is_set() and time.monotonic() < deadline:
+            if signer.duplicate_detected:
+                # Change 34 (O6): another live copy of this key split the witnesses. Stop, and say
+                # so: an operator has to remove one copy. Nothing more is signed by this process.
+                metrics["duplicate_signer_halted"] = True
+                write_status()
+                sys.stdout.write(f"DUPLICATE_SIGNER_HALT {signer.height}\n")
+                sys.stdout.flush()
+                exit_code = 4
+                break
             now = time.monotonic()
             h, ep, roster = signer.height, signer.epoch, signer.roster
             is_member = vid in roster.all_validators
@@ -3090,7 +3183,7 @@ def run_validator_node(cfg_path: str) -> int:
         srv.shutdown()
         srv.server_close()
         signer.close()
-    return 0
+    return exit_code
 
 
 # =============================================================================
