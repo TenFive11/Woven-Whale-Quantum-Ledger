@@ -63,5 +63,25 @@
     "title": "Reviewer's staged P0 archive (zip, SHA-256 0a063132...0aad2bf0), its README and p6_audit_manifest_3.json, supplied on 2026-11-24",
     "url": "docs/research/p0-staged-archive-assessment.md",
     "kind": "post"
+  },
+  "repo:probe-fence-limits": {
+    "title": "This repo's probes of the three witness-fence limits named in the merge review of b30f8f2, with output before and after P5 changes 24 to 26: docs/research/probes/fence-limits (2026-11-24)",
+    "url": "docs/research/probes/fence-limits/README.md",
+    "kind": "repo"
+  },
+  "repo:assessment-missing-sources": {
+    "title": "This repo's check of the second upload batch of 2026-11-24 against the list of missing artifacts: docs/research/uploads-2026-11-24-missing-sources.md (2026-11-25)",
+    "url": "docs/research/uploads-2026-11-24-missing-sources.md",
+    "kind": "repo"
+  },
+  "post:uploads-2026-11-24-second-batch": {
+    "title": "Sixteen files supplied on 2026-11-24 with the question 'Missing sources here?': two P3/P4 audit archives of 2026-11-14, a SIGKILL/mTLS result file, three reports (v0.5.2, v6, v5.4), the repaired suite and its results, and manuscript files; kept outside the repository",
+    "url": "docs/research/uploads-2026-11-24-missing-sources.md",
+    "kind": "post"
+  },
+  "post:merge-review-b30f8f2-2026-11-24": {
+    "title": "Independent merge review of commit b30f8f2 (WOVEN_B30F8F2_MERGE_REVIEW_2026-11-24.md), supplied on 2026-11-24 and kept outside the repository",
+    "url": "docs/research/probes/fence-limits/README.md",
+    "kind": "post"
   }
 }

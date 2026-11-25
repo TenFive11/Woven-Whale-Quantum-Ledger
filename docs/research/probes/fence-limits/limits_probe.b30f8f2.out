@@ -1,0 +1,5 @@
+1. TWO COPIES: key w1 released PREVOTE 'V' (original) and PREVOTE 'Nil' (copy, attempt 1) for height 0 round 1; both signatures verify: True
+2a. RESTART, two witnesses hold the unbacked request: quarantined=True; witnesses [(0, 1, 0, -1, 'Nil'), (0, 1, 0, -1, 'Nil'), (0, 2, 1, -1, 'Nil'), (0, 2, 1, -1, 'Nil')]
+2b. RESTART, one witness holds the unbacked request, another is down: quarantined=False; no vote in 60 attempts with three witnesses answering; witnesses [(0, 1, 0, -1, 'Nil'), (0, 2, 2, -1, 'Nil'), (0, 2, 2, -1, 'Nil'), (0, 2, 1, -1, 'Nil')]
+3. ONE SLOW WITNESS: three witnesses answered at once, the request still took 1.01 s
+RESULT: limits shown: [1, 2, 2, 3]

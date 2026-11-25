@@ -15,7 +15,10 @@ The controls, each a negative control on live processes or live signer instances
   F1    A witness refuses an ADVANCE whose (height, seq) equals its watermark when the
         max round, the lock round or the lock value differs, and accepts an identical replay.
         (P4 defect D2.) On P5 also: the sequence number never goes down, whatever the height
-        (change 20), so a signer that is behind cannot get in through a height advance.
+        (change 20), so a signer that is behind cannot get in through a height advance; and a
+        request names its vote or height advance by digest (change 24), so the same fields
+        for another operation are refused too, and two live copies of one signer at the same
+        state cannot both be given different votes.
   F2    A signer decides a timeout on its own monotonic clock. Evidence that claims a time
         far in the future is refused; after the real timeout has passed, it is accepted.
         (P4 defect D1.)
@@ -28,8 +31,9 @@ What is covered:
                                            test_p4_defects.py, loaded and run from here, and
                                            F1 on all four witnesses for each field below.
   P5     run_p5_multiheight_testnet.py     F1, F2 and TLS 1.3 (changes 17 to 19 in its header),
-                                           and that a witness refuses a lower sequence number
-                                           whatever the height (change 20).
+                                           that a witness refuses a lower sequence number
+                                           whatever the height (change 20), and the operation
+                                           digest and witness protocol 2 (change 24).
 
 What is not:
   gate, repaired   run_p3_p4_gate_suite.py and run_p3_p4_repaired_suite.py are the supplied
@@ -49,6 +53,7 @@ being listed here, so a new signer or witness cannot arrive without its controls
 from __future__ import annotations
 
 import json
+import shutil
 import socket
 import ssl
 import sys
@@ -104,8 +109,14 @@ def witness_rpc(rig: "p5.TestnetRig", witness_id: str, vid: str, payload: Dict[s
     return json.loads(buf.decode("utf-8"))
 
 
-def advance(vid: str, h: int, seq: int, mr: int, lr: int, lv: str) -> Dict[str, Any]:
-    return {"op": "ADVANCE", "key_id": vid, "height": h, "seq": seq, "max_round": mr, "lock_round": lr, "lock_val": lv}
+D, D2 = "d" * 64, "e" * 64      # stand-ins for two operation digests (P5 change 24)
+
+
+def advance(vid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str = D) -> Dict[str, Any]:
+    """An ADVANCE request in witness protocol 2 (the number is spelt out so that this file also
+    runs against a testnet from before change 24, where these controls must fail)."""
+    return {"op": "ADVANCE", "v": 2, "key_id": vid, "height": h, "seq": seq, "max_round": mr, "lock_round": lr,
+            "lock_val": lv, "op_digest": digest}
 
 
 def handshake(port: int, ctx: ssl.SSLContext) -> str:
@@ -136,15 +147,16 @@ class P5WitnessEqualSequence(P5Case):
             self.assertTrue(first.get("ok"), (wit, first))
             for name, payload in (("max_round", advance("w1", 1, 7, 3, 1, "A")),
                                   ("lock_round", advance("w1", 1, 7, 2, 2, "A")),
-                                  ("lock_val", advance("w1", 1, 7, 2, 1, "B"))):
+                                  ("lock_val", advance("w1", 1, 7, 2, 1, "B")),
+                                  ("operation digest", advance("w1", 1, 7, 2, 1, "A", D2))):       # change 24
                 answer = witness_rpc(self.rig, wit, "w1", payload)
                 self.assertEqual((answer.get("ok"), answer.get("error")), (False, "conflicting_equal_sequence_advance"),
                                  f"{wit}: an equal (height, seq) with another {name} must be refused: {answer}")
             replay = witness_rpc(self.rig, wit, "w1", advance("w1", 1, 7, 2, 1, "A"))
             self.assertTrue(replay.get("ok"), f"{wit}: an identical replay is idempotent: {replay}")
             held = witness_rpc(self.rig, wit, "w1", {"op": "QUERY", "key_id": "w1"})
-            self.assertEqual((held["height"], held["max_seq"], held["max_round"], held["lock_round"], held["lock_val"]),
-                             (1, 7, 2, 1, "A"), f"{wit}: the watermark must be the first request's")
+            self.assertEqual((held["height"], held["max_seq"], held["max_round"], held["lock_round"], held["lock_val"],
+                              held.get("op_digest")), (1, 7, 2, 1, "A", D), f"{wit}: the watermark must be the first request's")
             later = witness_rpc(self.rig, wit, "w1", advance("w1", 1, 8, 3, 1, "A"))
             self.assertTrue(later.get("ok"), f"{wit}: the next sequence number still advances: {later}")
 
@@ -162,6 +174,68 @@ class P5WitnessEqualSequence(P5Case):
             self.assertEqual((held["height"], held["max_seq"]), (0, 9), f"{wit}: a refused request must not move the watermark")
             honest = witness_rpc(self.rig, wit, "w3", advance("w3", 1, 9, -1, -1, "Nil"))
             self.assertTrue(honest.get("ok"), f"{wit}: the advance that keeps the number is accepted: {honest}")
+
+
+    def test_a_request_without_the_protocol_version_or_a_digest_is_refused(self) -> None:
+        # Change 24. A request as signers sent them before, or one that names no operation, moves no watermark.
+        for wit in self.rig.wit_ids:
+            old = advance("w4", 0, 1, 0, -1, "Nil")
+            del old["v"], old["op_digest"]
+            for name, payload, error in (("no protocol version or digest", old, "unsupported_protocol"),
+                                         ("another protocol version", {**advance("w4", 0, 1, 0, -1, "Nil"), "v": 1}, "unsupported_protocol"),
+                                         ("no digest", {k: v for k, v in advance("w4", 0, 1, 0, -1, "Nil").items() if k != "op_digest"}, "bad_request"),
+                                         ("a digest that is not one", advance("w4", 0, 1, 0, -1, "Nil", "D" * 64), "bad_request")):
+                answer = witness_rpc(self.rig, wit, "w4", payload)
+                self.assertEqual((answer.get("ok"), answer.get("error")), (False, error), f"{wit}: {name}: {answer}")
+            held = witness_rpc(self.rig, wit, "w4", {"op": "QUERY", "key_id": "w4"})
+            self.assertEqual((held["height"], held["max_seq"], held.get("op_digest")), (0, 0, ""), f"{wit}: nothing was recorded")
+
+
+class P5SignerCopies(P5Case):
+    """Change 24 on live processes: two signers for one key, on copies of one database, each with
+    its own pinned mTLS client to the four witness daemons."""
+
+    def open(self, db: Path) -> "p5.MultiHeightDurableSigner":
+        key, crt, _pin = self.rig.pki.validator_certs["w1"]
+        fence = p5.PinnedMTLSWitnessClient(tuple(p5.WitnessEndpoint(**e) for e in self.endpoints),
+                                           self.rig.pki.ca_crt, crt, key, production_mode=False)
+        signer = p5.MultiHeightDurableSigner("w1", 1, {1: ROSTER}, p5.Ed25519Keyring(VIDS), db, fence, timeout_duration_s=0.25)
+        self.addCleanup(signer.close)
+        self.assertFalse(signer.quarantined)
+        return signer
+
+    def nil_prevote(self, signer: "p5.MultiHeightDurableSigner", round_num: int) -> "p5.SignedVote":
+        signer.start_step_clock(0, round_num, "PROPOSE")
+        time.sleep(p5.round_timeout(0.25, round_num) + 0.02)
+        return signer.sign_prevote_nil(round_num, p5.TimeoutEvidence(round_num, "PROPOSE", 0.0))
+
+    def test_two_live_copies_cannot_be_given_different_prevotes(self) -> None:
+        keys = p5.Ed25519Keyring(VIDS)
+        original = self.open(self.root / "w1.db")
+        self.nil_prevote(original, 0)
+        shutil.copyfile(self.root / "w1.db", self.root / "w1_copy.db")
+        copy = self.open(self.root / "w1_copy.db")
+        who = ROSTER.scheduled_proposer(0, 1)
+        unsigned = p5.SignedProposal(ROSTER.domain, 1, 0, 1, "V", -1, None, who, "")
+        proposal = p5.SignedProposal(ROSTER.domain, 1, 0, 1, "V", -1, None, who, keys.sign_hex(who, unsigned.body_bytes()))
+        original.start_step_clock(0, 1, "PROPOSE")
+        own = original.sign_prevote_value(1, proposal)
+        self.assertEqual((own.round_num, own.kind, own.value), (1, "PREVOTE", "V"))
+        released: List[Any] = []
+        try:
+            released.append(self.nil_prevote(copy, 1))
+        except p5.WitnessShortfall:
+            for _ in range(5):
+                try:
+                    released.append(copy.settle_pending())
+                except p5.WitnessShortfall:
+                    pass
+        self.assertEqual(released, [], "two live copies of one signer released different prevotes for one round")
+        self.assertIsNone(copy._lookup_slot(1, "PREVOTE"))
+        for wit in self.rig.wit_ids:
+            held = witness_rpc(self.rig, wit, "w1", {"op": "QUERY", "key_id": "w1"})
+            self.assertEqual((held["max_seq"], held.get("op_digest")), (2, p5.vote_digest(own.body_bytes())),
+                             f"{wit}: the watermark must name the original's vote")
 
 
 class P5SignerOwnedClock(P5Case):
@@ -268,7 +342,7 @@ class Scope(unittest.TestCase):
         self.assertEqual(present, listed, "a suite was added or removed: give it controls here, or list why it has none")
 
 
-P5_CASES = (P5WitnessEqualSequence, P5SignerOwnedClock, P5Tls13)
+P5_CASES = (P5WitnessEqualSequence, P5SignerCopies, P5SignerOwnedClock, P5Tls13)
 REV3_CASES = (rev3_checks.D1SignerOwnedClock, rev3_checks.D2WitnessEquivocation, Rev3WitnessEqualSequence)   # F2, F1, F1
 
 

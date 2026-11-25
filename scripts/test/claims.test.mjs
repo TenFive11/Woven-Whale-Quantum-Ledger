@@ -95,6 +95,8 @@ describe("claims ledger", () => {
     assert.deepEqual([...new Set(claims.map((c) => c.thread))].sort(), [
       "iwsp",
       "loops",
+      "merge-review",
+      "missing-sources",
       "nber",
       "p0-staged",
       "rof5-mu5",

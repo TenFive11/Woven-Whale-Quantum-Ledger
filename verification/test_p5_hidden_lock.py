@@ -80,6 +80,14 @@ History.
   while two witnesses were down at start-up", all six with exit code 3 inside 1.5 s, and
   nothing restarted them. A validator now waits for the witnesses and then starts.
 
+  Fifth check, 2026-11-24 (change 25). Two of four witnesses down, no attack, and two
+  validators killed (SIGKILL) and started again while each has a request the two live
+  witnesses recorded and nobody backed. Against the testnet at commit b30f8f2: "VALIDATOR
+  QUARANTINED after a restart during the outage: ['e2', 'w1']", exit code 3: two witnesses
+  held the request the restart had dropped, the start-up check called that a mismatch, and
+  with one Byzantine validator per axis the height could never commit. A validator now
+  journals its request before it asks, and a restarted one repeats it.
+
 What runs. The real testnet: run_p5_multiheight_testnet.py's four witness daemons and six
 honest validator processes over pinned mTLS, started through TestnetRig. Validators w2 and
 e1 are Byzantine and are played by this test with w2's and e1's own TLS certificates and
@@ -140,13 +148,17 @@ validator may exit:
   unfit precommits   the same as precommits, plus votes of a kind that does not exist.
   witness requests   sent to every witness instead: ADVANCE requests about w2's own key with a
                      height of 10^30, a lock value that is not UTF-8 text, a list for a
-                     number, and missing fields.
+                     number, missing fields, an operation digest that is not one (text, and a
+                     list), and an earlier protocol version.
   long proposal      as the odd proposal, with a 5,000-character value.
   surrogate proposal as the odd proposal, with a value that is not UTF-8 text.
 
-One more scenario is not an attack: witness outage stops two of the four witnesses when
+Three more scenarios are not attacks. Witness outage stops two of the four witnesses when
 height 1 opens and restarts them 1.5 s later (times the harness scale). Nobody can sign in
-between. No validator may exit or halt, and the height must commit afterwards.
+between. No validator may exit or halt, and the height must commit afterwards. Start-up
+outage has the two witnesses down while the validators start. Restart in outage is the
+witness outage with validators w1 and e2 killed and started again during it, once each has
+been refused a request; the witnesses come back one second (scaled) after the second restart.
 
 What is not covered. A lock taken so late in a round that its certificate reaches the next
 proposer after it has proposed stays unknown for that round. These scenarios do not time a
@@ -213,6 +225,7 @@ STARTUP_DEADLINE_S = 10.0
 MAX_ATTEMPTS = 3
 WITNESS_COUNT = 4                              # TestnetRig starts wit1..wit4
 OUTAGE_S = 1.5                                 # seconds (times the harness scale) two witnesses stay down
+RESTART_HOLD_S = 1.0                           # ... and stay down after the last validator restart of a scenario
 
 
 @dataclass(frozen=True)
@@ -259,6 +272,7 @@ class Scenario:
     to_witnesses: Tuple[Tuple[str, Any], ...] = ()   # (Byzantine sender, request) pairs sent to every witness
     outage: Tuple[str, ...] = ()               # witnesses the harness stops at the attack height and restarts later
     outage_at_start: Tuple[str, ...] = ()      # witnesses that are down while the validators start, and start later
+    restart_in_outage: Tuple[str, ...] = ()    # validators killed and started again during the outage, each once it was refused
 
     @property
     def last_named_round(self) -> int:
@@ -343,11 +357,17 @@ POISON_PRECOMMITS = (tuple(("w2", vote_msg(r, "PRECOMMIT", SCHEDULED, "w2", OTHE
 # Requests w2 is entitled to make about its own key, with numbers or text the witness's
 # database cannot store. Before change 14 the first left a transaction open on the witness's
 # one database connection, and the witness then answered nobody.
-WITNESS_REQUESTS = tuple(("w2", {"op": "ADVANCE", "key_id": "w2", **fields}) for fields in (
+# Since change 24 a request states the witness protocol (2) and an operation digest; these
+# state both, so the first three are refused for what they were always refused for, and three
+# more follow with a digest or a version the witness cannot take.
+WITNESS_REQUESTS = tuple(("w2", {"op": "ADVANCE", "v": 2, "key_id": "w2", "op_digest": "d" * 64, **fields}) for fields in (
     {"height": 10 ** 30, "seq": 1, "max_round": 0, "lock_round": -1, "lock_val": "Nil"},
     {"height": 1, "seq": 2, "max_round": 0, "lock_round": -1, "lock_val": "\ud800"},
     {"height": 1, "seq": [3], "max_round": 0, "lock_round": -1, "lock_val": "Nil"},
     {"height": 1},
+    {"height": 1, "seq": 4, "max_round": 0, "lock_round": -1, "lock_val": "Nil", "op_digest": "not a digest"},
+    {"height": 1, "seq": 5, "max_round": 0, "lock_round": -1, "lock_val": "Nil", "op_digest": ["d" * 64]},
+    {"height": 1, "seq": 6, "max_round": 0, "lock_round": -1, "lock_val": "Nil", "v": 1},
 ))
 SCENARIOS: Dict[str, Scenario] = {
     "silent": Scenario(),
@@ -361,6 +381,7 @@ SCENARIOS: Dict[str, Scenario] = {
     "surrogate_proposal": Scenario(to_all=SURROGATE_PROPOSAL),
     "witness_outage": Scenario(outage=("wit1", "wit2")),
     "startup_outage": Scenario(outage_at_start=("wit1", "wit2")),
+    "restart_in_outage": Scenario(outage=("wit1", "wit2"), restart_in_outage=("w1", "e2")),
     "poison_prevote": Scenario(to_all=POISON_PREVOTES),
     "poison_precommit": Scenario(to_all=POISON_PRECOMMITS),
     "witness_requests": Scenario(to_witnesses=WITNESS_REQUESTS),
@@ -478,6 +499,34 @@ def has_height(rig: m.TestnetRig, vid: str) -> bool:
     return (rig.read_status(vid) or {}).get("height") is not None
 
 
+def refusals(rig: m.TestnetRig, vid: str) -> int:
+    """How often the validator has reported a witness shortfall (its status file)."""
+    return int((rig.read_status(vid) or {}).get("metrics", {}).get("sign_retries", 0))
+
+
+def has_unresolved_intent(db_path: Path) -> bool:
+    """Whether the validator's database holds a request that is neither backed and recorded nor given up."""
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1.0)
+        try:
+            return conn.execute("SELECT COUNT(*) FROM precommit_intents WHERE resolved=0").fetchone()[0] > 0
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+
+
+def outage_is_over(sc: Scenario, since_s: float, restarted: Dict[str, float]) -> bool:
+    """Whether the witnesses of an outage scenario are to come back, `since_s` seconds into it.
+    With validators to restart, the outage lasts until RESTART_HOLD_S (scaled) after the last
+    restart, so a restarted validator meets it; it ends anyway after four times OUTAGE_S."""
+    if not sc.restart_in_outage:
+        return since_s >= OUTAGE_S * m.TIME_SCALE
+    if len(restarted) == len(sc.restart_in_outage):
+        return since_s >= max(restarted.values()) + RESTART_HOLD_S * m.TIME_SCALE
+    return since_s >= 4 * OUTAGE_S * m.TIME_SCALE
+
+
 def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
     sc = SCENARIOS[mode]
     rig = m.TestnetRig(root, VIDS)
@@ -492,6 +541,7 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
     not_up: List[str] = []
     exited_early: List[str] = []
     exit_during_start_outage: Dict[str, Optional[int]] = {}
+    restarted: Dict[str, float] = {}   # validator -> seconds into the outage at which it was killed and started again
     try:
         wit_eps = rig.start_witnesses()
         for w in sc.outage_at_start:                   # down before any validator starts: below the 3-of-4 threshold
@@ -518,6 +568,7 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
         if not not_up:
             commit_by = launched + COMMIT_DEADLINE_S * m.TIME_SCALE
             outage_from = outage_until = None
+            refused_before: Dict[str, int] = {}
             while time.monotonic() < commit_by:
                 heights = [(rig.read_status(v) or {}).get("height") for v in HONEST]
                 if all(h == 2 for h in heights):
@@ -528,7 +579,23 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
                         rig.wit_procs[w].terminate()
                         rig.wit_procs[w].wait(timeout=5.0)
                     outage_from = time.monotonic()
-                if outage_from is not None and outage_until is None and time.monotonic() - outage_from >= OUTAGE_S * m.TIME_SCALE:
+                    refused_before = {v: refusals(rig, v) for v in sc.restart_in_outage}
+                if outage_from is not None and outage_until is None:
+                    for v in sc.restart_in_outage:
+                        # A validator refused since the outage began has an unresolved request in
+                        # its database, and nobody can back it while the outage lasts. Kill it
+                        # there and start it again on the same configuration, database and port.
+                        if (v not in restarted and refusals(rig, v) > refused_before[v]
+                                and has_unresolved_intent(root / f"val_{v}.db")):
+                            procs[v].kill()
+                            procs[v].wait(timeout=5.0)
+                            for stream in (procs[v].stdout, procs[v].stderr):
+                                if stream is not None:
+                                    stream.close()
+                            procs[v] = rig.start_validator(v, wit_eps, {1: ROSTER}, HEIGHT_VALUES, target_heights=2,
+                                                           timeout_s=BASE_TIMEOUT_S)
+                            restarted[v] = time.monotonic() - outage_from
+                if outage_from is not None and outage_until is None and outage_is_over(sc, time.monotonic() - outage_from, restarted):
                     for w in sc.outage:                    # same config, database and port
                         rig.wit_procs[w] = subprocess.Popen([sys.executable, m.__file__, "--witness", str(root / f"cfg_{w}.json")])
                     outage_until = time.monotonic()
@@ -556,7 +623,8 @@ def run_scenario(root: Path, mode: str) -> Dict[str, Any]:
     votes = {v: durable_votes(root / f"val_{v}.db", ATTACK_HEIGHT) for v in HONEST}
     voted_for = {v: proposals_voted_for(root / f"val_{v}.db", ATTACK_HEIGHT) for v in HONEST}
     return {"committed": committed, "statuses": statuses, "votes": votes, "voted_for": voted_for, "sent": sent,
-            "down": down, "died": died, "scenario": sc, "exit_during_start_outage": exit_during_start_outage}
+            "down": down, "died": died, "scenario": sc, "exit_during_start_outage": exit_during_start_outage,
+            "restarted": restarted}
 
 
 def honest_value_support(votes: Dict[str, List[Tuple[int, str, str]]]) -> Dict[Tuple[int, int], List[int]]:
@@ -816,6 +884,41 @@ class HiddenLockLiveness(unittest.TestCase):
             self.assertEqual(committed_values(res, ATTACK_HEIGHT), {SCHEDULED}, describe(res))
             print(f"[startup_outage] all {len(HONEST)} validators waited for the witnesses (start-up checks repeated: {waits}) and "
                   f"committed {SCHEDULED!r} in round {committed_round(res, ATTACK_HEIGHT)}", file=sys.stderr)
+            return
+        self.fail("no usable run in {} attempts: {}".format(MAX_ATTEMPTS, "; ".join(notes)))
+
+    def test_validators_killed_during_a_witness_outage_resume_their_request(self) -> None:
+        # Change 25, not an attack. Two of four witnesses are down, so every validator has a
+        # request the two live witnesses recorded and nobody backed. Two validators are killed
+        # (SIGKILL) there and started again. Each must find the request it journalled and repeat
+        # it; with one Byzantine validator per axis the height needs all six honest validators.
+        sc = SCENARIOS["restart_in_outage"]
+        notes: List[str] = []
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            res = run_scenario(self.root / f"restart_in_outage{attempt}", "restart_in_outage")
+            if res["down"]:
+                notes.append(f"attempt {attempt}: HARNESS START-UP FAILURE {res['down']}")
+                continue
+            quarantined = sorted(v for v in sc.restart_in_outage if "exit code 3" in res["died"].get(v, ""))
+            self.assertFalse(quarantined, f"VALIDATOR QUARANTINED after a restart during the outage: {quarantined} " + describe(res))
+            self.assertFalse(res["died"], "VALIDATOR DIED mid-run (not retried): " + describe(res))
+            if sorted(res["restarted"]) != sorted(sc.restart_in_outage):
+                notes.append(f"attempt {attempt}: SCENARIO NOT ESTABLISHED (restarted: {sorted(res['restarted'])}; the others "
+                             "were not refused a request during the outage)")
+                continue
+            metrics = {v: res["statuses"][v].get("metrics", {}) for v in sc.restart_in_outage}
+            resumed = {v: metrics[v].get("resumed_requests", 0) for v in sc.restart_in_outage}
+            self.assertEqual(resumed, {v: 1 for v in sc.restart_in_outage},
+                             "a validator killed with a refused request did not resume it " + describe(res))
+            self.assertTrue(res["committed"], f"STALL: height {ATTACK_HEIGHT} did not commit after two validators were "
+                            "restarted during the outage " + describe(res))
+            self.assertEqual(committed_values(res, ATTACK_HEIGHT), {SCHEDULED}, describe(res))
+            waits = {v: metrics[v].get("startup_waits", 0) for v in sc.restart_in_outage}
+            backed = {v: metrics[v].get("repeats_backed", 0) for v in sc.restart_in_outage}
+            print(f"[restart_in_outage] killed and restarted (seconds into the outage): "
+                  f"{ {v: round(t, 2) for v, t in sorted(res['restarted'].items())} }; journalled requests resumed: {resumed}; "
+                  f"start-up checks repeated while the witnesses were down: {waits}; pending requests backed on a repeat: "
+                  f"{backed}; committed {SCHEDULED!r} in round {committed_round(res, ATTACK_HEIGHT)}", file=sys.stderr)
             return
         self.fail("no usable run in {} attempts: {}".format(MAX_ATTEMPTS, "; ".join(notes)))
 
