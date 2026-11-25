@@ -1,0 +1,8 @@
+liveness rc=0 11s
+p0 rc=0 10s
+limits rc=0 1s
+hidden rc=0 65s
+cluster rc=0 5s
+crash_matrix_registration rc=0 209s
+ALLDONE
+../campaigns rc=0 20s
