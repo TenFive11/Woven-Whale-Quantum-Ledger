@@ -2462,6 +2462,106 @@ def open_signer_when_witnesses_answer(
 # 6. LIVE MULTI-PROCESS VALIDATOR NODE DAEMON (PINNED mTLS PEER MESH)
 # =============================================================================
 
+PEER_MSG_MAX = 262144
+
+
+class PeerTransport:
+    """Change 33 (O11). One pinned TLS connection per peer, reused for every message. Before,
+    every message to every peer opened its own TCP connection and TLS 1.3 handshake, which is
+    most of the about 1 s a height took on the loopback testnet. Each connection is checked
+    against the peer's pinned certificate hash when it is opened, exactly as before. Delivery
+    stays best effort: a send that fails drops the connection and is tried once more on a fresh
+    one (the peer may have restarted); a fresh connection that fails is not retried. A message
+    written into a connection the peer has already closed can be lost without an error; the
+    node's rebroadcast every 0.2 s covers that, as it covered failed connections before."""
+
+    def __init__(self, peers: Dict[str, Tuple[str, int, str]], ctx: ssl.SSLContext,
+                 connect_timeout_s: float = 0.3, io_timeout_s: float = 0.5) -> None:
+        self._peers = peers
+        self._ctx = ctx
+        self.connect_timeout_s = connect_timeout_s
+        self.io_timeout_s = io_timeout_s
+        self._links: Dict[str, Any] = {}
+        self._lock = threading.Lock()
+        self.connects = 0                  # TLS connections opened that passed the pin check
+        self.send_failures = 0
+
+    def _connect(self, peer_id: str) -> Optional[Any]:
+        host, port, pin = self._peers[peer_id]
+        raw = socket.create_connection((host, port), timeout=self.connect_timeout_s)
+        try:
+            raw.settimeout(self.io_timeout_s)
+            ssock = self._ctx.wrap_socket(raw, server_hostname=host)
+        except BaseException:
+            raw.close()
+            raise
+        der = ssock.getpeercert(binary_form=True)
+        if not der or not hmac.compare_digest(hashlib.sha256(der).hexdigest(), pin):
+            ssock.close()
+            return None
+        self.connects += 1
+        return ssock
+
+    def _drop(self, peer_id: str) -> None:
+        s = self._links.pop(peer_id, None)
+        if s is not None:
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    def send(self, peer_id: str, data: bytes) -> bool:
+        """True if the bytes were handed to an open, pinned connection to the peer."""
+        with self._lock:
+            for _ in range(2):
+                s = self._links.get(peer_id)
+                fresh = s is None
+                if fresh:
+                    try:
+                        s = self._connect(peer_id)
+                    except (ssl.SSLError, OSError):
+                        return False
+                    if s is None:
+                        return False
+                    self._links[peer_id] = s
+                try:
+                    s.sendall(data)
+                    return True
+                except (ssl.SSLError, OSError):
+                    self.send_failures += 1
+                    self._drop(peer_id)
+                    if fresh:
+                        return False
+            return False
+
+    def close(self) -> None:
+        with self._lock:
+            for peer_id in list(self._links):
+                self._drop(peer_id)
+
+
+def read_peer_lines(recv: Callable[[int], bytes], max_len: int = PEER_MSG_MAX) -> Any:
+    """Change 33 (O11). Yield each newline-terminated message of one peer connection, in order,
+    until the connection closes. Stops (and the caller closes the connection) once more than
+    max_len bytes arrive without a newline. A last fragment without a newline is dropped: every
+    sender ends each message with one."""
+    buf = b""
+    while True:
+        chunk = recv(65536)
+        if not chunk:
+            return
+        buf += chunk
+        while True:
+            i = buf.find(b"\n")
+            if i < 0:
+                break
+            line, buf = buf[:i], buf[i + 1:]
+            if line:
+                yield line
+        if len(buf) > max_len:
+            return
+
+
 def run_validator_node(cfg_path: str) -> int:
     cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
     vid: str = cfg["validator_id"]
@@ -2541,37 +2641,38 @@ def run_validator_node(cfg_path: str) -> int:
                 ssock = srv_ctx.wrap_socket(self.request, server_side=True)
             except (ssl.SSLError, OSError):
                 return
-            got: Optional[Dict[str, Any]] = None
             sender: Optional[str] = None
             try:
                 der = ssock.getpeercert(binary_form=True)
                 if not der or hashlib.sha256(der).hexdigest() not in valid_peer_pins:
                     return
                 sender = pin_to_vid.get(hashlib.sha256(der).hexdigest())
-                buf = b""
-                while not buf.endswith(b"\n") and len(buf) < 262144:
-                    c = ssock.recv(8192)
-                    if not c:
-                        break
-                    buf += c
-                if buf:
-                    got = json.loads(buf.decode("utf-8"))
-            except (ssl.SSLError, OSError, json.JSONDecodeError):
+                # Change 33 (O11): the connection stays open and carries every message the peer
+                # sends, one per line, until the peer closes it.
+                ssock.settimeout(None)
+                for line in read_peer_lines(ssock.recv):
+                    try:
+                        got = json.loads(line.decode("utf-8"))
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        return
+                    if net_delay is not None and delay_rng is not None:
+                        # Change 29 (harness only): hand the message over after the injected one-way
+                        # delay. A timer per message, so one delayed message holds up no other.
+                        with delay_lock:
+                            u = delay_rng.random()
+                        t = threading.Timer(injected_delay_s(net_delay, axis_of.get(sender or ""), axis_of.get(vid),
+                                                             time.monotonic() - node_t0, u), inbox.put, args=(got,))
+                        t.daemon = True
+                        t.start()
+                    else:
+                        inbox.put(got)
+            except (ssl.SSLError, OSError):
                 return
             finally:
                 try:
                     ssock.close()
                 except OSError:
                     pass
-            if got is None:
-                return
-            if net_delay is not None and delay_rng is not None:
-                # Change 29 (harness only): hand the message over after the injected one-way delay.
-                with delay_lock:
-                    u = delay_rng.random()
-                time.sleep(injected_delay_s(net_delay, axis_of.get(sender or ""), axis_of.get(vid),
-                                            time.monotonic() - node_t0, u))
-            inbox.put(got)
 
     class PeerSrv(socketserver.ThreadingMixIn, socketserver.TCPServer):
         allow_reuse_address = True
@@ -2582,23 +2683,16 @@ def run_validator_node(cfg_path: str) -> int:
     srv_thread = threading.Thread(target=srv.serve_forever, daemon=True)
     srv_thread.start()
 
+    transport = PeerTransport(peer_map, cli_ctx)        # change 33 (O11)
+
     def send_one(peer_id: str, msg: Dict[str, Any]) -> None:
-        host, port, pin = peer_map[peer_id]
         raw_bytes = (json.dumps(msg, separators=(",", ":")) + "\n").encode("utf-8")
-        try:
-            with socket.create_connection((host, port), timeout=0.3) as raw:
-                raw.settimeout(0.5)
-                with cli_ctx.wrap_socket(raw, server_hostname=host) as ssock:
-                    der = ssock.getpeercert(binary_form=True)
-                    if not der or not hmac.compare_digest(hashlib.sha256(der).hexdigest(), pin):
-                        return
-                    ssock.sendall(raw_bytes)
-                    metrics["msgs_sent"] += 1
-                    by_type = metrics.setdefault("sent_by_type", {})
-                    by_type[msg.get("type", "?")] = by_type.get(msg.get("type", "?"), 0) + 1
-                    metrics["bytes_sent"] += len(raw_bytes)
-        except (ssl.SSLError, OSError):
-            pass
+        if transport.send(peer_id, raw_bytes):
+            metrics["msgs_sent"] += 1
+            by_type = metrics.setdefault("sent_by_type", {})
+            by_type[msg.get("type", "?")] = by_type.get(msg.get("type", "?"), 0) + 1
+            metrics["bytes_sent"] += len(raw_bytes)
+        metrics["peer_connects"] = transport.connects
 
     def bcast(msg: Dict[str, Any]) -> None:
         inbox.put(msg)
@@ -2992,6 +3086,7 @@ def run_validator_node(cfg_path: str) -> int:
                         bcast({"type": "VOTE", "payload": sv.to_dict()})
     finally:
         write_status()
+        transport.close()
         srv.shutdown()
         srv.server_close()
         signer.close()

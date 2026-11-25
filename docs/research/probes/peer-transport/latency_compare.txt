@@ -1,0 +1,6 @@
+old run1 'latency_ms': {'p50': 654.72, 'p95': 798.48, 'p99': 854.09} 5PASS rc=0
+new run1 'latency_ms': {'p50': 392.02, 'p95': 581.82, 'p99': 659.04} 5PASS rc=0
+old run2 'latency_ms': {'p50': 606.52, 'p95': 861.41, 'p99': 939.77} 5PASS rc=0
+new run2 'latency_ms': {'p50': 342.11, 'p95': 457.89, 'p99': 547.0} 5PASS rc=0
+old run3 'latency_ms': {'p50': 672.86, 'p95': 1782.52, 'p99': 1963.35} 5PASS rc=0
+new run3 'latency_ms': {'p50': 325.29, 'p95': 470.03, 'p99': 536.34} 5PASS rc=0
