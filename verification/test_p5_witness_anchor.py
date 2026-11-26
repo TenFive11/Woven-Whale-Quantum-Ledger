@@ -9,7 +9,8 @@ faulty witnesses:
     a witness that agrees with everything;
   - a copy taken at the registration state, with a stray registration refilling two wiped
     witnesses;
-  - two live copies with two witnesses that forget (shown by the model, WitnessAnchor.tla).
+  - two live copies with two witnesses that forget (not tested here; WitnessAnchor.tla checks it,
+    bounded: see formal/witness_fence/README.md).
 
 Each real-process scenario runs twice on the same code: with unanchored witnesses (the control,
 which must reproduce the residual: the stale copy starts) and with anchored witnesses (it must not).
@@ -326,6 +327,8 @@ class ProtocolUnitTest(unittest.TestCase):
         self.assertTrue(m.answer_matches(r, x))
         self.assertFalse(m.answer_matches(r, ("w1",) + tup(0, 2, "b" * 64)))
         self.assertFalse(m.answer_matches(r, ("w1",) + tup(0, 3)))
+        v2 = dict(r, v=m.WITNESS_PROTOCOL)
+        self.assertFalse(m.answer_matches(v2, x), "the anchored-only flag is signed only in protocol 3")
 
 
 # =============================================================================
@@ -684,6 +687,10 @@ class ReenrollmentTest(LiveAnchored):
         self.prepare(wait_quiet=False)
         self.assertIsNone(self.client.seed_challenge(self.ep("wit3"), "w1"))
         self.assertEqual(self.client.last_refusal(self.ep("wit3"), "w1", op="SEED_CHALLENGE"), "anchor_quiet")
+        state = self.held("wit1")
+        self.assertIsNone(self.client.send_seed(self.ep("wit3"), "w1", "ab" * 32, state, []))
+        self.assertEqual(self.client.last_refusal(self.ep("wit3"), "w1", op="SEED"), "anchor_quiet",
+                         "a seed is refused during the quiet period before its nonce is even looked at")
         self.assertEqual(self.client.seed_unseeded("w1"), [])
         time.sleep(m.ANCHOR_REENROLL_QUIET_S + 0.2)
         self.assertEqual(self.client.seed_unseeded("w1"), ["wit3"])

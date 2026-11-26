@@ -163,7 +163,7 @@ the same configuration unanchored.
 |---|---|---|---|
 | `an_restore` / `ac_restore` | w3, w4 restored to any older value | single live; clone at any time | **Safe, complete** (179,443 distinct states, depth 21) / **violated**, `NoConflict`, 16 states (the exact-restore residual) |
 | `an_s2r_wipe_stray` / `ac_s2r_wipe_stray` | w3, w4 wiped; stray registration | single live; clone at any time; *reduced* | **Safe, complete** (1,976,048, depth 26) / **violated**, `NoConflict`, 20 states (the stray-refill residual) |
-| `an_f2_restore` / `ac_f2_restore` | w3, w4 restored | two live copies at once, fresh database, crash, resend; full model | No violation in 40 min, **not complete** (69,634,978 distinct states, breadth-first level 20 reached, so every behaviour of up to 19 steps is checked; 28,922,042 queued) / see the rerun note below. Without the anchor the same configuration is violated in 15 states (`xf2_restore`, above) |
+| `an_f2_restore` / `ac_f2_restore` | w3, w4 restored | two live copies at once, fresh database, crash, resend; full model | No violation in 40 min, **not complete** (69,634,978 distinct states, 28,922,042 queued; TLC's progress counter reached 20, but with 3 workers the search order is not strictly breadth-first, so no depth bound is claimed) / `ac_f2_restore` is being rerun: the log first committed (77ff9d7) holds only its exit line, because the file was deleted while TLC wrote to it. Without the anchor the same configuration is violated in 15 states (`xf2_restore`, above) |
 | `an1_f2_wipe_restore` | w3, w4 wiped and restored at will | full model, one operation per copy | pending |
 | `an1_liar_replace` | w4 lies; w3 replaced and re-enrolled | full model, one operation per copy | **Safe, complete** (37,618,856, depth 38; every property, `NoConflictBacked` and `NeverForgets` included) |
 | `an_rollback_restore` | as `an_restore`, the anchor rolled back too | | **Violated**, `NoConflict`, 16 states: the result rests on the anchor's assumption |
@@ -179,9 +179,11 @@ liar, and w2 completes `(1, a)`. In the code a copy counts receipts only within 
 (`ANCHOR_REENROLL_QUIET_S`). In the model, `Replace` removes the old receipts from every copy's hand.
 
 **What this shows.**
-- With anchored witnesses, two witnesses that are restored or wiped (with a stray registration)
-  no longer break `NoConflict` or `NoConflictBacked`; the same configurations without the anchor
-  do. The anchor turns a forgetting witness into an honest one with a cold cache.
+- With anchored witnesses, two witnesses that are restored, or wiped with a stray registration,
+  no longer break `NoConflict` or `NoConflictBacked` with one live copy at a time (complete); the
+  same configurations without the anchor do. The anchor turns a forgetting witness into an honest
+  one with a cold cache. With two live copies at once the anchored run is bounded only (no
+  violation in 69.6 million states).
 - One liar together with a replaced, re-enrolled witness is safe in the full model at one
   operation per copy, two live copies and crashes included.
 - The result depends on the anchor not rolling back (`an_rollback_restore`) and on seeding from
