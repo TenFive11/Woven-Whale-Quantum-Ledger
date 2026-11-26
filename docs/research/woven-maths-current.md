@@ -372,7 +372,9 @@ witness; an unanchored witness and its signers behave exactly as before (protoco
   can combine a receipt from its old generation with one given after the seed. Without that rule,
   one liar, an old receipt still in a copy's hand and the seeded witness backed two operations at
   one seq (`results/an1_liar_replace.no-quiet.out`).
-- **Costs.** One anchor write per acknowledged write; a start-up query waits for every answer (at
+- **Costs.** One anchor write per acknowledged write: on this host a signed operation takes a
+  median 11.5 ms anchored against 8.1 ms unanchored, +3.4 ms (`probes/witness-anchor/anchor_cost.out`,
+  120 operations per arm, a file anchor; a TPM NV write is slower); a start-up query waits for every answer (at
   most one exchange deadline) when the set is anchored; seeding is blocked while any other witness
   is down or disagrees (it is retried after the repair in the same start-up); two lost anchors in
   one witness set cannot be seeded (the keys wait for an out-of-band decision).
