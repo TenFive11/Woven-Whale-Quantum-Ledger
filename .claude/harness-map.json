@@ -5,7 +5,7 @@
       "layer": "harness",
       "item": "Success is defined before the run starts",
       "status": "enforced",
-      "mechanism": "A task contract with goal, files_to_change and done_when; validated on every edit; the finish gate scopes the diff to it and blocks a stop once a session has changed more than one file without one.",
+      "mechanism": "A task contract with goal, files_to_change and done_when; validated on every edit; the finish gate scopes the diff to it. A contract is required at stop for multi-file changes: the gate counts every file changed since the session started, including changes brought in by a pull or rebase.",
       "guide": "CLAUDE.md",
       "files": [".claude/contract.template.json", ".claude/hooks/lib.mjs", ".claude/hooks/stop-check.mjs", ".claude/hooks/session-start.mjs"],
       "checks": [
@@ -67,7 +67,7 @@
       "item": "Every tool call is traced",
       "status": "partial",
       "mechanism": "The guard appends one trace line per call of the tools its PreToolUse matcher covers (Bash, Read, Grep, Edit, Write, NotebookEdit): tool, decision, file target, never command text. Edit checks, stops and token use per turn are traced too; npm run trace summarizes.",
-      "reason": "Glob, agent, web and MCP calls are not traced: the guard's matcher in .claude/settings.json does not cover them. Widening it (a trace-only entry for every tool) is a change to the harness's own hook configuration, left to the owner. A test keeps CLAUDE.md's list equal to the configured matcher.",
+      "reason": "Scoped to the guard's six tools by the owner's decision (2026-11-26); Glob, agent, web and MCP calls are not traced. If full tool-call coverage becomes a requirement, it is a separate trace-only hook that records tool names and file paths where available, not a wider guard matcher. A test keeps CLAUDE.md's list equal to the configured matcher.",
       "guide": "CLAUDE.md",
       "files": [".claude/hooks/guard.mjs", ".claude/hooks/trace-summary.mjs", ".claude/settings.json"],
       "checks": [
