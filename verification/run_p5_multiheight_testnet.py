@@ -1755,7 +1755,7 @@ def answer_matches(r: Optional[Dict[str, Any]], x: Tuple[Any, ...]) -> bool:
     digest are x's; any other answer iff it states x field for field (as before)."""
     if r is None or r.get("key_id") != x[0]:
         return False
-    if r.get("anchored_only") is True:
+    if r.get("anchored_only") is True and r.get("v") == WITNESS_PROTOCOL_ANCHORED:   # signed only in protocol 3
         return (r.get("height"), r.get("max_seq")) == (x[1], x[2]) and r.get("state_digest") == witness_state_digest(*x)
     return receipt_states(r) == tuple(x)
 
