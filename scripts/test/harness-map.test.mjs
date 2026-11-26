@@ -49,6 +49,12 @@ export function namedPaths(markdown) {
   return [...out];
 }
 
+/** True if `source` defines a node:test `it("name", ...)` at the start of a line (not in a comment or string). */
+export function definesTest(source, name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^\\s*it\\("${escaped}"`, "m").test(source);
+}
+
 /** Problems with a parsed harness map; empty means every link is real. */
 export function mapProblems(map, exists, contents) {
   const problems = [];
@@ -61,14 +67,15 @@ export function mapProblems(map, exists, contents) {
   for (const i of items) {
     const at = `"${i.item}"`;
     if (!CHECKLIST.some(([l, t]) => l === i.layer && t === i.item)) problems.push(`${at} is not a checklist item`);
-    if (!["enforced", "guide-only", "not-applicable"].includes(i.status)) problems.push(`${at}: unknown status ${i.status}`);
-    if (i.status === "enforced" && !(i.checks?.length > 0)) problems.push(`${at} is enforced but names no check`);
+    const checked = i.status === "enforced" || i.status === "partial";
+    if (!["enforced", "partial", "guide-only", "not-applicable"].includes(i.status)) problems.push(`${at}: unknown status ${i.status}`);
+    if (checked && !(i.checks?.length > 0)) problems.push(`${at} is ${i.status} but names no check`);
     if (i.status !== "enforced" && !(typeof i.reason === "string" && i.reason.trim())) problems.push(`${at} needs a reason`);
-    if (i.status === "enforced" && !(typeof i.mechanism === "string" && i.mechanism.trim())) problems.push(`${at} needs a mechanism`);
+    if (checked && !(typeof i.mechanism === "string" && i.mechanism.trim())) problems.push(`${at} needs a mechanism`);
     for (const f of [i.guide, ...(i.files ?? [])]) if (!exists(f)) problems.push(`${at}: ${f} does not exist`);
     for (const c of i.checks ?? []) {
       if (!exists(c.file)) problems.push(`${at}: ${c.file} does not exist`);
-      else if (!contents(c.file).includes(`it("${c.test}"`)) problems.push(`${at}: no test "${c.test}" in ${c.file}`);
+      else if (!definesTest(contents(c.file), c.test)) problems.push(`${at}: no test "${c.test}" in ${c.file}`);
     }
   }
   return problems;
@@ -99,6 +106,22 @@ describe("harness map", () => {
     const map = JSON.parse(read(".claude/harness-map.json"));
     const exists = (rel) => typeof rel === "string" && existsSync(path.join(ROOT, rel));
     assert.deepEqual(mapProblems(map, exists, read), []);
+  });
+
+  it("the traced tools CLAUDE.md names are exactly the guard's matcher", () => {
+    const settings = JSON.parse(read(".claude/settings.json"));
+    const guard = settings.hooks.PreToolUse.find((h) => h.hooks.some((x) => x.command.includes("guard.mjs")));
+    const matched = guard.matcher.split("|").sort();
+    const line = read("CLAUDE.md").split("\n").find((l) => l.startsWith("- **Traces:**"));
+    assert.ok(line, "CLAUDE.md has a Traces line");
+    const named = line.match(/watches \(([^:]+):/)[1].split(",").map((s) => s.trim()).sort();
+    assert.deepEqual(named, matched, "CLAUDE.md must list exactly the tools the guard is registered for");
+  });
+
+  it("a test named only in a comment does not count (negative control)", () => {
+    assert.ok(definesTest('  it("real test", () => {});', "real test"));
+    assert.ok(!definesTest('// see it("gone test", ...) for history', "gone test"));
+    assert.ok(!definesTest('const s = `it("x"`;', "x"));
   });
 
   it("reports a missing item, a vanished test and an unexplained gap (negative control)", () => {

@@ -295,12 +295,17 @@ export function readMemo(file) {
  * changed in this session" from it.
  */
 export function recordSessionStart(root, payload) {
-  const file = sessionMemoFile(payload);
-  const memo = readMemo(file);
-  if (memo.startHead) return memo.startHead;
-  const head = git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
-  if (head) writeFileSync(file, JSON.stringify({ ...memo, startHead: head }));
-  return head;
+  // Never throws: a temp directory that cannot be written must not cost the session its state.
+  try {
+    const file = sessionMemoFile(payload);
+    const memo = readMemo(file);
+    if (memo.startHead) return memo.startHead;
+    const head = git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+    if (head) writeFileSync(file, JSON.stringify({ ...memo, startHead: head }));
+    return head;
+  } catch {
+    return null;
+  }
 }
 
 /** Keep the last `max` lines of `text`, so hook feedback stays small. */

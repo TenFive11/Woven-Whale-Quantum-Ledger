@@ -26,9 +26,9 @@ as guidance and as a check; and let every failure upgrade the system.
 
 ## Result
 
-| | Enforced by a test | Guide-only (reason in the map) | Not applicable |
+| | Enforced by a test | Partial or guide-only (reason in the map) | Not applicable |
 |---|---|---|---|
-| Harness (6) | contract before the run; map; tool contracts and failure states; decisions in files; every tool call traced | | sandbox: provided by the environment |
+| Harness (6) | contract before the run; map; tool contracts and failure states; decisions in files | **partial:** every call of the six tools the guard is registered for is traced; Glob, agent, web and MCP calls are not (widening the matcher is a change to `.claude/settings.json`, left to the owner) | sandbox: provided by the environment |
 | Loop (5) | expected vs saw; retry cap and token budget; same result twice escalates | green written first, and the check failing once on purpose: no hook can see a test fail on the code before the change, so the contract-reviewer re-runs it on the base | |
 | Graph (5) | own context per worker; passed nodes frozen; gates priced by undo | single loop first: a judgement per task | early-start test: the harness has no workflow graph whose edges could be tested |
 | All (2) | rules written twice (the map) | every failure upgrades the system: `/harness-review` proposes on a branch, and a human merges | |
@@ -45,18 +45,27 @@ Before this change, five items were guidance only, or were silently broken:
      then, committed or not.
    - Test: `requires a contract once a session has changed more than one file`.
 2. **"Every tool call is traced."** The guard traced only the calls it denied or asked about.
-   - Now it traces every call: the tool, and the file for file tools. It never records command
-     text, which can carry tokens.
+   - Now it traces every call it sees: the tool, and the file for file tools. It never records
+     command text, which can carry tokens.
+   - It sees only the six tools its matcher in `.claude/settings.json` names (Bash, Read, Grep,
+     Edit, Write, NotebookEdit). The first version of this note said "every tool call"; the
+     contract review found the gap. The map marks the item partial.
+   - A test keeps CLAUDE.md's list equal to the configured matcher.
    - The summary counts calls per tool and keeps them out of its "last N" list.
-   - Tests: `traces every allowed call too, ...` and `counts every tool call per tool ...`.
+   - Tests: `traces every allowed call too, ...`, `counts every tool call per tool ...` and
+     `the traced tools CLAUDE.md names are exactly the guard's matcher`.
 3. **"There's a retry cap and a token budget."** The retry cap existed (3 blocks), but CLAUDE.md
    called it the "budget exit". There was no token budget.
    - Now a contract may set `budget_output_tokens`. Once the session's output tokens pass it, the
-     gate stops blocking and hands over with what is not green. A green finish over budget is
-     reported too.
+     gate hands over with what is not green instead of blocking again. A green finish over budget
+     is reported too.
+   - It never skips the first block. The agent writes the contract, and the first version let a
+     budget of 1 pass a tampered check on the first stop (contract review). After one block it is
+     no weaker than the stall exit.
    - The retry cap is now called the retry cap.
-   - Tests: `hands over instead of blocking once the token budget is spent (budget exit)` and
-     `accepts an optional output-token budget, a positive integer`.
+   - Tests: `hands over instead of blocking once the token budget is spent (budget exit)`,
+     `accepts an optional output-token budget, a positive integer` and `never lets a budget skip
+     the first block ...`.
 4. **"The root guide is a map."** No check that its paths are real, and one was not:
    CLAUDE.md named `sources.json`, which is at `docs/research/sources.json`. Fixed.
    - The test now checks every path the guide names. Gitignored per-task files are allowed to
@@ -68,11 +77,12 @@ Before this change, five items were guidance only, or were silently broken:
 Failing-first: `probes/harness-map/before.out`, from the final tests run on a clean copy of
 913f8ec. 9 tests fail, all of them new. The 33 existing hook tests pass, and so does the path
 extractor's negative control, which needs no implementation. After the change all 79 tests of
-`npm test` pass.
+`npm test` passed; after the contract review's fixes, 82.
 
 ## Limits
 
-- **The missing-contract wall measures from the session's first start.** A container restart
+- **The missing-contract wall measures from the session's first start.** A `git pull`, rebase or
+  branch switch during the session also counts as changed files. A container restart
   clears the memo outside the repository and moves the start point to the current commit, which
   only makes the wall more lenient. A session that deletes its contract after a multi-file task
   is blocked until it stops (the retry cap or stall exit then hand over).
