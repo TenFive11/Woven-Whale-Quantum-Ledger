@@ -1,0 +1,660 @@
+# WitnessRecovery.tla sha256 bff58f9a775b88d7; config cfg/rcx_restore_noanchor.cfg; TLC 1.7.4; WORKERS=3; cap 2400s
+Picked up JAVA_TOOL_OPTIONS: 
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 61 and seed 6569836381543070481 with 3 workers on 4 cores with 3040MB heap and 64MB offheap memory [pid: 715] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.CZ5uQMPpst/WitnessRecovery.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module WitnessRecovery
+Starting... (2026-11-26 21:24:00)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-26 21:24:00.
+Progress(10) at 2026-11-26 21:24:03: 236,788 states generated (236,788 s/min), 92,861 distinct states found (92,861 ds/min), 62,863 states left on queue.
+Progress(13) at 2026-11-26 21:25:03: 8,078,935 states generated (7,842,147 s/min), 2,544,325 distinct states found (2,451,464 ds/min), 1,547,898 states left on queue.
+Progress(14) at 2026-11-26 21:26:03: 15,779,300 states generated (7,700,365 s/min), 4,858,001 distinct states found (2,313,676 ds/min), 2,962,486 states left on queue.
+Progress(15) at 2026-11-26 21:27:03: 23,648,780 states generated (7,869,480 s/min), 7,087,539 distinct states found (2,229,538 ds/min), 4,286,091 states left on queue.
+Progress(15) at 2026-11-26 21:28:04: 31,227,336 states generated (7,578,556 s/min), 9,274,704 distinct states found (2,187,165 ds/min), 5,641,628 states left on queue.
+Progress(15) at 2026-11-26 21:29:04: 40,031,098 states generated (8,803,762 s/min), 11,756,240 distinct states found (2,481,536 ds/min), 7,111,777 states left on queue.
+Progress(15) at 2026-11-26 21:30:04: 48,857,814 states generated (8,826,716 s/min), 14,049,875 distinct states found (2,293,635 ds/min), 8,462,727 states left on queue.
+Progress(15) at 2026-11-26 21:31:04: 57,372,063 states generated (8,514,249 s/min), 16,292,560 distinct states found (2,242,685 ds/min), 9,735,537 states left on queue.
+Progress(16) at 2026-11-26 21:32:04: 65,029,072 states generated (7,657,009 s/min), 18,427,092 distinct states found (2,134,532 ds/min), 10,999,241 states left on queue.
+Progress(16) at 2026-11-26 21:33:04: 73,094,890 states generated (8,065,818 s/min), 20,467,119 distinct states found (2,040,027 ds/min), 12,188,805 states left on queue.
+Progress(16) at 2026-11-26 21:34:04: 80,764,649 states generated (7,669,759 s/min), 22,497,110 distinct states found (2,029,991 ds/min), 13,376,387 states left on queue.
+Progress(16) at 2026-11-26 21:35:04: 89,116,923 states generated (8,352,274 s/min), 24,692,621 distinct states found (2,195,511 ds/min), 14,621,275 states left on queue.
+Error: Invariant NoConflict is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = {}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> -2, d |-> "empty"]]
+/\ acc = {}
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> TRUE, c2 |-> FALSE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 2: <Clone line 168, col 3 to line 173, col 123 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = {}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = {}
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 3: <Request line 134, col 3 to line 141, col 123 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w2, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = {}
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 4: <Next line 329, col 6 to line 329, col 40 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {w1}, c2 |-> {}]
+/\ signed = {}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = { <<w2, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = {<<w1, 0, [s |-> 1, d |-> a]>>}
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 5: <Next line 329, col 6 to line 329, col 40 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {w1, w2}, c2 |-> {}]
+/\ signed = {}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 1, d |-> a] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = {<<w3, [s |-> 1, d |-> a]>>, <<w4, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = {<<w1, 0, [s |-> 1, d |-> a]>>, <<w2, 0, [s |-> 1, d |-> a]>>}
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 6: <Next line 329, col 6 to line 329, col 40 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {w1, w2, w3}, c2 |-> {}]
+/\ signed = {}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 1, d |-> a] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = {<<w4, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 7: <Back line 160, col 3 to line 165, col 115 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {[s |-> 1, d |-> a]}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 1, d |-> a] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = {<<w4, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 8: <Retire line 176, col 3 to line 181, col 116 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {[s |-> 1, d |-> a]}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 1, d |-> a] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = {<<w4, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 9: <Restore line 297, col 3 to line 302, col 127 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {[s |-> 1, d |-> a]}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 1, d |-> a] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = {<<w4, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 10: <Restore line 297, col 3 to line 302, col 127 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {[s |-> 1, d |-> a]}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = {<<w4, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 11: <StartCheck line 207, col 3 to line 243, col 86 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {[s |-> 1, d |-> a]}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = {<<w4, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {w1, w2, w4}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 12: <Request line 134, col 3 to line 141, col 123 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {[s |-> 1, d |-> a]}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> 1, d |-> b]]
+/\ msgs = { <<w1, [s |-> 1, d |-> b]>>,
+  <<w2, [s |-> 1, d |-> b]>>,
+  <<w3, [s |-> 1, d |-> b]>>,
+  <<w4, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> b]>> }
+/\ last = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {w1, w2, w4}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 13: <Next line 329, col 6 to line 329, col 40 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {w1}]
+/\ signed = {[s |-> 1, d |-> a]}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 1, d |-> b] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> 1, d |-> b]]
+/\ msgs = { <<w2, [s |-> 1, d |-> b]>>,
+  <<w3, [s |-> 1, d |-> b]>>,
+  <<w4, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> b]>> }
+/\ last = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w1, 0, [s |-> 1, d |-> b]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {w1, w2, w4}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a], [s |-> 1, d |-> b]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 14: <Next line 329, col 6 to line 329, col 40 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {w1, w2}]
+/\ signed = {[s |-> 1, d |-> a]}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 1, d |-> b] @@
+  w2 :> [s |-> 1, d |-> b] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> 1, d |-> b]]
+/\ msgs = { <<w3, [s |-> 1, d |-> b]>>,
+  <<w4, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> b]>> }
+/\ last = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w1, 0, [s |-> 1, d |-> b]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w2, 0, [s |-> 1, d |-> b]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {w1, w2, w4}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a], [s |-> 1, d |-> b]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 15: <Next line 329, col 6 to line 329, col 40 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {w1, w2, w4}]
+/\ signed = {[s |-> 1, d |-> a]}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 1, d |-> b] @@
+  w2 :> [s |-> 1, d |-> b] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 1, d |-> b] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> 1, d |-> b]]
+/\ msgs = {<<w3, [s |-> 1, d |-> b]>>, <<w4, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w1, 0, [s |-> 1, d |-> b]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w2, 0, [s |-> 1, d |-> b]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>>,
+  <<w4, 0, [s |-> 1, d |-> b]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {w1, w2, w4}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a], [s |-> 1, d |-> b]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+State 16: <Back line 160, col 3 to line 165, col 115 of module WitnessRecovery>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {[s |-> 1, d |-> a], [s |-> 1, d |-> b]}
+/\ midJ = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ auth = [ c1 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ],
+  c2 |->
+      [ r |-> [s |-> -3, d |-> "noreq"],
+        j |-> [s |-> -3, d |-> "noreq"],
+        rw |-> {},
+        g |-> (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0) ] ]
+/\ anch = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ rcptJ = [c1 |-> {}, c2 |-> {}]
+/\ db = ( w1 :> [s |-> 1, d |-> b] @@
+  w2 :> [s |-> 1, d |-> b] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 1, d |-> b] )
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ msgs = {<<w3, [s |-> 1, d |-> b]>>, <<w4, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 1, d |-> b]]
+/\ acc = { <<w1, 0, [s |-> 1, d |-> a]>>,
+  <<w1, 0, [s |-> 1, d |-> b]>>,
+  <<w2, 0, [s |-> 1, d |-> a]>>,
+  <<w2, 0, [s |-> 1, d |-> b]>>,
+  <<w3, 0, [s |-> 1, d |-> a]>>,
+  <<w4, 0, [s |-> 1, d |-> b]>> }
+/\ startW = [c1 |-> {w1, w2, w3, w4}, c2 |-> {w1, w2, w4}]
+/\ rmsgs = {}
+/\ down = {}
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a], [s |-> 1, d |-> b]}
+/\ gen = (w1 :> 0 @@ w2 :> 0 @@ w3 :> 0 @@ w4 :> 0)
+/\ recovered = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+
+93062755 states generated, 25785008 distinct states found, 15289451 states left on queue.
+The depth of the complete state graph search is 16.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 18 and the 95th percentile is 8).
+Finished in 11min 37s at (2026-11-26 21:35:37)
+rc=12 elapsed=698s
