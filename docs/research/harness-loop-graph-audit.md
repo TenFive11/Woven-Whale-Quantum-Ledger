@@ -75,8 +75,9 @@ Before this change, five items were guidance only, or were silently broken:
    test, described above.
 
 Failing-first: `probes/harness-map/before.out`, from the final tests run on a clean copy of
-913f8ec. 9 tests fail, all of them new. The 33 existing hook tests pass, and so does the path
-extractor's negative control, which needs no implementation. After the change all 79 tests of
+913f8ec. 10 tests fail, all of them new. The 33 existing hook tests pass, and so do the tests
+that need no implementation: the path extractor's and the test-name matcher's negative controls,
+and the first-block guard, which the base passes because it rejected the budget key. After the change all 79 tests of
 `npm test` passed; after the contract review's fixes, 82.
 
 ## Limits
