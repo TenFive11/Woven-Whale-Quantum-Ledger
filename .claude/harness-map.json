@@ -1,5 +1,5 @@
 {
-  "about": "Every item of the harness/loop/graph checklist, the mechanism in this repository that carries it, and the tests that enforce it. A rule is written twice: once as guidance (guide) and once as a check the agent cannot argue with (checks). scripts/test/harness-map.test.mjs fails if an item is missing, a named file is gone or a named test no longer exists. Status: enforced (a hook, CI step or test fails when the rule is broken), guide-only (written down and reviewed, but no mechanical check can observe it; reason says why), not-applicable (reason says why).",
+  "about": "Every item of the harness/loop/graph checklist, the mechanism in this repository that carries it, and the tests that enforce it. A rule is written twice: once as guidance (guide) and once as a check the agent cannot argue with (checks). scripts/test/harness-map.test.mjs fails if an item is missing, a named file is gone or a named test no longer exists. Status: enforced (a hook, CI step or test fails when the rule is broken), partial (enforced for part of the item; reason names the rest), guide-only (written down and reviewed, but no mechanical check can observe it; reason says why), not-applicable (reason says why).",
   "items": [
     {
       "layer": "harness",
@@ -65,11 +65,13 @@
     {
       "layer": "harness",
       "item": "Every tool call is traced",
-      "status": "enforced",
-      "mechanism": "The guard appends one trace line per tool call (tool, decision, file target; never command text); edit checks, stops and token use per turn are traced; npm run trace summarizes.",
+      "status": "partial",
+      "mechanism": "The guard appends one trace line per call of the tools its PreToolUse matcher covers (Bash, Read, Grep, Edit, Write, NotebookEdit): tool, decision, file target, never command text. Edit checks, stops and token use per turn are traced too; npm run trace summarizes.",
+      "reason": "Glob, agent, web and MCP calls are not traced: the guard's matcher in .claude/settings.json does not cover them. Widening it (a trace-only entry for every tool) is a change to the harness's own hook configuration, left to the owner. A test keeps CLAUDE.md's list equal to the configured matcher.",
       "guide": "CLAUDE.md",
-      "files": [".claude/hooks/guard.mjs", ".claude/hooks/trace-summary.mjs"],
+      "files": [".claude/hooks/guard.mjs", ".claude/hooks/trace-summary.mjs", ".claude/settings.json"],
       "checks": [
+        { "file": "scripts/test/harness-map.test.mjs", "test": "the traced tools CLAUDE.md names are exactly the guard's matcher" },
         { "file": ".claude/hooks/test/hooks.test.mjs", "test": "traces every allowed call too, with the tool and file but never the command" },
         { "file": ".claude/hooks/test/hooks.test.mjs", "test": "emits a deny decision and a trace line for a protected push" },
         { "file": ".claude/hooks/test/hooks.test.mjs", "test": "traces per-turn token usage from the transcript" },
@@ -112,13 +114,14 @@
       "layer": "loop",
       "item": "There's a retry cap and a token budget",
       "status": "enforced",
-      "mechanism": "The finish gate blocks at most MAX_BLOCKS times, then hands over; a contract may set budget_output_tokens, and once the session's output tokens exceed it the gate stops blocking and hands over (budget exit).",
+      "mechanism": "The finish gate blocks at most MAX_BLOCKS times, then hands over; a contract may set budget_output_tokens, and once the session's output tokens exceed it the gate hands over instead of blocking again (budget exit). The budget never skips the first block, since the agent writes the contract.",
       "guide": "CLAUDE.md",
       "files": [".claude/hooks/stop-check.mjs", ".claude/hooks/lib.mjs"],
       "checks": [
         { "file": ".claude/hooks/test/hooks.test.mjs", "test": "blocks on failing checks, caches green, and gives up after MAX_BLOCKS" },
         { "file": ".claude/hooks/test/hooks.test.mjs", "test": "hands over instead of blocking once the token budget is spent (budget exit)" },
-        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "accepts an optional output-token budget, a positive integer" }
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "accepts an optional output-token budget, a positive integer" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "never lets a budget skip the first block (contract review of 335452e)" }
       ]
     },
     {

@@ -55,7 +55,7 @@ The contract is gitignored and validated on every edit. Delete it when the task 
 
   The gate hands over to the user after 3 attempts (retry cap), as soon as the same failure repeats (stall exit; digits are ignored when comparing), or once the contract's token budget is spent (budget exit).
 
-- **Traces:** every tool call (tool and file, never the command text), every edit check and every stop with its token use go to `.claude/traces.jsonl`.
+- **Traces:** every call of the tools the guard watches (Bash, Read, Grep, Edit, Write, NotebookEdit: its matcher in `.claude/settings.json`; tool and file, never the command text), every edit check and every stop with its token use go to `.claude/traces.jsonl`. Other tools (Glob, agents, web, MCP) are not traced.
 - **Map:** `.claude/harness-map.json` lists each harness, loop and graph rule with the tests that enforce it, or why none can. `scripts/test/harness-map.test.mjs` fails if a mapped test or a path named here no longer exists.
 
 - **CI** (`.github/workflows/check.yml`): `npm run check`, the verification suites and the P5 loopback testnet (job `p5-testnet`) on every push. On a PR, `protected-checks` (its own PR-only workflow) fails if an existing check was edited, unless the PR has the `tests-approved` label.

@@ -538,12 +538,15 @@ if (existsSync("fail")) { console.log(readFileSync("fail", "utf8")); process.exi
     const { root, stop, start } = checkRepo();
     start();
     put(root, "README.md", "one file");
-    assert.equal(stop().status, 0, "one file needs no contract");
+    put(root, ".claude/state.json", JSON.stringify(VALID_STATE));
+    assert.equal(stop().status, 0, "one file needs no contract; the state file does not count");
+    assert.notEqual(traces(root).at(-1).missing_contract, true);
 
     put(root, "docs/b.md", "a second file");
     let r = stop();
     assert.equal(r.status, 2);
     assert.match(r.stderr, /2 files changed in this session .*no \.claude\/contract\.json/);
+    assert.equal(traces(root).at(-1).missing_contract, true, "the cause is traced for /harness-review");
     // Each step below changes the failure, so the stall exit (same failure twice) does not apply.
     commitAll(root, "committing does not hide the work");
     put(root, "docs/c.md", "a third file");
@@ -577,9 +580,17 @@ if (existsSync("fail")) { console.log(readFileSync("fail", "utf8")); process.exi
     writeFileSync(transcript, usage(60) + "\n");
     assert.equal(stop({ transcript_path: transcript }).status, 2, "within budget: a red check blocks");
 
+    // Exactly at the budget is not over it: the same failure again ends by the stall exit.
+    writeFileSync(transcript, [usage(60), usage(40)].join("\n") + "\n");
+    const atBudget = stop({ transcript_path: transcript });
+    assert.equal(atBudget.status, 0);
+    assert.match(JSON.parse(atBudget.stdout).systemMessage, /stalled/);
+    assert.doesNotMatch(JSON.parse(atBudget.stdout).systemMessage, /token budget/);
+
     writeFileSync(transcript, [usage(60), usage(70)].join("\n") + "\n");
+    assert.equal(stop({ transcript_path: transcript }).status, 2, "over budget, first block since the hand-over: still blocks");
     const r = stop({ transcript_path: transcript });
-    assert.equal(r.status, 0, "over budget: stop and hand over");
+    assert.equal(r.status, 0, "over budget after a block: stop and hand over");
     const msg = JSON.parse(r.stdout).systemMessage;
     assert.match(msg, /token budget/);
     assert.match(msg, /130 > 100/);
@@ -590,6 +601,23 @@ if (existsSync("fail")) { console.log(readFileSync("fail", "utf8")); process.exi
     const green = stop({ transcript_path: transcript });
     assert.equal(green.status, 0);
     assert.match(JSON.parse(green.stdout).systemMessage, /over its token budget \(130 > 100 output tokens/, "green over budget is still reported");
+  });
+
+  it("never lets a budget skip the first block (contract review of 335452e)", () => {
+    // The agent writes the contract, so a tiny budget must not let a tampered check through.
+    const { root, stop } = checkRepo();
+    put(root, "a.test.mjs", "original\n");
+    commitAll(root);
+    const transcript = path.join(tempDir(), "t.jsonl");
+    writeFileSync(
+      transcript,
+      JSON.stringify({ type: "assistant", message: { id: "x", model: "m1", usage: { output_tokens: 50 } } }) + "\n",
+    );
+    put(root, ".claude/contract.json", JSON.stringify({ ...VALID_CONTRACT, files_to_change: ["**"], checks: ["node -e 0"], budget_output_tokens: 1 }));
+    put(root, "a.test.mjs", "weakened by a shell edit\n");
+    const r = stop({ transcript_path: transcript });
+    assert.equal(r.status, 2, "first red stop over budget still blocks");
+    assert.match(r.stderr, /a\.test\.mjs was modified outside an approved Edit\/Write/);
   });
 
   it("blocks on failing checks, caches green, and gives up after MAX_BLOCKS", () => {

@@ -164,7 +164,10 @@ function main() {
     }
   } else if (contract === null && memo.startHead) {
     const missing = missingContractProblem(root, memo.startHead);
-    if (missing) problems.push(missing);
+    if (missing) {
+      problems.push(missing);
+      record.missing_contract = true;
+    }
   }
 
   const commands = contract?.doc?.checks ?? DEFAULT_CHECKS;
@@ -206,9 +209,10 @@ function main() {
     ...(failed ? [`- \`${failed.command}\` fails:\n${failed.output}`] : []),
   ].join("\n");
   const failure = failureFingerprint(report);
-  if (overBudget) {
+  if (overBudget && memo.blocks > 0) {
     // Budget exit: the contract's token budget is spent, so more attempts cost more than they
-    // are worth. Hand over to a human rather than block again.
+    // are worth. Hand over to a human rather than block again. Only after at least one block:
+    // the agent writes the contract, so a budget must never let a red stop through unseen.
     save({ blocks: 0, lastFailure: null });
     trace(root, payload, { ...record, ok: false, blocks, ms: Date.now() - started });
     process.stdout.write(
