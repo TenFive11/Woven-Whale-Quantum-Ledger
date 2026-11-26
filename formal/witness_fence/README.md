@@ -1,6 +1,6 @@
 # Witness fence model (`WitnessFence.tla`), open item O1
 
-This is a TLA+ model of the P5 witness fence: changes 17 to 32 of
+This is a TLA+ model of the P5 witness fence: changes 17 to 35 of
 `verification/run_p5_multiheight_testnet.py`. It was written on 2026-11-25 for open item O1 of
 `docs/research/woven-maths-current.md`. The module header states each abstraction. In short:
 
@@ -19,9 +19,12 @@ This is a TLA+ model of the P5 witness fence: changes 17 to 32 of
   - Wipers lose their database.
   - Restorers are put back to any value any witness has held, at a sequence number not above
     their own.
-- **Start-up check.** `verify_continuity`, with the replay that changes 27 and 32 add, is one
-  atomic step. `REPLAY_MIN` is the number of witnesses that must already hold the copy's state
-  before the replay is sent: 0 for change 27 as first written, 2 for change 32.
+- **Start-up check.** `verify_continuity` and its repair are one atomic step, reading every
+  witness. Two rules can be chosen. `EXACT = TRUE` is change 35 (O1-32B): the recorded state and
+  the pending request are counted apart, each by exact value, and one of them (the pending
+  request first) that two witnesses hold exactly is sent to the honest witnesses behind it.
+  `EXACT = FALSE` is the pooled count of changes 25 to 32, and then `REPLAY_MIN` is the number of
+  holders the replay of the recorded state needs: 0 for change 27 as first written, 2 for change 32.
 - **Registration.** Change 30's query and send are separate steps. `STRAY_REG` adds a third,
   fresh database that only registers, which is the mechanism of `registration_race_probe.py`.
 - **`SINGLE_LIVE`.** The second copy may start only after the first has stopped for good, as in
@@ -29,58 +32,99 @@ This is a TLA+ model of the P5 witness fence: changes 17 to 32 of
   operator's error.
 - **`CLONE_MIN_SEQ`.** The clone is taken only once the first copy has recorded at least this
   many operations.
-- **Property.** `NoConflict`: one operation per sequence number, across all copies. A stale copy
-  that starts and signs its next operation breaks it.
+- **Properties.**
+  - `NoConflict`: one operation per sequence number among the signed ones, across all copies. A
+    stale copy that starts and signs its next operation breaks it.
+  - `SignedBacked`: every signed operation was backed (three receipts).
+  - `NoConflictBacked`: no two operations at one sequence number were both backed, whether or
+    not anyone signed them. Receipts are kept in `acc`, apart from what a copy records, so a
+    crash does not erase them. This is a one-fault property: with two witnesses that forget, or
+    without digest binding, it fails (below). It is checked only in the configs with at most one
+    faulty witness.
 
 ## Run
 
 ```sh
 formal/tlc/run_core.sh WovenP2_Core.tla p2_1x1_crash.cfg   # once, to fetch tla2tools 1.7.4
-WORKERS=4 formal/witness_fence/run.sh WitnessFence.tla cfg/r1_f1_liar_min2.cfg
+WORKERS=3 formal/witness_fence/run.sh WitnessFence.tla cfg/x1_f1_liar.cfg
 ```
 
 ## Results
 
-All runs use TLC 1.7.4 with 4 workers on 2026-11-25, with a symmetry over the witnesses that are
-not faulty: `Sym`, which also swaps the two operation values, in the `f*` and `s2_*` configs, and
-`SymW` in the `r*` configs. The `r*` configs use `SPLIT_OPS` (each copy asks for its own value
-only). The `r_*` comparison configs also switch off crash and resend, and say so; reductions only
-remove behaviours. The configs are in `cfg/`, and each row's name is its file.
+All runs use TLC 1.7.4 with 3 workers, on 2026-11-25 and 2026-11-26, on `WitnessFence.tla` with
+SHA-256 `16fe5f95a954e461...` (commit `3a62b8e`). Each log is in `results/<config>.out`, with the
+module hash in its first line. Symmetry is over the witnesses that are not faulty: `Sym`, which
+also swaps the two operation values, or `SymW` with `SPLIT_OPS` (each copy asks for its own value
+only). Configs marked *reduced* also switch off crash and resend. Reductions only remove
+behaviours: a violation under them is a violation of the full model, and a pass is a pass of the
+reduced model only. With several workers TLC's trace is not always the shortest, so trace
+lengths can differ between runs.
+
+**One faulty witness**: c1 live; c2 a clone at any time, or a fresh database; both may run at
+once; crash, resend and a stray registration allowed; one operation per copy. Every invariant is
+checked, `NoConflictBacked` included.
+
+| Config | Witness fault | Rule | Result |
+|---|---|---|---|
+| `x1_f1_liar` | w4 lies | change 35 | **Safe. Complete:** 2,614,182 distinct states, depth 29 |
+| `r1_f1_liar_min2`, `r1_f1_liar_min0` | w4 lies | change 32, change 27 | **Safe. Complete:** 2,724,702 each, depth 29 |
+| `x1_f1_wipe_restore` | w4 wiped and restored at will | change 35 | **Safe. Complete:** 15,797,830, depth 37 |
+| `r1_f1_wipe_restore_min2`, `_min0` | same | change 32, change 27 | **Safe. Complete:** 16,656,892 each, depth 35 |
+| `x_f1_liar`, `r_f1_liar_min2` | w4 lies, two operations per copy | change 35, change 32 | see the end of this table: bounded runs, 40 min each |
+
+**Two faulty witnesses, and the negative controls.** `NoConflict` and `SignedBacked` are checked.
 
 | Config | Witness faults | Copies | Rule | Result |
 |---|---|---|---|---|
-| `r1_f1_liar_min2` | w4 lies | c1 live; c2 a clone at any time or a fresh database; both may run at once; crash, resend and a stray registration allowed; MaxSeq 1 | change 32 | **Safe. Complete:** 1,680,554 distinct states, depth 29, 52 s |
-| `r1_f1_wipe_restore_min2` | w4 is wiped and restored at will | same | change 32 | **Safe. Complete:** 8,308,268 distinct states, depth 35, 5 min 23 s |
-| `r_f1_liar_min2` | w4 lies | same, MaxSeq 2 | change 32 | No violation in 40 min; **not complete**: 60,934,921 distinct states, depth 32, 4,651,737 queued |
-| `r1_f1_liar_min0`, `r1_f1_wipe_restore_min0` | as the two complete rows above | same, MaxSeq 1 | change 27 as first written | **Safe. Complete:** 1,680,554 and 8,308,268 distinct states, the same counts as under change 32. With one faulty witness and one operation the replay rule never changes an outcome, as Lemma 3 of the maths document argues |
-| `r_wipe_stray_after1_min0` | w3, w4 wiped | single live (c2 replaces c1); clone after c1's first operation; stray registration; no crash or resend; SPLIT_OPS | change 27 as first written | **Violated**, 25-state trace: the registration race of `registration_race_probe.py` (below) |
-| `r_wipe_stray_after1_min2` | same | same | change 32 | **Safe. Complete:** 718,999 distinct states, depth 29, 15 s |
-| `r_restore_min2` | w3, w4 restored | single live; clone at any time | change 32 | **Violated**, 16-state trace: the exact-restore residual of the maths document §5.7 (below) |
-| `s2_wipe_stray_min0` | w3, w4 wiped | single live; clone at any time; stray registration; full model (crash, resend, both operations) | change 27 | **Violated**, 20-state trace: a copy taken at the registration state; the stray registration puts that exact state back on the wiped witnesses, so it starts with three holders and no replay. Change 32 does not cover it (below) |
-| `s2_wipe_stray_min2` | same | same | change 32 | **Violated**, 20-state trace (`results/s2_wipe_stray_min2.out`, found after 44,385,133 distinct states, 15 min): w2 never leaves the registration state, w3 and w4 are wiped and the stray registration lands on both, so the copy at the registration state has three exact holders and starts with no replay |
-| `f2_wipe_min0`, `f2_restore_min2` | w3, w4 wiped, or restored | two live copies at once; full model | either | **Violated**, 15- and 17-state traces: two copies at one state; w3 and w4 back c1's operation, then lose it, then back c2's. Two forgetful witnesses break the 3-of-4 overlap whatever the replay rule |
-| `r_f1_liar_nobind`, `f1_liar_nobind` | w4 lies | two live copies | no digest binding (negative control for change 24) | **Violated**, 13-state traces: both copies get a different operation backed at seq 1 |
+| `x_wipe_stray_after1` | w3, w4 wiped | single live; clone after c1's first operation; stray registration; no crash or resend; SPLIT_OPS | change 35 | **Safe. Complete:** 1,871,603, depth 31 |
+| `r_wipe_stray_after1_min2` | same | same | change 32 | **Safe. Complete:** 1,822,543, depth 31 |
+| `r_wipe_stray_after1_min0` | same | same | change 27 as first written | **Violated**, 25 states: the registration race of `registration_race_probe.py` |
+| `x_restore`, `r_restore_min2` | w3, w4 restored | single live; clone at any time | change 35, change 32 | **Violated**, 16 states: the exact-restore residual (maths §5.7) |
+| `xs2r_wipe_stray`, `s2r_wipe_stray_min2`, `s2r_wipe_stray_min0` | w3, w4 wiped | single live; clone at any time; stray registration; *reduced* | change 35, change 32, change 27 | **Violated**, 20 states each: a copy at the registration state, with one honest witness never past it and the stray registration landing on both wiped witnesses, has three exact holders and starts with no repair |
+| `xs2_wipe_stray` | same | same, full model (crash, resend, both operations) | change 35 | No violation in 40 min; **not complete** (96,751,351 distinct states). The reduced run above shows the violation |
+| `xf2_restore`, `f2_restore_min2` | w3, w4 restored | two live copies at once; full model | change 35, change 32 | **Violated**, 15 states |
+| `f2_wipe_min0` | w3, w4 wiped | same | change 27 | **Violated**, 15 states |
+| `r_f1_liar_nobind`, `f1_liar_nobind` | w4 lies | two live copies | no digest binding (negative control for change 24) | **Violated**, 13 states |
 
+**`NoConflictBacked` with two faulty witnesses** (`results/*.backed.out`; these runs checked it
+before it was scoped to one-fault configs): violated under every rule. In
+`x_wipe_stray_after1.backed` (19 states), c1's request at seq 2 is delivered to w1, w3 and w4
+after c1 has stopped and c2 has started, so it is backed but never signed. Then w3 and w4 are
+wiped, and c2's own operation at seq 2 is backed by w2, w3 and w4. Only one of the two is ever
+signed, so `NoConflict` holds; the 3-of-4 overlap for backing needs at most one witness that
+forgets. `x_restore.backed` and `r_restore_min2.backed` (14 states) and
+`r_wipe_stray_after1_min{0,2}.backed` (19 states) are the same kind.
+
+`s2_wipe_stray_min0`, `s2_wipe_stray_min2` (full model, changes 27 and 32) were run on the module
+before the receipt history: violated, 20 states (`results/s2_wipe_stray_min2.before-receipts.out`).
 
 ## What this does and does not show
 
-- **With one faulty witness of any kind** (it lies, or it is wiped and restored at will), the fence keeps one operation per sequence number in every case the model has. That covers two live copies at once, a stale clone, a fresh database, crashes, resent requests, a stray registration and late or lost messages, at one operation per copy. The check is complete. At two operations the lying-witness run is bounded only (60.9 million states, no violation, not complete).
-- **Change 32 closes the registration race; change 27 as first written did not.** The pair `r_wipe_stray_after1_min0` and `r_wipe_stray_after1_min2` differ only in `REPLAY_MIN`. The old rule's 25-state trace:
-  1. A fresh database's registration query passes.
-  2. c1 signs seq 1, the clone is taken, and c1 signs seq 2.
-  3. w3 and w4 are wiped, and the late registration lands on them.
-  4. The stale clone has one holder of its state. The old rule replays to the two registration-only witnesses, reaches three, starts and signs a different seq 2.
-
-  With change 32 the same configuration is safe and complete.
-- **What stays open, all with two faulty witnesses:**
-  - two witnesses restored to exactly a stale copy's state, with the one honest witness still at that state (`r_restore_min2`, the maths document's §5.7 residual);
-  - a copy taken at the registration state, whose exact state a stray registration puts back on two wiped witnesses (`s2_wipe_stray_min0`). No replay is involved, so no replay rule can help. This is new, found by the model, and belongs to the same residual;
-  - two live copies at once with two forgetful witnesses (`f2_*`). The 3-of-4 overlap argument needs at most one witness that forgets.
-
-  All three need two faulty witnesses. Only a monotonic anchor that a restore or a wipe cannot roll back (open item O5) would close them.
-- **The model also confirms change 24.** Without digest binding, one lying witness lets two live copies sign different operations at one sequence number (`*_nobind`).
+- **With one faulty witness of any kind** (it lies, or it is wiped and restored at will), every
+  rule keeps one signed operation per sequence number and never backs two, in every case the
+  model has. That covers two live copies at once, a stale clone, a fresh database, crashes,
+  resent requests, a stray registration and late or lost messages, at one operation per copy.
+  The check is complete. Lemma 3 of the maths document says the replay rule cannot change this,
+  and the counts agree (changes 27 and 32 give identical state counts; change 35 differs, because
+  its repair can send the pending request).
+- **The registration race is closed by changes 32 and 35, not by change 27**, in the
+  configuration of the probe (single live, clone after the first operation, no crash or resend).
+- **What stays open, all with two faulty witnesses, under every rule including change 35:**
+  - two witnesses restored to exactly a stale copy's state (`x_restore`);
+  - a copy at the registration state that a stray registration refills on two wiped witnesses
+    (`xs2r_wipe_stray`); no repair is involved, so no counting rule can help;
+  - two live copies at once with two witnesses that forget (`xf2_restore`, `f2_*`);
+  - two operations backed at one sequence number, even when only one is signed (`*.backed`).
+  Only an anchor that a restore or a wipe cannot roll back closes these (open item O5).
+- **The model also confirms change 24.** Without digest binding, one lying witness lets two live
+  copies sign different operations at one sequence number (`*_nobind`).
 - **What the model is not:**
-  - it does not cover liveness;
+  - it does not cover liveness, so change 35's wait (two at the recorded state, one at the pending
+    request, one silent) is not a property here: the Python tests and the crash matrix cover it;
+  - the start-up check and its repair are one atomic step, every witness answers and every repair
+    is delivered. Distinct reply kinds (unasked, in flight, refused) and writes landing between
+    the query and the repair are not modelled;
   - it does not model the signer's vote rules or heights;
-  - it is a model of the code, written separately from it. Its correspondence to `verify_continuity`, `register_key` and the witness storage rule rests on reading, and the tests in `verification/` check the code;
-  - the reductions marked in the table only remove behaviours. A pass under them is a pass of the reduced model.
+  - it is a model of the code, written separately from it. Its correspondence to
+    `verify_continuity`, `register_key` and the witness storage rule rests on reading, and the
+    tests in `verification/` check the code.
