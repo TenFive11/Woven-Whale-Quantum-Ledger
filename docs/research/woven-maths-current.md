@@ -335,6 +335,51 @@ The model's correspondence to the code rests on reading. Liveness is not modelle
 35's wait is measured by the tests and the crash matrix (§5.7). The start-up check is one
 atomic step.
 
+**5.10 The witness anchor (change 36, open item O5; Implemented, tested, model-checked;
+2026-11-26).** Owner's choice: a monotonic anchor per witness, outside the storage a restore can
+roll back (design: `docs/superpowers/specs/2026-11-26-o5-witness-anchor-design.md`). Optional per
+witness; an unanchored witness and its signers behave exactly as before (protocol 2).
+
+- **Anchor.** Per witness: identity, generation `g`, a counter `n` that rises with every
+  acknowledged write, and per key `(c_k, h_k, seq_k, sd_k)`, where `sd_k` is SHA-256 over the whole
+  tuple `(key, h, seq, mr, lr, lv, digest)`. Assumption **A**: no fault rolls the anchor back (a
+  TPM or HSM in deployment; a file the tests never restore here).
+- **Authority.** Every storage decision of §5.2 reads the anchor: an equal `(h, seq)` is a replay
+  iff `sd` is equal. A write binds the anchor before its receipt (intent, anchor, row). At start-up
+  a row is kept iff its counter and `sd` equal the anchor's. A key whose row is gone is answered
+  from the anchor (`h`, `seq`, `sd`, "anchored-only"); a signer counts it as an exact holder of
+  target `x` iff `sd = sd(x)` (collision resistance makes this whole-tuple equality).
+- **Lemma 4 (an anchored witness never forgets).** Under A, an honest anchored witness that has
+  given a receipt for a state `v` of a key answers, and decides, on a state at or after `v`,
+  whatever happens to its database. *Argument:* the anchor is advanced before the receipt and only
+  goes forward (`advance` refuses a state not ahead); answers and decisions read the anchor.
+  Model: `NeverForgets`.
+- **Consequence.** With anchored witnesses, a wiped or restored witness is no longer a faulty
+  witness for §5.3 and Lemma 3; it is an honest one whose cache is cold. The three residuals of
+  §5.7 need two witnesses that forget, so under A they need two faulty witnesses of another kind
+  (liars), which the threshold does not claim to survive.
+- **Re-enrollment.** A lost anchor is never reset: the witness comes back under `g + 1` with a new
+  key, refusing the keys it must seed (`anchor_unseeded`, which counts as silence). Signers pin
+  `g`; receipts of another generation are silence. **Seeding** needs nonce-bound signed answers from
+  **every** other witness, all for one exact state. *Argument:* an operation `N` backed before
+  seeding began is held, at `N` or later, by at least two of the three others (three of four backed
+  it); with at most one liar, one of them is honest and never goes back; all three agreeing on `S`
+  makes `S` at least `N`. Two of three can be the liar and an honest witness that is behind.
+- **Quiet period (found by the model).** A signer counts receipts only within one exchange round
+  (at most 2.5 s). A re-enrolled witness takes no seed for 5 s after its anchor is made, so no round
+  can combine a receipt from its old generation with one given after the seed. Without that rule,
+  one liar, an old receipt still in a copy's hand and the seeded witness backed two operations at
+  one seq (`results/an1_liar_replace.no-quiet.out`).
+- **Costs.** One anchor write per acknowledged write; a start-up query waits for every answer (at
+  most one exchange deadline) when the set is anchored; seeding is blocked while any other witness
+  is down or disagrees (it is retried after the repair in the same start-up); two lost anchors in
+  one witness set cannot be seeded (the keys wait for an out-of-band decision).
+
+Model-checked in `formal/witness_fence/WitnessAnchor.tla` (results in its README): the residual
+configurations are safe with the anchor and violated without it (the controls reproduce §5.7 on
+the same module); an anchor that can be rolled back and a two-of-three seeding rule are both
+violated (negative controls).
+
 ---
 
 ## 6. Availability under correlated failures (Measured, exact; TAR §2)
