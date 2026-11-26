@@ -1,0 +1,11 @@
+test_p5_exact_target rc=0 6s
+test_p5_liveness rc=0 9s
+test_p5_registration rc=0 11s
+test_p5_duplicate_signer rc=0 10s
+test_p5_peer_transport rc=0 3s
+test_p0_f1_f2_controls rc=0 9s
+test_p5_adaptive_timeout rc=0 1s
+test_p5_hidden_lock rc=0 88s
+test_p4_defects rc=0 3s
+campaigns rc=0 27s
+ALLDONE

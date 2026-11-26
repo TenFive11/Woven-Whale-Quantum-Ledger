@@ -1,0 +1,7 @@
+  [PASS] C1_CLEAN_AND_EPOCH_ROTATION: {'pass': True, 'heights_finalized': 4, 'conflicting_commits': 0, 'epoch_transition': '1 -> 2 at h=2', 'h2_signers': ['e1', 'e2', 'e3', 'e5', 'w1', 'w2', 'w3', 'w5'], 'epoch2_votes_signed': {'w1': 4, 'w2': 4, 'w3': 4, 'w4': 0, 'w5': 4, 'e1': 4, 'e2': 4, 'e3': 4, 'e4': 0, 'e5': 4}, 'latency_ms': {'p50': 426.12, 'p95': 560.83, 'p99': 571.65}}
+  [PASS] C2_FAIL_CLOSED_UNPINNED_EPOCH: {'pass': True, 'halted_validators': 8, 'height_stayed': 0}
+  [PASS] C3_BYZANTINE_EQUIVOCATION_1W1E: {'pass': True, 'heights_finalized': 4, 'conflicting_commits': 0, 'byzantine_nodes': ['w4', 'e4'], 'honest_timeouts': 12}
+  [PASS] C4_SIGKILL_CATCHUP_REJOIN: {'pass': True, 'kill_rc': -9, 'h2_round': 1, 'w3_final_height': 4, 'conflicting_commits': 0}
+  [PASS] SCOPE_BOUNDARY: {'pass': True, 'note': '127.0.0.1 loopback multi-process integration (production_mode=False). Physical host separation (G2), WAN tc netem profiles, and paired CometBFT benchmarks remain OPEN.'}
+
+Artifact written: woven_p5_multiheight_testnet_results.json  SHA-256: 145245b090aab9344468f8d6a686ad1826515cfae1af0ab114c2bcd96de40f32
