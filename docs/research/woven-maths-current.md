@@ -215,7 +215,9 @@ witness, counting each configured witness once:
 holding `R` or `J` toward one total and replayed `R`.
 
 The repair (changes 27, 32, 35):
-- Only when no target has `c_x ≥ t`. At most one target `x` is chosen, `J` first: the first with
+- Only when no target has `c_x ≥ t`. At most one target `x` is chosen, `J` first (with four
+  witnesses the preference never decides anything: if both have two exact holders, no witness is
+  left behind `R`, so only `J` can be repaired): the first with
   a non-empty digest, `c_x ≥ t − 1` and `L_x ≠ ∅`.
 - `x` is sent to the witnesses in `L_x` only. A witness that answers with a receipt equal to `x`
   replaces its earlier answer; one that does not counts as silent. No second target is tried in
@@ -274,7 +276,7 @@ scope).**
   matrix with registration measures it: 42 of 826 SIGKILL stops wait (5.1 %), all with `R` held
   twice and `J` once, and all start once the fourth witness answers; 0 anomalies
   (`probes/fence-limits/regression-change35/`). It is the availability cost the owner accepted; no pending-operation recovery that would remove it is
-  authorised before O5 (O5.1). Two existing liveness expectations encoded the old outcome and
+  authorised before O5 (O5.1). Three existing liveness test methods encoded the old outcome and
   now state the wait (`KNOWN_DIFFERENCE_O1_32B`), as do the three method changes made for change
   32 (one holder, two behind and one silent waits; with the fourth holding nothing or another
   state it is final).
@@ -296,7 +298,8 @@ scope).**
   received a request holds `G_key`, an older state, and §5.5 brings it up once two hold the
   same target exactly.
 - The accepted restart wait and its sibling case are closed for registered keys. Crash matrix
-  with registration: 826 stops, 0 anomalies, 0 waits.
+  with registration on change 30: 826 stops, 0 anomalies, 0 waits. On change 35 it has 0
+  anomalies and 42 exact-target waits, which are change 35's cost (§5.7), not this one.
 - **Cost:** a new key cannot start while any witness is down.
 
 **5.9 Model-checked (O1, `formal/witness_fence/`, TLC 1.7.4, 2026-11-25 and 26).**

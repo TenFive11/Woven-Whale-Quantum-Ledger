@@ -28,7 +28,8 @@ The counts of R and J are never added. Required cases (t = 3; D0 older than D1, 
     D1/-    D1 D1 D0 newer   D0's witness brought up to D1
 
 On the code before change 35 (ebc0016) the first four rows fail, so do a repair without an exact
-receipt, the diagnostic tests (ExactTargetWait does not exist) and the three real-process tests
+receipt, four of the five diagnostic tests (ExactTargetWait does not exist; the mismatch one passes
+there, as a mismatch carries no diagnostic either way) and the three real-process tests
 (docs/research/probes/exact-target/test_p5_exact_target.before.out). The last three rows and the
 rule tests pass on both: they pin behaviour that change 35 keeps.
 
@@ -189,6 +190,14 @@ class DiagnosticTest(unittest.TestCase):
         self.assertEqual(diag["held_targets"], {json.dumps(list(D1), separators=(",", ":")): 0})
         self.assertIsNone(diag["journalled_state"])
         self.assertEqual(diag["silent_witnesses"], 2)
+
+    def test_a_witness_that_refused_the_repair_counts_as_silent(self) -> None:
+        # Contract review: a failed repair replaces that witness's answer with no answer; it does
+        # not keep counting as the older state it held.
+        outcome, writes, diag = check((D2, D2, D1, None), refuses=("wit2",))
+        self.assertEqual((outcome, writes), ("wait", [("wit2", D2)]))
+        self.assertEqual(diag["silent_witnesses"], 2)
+        self.assertEqual(sorted(diag["held_targets"].values()), [0, 2])
 
     def test_a_mismatch_carries_no_diagnostic(self) -> None:
         self.assertEqual(check((D1, D0, D0, NOTHING), pending=None), (False, [], None))
