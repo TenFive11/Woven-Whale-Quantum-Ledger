@@ -8,7 +8,7 @@ This is a TLA+ model of the P5 witness fence: changes 17 to 35 of
   storage rule is changes 20 and 24: the watermark never goes back, and an equal sequence number
   is a replay only with an equal digest.
 - **Operations.** An operation is `(seq, digest)`. Heights are folded into seq, two digests per
-  seq, and `MaxSeq = 2` in every config.
+  seq; `MaxSeq` is 1 in the `x1_*` and `r1_*` configs and 2 in the others.
 - **Copies.** `c1` is live from the start. `c2` is either a clone of `c1`'s database (a stale
   copy, or a second live copy) or a fresh database that must register. Both copies may crash and
   restart.
@@ -96,7 +96,9 @@ forgets. `x_restore.backed` and `r_restore_min2.backed` (14 states) and
 `r_wipe_stray_after1_min{0,2}.backed` (19 states) are the same kind.
 
 `s2_wipe_stray_min0`, `s2_wipe_stray_min2` (full model, changes 27 and 32) were run on the module
-before the receipt history: violated, 20 states (`results/s2_wipe_stray_min2.before-receipts.out`).
+before the receipt history: violated, 20 states. Only the second run's log was kept
+(`results/s2_wipe_stray_min2.before-receipts.out`); the first was run before logs were committed
+and was not repeated on this module (its reduced form `s2r_wipe_stray_min0` was).
 
 ## What this does and does not show
 

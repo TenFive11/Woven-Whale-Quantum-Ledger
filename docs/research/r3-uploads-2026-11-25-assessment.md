@@ -58,7 +58,8 @@ ruling. No label, tag, merge or PR action was taken.
 ## Done in this repository
 
 - **Change 35** (commit 812c72d) implements O1-32B. It has failing-first tests: 12 of 21 fail on
-  ebc0016 and all 21 pass after (`probes/exact-target/`). Three liveness test methods are marked
+  ebc0016 and all 21 pass after (`probes/exact-target/`). A 22nd test, added after the contract
+  review, pins that a witness refusing the repair counts as silent. Three liveness test methods are marked
   `KNOWN_DIFFERENCE_O1_32B`, each with its old expectation; they need the owner's review through
   the protected-checks gate.
 - **The full regression ran on the exact commit** (`probes/fence-limits/regression-change35/`).
