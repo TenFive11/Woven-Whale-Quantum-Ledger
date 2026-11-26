@@ -355,8 +355,8 @@ witness; an unanchored witness and its signers behave exactly as before (protoco
   whatever happens to its database. *Argument:* the anchor is advanced before the receipt and only
   goes forward (`advance` refuses a state not ahead); answers and decisions read the anchor.
   Model: `NeverForgets`.
-- **Consequence (Argued from Lemma 4; checked complete for the first two residuals, bounded for
-  the third, below).** With anchored witnesses, a wiped or restored witness is no longer a faulty
+- **Consequence (Argued from Lemma 4; model-checked complete for all three residuals in reduced
+  models, and bounded in the full model for two live copies, below).** With anchored witnesses, a wiped or restored witness is no longer a faulty
   witness for §5.3 and Lemma 3; it is an honest one whose cache is cold. The three residuals of
   §5.7 need two witnesses that forget, so under A they need two faulty witnesses of another kind
   (liars), which the threshold does not claim to survive.
