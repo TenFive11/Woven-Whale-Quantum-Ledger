@@ -320,7 +320,8 @@ sequence number (`NoConflictBacked`). Results, each with its config and log:
 - **One faulty witness** (lying; or wiped and restored at will), every copy behaviour, one
   operation per copy: **safe, complete** under all three rules. Change 35: 2,614,182 and
   15,797,830 distinct states. Changes 32 and 27: 2,724,702 and 16,656,892 each. At two operations
-  only the lying witness is run, and that run is bounded (below).
+  only the lying witness is run, and those runs are bounded: under change 35, no violation in
+  52.3 million distinct states (40 min), **not complete**.
 - **The registration race** (the probe's configuration): change 27 is violated (25 states);
   changes 32 and 35 are **safe, complete** (1,822,543 and 1,871,603 states).
 - **The residuals of §5.7**, all with two faulty witnesses: violated under every rule,

@@ -70,7 +70,8 @@ checked, `NoConflictBacked` included.
 | `r1_f1_liar_min2`, `r1_f1_liar_min0` | w4 lies | change 32, change 27 | **Safe. Complete:** 2,724,702 each, depth 29 |
 | `x1_f1_wipe_restore` | w4 wiped and restored at will | change 35 | **Safe. Complete:** 15,797,830, depth 37 |
 | `r1_f1_wipe_restore_min2`, `_min0` | same | change 32, change 27 | **Safe. Complete:** 16,656,892 each, depth 35 |
-| `x_f1_liar`, `r_f1_liar_min2` | w4 lies, two operations per copy | change 35, change 32 | see the end of this table: bounded runs, 40 min each |
+| `x_f1_liar` | w4 lies, two operations per copy | change 35 | No violation in 40 min; **not complete**: 52,268,470 distinct states, depth 23, 15,361,150 queued |
+| `r_f1_liar_min2` | same | change 32 | On the module before the receipt history (4 workers): no violation in 40 min; **not complete**, 60,934,921 distinct states, depth 32, 4,651,737 queued. Its rerun on this module was cut off by a container restart and is not recorded |
 
 **Two faulty witnesses, and the negative controls.** `NoConflict` and `SignedBacked` are checked.
 
