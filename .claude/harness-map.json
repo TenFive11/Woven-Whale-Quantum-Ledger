@@ -1,0 +1,213 @@
+{
+  "about": "Every item of the harness/loop/graph checklist, the mechanism in this repository that carries it, and the tests that enforce it. A rule is written twice: once as guidance (guide) and once as a check the agent cannot argue with (checks). scripts/test/harness-map.test.mjs fails if an item is missing, a named file is gone or a named test no longer exists. Status: enforced (a hook, CI step or test fails when the rule is broken), guide-only (written down and reviewed, but no mechanical check can observe it; reason says why), not-applicable (reason says why).",
+  "items": [
+    {
+      "layer": "harness",
+      "item": "Success is defined before the run starts",
+      "status": "enforced",
+      "mechanism": "A task contract with goal, files_to_change and done_when; validated on every edit; the finish gate scopes the diff to it and blocks a stop once a session has changed more than one file without one.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/contract.template.json", ".claude/hooks/lib.mjs", ".claude/hooks/stop-check.mjs", ".claude/hooks/session-start.mjs"],
+      "checks": [
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "validates contracts" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "enforces the contract's scope and runs its checks" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "requires a contract once a session has changed more than one file" }
+      ]
+    },
+    {
+      "layer": "harness",
+      "item": "The root guide is a map, not a manual",
+      "status": "enforced",
+      "mechanism": "CLAUDE.md points to where things live and to the files with the details; every repository path it names must exist.",
+      "guide": "CLAUDE.md",
+      "files": ["CLAUDE.md"],
+      "checks": [
+        { "file": "scripts/test/harness-map.test.mjs", "test": "every repository path CLAUDE.md names exists" },
+        { "file": "scripts/test/harness-map.test.mjs", "test": "CLAUDE.md stays a map" }
+      ]
+    },
+    {
+      "layer": "harness",
+      "item": "Every tool has a clear contract and failure state",
+      "status": "enforced",
+      "mechanism": "Agents have fixed tool lists; the allow-list holds exact commands only; the test reporter prints one ERROR line per failure; hooks exit 2 with the reason.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/agents/untrusted-reader.md", ".claude/agents/contract-reviewer.md", ".claude/settings.json", "scripts/test-reporter.mjs"],
+      "checks": [
+        { "file": "scripts/test/agents.test.mjs", "test": "untrusted-reader can only read: no shell, network, writes, agents or MCP" },
+        { "file": "scripts/test/agents.test.mjs", "test": "every allow rule is a known exact command, and deny rules remain" },
+        { "file": "scripts/test/scripts.test.mjs", "test": "prints one ERROR line per failure with file, line, test path and cause" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "exits 2 with the reason when a check fails, and traces the result" }
+      ]
+    },
+    {
+      "layer": "harness",
+      "item": "Decisions live in files, not in the chat",
+      "status": "enforced",
+      "mechanism": ".claude/state.json (decisions, rejected approaches, open risks, next steps) is schema-checked on every edit and printed at every session start, resume and compaction.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/state.json", ".claude/hooks/session-start.mjs"],
+      "checks": [
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "validates state documents" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "the committed state file and contract template are valid" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "session-start prints state and the active contract" }
+      ]
+    },
+    {
+      "layer": "harness",
+      "item": "The agent runs in a sandbox or worktree",
+      "status": "not-applicable",
+      "reason": "Provided by the environment, not the repository: sessions run in an ephemeral cloud container with a fresh clone, on a feature branch. The repository's part is the walls below (no push to main, no force push).",
+      "guide": "CLAUDE.md",
+      "files": [".claude/hooks/guard.mjs"],
+      "checks": []
+    },
+    {
+      "layer": "harness",
+      "item": "Every tool call is traced",
+      "status": "enforced",
+      "mechanism": "The guard appends one trace line per tool call (tool, decision, file target; never command text); edit checks, stops and token use per turn are traced; npm run trace summarizes.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/hooks/guard.mjs", ".claude/hooks/trace-summary.mjs"],
+      "checks": [
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "traces every allowed call too, with the tool and file but never the command" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "emits a deny decision and a trace line for a protected push" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "traces per-turn token usage from the transcript" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "counts every tool call per tool and keeps allowed calls out of the recent list" }
+      ]
+    },
+    {
+      "layer": "loop",
+      "item": "Green is written before the code",
+      "status": "guide-only",
+      "reason": "No hook can observe that a test failed on the code before the change. The contract names test_first and a done_when for it, the before-run output is committed next to the evidence (for example docs/research/probes/exact-target/), and the contract-reviewer re-runs the test on the base in a separate context.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/contract.template.json", ".claude/agents/contract-reviewer.md"],
+      "checks": [
+        { "file": "scripts/test/agents.test.mjs", "test": "contract-reviewer never edits and answers against done_when" }
+      ]
+    },
+    {
+      "layer": "loop",
+      "item": "The check fails at least once on purpose",
+      "status": "guide-only",
+      "reason": "Same as above: shown per task (failing-first output, mutants in the contract review), not by a hook.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/agents/contract-reviewer.md"],
+      "checks": []
+    },
+    {
+      "layer": "loop",
+      "item": "Feedback says expected vs saw",
+      "status": "enforced",
+      "mechanism": "The test reporter prints file, line, test path and cause (assert's expected and actual); the finish gate sends back the failing command and the tail of its output.",
+      "guide": "CLAUDE.md",
+      "files": ["scripts/test-reporter.mjs", ".claude/hooks/stop-check.mjs"],
+      "checks": [
+        { "file": "scripts/test/scripts.test.mjs", "test": "prints one ERROR line per failure with file, line, test path and cause" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "blocks on failing checks, caches green, and gives up after MAX_BLOCKS" }
+      ]
+    },
+    {
+      "layer": "loop",
+      "item": "There's a retry cap and a token budget",
+      "status": "enforced",
+      "mechanism": "The finish gate blocks at most MAX_BLOCKS times, then hands over; a contract may set budget_output_tokens, and once the session's output tokens exceed it the gate stops blocking and hands over (budget exit).",
+      "guide": "CLAUDE.md",
+      "files": [".claude/hooks/stop-check.mjs", ".claude/hooks/lib.mjs"],
+      "checks": [
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "blocks on failing checks, caches green, and gives up after MAX_BLOCKS" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "hands over instead of blocking once the token budget is spent (budget exit)" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "accepts an optional output-token budget, a positive integer" }
+      ]
+    },
+    {
+      "layer": "loop",
+      "item": "Same result twice means escalate",
+      "status": "enforced",
+      "mechanism": "The finish gate's stall exit: the same failure (digits ignored) twice in a row hands over to a human.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/hooks/stop-check.mjs"],
+      "checks": [
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "stops early and hands over when the same failure repeats (stall exit)" }
+      ]
+    },
+    {
+      "layer": "graph",
+      "item": "You tried to keep it a single loop first",
+      "status": "guide-only",
+      "reason": "A judgement per task. The harness has one loop (work, then the finish gate) and two separate-context nodes (untrusted-reader before, contract-reviewer after); multi-agent workflows run only when the user opts in.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/agents/contract-reviewer.md", ".claude/agents/untrusted-reader.md"],
+      "checks": []
+    },
+    {
+      "layer": "graph",
+      "item": "Every arrow passed the early-start test",
+      "status": "not-applicable",
+      "reason": "The harness has no workflow graph whose edges could be tested: its only fixed edges are real dependencies (the review reads the finished diff; ingestion reads before integration).",
+      "guide": "CLAUDE.md",
+      "files": [],
+      "checks": []
+    },
+    {
+      "layer": "graph",
+      "item": "Each worker has its own context",
+      "status": "enforced",
+      "mechanism": "The reviewer and the reader are separate agents with fixed, tested tool lists; the reviewer is never the agent that did the work.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/agents/contract-reviewer.md", ".claude/agents/untrusted-reader.md", ".claude/skills/ingest-drop/SKILL.md"],
+      "checks": [
+        { "file": "scripts/test/agents.test.mjs", "test": "contract-reviewer never edits and answers against done_when" },
+        { "file": "scripts/test/agents.test.mjs", "test": "ingest-drop routes external material through untrusted-reader" }
+      ]
+    },
+    {
+      "layer": "graph",
+      "item": "Passed nodes are frozen",
+      "status": "enforced",
+      "mechanism": "Checks that existed at the merge base cannot change except through an approved Edit; in CI, protected-checks fails a PR that edits one unless a human labels it.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/hooks/stop-check.mjs", "scripts/protected-checks.mjs"],
+      "checks": [
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "rejects protected checks changed outside an approved Edit/Write" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "asks before editing a tracked test file, not a new one, and never for Read" },
+        { "file": "scripts/test/scripts.test.mjs", "test": "fails a PR that edits an existing test unless it is labeled" }
+      ]
+    },
+    {
+      "layer": "graph",
+      "item": "Gates are priced by undo, not confidence",
+      "status": "enforced",
+      "mechanism": "No undo (push to main, force push, secrets): denied. Hard undo (force-with-lease, editing an existing check): asked. Merging: a human. Reversible work on a feature branch: allowed on green.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/hooks/guard.mjs", ".claude/settings.json"],
+      "checks": [
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "denies explicit main/master targets in every refspec form" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "denies force pushes on any branch, and asks for --force-with-lease" },
+        { "file": ".claude/hooks/test/hooks.test.mjs", "test": "denies Read, Grep and Edit on secrets files" },
+        { "file": "scripts/test/agents.test.mjs", "test": "the real allowlist has no wildcard rule" }
+      ]
+    },
+    {
+      "layer": "all",
+      "item": "Every important rule is written twice: guidance and a check",
+      "status": "enforced",
+      "mechanism": "This file: each enforced item names its guide and the tests that hold it; the test fails when a link breaks.",
+      "guide": "CLAUDE.md",
+      "files": [".claude/harness-map.json"],
+      "checks": [
+        { "file": "scripts/test/harness-map.test.mjs", "test": "every checklist item is mapped, and every link points at something real" }
+      ]
+    },
+    {
+      "layer": "all",
+      "item": "Every failure upgrades the system",
+      "status": "guide-only",
+      "reason": "The weekly /harness-review turns grouped non-green finish-gate exits from the traces into one harness addition and tests one removal; it proposes on a branch and a human merges, so no test can require that it ran.",
+      "guide": ".claude/commands/harness-review.md",
+      "files": [".claude/commands/harness-review.md"],
+      "checks": []
+    }
+  ]
+}

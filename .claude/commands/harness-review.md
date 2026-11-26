@@ -4,7 +4,7 @@ description: Weekly harness review (loop 3). Turn repeated failures into one per
 
 Review how the harness performed and propose at most ONE addition and ONE removal. Do not merge or push anything to `main`.
 
-1. **Evidence.** Run `npm run trace -- 200` and read `.claude/state.json` (`rejected`, `open_risks`). From the traces, list every finish-gate exit that was not green: `stalled`, budget (`BLOCKED(3)` then a give-up), and repeated `PostToolUse` failures. Group them by cause and count each group. Quote the trace lines you used.
+1. **Evidence.** Run `npm run trace -- 200` and read `.claude/state.json` (`rejected`, `open_risks`). From the traces, list every finish-gate exit that was not green: `stalled`, the retry cap (`BLOCKED(3)` then a give-up), `OVER-BUDGET` (the contract's token budget spent), `Stop` lines blocked for a missing contract, and repeated `PostToolUse` failures. Group them by cause and count each group. Quote the trace lines you used.
 2. **One addition.** For the largest group, propose one change. Write its check first, show it failing on the recorded failure, then make it pass. Order of preference:
    1. a permission deny rule or hook check (a wall);
    2. a lint rule or test (a static check);

@@ -1,7 +1,8 @@
 // Shared helpers for the project's Claude Code hooks. Node stdlib only.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 export const PROTECTED_BRANCHES = new Set(["main", "master"]);
@@ -205,6 +206,12 @@ export function validateContract(doc) {
     problems.push('"checks" must be a non-empty array of shell commands');
   }
   if (
+    doc.budget_output_tokens !== undefined &&
+    !(Number.isInteger(doc.budget_output_tokens) && doc.budget_output_tokens > 0)
+  ) {
+    problems.push('"budget_output_tokens" must be a positive integer');
+  }
+  if (
     doc.base !== undefined &&
     !(typeof doc.base === "string" && /^[0-9a-f]{40}$/.test(doc.base))
   ) {
@@ -220,6 +227,7 @@ export function validateContract(doc) {
     "test_first",
     "done_when",
     "checks",
+    "budget_output_tokens",
   ]);
   for (const key of Object.keys(doc)) {
     if (!allowed.has(key)) problems.push(`unknown key "${key}"`);
@@ -263,6 +271,36 @@ export function validateState(doc) {
     if (!allowed.has(key)) problems.push(`unknown key "${key}"`);
   }
   return problems;
+}
+
+/** Per-session memo shared by the hooks (outside the repo, so never committed). */
+export function sessionMemoFile(payload) {
+  const dir = path.join(os.tmpdir(), "claude-stop-check");
+  mkdirSync(dir, { recursive: true });
+  const session = String(payload.session_id ?? "default").replace(/[^\w-]/g, "_");
+  return path.join(dir, `${session}.json`);
+}
+
+export function readMemo(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Record the commit a session started from, once: a resume or compaction keeps the first
+ * value, so work done earlier in the session still counts. The finish gate measures "files
+ * changed in this session" from it.
+ */
+export function recordSessionStart(root, payload) {
+  const file = sessionMemoFile(payload);
+  const memo = readMemo(file);
+  if (memo.startHead) return memo.startHead;
+  const head = git(root, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  if (head) writeFileSync(file, JSON.stringify({ ...memo, startHead: head }));
+  return head;
 }
 
 /** Keep the last `max` lines of `text`, so hook feedback stays small. */

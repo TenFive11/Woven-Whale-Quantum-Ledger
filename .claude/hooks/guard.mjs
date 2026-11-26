@@ -239,7 +239,14 @@ function main() {
   const payload = readPayload();
   const root = projectDir(payload);
   const result = decideTool(payload, root);
-  if (!result) return;
+  if (!result) {
+    // Every call leaves a trace line: the tool, and the file for file tools. Never the
+    // command text, which can carry tokens or other secrets.
+    const file = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path ?? payload.tool_input?.path;
+    const target = typeof file === "string" ? relativeTo(root, file) : null;
+    trace(root, payload, { tool: payload.tool_name ?? null, decision: "allow", ...(target ? { target } : {}) });
+    return;
+  }
   trace(root, payload, {
     tool: payload.tool_name,
     decision: result.decision,

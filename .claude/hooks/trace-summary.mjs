@@ -33,7 +33,7 @@ export function describe(r) {
     case "Stop": {
       const out = Object.values(r.tokens_turn ?? {}).reduce((s, t) => s + t.output, 0);
       const checks = r.checks_cached ? "cached" : r.checks_run?.join(", ") || "none";
-      return `${head} ${r.ok ? "green" : r.stalled ? "STALLED" : `BLOCKED(${r.blocks})`} problems=${r.problems} checks=${checks} ${r.ms}ms out_tokens=${fmt(out)}`;
+      return `${head} ${r.ok ? (r.over_budget ? "green OVER-BUDGET" : "green") : r.stalled ? "STALLED" : r.over_budget ? "OVER-BUDGET" : `BLOCKED(${r.blocks})`} problems=${r.problems} checks=${checks} ${r.ms}ms out_tokens=${fmt(out)}`;
     }
     case "SessionStart":
       return `${head} source=${r.source}${r.contract ? " contract" : ""}`;
@@ -53,10 +53,17 @@ export function summarize(records) {
     stops: 0,
     blocks: 0,
     stalls: 0,
+    calls: 0,
+    callsByTool: {},
     tokens: {},
   };
   for (const r of records) {
     if (r.session) s.sessions.add(r.session);
+    if (r.event === "PreToolUse") {
+      s.calls++;
+      const tool = r.tool ?? "?";
+      s.callsByTool[tool] = (s.callsByTool[tool] ?? 0) + 1;
+    }
     if (r.event === "PreToolUse" && r.decision === "deny") s.denies++;
     if (r.event === "PreToolUse" && r.decision === "ask") s.asks++;
     if (r.event === "PostToolUse" && !r.ok) s.editFailures++;
@@ -78,13 +85,22 @@ export function render(records, n) {
   const lines = [
     `${s.events} events, ${s.sessions} sessions: ${s.stops} stops (${s.blocks} blocked${s.stalls ? `, ${s.stalls} stalled` : ""}), ${s.denies} denied, ${s.asks} asked, ${s.editFailures} failed edit checks`,
   ];
+  if (s.calls) {
+    const byTool = Object.entries(s.callsByTool)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tool, k]) => `${tool} ${fmt(k)}`)
+      .join(", ");
+    lines.push(`${fmt(s.calls)} tool calls (${byTool})`);
+  }
   for (const [model, t] of Object.entries(s.tokens)) {
     lines.push(
       `tokens ${model}: input ${fmt(t.input)}, output ${fmt(t.output)}, cache read ${fmt(t.cache_read)}, cache write ${fmt(t.cache_write)}`,
     );
   }
-  if (records.length)
-    lines.push(`last ${Math.min(n, records.length)}:`, ...records.slice(-n).map(describe));
+  // Allowed calls are counted above; the recent list shows what needs reading.
+  const notable = records.filter((r) => !(r.event === "PreToolUse" && r.decision === "allow"));
+  if (notable.length)
+    lines.push(`last ${Math.min(n, notable.length)}:`, ...notable.slice(-n).map(describe));
   return lines.join("\n");
 }
 

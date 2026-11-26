@@ -1,0 +1,11 @@
+ERROR .claude/hooks/test/hooks.test.mjs:291 > guard: protected checks > traces every allowed call too, with the tool and file but never the command > ENOENT: no such file or directory, open '/tmp/hooks-test-eSFPCG/.claude/traces.jsonl'
+ERROR .claude/hooks/test/hooks.test.mjs:343 > state and contract > accepts an optional output-token budget, a positive integer > Expected values to be strictly deep-equal: | + actual - expected | + [
+ERROR .claude/hooks/test/hooks.test.mjs:537 > finish gate (stop-check) > requires a contract once a session has changed more than one file > Expected values to be strictly equal: | 0 !== 2
+ERROR .claude/hooks/test/hooks.test.mjs:568 > finish gate (stop-check) > hands over instead of blocking once the token budget is spent (budget exit) > The input did not match the regular expression /token budget/. Input: | 'Finish gate stalled: the same failure twice, so another attempt will not help. Needs a human. Not green:\n' + | '- .claude/contract.json: unknown key "budget_output_tokens"'
+ERROR .claude/hooks/test/hooks.test.mjs:880 > usage and trace summary > counts every tool call per tool and keeps allowed calls out of the recent list > Expected values to be strictly equal: | undefined !== 4
+ERROR scripts/test/harness-map.test.mjs:78 > harness map > every repository path CLAUDE.md names exists > Expected values to be strictly deep-equal: | + actual - expected | + [
+ERROR scripts/test/harness-map.test.mjs:92 > harness map > CLAUDE.md stays a map > the guide points at the map
+ERROR scripts/test/harness-map.test.mjs:98 > harness map > every checklist item is mapped, and every link points at something real > ENOENT: no such file or directory, open '/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/harness-before/.claude/harness-map.json'
+ERROR scripts/test/harness-map.test.mjs:104 > harness map > reports a missing item, a vanished test and an unexplained gap (negative control) > ENOENT: no such file or directory, open '/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/harness-before/.claude/harness-map.json'
+PASS 34  FAIL 9  SKIP 0  TODO 0  (10.69s)
+rc=1 (git archive of 913f8ec, with the final hooks.test.mjs and harness-map.test.mjs copied in; .claude/harness-map.json absent at that commit)
