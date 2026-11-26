@@ -383,7 +383,9 @@ Model-checked in `formal/witness_fence/WitnessAnchor.tla` (results in its README
 - one liar with one replaced witness is safe and complete (full model, one operation per copy);
 - the third residual, two live copies with two witnesses that forget, is **bounded only** with the
   anchor: no violation in 40 minutes (69,634,978 distinct states), not complete. Without the anchor
-  it is violated in 15 states (`xf2_restore`, §5.9);
+  it is violated in 15 states (`xf2_restore`, §5.9; and `ac_f2_restore` on this module);
+- two witnesses wiped and restored at will, full model at one operation per copy, is also bounded
+  only: no violation in 40 minutes (54,927,684 distinct states), not complete;
 - an anchor that can be rolled back and a two-of-three seeding rule are both violated (negative
   controls).
 
