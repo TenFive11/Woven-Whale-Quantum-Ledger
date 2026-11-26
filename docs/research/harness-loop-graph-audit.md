@@ -28,7 +28,7 @@ as guidance and as a check; and let every failure upgrade the system.
 
 | | Enforced by a test | Partial or guide-only (reason in the map) | Not applicable |
 |---|---|---|---|
-| Harness (6) | contract before the run; map; tool contracts and failure states; decisions in files | **partial:** every call of the six tools the guard is registered for is traced; Glob, agent, web and MCP calls are not (widening the matcher is a change to `.claude/settings.json`, left to the owner) | sandbox: provided by the environment |
+| Harness (6) | contract before the run; map; tool contracts and failure states; decisions in files | **partial:** every call of the six tools the guard is registered for is traced; Glob, agent, web and MCP calls are not (scope kept by the owner; full coverage would be a separate trace-only hook) | sandbox: provided by the environment |
 | Loop (5) | expected vs saw; retry cap and token budget; same result twice escalates | green written first, and the check failing once on purpose: no hook can see a test fail on the code before the change, so the contract-reviewer re-runs it on the base | |
 | Graph (5) | own context per worker; passed nodes frozen; gates priced by undo | single loop first: a judgement per task | early-start test: the harness has no workflow graph whose edges could be tested |
 | All (2) | rules written twice (the map) | every failure upgrades the system: `/harness-review` proposes on a branch, and a human merges | |
@@ -41,8 +41,9 @@ Before this change, five items were guidance only, or were silently broken:
    contract, but no check enforced it.
    - Now session-start records the commit the session began from, first start only, so a
      resume or compaction keeps it.
-   - The finish gate blocks a stop when, with no contract, more than one file has changed since
-     then, committed or not.
+   - A contract is required at stop for multi-file changes. The gate checks when the agent tries
+     to stop, not before work starts. It counts every file changed since the session's start
+     point, committed or not, including changes brought in by a pull or rebase.
    - Test: `requires a contract once a session has changed more than one file`.
 2. **"Every tool call is traced."** The guard traced only the calls it denied or asked about.
    - Now it traces every call it sees: the tool, and the file for file tools. It never records
@@ -50,6 +51,9 @@ Before this change, five items were guidance only, or were silently broken:
    - It sees only the six tools its matcher in `.claude/settings.json` names (Bash, Read, Grep,
      Edit, Write, NotebookEdit). The first version of this note said "every tool call"; the
      contract review found the gap. The map marks the item partial.
+   - The owner kept that scope for this change (2026-11-26). If full tool-call coverage becomes a
+     requirement, it is a separate trace-only hook that records tool names and file paths where
+     available. It is not a wider guard matcher.
    - A test keeps CLAUDE.md's list equal to the configured matcher.
    - The summary counts calls per tool and keeps them out of its "last N" list.
    - Tests: `traces every allowed call too, ...`, `counts every tool call per tool ...` and
@@ -74,16 +78,24 @@ Before this change, five items were guidance only, or were silently broken:
 5. **"Write it twice."** Nothing linked a rule to its check. That is now the harness map and its
    test, described above.
 
-Failing-first: `probes/harness-map/before.out`, from the final tests run on a clean copy of
-913f8ec. 10 tests fail, all of them new. The 33 existing hook tests pass, and so do the tests
-that need no implementation: the path extractor's and the test-name matcher's negative controls,
-and the first-block guard, which the base passes because it rejected the budget key. After the change all 79 tests of
-`npm test` passed; after the contract review's fixes, 82.
+Failing-first: `probes/harness-map/before.out` (committed in 56e890d). The tests of 3bfd88d,
+unchanged at 56e890d, were run on a clean copy of 913f8ec, with repository-relative paths only:
+`PASS 36 FAIL 10`.
+
+- The 10 failures are all new tests: 5 hook tests and 5 map tests.
+- The 33 hook tests that existed at 913f8ec pass.
+- Three tests pass there because they need no implementation:
+  - the path extractor's negative control;
+  - the test-name matcher's negative control;
+  - the first-block guard, which the base passes because it rejected the budget key.
+
+On 56e890d, `npm test` passes all 82 tests (79 before the contract review's fixes).
 
 ## Limits
 
-- **The missing-contract wall measures from the session's first start.** A `git pull`, rebase or
-  branch switch during the session also counts as changed files. A container restart
+- **The contract is required at stop, not before work starts.** The count runs from the
+  session's first start. A `git pull`, rebase or branch switch during the session also counts as
+  changed files. A container restart
   clears the memo outside the repository and moves the start point to the current commit, which
   only makes the wall more lenient. A session that deletes its contract after a multi-file task
   is blocked until it stops (the retry cap or stall exit then hand over).

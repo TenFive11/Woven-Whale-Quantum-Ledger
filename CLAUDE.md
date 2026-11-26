@@ -40,7 +40,7 @@ For any task that changes more than one file, first copy `.claude/contract.templ
 - optionally `budget_output_tokens`: once the session's output tokens pass it, the finish gate hands over instead of blocking;
 - `base`, set to `git rev-parse HEAD` when the task starts. Scope is measured from it, so earlier commits on the branch are not flagged. The template's all-zero value fails the gate until you set it.
 
-The contract is gitignored and validated on every edit. Delete it when the task is merged. Without one, the finish gate blocks once the session has changed more than one file.
+The contract is gitignored and validated on every edit. Delete it when the task is merged. A contract is required at stop for multi-file changes: the finish gate counts every file changed since the session started, including changes brought in by a pull or rebase.
 
 ## Enforced by hooks and CI
 
@@ -50,7 +50,7 @@ The contract is gitignored and validated on every edit. Delete it when the task 
 - **Finish gate (Stop hook):** checks the real diff against the merge base with `origin/main`, committed or not, so shell edits count. Claude cannot stop while:
   - an existing check changed other than through an approved Edit;
   - a changed file is outside the contract's `files_to_change`;
-  - there is no contract and more than one file changed since the session started;
+  - there is no contract and more than one file changed since the session started (pulls and rebases count);
   - the contract's checks (or `npm run check`) fail.
 
   The gate hands over to the user after 3 attempts (retry cap), as soon as the same failure repeats (stall exit; digits are ignored when comparing), or once the contract's token budget is spent (budget exit).
