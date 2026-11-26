@@ -20,7 +20,7 @@ test_same_seq_conflicting_lock_rejected_identical_retry_accepted (test_p4_defect
 test_conflicting_equal_sequence_is_refused_and_a_replay_accepted (__main__.Rev3WitnessEqualSequence.test_conflicting_equal_sequence_is_refused_and_a_replay_accepted) ... ok
 
 ----------------------------------------------------------------------
-Ran 14 tests in 9.392s
+Ran 14 tests in 8.189s
 
 OK
 [scope] {"multiheight_hsm": "NOT_ON_DISK", "p5": "PASS", "rev3": "PASS", "sigkill_mtls": "NOT_ON_DISK"} all_four_closed=false; superseded, verbatim, not claimed: run_p3_p4_gate_suite.py, run_p3_p4_repaired_suite.py
