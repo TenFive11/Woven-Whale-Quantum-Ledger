@@ -299,29 +299,37 @@ scope).**
   with registration: 826 stops, 0 anomalies, 0 waits.
 - **Cost:** a new key cannot start while any witness is down.
 
-**5.9 Model-checked (O1, `formal/witness_fence/`, TLC 1.7.4, 2026-11-25).**
+**5.9 Model-checked (O1, `formal/witness_fence/`, TLC 1.7.4, 2026-11-25 and 26).**
 `WitnessFence.tla` models one key, four witnesses with threshold 3, and the witness storage rule
 of changes 20 and 24. It has:
 - two signer copies, which may be a clone, a second live copy or a fresh database, and may
   crash and restart;
 - delivery that is late or lost;
 - liars, wipes and restores as faults;
-- the §5.5 decision with a switch for the replay rule, and query-first registration.
+- the §5.5 decision, with switches for change 35's exact-target rule and for the replay rule
+  of changes 27 and 32;
+- query-first registration;
+- a receipt history kept apart from what copies record, so backing is checked on its own.
 
-The property is one operation per sequence number across all copies. Results, each with its
-config:
+Properties: one signed operation per sequence number (`NoConflict`); every signed operation
+backed (`SignedBacked`); and, with at most one faulty witness, never two operations backed at one
+sequence number (`NoConflictBacked`). Results, each with its config and log:
 - **One faulty witness** (lying; or wiped and restored at will), every copy behaviour, one
-  operation per copy: **safe, complete** (1,680,554 and 8,308,268 distinct states). The old
-  replay rule gives the same counts, as Lemma 3 says. At two operations only the lying witness
-  has been run: no violation in 60.9 million states, **not complete**.
-- **The registration race:** change 27 as first written is violated with a 25-state trace that
-  is the race of `registration_race_probe.py`. Change 32 is **safe, complete** in the same
-  configuration (718,999 states). That configuration is the probe's: the second copy replaces
-  the first (single live), the clone is taken after the first operation, no crash or resend.
-- **The residuals of §5.7:** violated, as expected (16-, 20-, 15- and 17-state traces).
-- **No digest binding** (a negative control for change 24): violated, 13-state trace.
+  operation per copy: **safe, complete** under all three rules. Change 35: 2,614,182 and
+  15,797,830 distinct states. Changes 32 and 27: 2,724,702 and 16,656,892 each. At two operations
+  only the lying witness is run, and that run is bounded (below).
+- **The registration race** (the probe's configuration): change 27 is violated (25 states);
+  changes 32 and 35 are **safe, complete** (1,822,543 and 1,871,603 states).
+- **The residuals of §5.7**, all with two faulty witnesses: violated under every rule,
+  change 35 included: exact restore (16 states), a stray registration refilling the registration
+  state (20 states, reduced model), two live copies (15 states). With two witnesses that forget,
+  two operations can also both be backed at one sequence number even when only one is signed
+  (14 to 19 states).
+- **No digest binding** (a negative control for change 24): violated, 13 states.
 
-The model's correspondence to the code rests on reading, and liveness is not modelled.
+The model's correspondence to the code rests on reading. Liveness is not modelled, so change
+35's wait is measured by the tests and the crash matrix (§5.7). The start-up check is one
+atomic step.
 
 ---
 
