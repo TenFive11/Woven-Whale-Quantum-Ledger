@@ -2,7 +2,8 @@
 // SessionStart hook: print .claude/state.json (decisions, rejected approaches,
 // open risks, next steps) so it is in context after startup, resume, /clear
 // and compaction, plus the active task contract if there is one. Plain stdout
-// from SessionStart is added to Claude's context.
+// from SessionStart is added to Claude's context. It also records the commit the
+// session started from (first start only), for the finish gate.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,6 +14,7 @@ import {
   loadContract,
   projectDir,
   readPayload,
+  recordSessionStart,
   trace,
   validateState,
 } from "./lib.mjs";
@@ -57,7 +59,13 @@ function main() {
   }
   const branch = git(root, ["branch", "--show-current"]);
   if (branch) text += `\nCurrent branch: ${branch}`;
-  trace(root, payload, { source: payload.source ?? null, contract: Boolean(contract?.doc) });
+  // The finish gate requires a contract once this session has changed more than one file.
+  const startHead = recordSessionStart(root, payload);
+  trace(root, payload, {
+    source: payload.source ?? null,
+    contract: Boolean(contract?.doc),
+    start: startHead?.slice(0, 12) ?? null,
+  });
   process.stdout.write(`${text}\n`);
 }
 

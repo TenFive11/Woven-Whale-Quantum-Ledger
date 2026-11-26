@@ -287,6 +287,22 @@ describe("guard: protected checks", () => {
     assert.equal(t.tool, "Bash");
     assert.equal(t.session, "s");
   });
+
+  it("traces every allowed call too, with the tool and file but never the command", () => {
+    const root = tempRepo();
+    put(root, "src/a.ts", "x");
+    const secretish = "echo token=abc123";
+    const pre = { hook_event_name: "PreToolUse", session_id: "s" };
+    runHook("guard.mjs", { ...pre, tool_name: "Bash", tool_input: { command: secretish } }, root);
+    runHook("guard.mjs", { ...pre, tool_name: "Read", tool_input: { file_path: path.join(root, "src/a.ts") } }, root);
+    const [bash, read] = traces(root);
+    assert.deepEqual(
+      { event: bash.event, tool: bash.tool, decision: bash.decision },
+      { event: "PreToolUse", tool: "Bash", decision: "allow" },
+    );
+    assert.equal(read.target, "src/a.ts");
+    assert.doesNotMatch(readFileSync(path.join(root, ".claude", "traces.jsonl"), "utf8"), /abc123|echo/);
+  });
 });
 
 describe("state and contract", () => {
@@ -321,6 +337,13 @@ describe("state and contract", () => {
       null,
     ]) {
       assert.ok(validateContract(bad).length, JSON.stringify(bad));
+    }
+  });
+
+  it("accepts an optional output-token budget, a positive integer", () => {
+    assert.deepEqual(validateContract({ ...VALID_CONTRACT, budget_output_tokens: 200000 }), []);
+    for (const b of [0, -1, 1.5, "100", null]) {
+      assert.ok(validateContract({ ...VALID_CONTRACT, budget_output_tokens: b }).length, String(b));
     }
   });
 
@@ -501,8 +524,73 @@ if (existsSync("fail")) { console.log(readFileSync("fail", "utf8")); process.exi
       runHook("stop-check.mjs", { session_id: "s1", hook_event_name: "Stop", ...extra }, root, {
         TMPDIR: tmp,
       });
-    return { root, stop };
+    const start = (extra = {}) =>
+      runHook(
+        "session-start.mjs",
+        { session_id: "s1", hook_event_name: "SessionStart", source: "startup", ...extra },
+        root,
+        { TMPDIR: tmp },
+      );
+    return { root, stop, start };
   }
+
+  it("requires a contract once a session has changed more than one file", () => {
+    const { root, stop, start } = checkRepo();
+    start();
+    put(root, "README.md", "one file");
+    assert.equal(stop().status, 0, "one file needs no contract");
+
+    put(root, "docs/b.md", "a second file");
+    let r = stop();
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /2 files changed in this session .*no \.claude\/contract\.json/);
+    // Each step below changes the failure, so the stall exit (same failure twice) does not apply.
+    commitAll(root, "committing does not hide the work");
+    put(root, "docs/c.md", "a third file");
+    r = stop();
+    assert.equal(r.status, 2, "committed changes still count");
+    assert.match(r.stderr, /3 files changed in this session \(README\.md, docs\/b\.md, docs\/c\.md\)/);
+
+    const contract = { ...VALID_CONTRACT, files_to_change: ["**"], checks: ["node -e 0"] };
+    put(root, ".claude/contract.json", JSON.stringify(contract));
+    assert.equal(stop().status, 0, "with a contract the scope rules take over");
+
+    rmSync(path.join(root, ".claude/contract.json"));
+    start({ source: "compact" });
+    r = stop();
+    assert.equal(r.status, 2, "a later SessionStart (compact, resume) keeps the first start point");
+    assert.match(r.stderr, /3 files changed in this session/);
+
+    r = stop({ session_id: "other" });
+    assert.equal(r.status, 0, "a session with no recorded start is not judged");
+  });
+
+  it("hands over instead of blocking once the token budget is spent (budget exit)", () => {
+    const { root, stop } = checkRepo();
+    const transcript = path.join(tempDir(), "t.jsonl");
+    const usage = (out) =>
+      JSON.stringify({ type: "assistant", message: { id: `m${out}`, model: "m1", usage: { input_tokens: 1, output_tokens: out } } });
+    const red = { ...VALID_CONTRACT, checks: [`node -e "process.exit(1)"`], budget_output_tokens: 100 };
+    put(root, ".claude/contract.json", JSON.stringify(red));
+    put(root, "src/a.ts", "x");
+
+    writeFileSync(transcript, usage(60) + "\n");
+    assert.equal(stop({ transcript_path: transcript }).status, 2, "within budget: a red check blocks");
+
+    writeFileSync(transcript, [usage(60), usage(70)].join("\n") + "\n");
+    const r = stop({ transcript_path: transcript });
+    assert.equal(r.status, 0, "over budget: stop and hand over");
+    const msg = JSON.parse(r.stdout).systemMessage;
+    assert.match(msg, /token budget/);
+    assert.match(msg, /130 > 100/);
+    assert.match(msg, /Not green/);
+    assert.equal(traces(root).at(-1).over_budget, true);
+
+    put(root, ".claude/contract.json", JSON.stringify({ ...red, checks: ["node -e 0"] }));
+    const green = stop({ transcript_path: transcript });
+    assert.equal(green.status, 0);
+    assert.match(JSON.parse(green.stdout).systemMessage, /over its token budget \(130 > 100 output tokens/, "green over budget is still reported");
+  });
 
   it("blocks on failing checks, caches green, and gives up after MAX_BLOCKS", () => {
     const { root, stop } = checkRepo();
@@ -787,5 +875,24 @@ describe("usage and trace summary", () => {
     const text = render(records, 5);
     assert.match(text, /1 stops \(1 blocked, 1 stalled\)/);
     assert.match(text, /STALLED problems=1/);
+  });
+
+  it("counts every tool call per tool and keeps allowed calls out of the recent list", () => {
+    const at = (s) => `2026-11-26T10:00:0${s}Z`;
+    const records = [
+      { ts: at(1), event: "PreToolUse", tool: "Bash", decision: "allow" },
+      { ts: at(2), event: "PreToolUse", tool: "Read", decision: "allow", target: "src/a.ts" },
+      { ts: at(3), event: "PreToolUse", tool: "Bash", decision: "deny", reason: "push to main" },
+      { ts: at(4), event: "PreToolUse", tool: "Bash", decision: "allow" },
+      { ts: at(5), event: "Stop", ok: false, blocks: 2, over_budget: true, problems: 1, checks_run: [], ms: 1 },
+    ];
+    const s = summarize(records);
+    assert.equal(s.calls, 4);
+    assert.deepEqual(s.callsByTool, { Bash: 3, Read: 1 });
+    const text = render(records, 10);
+    assert.match(text, /4 tool calls \(Bash 3, Read 1\)/);
+    assert.match(text, /DENY Bash: push to main/);
+    assert.match(text, /Stop OVER-BUDGET problems=1/, "a budget exit is shown as such");
+    assert.doesNotMatch(text, /ALLOW/);
   });
 });
