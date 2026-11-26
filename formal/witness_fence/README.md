@@ -161,9 +161,11 @@ the same configuration unanchored.
 
 | Config | Faults | Copies | Result |
 |---|---|---|---|
-| `an_restore` / `ac_restore` | w3, w4 restored to any older value | single live; clone at any time | **Safe, complete** (179,443 distinct states, depth 21) / **violated**, `NoConflict`, 16 states (the exact-restore residual) |
+| `an_restore` / `ac_restore` | w3, w4 restored to any older value | single live; clone at any time; no crash or resend; SPLIT_OPS (as `x_restore`) | **Safe, complete** (179,443 distinct states, depth 21) / **violated**, `NoConflict`, 16 states (the exact-restore residual) |
 | `an_s2r_wipe_stray` / `ac_s2r_wipe_stray` | w3, w4 wiped; stray registration | single live; clone at any time; *reduced* | **Safe, complete** (1,976,048, depth 26) / **violated**, `NoConflict`, 20 states (the stray-refill residual) |
 | `an_f2_restore` / `ac_f2_restore` | w3, w4 restored | two live copies at once, fresh database, crash, resend; full model | No violation in 40 min, **not complete** (69,634,978 distinct states, 28,922,042 queued; TLC's progress counter reached 20, but with 3 workers the search order is not strictly breadth-first, so no depth bound is claimed) / **violated**, `NoConflict`, 15 states, as `xf2_restore` above. (The log first committed for `ac_f2_restore`, in 77ff9d7, held only its exit line: the file was deleted while TLC wrote to it. It was rerun on the same module.) |
+| `an_f2r_restore` / `ac_f2r_restore` | w3, w4 restored | two live copies at once; no fresh database, crash or resend; SPLIT_OPS; *reduced* | **Safe, complete** (130,441, depth 20) / **violated**, `NoConflict`, 15 states |
+| `an_f2r_wipe_stray` / `ac_f2r_wipe_stray` | w3, w4 wiped; stray registration | the same, *reduced* | **Safe, complete** (1,409,572, depth 25) / **violated**, `NoConflict`, 15 states |
 | `an1_f2_wipe_restore` | w3, w4 wiped and restored at will | full model, one operation per copy | No violation in 40 min, **not complete** (54,927,684 distinct states, 7,292,852 queued) |
 | `an1_liar_replace` | w4 lies; w3 replaced and re-enrolled | full model, one operation per copy | **Safe, complete** (37,618,856, depth 38; every property, `NoConflictBacked` and `NeverForgets` included) |
 | `an_rollback_restore` | as `an_restore`, the anchor rolled back too | | **Violated**, `NoConflict`, 16 states: the result rests on the anchor's assumption |
@@ -180,10 +182,12 @@ liar, and w2 completes `(1, a)`. In the code a copy counts receipts only within 
 
 **What this shows.**
 - With anchored witnesses, two witnesses that are restored, or wiped with a stray registration,
-  no longer break `NoConflict` or `NoConflictBacked` with one live copy at a time (complete); the
-  same configurations without the anchor do. The anchor turns a forgetting witness into an honest
-  one with a cold cache. With two live copies at once the anchored run is bounded only (no
-  violation in 69.6 million states).
+  no longer break `NoConflict` or `NoConflictBacked`; the same configurations without the anchor
+  do. Each such run is complete in a configuration without crash or resend, each copy asking for
+  its own operation: one live copy at a time (`an_restore`, `an_s2r_wipe_stray`), and two live
+  copies at once (`an_f2r_*`); their `ac_` controls are violated. In the full model with two live copies the anchored runs are bounded
+  only (no violation in 69.6 and 54.9 million states). The anchor turns a forgetting witness into
+  an honest one with a cold cache.
 - One liar together with a replaced, re-enrolled witness is safe in the full model at one
   operation per copy, two live copies and crashes included.
 - The result depends on the anchor not rolling back (`an_rollback_restore`) and on seeding from

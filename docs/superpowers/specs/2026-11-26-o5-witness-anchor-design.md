@@ -112,7 +112,12 @@ after its repair has brought that witness up.
 - Residual 1: a restored database is ignored; the witness answers its anchored newest state.
 - Residual 2: a wiped witness answers anchored-only for every key it anchored, never "nothing";
   a stray registration (seq 0) is a regression against the anchor and is refused.
-- Residual 3: witnesses no longer forget, so the 3-of-4 overlap holds again.
+- Residual 3: witnesses no longer forget, so the 3-of-4 overlap holds again. Argued (maths 5.10,
+  Lemma 4); model-checked safe and complete in the reduced model only (two live copies, no fresh
+  database, crash or resend), and bounded in the full model.
+- Residuals 1 and 2 are model-checked safe and complete in reduced models only (no crash or
+  resend, each copy its own operation), the same reductions in which they were first shown violated
+  (results in `formal/witness_fence/README.md`).
 - **Stays:** an anchor that can be rolled back (the assumption); two anchors of one witness set
   lost at once (no seeding is possible: a key then waits for an out-of-band decision); a liar
   plus a lost anchor blocks seeding (liveness); the testnet anchor is simulated; TLS certificates
