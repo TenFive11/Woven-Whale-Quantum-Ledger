@@ -454,10 +454,13 @@ Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance 
      re-enrolled under a new generation and a new key, holding nothing for the keys it must seed:
      it refuses them (anchor_unseeded, silence) until a signer brings nonce-bound signed answers
      from every other witness, all for one exact state (seed_unseeded, verify_seed_answers). What
-     it closes: two witnesses restored to exactly a stale copy's state; a stray registration
-     refilling wiped witnesses; witnesses that forget under two live copies. What stays: the
-     anchor is simulated here (a file the tests never restore; a TPM or HSM in deployment); two
-     anchors of one witness set lost at once cannot be seeded. verification/test_p5_witness_anchor.py,
+     it addresses, as tested here and model-checked in WitnessAnchor.tla: two witnesses restored
+     to exactly a stale copy's state and a stray registration refilling wiped witnesses (tested
+     on real processes; model-checked complete in reduced models); witnesses that forget under
+     two live copies (not tested here; model-checked complete only in the reduced model, without
+     crash, resend or a fresh database; the full model is bounded, no violation in the states
+     explored). What stays: the anchor is simulated here (a file the tests never restore; a TPM
+     or HSM in deployment); two anchors of one witness set lost at once cannot be seeded. verification/test_p5_witness_anchor.py,
      formal/witness_fence/WitnessAnchor.tla.
 """
 
