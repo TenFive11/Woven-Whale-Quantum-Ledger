@@ -131,3 +131,61 @@ and was not repeated on this module (its reduced form `s2r_wipe_stray_min0` was)
   - it is a model of the code, written separately from it. Its correspondence to
     `verify_continuity`, `register_key` and the witness storage rule rests on reading, and the
     tests in `verification/` check the code.
+
+## The anchor (`WitnessAnchor.tla`, open item O5, 2026-11-26)
+
+`WitnessAnchor.tla` is this model under change 35 with change 36, a rollback-resistant anchor
+per witness (design: `docs/superpowers/specs/2026-11-26-o5-witness-anchor-design.md`; maths
+§5.10). It is a separate module, so the results above keep their module hash. Each witness has a
+database (`db`), which wipes and restores reach, and an anchor (`anch`), which they do not; every
+answer and storage decision reads the anchor. Switches:
+
+- `ANCHOR = FALSE` makes the module the change-35 model again: the `ac_*` controls, which must
+  reproduce the residuals above;
+- `ANCHOR_ROLLBACK = TRUE` lets wipes and restores reach the anchor too (an anchor kept in
+  rollbackable storage): a negative control;
+- `Replacers` lose their anchor and are re-enrolled under generation 1, unseeded (silent) until
+  seeded; `SEED_ALL = FALSE` seeds on two of the other three instead of all three: a negative control.
+
+Properties: `NoConflict`, `SignedBacked` and `NoConflictBacked` as above (backing now counts
+receipts of the witnesses' current generations; `SignedBacked` counts any), and `NeverForgets`:
+an honest anchored witness that kept its anchor never holds an older value than one it gave a
+receipt for.
+
+```sh
+WORKERS=3 formal/witness_fence/run.sh WitnessAnchor.tla cfg/an1_liar_replace.cfg
+```
+
+Module SHA-256 `6e2e060a428f31a5...`, TLC 1.7.4, 3 workers, 2026-11-26. `an_*`: anchored; `ac_*`:
+the same configuration unanchored.
+
+| Config | Faults | Copies | Result |
+|---|---|---|---|
+| `an_restore` / `ac_restore` | w3, w4 restored to any older value | single live; clone at any time | **Safe, complete** (179,443 distinct states, depth 21) / **violated**, `NoConflict`, 16 states (the exact-restore residual) |
+| `an_s2r_wipe_stray` / `ac_s2r_wipe_stray` | w3, w4 wiped; stray registration | single live; clone at any time; *reduced* | **Safe, complete** (1,976,048, depth 26) / **violated**, `NoConflict`, 20 states (the stray-refill residual) |
+| `an_f2_restore` / `ac_f2_restore` | w3, w4 restored | two live copies at once, fresh database, crash, resend; full model | pending |
+| `an1_f2_wipe_restore` | w3, w4 wiped and restored at will | full model, one operation per copy | pending |
+| `an1_liar_replace` | w4 lies; w3 replaced and re-enrolled | full model, one operation per copy | **Safe, complete** (37,618,856, depth 38; every property, `NoConflictBacked` and `NeverForgets` included) |
+| `an_rollback_restore` | as `an_restore`, the anchor rolled back too | | **Violated**, `NoConflict`, 16 states: the result rests on the anchor's assumption |
+| `an1_liar_replace_seed2` | as `an1_liar_replace`, seeding on two of three | | **Violated**, `NoConflict`, 15 states: seeding needs every other witness |
+| `an1_liar_replace.no-quiet` | as `an1_liar_replace`, on the module before the quiet period (`781fb4ff...`) | | **Violated**, `NoConflictBacked`, 13 states (below) |
+
+**What the model found.** On the first version of the module, a replaced witness's old receipts
+stayed in the copies' hands. In `an1_liar_replace.no-quiet` (13 states), c1 holds receipts for
+`(1, a)` from w3 (old generation) and the liar; w3 is replaced and seeded at the registration
+state, which is correct at that moment; then c2's `(1, b)` is backed by w1, the seeded w3 and the
+liar, and w2 completes `(1, a)`. In the code a copy counts receipts only within one exchange round
+(at most 2.5 s), so the fix is a quiet period: a re-enrolled witness takes no seed for 5 s
+(`ANCHOR_REENROLL_QUIET_S`). In the model, `Replace` removes the old receipts from every copy's hand.
+
+**What this shows.**
+- With anchored witnesses, two witnesses that are restored or wiped (with a stray registration)
+  no longer break `NoConflict` or `NoConflictBacked`; the same configurations without the anchor
+  do. The anchor turns a forgetting witness into an honest one with a cold cache.
+- One liar together with a replaced, re-enrolled witness is safe in the full model at one
+  operation per copy, two live copies and crashes included.
+- The result depends on the anchor not rolling back (`an_rollback_restore`) and on seeding from
+  every other witness (`an1_liar_replace_seed2`).
+- **Not shown:** two operations per copy in the full model; two replaced witnesses (seeding is
+  impossible, so the model only shows they stay silent); liveness; the seeding read is one atomic
+  step (in the code, nonce-bound answers that only go forward).

@@ -94,6 +94,11 @@
     "url": "docs/research/r3-uploads-2026-11-25-assessment.md",
     "kind": "post"
   },
+  "repo:witness-anchor-2026-11-26": {
+    "title": "Change 36 (O5): the witness anchor's tests, its TLA+ model with controls, and their logs",
+    "url": "formal/witness_fence/README.md",
+    "kind": "repo"
+  },
   "repo:probes-r3-2026-11-25": {
     "title": "This repository's reproductions of the Revision 3 numerical claims (r3_checks.py and its output) and the change-35 tests",
     "url": "docs/research/probes/r3-2026-11-25/r3_checks.out",

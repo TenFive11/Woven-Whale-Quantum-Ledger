@@ -95,6 +95,18 @@ makes `S` at least `N`. Two of three can be a liar and an honest witness that is
 stale state would be seeded and a stale copy could start. The model shows this (control below).
 The nonce stops a stale copy from replaying old answers it kept.
 
+**Quiet period (added during the build; found by the model).** A signer counts receipts only within
+one exchange round (at most 2.5 s). A re-enrolled witness takes no seed until 5 s after its anchor
+was made (`ANCHOR_REENROLL_QUIET_S`), so no round can count a receipt from its old generation
+together with one given after it is seeded. Without it, one liar, an old receipt still in a copy's
+hand and the seeded witness backed two operations at one sequence number
+(`formal/witness_fence/results/an1_liar_replace.no-quiet.out`).
+
+**Seeding after the repair (added during the build; found by the tests).** A signer may legitimately
+leave one honest witness a request behind (change 26 skips a witness still in an earlier exchange),
+and seeding then fails because the others disagree. The start-up check tries the seed once more
+after its repair has brought that witness up.
+
 ## What it closes, and what stays
 
 - Residual 1: a restored database is ignored; the witness answers its anchored newest state.
