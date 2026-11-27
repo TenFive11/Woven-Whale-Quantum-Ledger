@@ -195,3 +195,44 @@ liar, and w2 completes `(1, a)`. In the code a copy counts receipts only within 
 - **Not shown:** two operations per copy in the full model; two replaced witnesses (seeding is
   impossible, so the model only shows they stay silent); liveness; the seeding read is one atomic
   step (in the code, nonce-bound answers that only go forward).
+
+## Recovery (`WitnessRecovery.tla`, open item O5.1, research only, 2026-11-26 and 27)
+
+`WitnessRecovery.tla` is change 35 with the anchor and the proposed (2,1) recovery as separate
+steps (design: `docs/superpowers/specs/2026-11-26-o5-1-recovery-design.md`): `StartCheck`
+authorises when the answers are exactly `R, R, J`, one silent, and change 35 neither starts nor
+repairs; `DeliverRec` applies `J` at an `R`-holder only while it still holds exactly `R` (or replays
+exact `J`), at the authorised generation; `RecDone` starts only on three exact receipts for `J`. New
+against `WitnessAnchor.tla`: witnesses can be down (`MAX_DOWN = 1`) holding anything, and a liar
+gives one answer per check. Registration is left out (the key starts registered). Module SHA-256
+`bff58f9a775b88d7...`, TLC 1.7.4, 3 workers. A run stopped at its cap is **time-limited**: it
+found no violation in the states it explored and proves nothing beyond them.
+
+**Reachability** (each named invariant must be violated, to show the case is in the model):
+
+| Config | Shown | Trace |
+|---|---|---|
+| `rcr_recovers` | a copy recovers: `J` reached one witness, crash, one witness down, answers `R, R, J, silent`, authorise, both `R`-holders apply, three receipts | 9 states |
+| `rcr_mid_crash_resumes` | a crash after the first application, then the same `J` resumes (through change 35's repair: two exact holders, the `R`-holder behind) | 9 states |
+| `rcr_silent_ahead` | authorisation while the silent witness holds a state newer than `R`, unseen | 6 states |
+
+**Controls** (each must fail):
+
+| Config | Removed | Result |
+|---|---|---|
+| `rcx_liar_nocheck` | the recipient check (a recipient overwrites whatever it holds) | `NeverForgets` violated, 13 states |
+| `rcx_liar_need2` | three receipts (a start on two) | `SignedBacked` violated, 7 states |
+| `rcx_restore_noanchor` / `_norec` | the anchor, two restored witnesses; recovery on / off | `NoConflict` violated, 16 states, **both**: the trace does not use recovery (it is change 35's exact-restore residual) |
+| `rcx_1restore_noanchor` / `_norec` | the anchor, one restored witness; recovery on / off | on: time-limited, no violation in 60,669,405 distinct states (29,146,727 queued); off: pending |
+
+**Safety** (`NoConflict`, `SignedBacked`, `NoConflictBacked`, `NeverForgets`, `StartOnThree`,
+`RecoveredUnique`):
+
+| Config | Faults and copies | Result |
+|---|---|---|
+| `rcq_honest` | none; one live copy at a time, clone, crash, resend, a down witness; one operation per copy | **Safe, complete** (11,284,066 distinct states, depth 41) |
+| `rc_honest` | the same, two operations per copy | time-limited: 38,689,356 distinct states, 16,694,387 queued |
+| `rcq_liar` | one liar; one live copy; one operation | time-limited: 40,850,877, 13,883,801 queued |
+| `rcq_liar_two_live` | one liar; two live copies; one operation | time-limited: 30,223,065, 15,993,328 queued |
+| `rcq_liar_two_live_noresend` | the same without resend | time-limited: 30,253,249, 15,376,672 queued |
+| `rcq_restore_two_live`, `rc2_restore_noresend`, `rc2_liar_noresend` | two restored witnesses (two live copies; two operations), one liar at two operations | pending |
