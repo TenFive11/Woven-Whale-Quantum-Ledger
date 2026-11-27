@@ -55,7 +55,8 @@
  * which stands for loss and for any delay.
  * Reductions (they only remove behaviours that cannot matter to the properties): C never holds
  * R, so only B's and D's peers files have a step of their own (X's is updated at its re-enrolment);
- * only c1 sends requests that are processed after the deadline (LATE; a late request of c2's can
+ * the recipients' peers files (rview) are read only by RECOVER, so their steps are left out when
+ * RECOVER is FALSE; only c1 sends requests that are processed after the deadline (LATE; a late request of c2's can
  * only move a witness to K, which takes it out of J's recovery); the history variables tApply and
  * tStart are left out of the state's identity (VIEW) where no property reads them.
  *
@@ -302,7 +303,7 @@ Next ==
   \/ Tick \/ Authorise \/ RecDone \/ Start2 \/ Reenrol \/ SeedQuery \/ SeedApply
   \/ \E e \in ex : ProcessLate(e)
   \/ \E c \in Copies : StartAdv(c) \/ Backed(c) \/ RosterC(c) \/ (\E w \in W : SendNow(c, w) \/ SendLate(c, w))
-  \/ \E w \in {"B", "D"} : RosterW(w)
+  \/ RECOVER /\ \E w \in {"B", "D"} : RosterW(w)
   \/ Up("D")
 
 Spec == Init /\ [][Next]_vars
