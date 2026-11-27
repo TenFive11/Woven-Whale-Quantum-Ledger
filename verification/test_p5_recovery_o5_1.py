@@ -1191,8 +1191,14 @@ MUTATIONS: Dict[str, Tuple[str, str, List[str]]] = {
                      ["ThreeReceiptsTest.test_a_duplicate_third_waits",
                       "ThreeReceiptsTest.test_a_third_for_another_digest_waits",
                       "ThreeReceiptsTest.test_a_third_of_the_wrong_generation_waits"]),
-    # a challenge that outlives the re-enrolment quiet period (the cross-generation bound)
-    "challenge_ttl": ("RECOVERY_CHALLENGE_TTL_S = ", "RECOVERY_CHALLENGE_TTL_S = 3600.0  # MUTATION\n",
+    # a challenge that outlives the re-enrolment quiet period (the cross-generation bound). Since
+    # change 37 the oracle's witness refuses to start with such a TTL (check_timing_bounds), so
+    # the mutation also removes that check, to show the cross-generation test catches the
+    # behaviour itself.
+    "challenge_ttl": ("RECOVERY_CHALLENGE_TTL_S = ",
+                      "RECOVERY_CHALLENGE_TTL_S = 3600.0  # MUTATION\n\n"
+                      "def check_timing_bounds(round_limit_s, quiet_s, rate_error):  # MUTATION: bound check removed\n"
+                      "    return None\n",
                       ["CrossGenerationTest.test_liar_at_c_delayed_request_reaches_b_before_the_roster_act"]),
 }
 

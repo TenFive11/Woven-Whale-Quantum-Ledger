@@ -1,0 +1,5 @@
+1. two copies: the copy's different prevote was refused in all 60 attempts; the original's PREVOTE 'V' stands alone
+2a. restart, two witnesses hold the unbacked request: not quarantined; resumed and signed PREVOTE 'Nil' round 1 on attempt 1
+2b. restart, one witness holds the unbacked request, another is down: signed PREVOTE 'Nil' round 1 on attempt 1
+3. one slow witness: the request returned after 0.00 s, on the three that answered
+RESULT: limits shown: none
