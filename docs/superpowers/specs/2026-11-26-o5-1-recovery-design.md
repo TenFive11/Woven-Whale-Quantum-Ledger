@@ -110,7 +110,8 @@ Properties: `NoConflict`, `SignedBacked`, `NoConflictBacked`, `NeverForgets`; `S
 `NoConflict` (`RecoveredUnique`), so they catch modelling mistakes, not design faults. Added after
 the contract review, in `WitnessRecoveryChecks.tla` (which extends the model without changing it):
 `ReceiptsAreReal` and `RecoveryStartsOnItsReceipts` (every receipt counted toward `J` is a real
-acknowledgement of `J`). Reachability checks that must fail, to show the cases are in the model:
+acknowledgement of `J`; they nearly restate the model's bookkeeping, so they check it, not the
+design; checked with no faults at one operation per copy). Reachability checks that must fail, to show the cases are in the model:
 recovery completes; it resumes after a crash between the two applications; it authorises while
 the witness that did not answer is down holding a newer state (the first version of this check,
 `rcr_silent_ahead`, read the wrong witness; see the README). Controls that must fail: the anchor disabled (two restored
