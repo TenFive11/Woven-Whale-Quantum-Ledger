@@ -215,8 +215,8 @@ found no violation in the states it explored and proves nothing beyond them.
 | `rcr_recovers` | a copy recovers: `J` reached one witness, crash, one witness down, answers `R, R, J, silent`, authorise, both `R`-holders apply, three receipts | 9 states |
 | `rcr_mid_crash_resumes` | a crash after the first application, then the same `J` resumes (through change 35's repair: two exact holders, the `R`-holder behind) | 9 states |
 | `rcr_silent_ahead` | **does not show what it was meant to** (contract review of c19f501): its invariant reads the current down set, and in its trace the authorisation is made with no witness down (the liar is the silent one, holding `R`); the witness that had answered `J` goes down afterwards | 6 states |
-| `rck_silent_honest_ahead` | (`WitnessRecoveryChecks.tla`) authorisation while the witness that did not answer is an honest one, down, holding a state newer than `R` | pending |
-| `rck_silent_conflict` | (`WitnessRecoveryChecks.tla`) the same, the down witness holding another operation at or beyond `J`'s sequence number (two live copies) | pending |
+| `rck_silent_honest_ahead` | (`WitnessRecoveryChecks.tla`) authorisation while the witness that did not answer is an honest one, down, holding a state newer than `R`: `J` reached two witnesses and one of them is down | 7 states |
+| `rck_silent_conflict` | (`WitnessRecoveryChecks.tla`) the same, the down witness holding the other live copy's operation at `J`'s sequence number, unseen | 10 states |
 
 **Controls** (each must fail):
 
@@ -242,10 +242,13 @@ found no violation in the states it explored and proves nothing beyond them.
 | `rc2_liar_noresend` | one liar; one live copy; two operations; no resend | time-limited (20 min cap): 10,526,785, 5,185,762 queued |
 
 `StartOnThree` restates the model's start guards and `RecoveredUnique` follows from `NoConflict`
-(a recovered `J` is signed): they catch modelling mistakes only. `rck_honest_receipts`
-(`WitnessRecoveryChecks.tla`, the `rcq_honest` config plus `ReceiptsAreReal` and
-`RecoveryStartsOnItsReceipts`): pending. `rcq_replace` (one replaced witness) and
-`rc1_liar_replace` (a liar and a replaced witness): pending.
+(a recovered `J` is signed): they catch modelling mistakes only. Two more runs:
+
+| Config | Faults and copies | Result |
+|---|---|---|
+| `rck_honest_receipts` | (`WitnessRecoveryChecks.tla`) as `rcq_honest`, plus `ReceiptsAreReal` and `RecoveryStartsOnItsReceipts` | **Safe, complete** (11,284,066 distinct states, depth 41, the same state space) |
+| `rcq_replace` | one replaced and re-seeded witness; one live copy; one operation | time-limited: 40,706,295, 11,580,166 queued |
+| `rc1_liar_replace` | one liar and one replaced witness; one operation | time-limited (20 min cap): 17,203,048, 8,387,851 queued |
 
 Only `rcq_honest` completes. Every run with a liar, with two restored witnesses or with two
 operations per copy ran out of time: no violation in tens of millions of states each, which is
