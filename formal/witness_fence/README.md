@@ -242,7 +242,15 @@ found no violation in the states it explored and proves nothing beyond them.
 | `rc2_liar_noresend` | one liar; one live copy; two operations; no resend | time-limited (20 min cap): 10,526,785, 5,185,762 queued |
 
 `StartOnThree` restates the model's start guards and `RecoveredUnique` follows from `NoConflict`
-(a recovered `J` is signed): they catch modelling mistakes only. Two more runs:
+(a recovered `J` is signed): they catch modelling mistakes only. `ReceiptsAreReal` and
+`RecoveryStartsOnItsReceipts` nearly restate the bookkeeping too (a counted receipt is one that adds
+its `acc` entry, and `startW` is the receipt set), so they check the model's bookkeeping, not the
+design. `WitnessRecoveryChecks.tla` identifies the witness silent at authorisation by using that a
+down witness's answer cannot change; its comment says "a witness that is down cannot change", which
+is too broad (Wipe, Restore and Replace have no `down` guard), but with the anchor a wipe or a
+restore changes only the database, which no answer reads, and Replace makes the answer Unseeded,
+which fails the check's condition; so the check is sound in every anchored configuration. Two more
+runs:
 
 | Config | Faults and copies | Result |
 |---|---|---|
@@ -250,8 +258,8 @@ found no violation in the states it explored and proves nothing beyond them.
 | `rcq_replace` | one replaced and re-seeded witness; one live copy; one operation | time-limited: 40,706,295, 11,580,166 queued |
 | `rc1_liar_replace` | one liar and one replaced witness; one operation | time-limited (20 min cap): 17,203,048, 8,387,851 queued |
 
-Only `rcq_honest` completes. Every run with a liar, with two restored witnesses or with two
-operations per copy ran out of time: no violation in tens of millions of states each, which is
+Only `rcq_honest` completes, and `rck_honest_receipts` on the same state space. Every run with a
+liar, with two restored or replaced witnesses or with two operations per copy ran out of time: no violation in tens of millions of states each, which is
 evidence, not proof. The cost is the state the rule adds to change 35's model (a down witness that
 may hold anything, the authorisation, the recovery messages and receipts), multiplied by a liar's
 free answers and acknowledgements.
