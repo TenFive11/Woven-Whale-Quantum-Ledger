@@ -91,9 +91,10 @@ never landed, the answers are `R, R, J, silent` again and a fresh authorisation 
   intersection argument allows at most one. If their answers split, change 34 halts them.
 - **Without the anchor** a restored witness can present a stale `R`. With two restored
   witnesses the model violates `NoConflict` in 16 states with the recovery on and with it off
-  (change 35's own exact-restore residual): the anchor is needed, and the recovery is no worse
-  there. With one restored witness, recovery on against off, both runs are time-limited with no
-  violation: inconclusive (results in the model README).
+  with the same 16-state trace, which does not use the recovery (change 35's own exact-restore
+  residual). That shows change 35 needs the anchor there; a first violation found earlier cannot
+  show whether the recovery adds any. With one restored witness, recovery on against off, both
+  runs are time-limited with no violation: inconclusive (results in the model README).
 
 ## Model
 
@@ -104,11 +105,15 @@ included); restorers, wipers, a replaced and re-seeded witness; witnesses that g
 holding anything (a silent witness that is ahead included); clones and two live copies; crashes at
 every step, the one between the two applications included; late and lost delivery.
 
-Properties: `NoConflict`, `SignedBacked`, `NoConflictBacked`, `NeverForgets`, `StartOnThree`
-(every start rests on three distinct witnesses' exact answers or receipts for one state),
-`RecoveredUnique`. Reachability checks that must fail, to show the cases are in the model:
+Properties: `NoConflict`, `SignedBacked`, `NoConflictBacked`, `NeverForgets`; `StartOnThree` and
+`RecoveredUnique` too, but they only restate the model's guards (`StartOnThree`) or follow from
+`NoConflict` (`RecoveredUnique`), so they catch modelling mistakes, not design faults. Added after
+the contract review, in `WitnessRecoveryChecks.tla` (which extends the model without changing it):
+`ReceiptsAreReal` and `RecoveryStartsOnItsReceipts` (every receipt counted toward `J` is a real
+acknowledgement of `J`). Reachability checks that must fail, to show the cases are in the model:
 recovery completes; it resumes after a crash between the two applications; it authorises while
-the silent witness is ahead. Controls that must fail: the anchor disabled (two restored
+the witness that did not answer is down holding a newer state (the first version of this check,
+`rcr_silent_ahead`, read the wrong witness; see the README). Controls that must fail: the anchor disabled (two restored
 witnesses, and one); the recipient check removed; a start on two receipts. Results:
 `formal/witness_fence/README.md`, "Recovery".
 
