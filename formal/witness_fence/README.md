@@ -235,4 +235,12 @@ found no violation in the states it explored and proves nothing beyond them.
 | `rcq_liar` | one liar; one live copy; one operation | time-limited: 40,850,877, 13,883,801 queued |
 | `rcq_liar_two_live` | one liar; two live copies; one operation | time-limited: 30,223,065, 15,993,328 queued |
 | `rcq_liar_two_live_noresend` | the same without resend | time-limited: 30,253,249, 15,376,672 queued |
-| `rcq_restore_two_live`, `rc2_restore_noresend`, `rc2_liar_noresend` | two restored witnesses (two live copies; two operations), one liar at two operations | pending |
+| `rcq_restore_two_live` | two restored witnesses; two live copies; one operation | time-limited: 64,162,928, 33,311,270 queued |
+| `rc2_restore_noresend` | two restored witnesses; one live copy; two operations; no resend | time-limited: 44,780,736, 21,387,643 queued (rerun: a container restart cut the first run, whose partial log was discarded) |
+| `rc2_liar_noresend` | one liar; one live copy; two operations; no resend | time-limited (20 min cap): 10,526,785, 5,185,762 queued |
+
+Only `rcq_honest` completes. Every configuration with a liar, with two restored witnesses or with
+two operations per copy ran out of time: no violation in tens of millions of states each, which is
+evidence, not proof. The cost is the state the rule adds to change 35's model (a down witness that
+may hold anything, the authorisation, the recovery messages and receipts), multiplied by a liar's
+free answers and acknowledgements.
