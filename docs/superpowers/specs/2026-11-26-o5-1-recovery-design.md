@@ -254,6 +254,26 @@ this argued completely or checked in a targeted model run.
   - **Load matrix:** count the observed life-2 shapes (the `SHAPE` lines); the requirement there
     is zero new anomalies.
 
+**The gate model** (2026-11-27; `formal/witness_fence/WitnessRecoveryTime.tla`, README section
+"The promotion gate across a re-enrolment"). This is a targeted model with explicit time. It
+reproduces the oracle's conflicting start when expiry is extended past the quiet period and the
+recipient's view is stale. It finds that no conflicting starts holds only under two bounds:
+1. the recipient's challenge expiry ends before the re-enrolled witness's quiet period, each read
+   on its own clock with its clock error: `TTL + ε < QUIET − ε`;
+2. every ordinary `ADVANCE` round counts only applies within a window shorter than the quiet
+   period.
+
+Without (2), a second route breaks the gate even with (1) respected. The other copy's ordinary
+round for `K` spans the re-enrolment while this copy recovers `J` with the new generation. Change
+36 does not enforce (2) today: a process pause inside `_rpc_all`'s spawn loop spreads a round.
+The same gap lets change 36's ordinary path start two operations by itself.
+
+The quiet period reads wall time, so it also needs a clock that does not step. With both bounds,
+the model's runs at the bound are complete and safe, and an invariant argument extends the
+result beyond the model's horizon. It covers one re-enrolment and one liar. The gate is
+therefore met for the protocol only with (2) added, and that is a change to change 36: the
+owner's decision.
+
 **The oracle.** `docs/research/probes/recovery-o5-1/oracle.patch` implements this interface. It
 is applied only to a temporary copy of the runner (`oracle.py`), so that the tests can be shown to
 pass on a correct implementation and to catch both mutations. It is not the implementation, it is

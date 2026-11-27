@@ -266,3 +266,113 @@ liar, with two restored or replaced witnesses or with two operations per copy ra
 evidence, not proof. The cost is the state the rule adds to change 35's model (a down witness that
 may hold anything, the authorisation, the recovery messages and receipts), multiplied by a liar's
 free answers and acknowledgements.
+
+## The promotion gate across a re-enrolment (`WitnessRecoveryTime.tla`, O5.1, 2026-11-27)
+
+The owner's gate for O5.1 is **no conflicting starts**: two copies of one signer must never start
+on different operations at one sequence number, even if settle would later stop one of them from
+signing. `WitnessRecoveryTime.tla` is a targeted model of that one transition, with time made
+explicit. Its header states the scenario and every reduction.
+
+**What it models.**
+- **Time and clocks.** A global clock, and witness clocks that drift within `SKEW` of it.
+- **The recipient's checks.** Challenge expiry (`TTL`, on the recipient's clock) and the quiet
+  period (`QUIET`, on the re-enrolled witness's clock).
+- **Generation views.** Per-witness peers files and per-copy pinned endpoints, each updated by
+  its own later step; a recipient's view may be stale.
+- **Delays.** Delayed and late requests, and old-generation receipts delivered late.
+- **Re-enrolment and seeding.** One re-enrolment of A; seeding in two steps, with any delay
+  between them.
+- **Pauses.** Unbounded pauses between authorisation, apply, receipt collection and start.
+- **Copies.** Copy c1 can recover `J`. Both copies can take the ordinary `ADVANCE` path, each
+  ordinary round's counted applies within `SPREAD`.
+- **Faults.** One liar, and silence on any answer.
+
+A start is recorded when it is decided (`start`, `via`), before any settle.
+
+**Clock skew needs no separate run.** Only the challenge expiry and the quiet period read witness
+clocks, and an interval read on one clock is the real interval within `2*SKEW`. So the model with
+no skew, `TTL + 2*SKEW` and `QUIET - 2*SKEW` contains every behaviour with skew. For example,
+`rt_ttl3_q4_s0` also covers `TTL = 1, QUIET = 6, SKEW = 1`.
+
+Run: `WORKERS=3 formal/witness_fence/run.sh WitnessRecoveryTime.tla cfg/<config>.cfg`. The
+configs are written by `cfg/gen_rt.py`, and `trace_summary.py` prints a counterexample one step
+per line. All runs below use the module with SHA-256 `11fdd474c5346165...` and TLC 1.7.4 with 3
+workers, with a horizon of `TMAX = QUIET = 4` unless stated. "Complete" means the state graph was
+exhausted within that horizon.
+
+| Config | Question | Result |
+|---|---|---|
+| `rt_ctl_ttl_long_stale` | The oracle's case: expiry extended past the quiet period (`TTL = 9`), the recipient's view stale | **NoConflictingStartsRec violated**, depth 21 (9,179,487 distinct states). The trace is the oracle's run: c1 authorises (A, B at R; liar C at J; D down). A applies `J` under generation 0. A is re-enrolled, the quiet period passes, D comes up, and A is seeded to R. B, with a stale view, applies the delayed request at time 4 (expiry 9), and c1 starts on `J`. c2's `K` is backed by the new A, C and D. |
+| `rt_ttl4_q4_s0` | Expiry equal to the quiet period | **Violated**, depth 21, the same trace (B applies at local time 4, the tick in which A is seeded) |
+| `rt_ttl3_q4_s0` | Expiry below the quiet period; ordinary rounds within `SPREAD = 2` | **Safe. Complete:** 9,472,948 distinct states, depth 24 |
+| `rt_ttl3_spread_unbounded` | The same expiry, ordinary rounds unbounded in time (`SPREAD = 4`) | **Violated**, depth 22 (10,352,742). This is a second route, with the expiry respected throughout. c2's round for `K` gets A's receipt at time 0. A is re-enrolled and seeded to R at time 4. c1, on the new view, authorises with the new A, D and the liar C while B is silent; the new A and D apply `J` and c1 starts. The same round of c2's then reaches B, and `K` is backed by {A old, B, liar C}. |
+| `rt_gen_only_atomic` | The generation check alone: the roster act reaches every witness at the re-enrolment, expiry 9 | **Safe. Complete:** 2,501,620, depth 22 |
+| `rt_ttl_only_nogen` | The expiry alone: no generation check, a stale view | **Safe. Complete:** 9,351,996, depth 24 |
+| `rt_noliar_ttl_long` | No liar, expiry 9, a stale view, unbounded rounds | **Safe. Complete:** 7,036,472, depth 24 |
+| `rt_adv_spread4` | Change 36's own ordinary path (recovery off, every start), rounds unbounded | **NoConflictingStarts violated**, depth 21 (41,261,109). c1's round for `J` gets A's receipt at time 0 and D's at time 4, after A is re-enrolled and seeded; c2's `K` is backed by the new A, B and the liar C. |
+| `rt_adv_spread3`, `rt_adv_spread2` | The same, with a round's counted applies within 3 or 2 | **Safe. Complete:** 33,669,064 (depth 27) and 23,246,042 (depth 27) |
+| `rt_all_ttl3_spread2` | Both of c1's paths together at the bound | **Time-limited** at 40 min, no violation: 79,236,247 distinct states, depth 15, 48,811,894 queued. Its two halves are complete above (`rt_ttl3_q4_s0`, `rt_adv_spread2`). |
+| `rtr_recovers`, `rtr_recovers_after_reenrol`, `rtr_pause_after_apply`, `rtr_backs_k` | Reachability, each meant to be violated: recovery completes; it completes after a re-enrolment and seeding; it starts at least 2 ticks after its last apply; `K` can be backed | **Each violated**: depths 6, 14, 9, 9 |
+
+**The bound, and what it rests on.** No conflicting starts holds when both of the following hold;
+without either, one of the traces above breaks it.
+
+```
+(1) TTL_real  <  QUIET_real      the recipient's expiry, read on its clock, ends before the
+                                 re-enrolled witness's quiet period, read on its clock
+(2) W_round   <  QUIET_real      every ordinary ADVANCE round counts only applies within a window
+                                 W_round (from its first to its last counted apply)
+```
+
+With bounded clock error ε over each interval (ε = 2·SKEW in the model), (1) is
+`TTL + ε < QUIET - ε`. The model confirms the boundary without skew: TTL 3 is safe and TTL 4 is
+violated, with QUIET 4.
+
+**The invariant argument** (beyond the horizon, and its assumptions).
+- **Setup.** c1 starts on `J` by recovery from an authorisation at real time `t0`: recipients `p`
+  and `q`, `J`-holder `j`, evidence `E_J = {j, p, q}`. Some copy has `K` backed or started, with
+  receipts `Q_K` (three distinct witnesses).
+- **Intersection.** `|E_J ∩ Q_K| >= 2`, and with at most one liar some honest `h` is in both. An
+  honest witness holds one operation at `s+1` per generation and never rolls back (the anchor). So
+  `h` was re-enrolled between attesting `J` and attesting `K`, in one order or the other. (Without
+  a re-enrolment, the intersection alone gives a contradiction.)
+- **(a) `h` attested `J` first, in its old generation** (at or after `t0`).
+  - The seed that let it attest `K` needs every other witness on a state other than `J` at the
+    seed query, at `t_s >= t_e + QUIET_real >= t0 + QUIET_real`.
+  - Some honest `h'` in `E_J \ {h}` must then not yet hold `J` at `t_s`. That rules out `j`,
+    which held `J` at `t0`. So `h'` is a recipient that applied `J` at or after `t_s`.
+  - A recipient applies only within its challenge's expiry: `t_apply <= t0 + TTL_real`. This
+    contradicts (1).
+- **(b) `h` attested `K` first, in its old generation, then was seeded and attested `J`.**
+  - An honest `h''` in `Q_K \ {h}` answered the seed state at `t_s`, so it attested `K` after `t_s`.
+  - `h`'s and `h''`'s receipts for `K` come from one ordinary round (receipts never cross rounds)
+    and are more than `QUIET_real` apart. This contradicts (2).
+  - If `K` too was started by a recovery, both of its applies fall within its challenges' expiry,
+    so (1) gives the contradiction instead: case (a) with `J` and `K` swapped.
+- **Scope.** The argument covers one re-enrolment overlapping the two decisions, and at most one
+  liar. Two re-enrolments are not covered (by the argument or the model).
+
+**What the code does not enforce today.**
+- **(1) has nothing to enforce yet.** O5.1 is not implemented; the oracle's `TTL` is 2.5 s
+  against a 5 s quiet period.
+- **The quiet period reads wall time** (`time.time()` against the anchor's `enrolled_at`). A
+  forward step of the clock (NTP, a manual set) shortens it without bound. Both bounds need a
+  clock that does not step, and a known bound on drift.
+- **(2) is not enforced by change 36.**
+  - A round's exchanges are started by a loop of threads in `_rpc_all`, each with its own 1.5 s
+    deadline, and the round's deadline is taken after that loop.
+  - So a process pause (SIGSTOP, a VM pause) inside the loop spreads one round's counted applies
+    beyond the quiet period. The quiet period was argued against a 2.5 s round, which holds only
+    without such a pause.
+  - This is a pre-existing limit of change 36, found here (`rt_adv_spread4`). It needs a liar, a
+    re-enrolment and seeding inside the pause, and a partition.
+  - A fix would measure the round on the signer's monotonic clock and count no receipt from an
+    exchange started more than a bound after the round's first. That is the owner's decision.
+
+**Not covered:**
+- two re-enrolments in one window;
+- a liar at A, B or D (the model fixes it at C, the case the tests and the oracle found);
+- c2 recovering by O5.1 (it has no journal here);
+- a horizon beyond `TMAX` (the argument above extends it);
+- the combined run `rt_all_ttl3_spread2` (time-limited).

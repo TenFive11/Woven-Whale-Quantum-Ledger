@@ -104,6 +104,11 @@
     "url": "docs/research/probes/r3-2026-11-25/r3_checks.out",
     "kind": "repo"
   },
+  "repo:witness-time-model-2026-11-27": {
+    "title": "O5.1 promotion gate: WitnessRecoveryTime.tla (explicit time), its configs, TLC logs and invariant argument",
+    "url": "formal/witness_fence/README.md",
+    "kind": "repo"
+  },
   "repo:recovery-o5-1-tests-2026-11-27": {
     "title": "O5.1 regression tests written before the code, their test oracle, mutation controls and the anchored crash matrix, with logs",
     "url": "docs/research/probes/recovery-o5-1/README.md",

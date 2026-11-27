@@ -5,7 +5,6 @@ from pathlib import Path
 BASE = dict(X='"A"', Liar='"C"', QUIET=4, TTL=3, SKEW=0, SPREAD=4, TMAX=4, NEED=3, MAX_REC=1,
             MAX_ADV1=0, MAX_ADV2=1, RECOVER="TRUE", RECIPIENT_GEN_CHECK="TRUE", ROSTER_ATOMIC="FALSE",
             ALLOW_REENROL="TRUE", LATE='{"c1"}')
-Q6 = dict(QUIET=6, SKEW=1, SPREAD=7, TMAX=7)
 CFGS = {
     # the oracle's conflicting start: expiry extended past the quiet period, recipient's view stale
     "rt_ctl_ttl_long_stale": (dict(TTL=9, SPREAD=2), ["NoConflictingStartsRec"]),
@@ -14,9 +13,8 @@ CFGS = {
     "rt_ttl4_q4_s0": (dict(TTL=4, SPREAD=2), ["NoConflictingStartsRec"]),
     # the same bound with ordinary rounds unbounded in time (spread 4 = the horizon)
     "rt_ttl3_spread_unbounded": (dict(TTL=3, SPREAD=4), ["NoConflictingStartsRec"]),
-    # with skew: every witness clock within 1 of real time
-    "rt_ttl1_q6_s1": (dict(Q6, TTL=1, SPREAD=2), ["NoConflictingStartsRec"]),
-    "rt_ttl2_q6_s1": (dict(Q6, TTL=2, SPREAD=2), ["NoConflictingStartsRec"]),
+    # with skew (every witness clock within 1 of real time): even expiry 0 fails with QUIET 4
+    "rt_ttl0_q4_s1": (dict(TTL=0, SKEW=1, SPREAD=2, TMAX=3), ["NoConflictingStartsRec"]),
     # each recipient check alone
     "rt_gen_only_atomic": (dict(TTL=9, SPREAD=2, ROSTER_ATOMIC="TRUE"), ["NoConflictingStartsRec"]),
     "rt_ttl_only_nogen": (dict(TTL=3, SPREAD=2, RECIPIENT_GEN_CHECK="FALSE"), ["NoConflictingStartsRec"]),
