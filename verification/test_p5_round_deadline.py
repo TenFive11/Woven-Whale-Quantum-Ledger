@@ -630,6 +630,7 @@ class StartupWindowTest(Rig):
                                             timeout_duration_s=0.3, clock=self.clock, bootstrap_registration=True)
             try:
                 out["c1_started"] = not s1.quarantined
+                out["c1_undecided"] = s1.continuity_undecided
                 out["c1_pending"] = s1.pending_attempt()
             finally:
                 s1.close()
@@ -668,6 +669,7 @@ class StartupWindowTest(Rig):
         self.assertTrue(k_backed)
         self.assertFalse(out.get("c1_started") and out.get("c1_pending") is not None,
                          f"c1 started on J {out.get('c1_pending')} while K is backed: a conflicting start")
+        self.assertTrue(out.get("c1_undecided"), "c1's start-up check ran out of its window: undecided, not a mismatch")
 
 
 if __name__ == "__main__":
