@@ -13,6 +13,8 @@ CFGS = {
     "rt_ttl4_q4_s0": (dict(TTL=4, SPREAD=2), ["NoConflictingStartsRec"]),
     # the same bound with ordinary rounds unbounded in time (spread 4 = the horizon)
     "rt_ttl3_spread_unbounded": (dict(TTL=3, SPREAD=4), ["NoConflictingStartsRec"]),
+    # the round-window bound at its edge (SPREAD 3 = QUIET - 1)
+    "rt_ttl3_spread3": (dict(TTL=3, SPREAD=3), ["NoConflictingStartsRec"]),
     # with skew (every witness clock within 1 of real time): even expiry 0 fails with QUIET 4
     "rt_ttl0_q4_s1": (dict(TTL=0, SKEW=1, SPREAD=2, TMAX=3), ["NoConflictingStartsRec"]),
     # each recipient check alone

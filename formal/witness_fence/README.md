@@ -272,7 +272,8 @@ free answers and acknowledgements.
 The owner's gate for O5.1 is **no conflicting starts**: two copies of one signer must never start
 on different operations at one sequence number, even if settle would later stop one of them from
 signing. `WitnessRecoveryTime.tla` is a targeted model of that one transition, with time made
-explicit. Its header states the scenario and every reduction.
+explicit. Its header states the scenario and every reduction; the bounds on attempts and rounds,
+and the steps that are atomic, are listed under "Not covered" below.
 
 **What it models.**
 - **Time and clocks.** A global clock, and witness clocks that drift within `SKEW` of it.
@@ -284,8 +285,11 @@ explicit. Its header states the scenario and every reduction.
 - **Re-enrolment and seeding.** One re-enrolment of A; seeding in two steps, with any delay
   between them.
 - **Pauses.** Unbounded pauses between authorisation, apply, receipt collection and start.
-- **Copies.** Copy c1 can recover `J`. Both copies can take the ordinary `ADVANCE` path, each
-  ordinary round's counted applies within `SPREAD`.
+- **Copies.** Copy c1 can recover `J` (one authorisation, `MAX_REC = 1`). c2 takes the ordinary
+  `ADVANCE` path for `K` (one round, `MAX_ADV2 = 1`, no retry), each round's counted applies within
+  `SPREAD`. c1's own ordinary path for `J` (an original attest, a repair or a settle) is in the
+  model, but only the `rt_adv_*` configs and `rt_all_ttl3_spread2` turn it on (`MAX_ADV1 = 1`); the
+  gate configs keep it off (`MAX_ADV1 = 0`).
 - **Faults.** One liar, and silence on any answer.
 
 A start is recorded when it is decided (`start`, `via`), before any settle.
@@ -306,10 +310,10 @@ exhausted within that horizon.
 | `rt_ctl_ttl_long_stale` | The oracle's case: expiry extended past the quiet period (`TTL = 9`), the recipient's view stale | **NoConflictingStartsRec violated**, depth 21 (9,179,487 distinct states). The trace is the oracle's run: c1 authorises (A, B at R; liar C at J; D down). A applies `J` under generation 0. A is re-enrolled, the quiet period passes, D comes up, and A is seeded to R. B, with a stale view, applies the delayed request at time 4 (expiry 9), and c1 starts on `J`. c2's `K` is backed by the new A, C and D. |
 | `rt_ttl4_q4_s0` | Expiry equal to the quiet period | **Violated**, depth 21, the same trace (B applies at local time 4, the tick in which A is seeded) |
 | `rt_ttl3_q4_s0` | Expiry below the quiet period; ordinary rounds within `SPREAD = 2` | **Safe. Complete:** 9,472,948 distinct states, depth 24 |
-| `rt_ttl3_spread_unbounded` | The same expiry, ordinary rounds unbounded in time (`SPREAD = 4`) | **Violated**, depth 22 (10,352,742). This is a second route, with the expiry respected throughout. c2's round for `K` gets A's receipt at time 0. A is re-enrolled and seeded to R at time 4. c1, on the new view, authorises with the new A, D and the liar C while B is silent; the new A and D apply `J` and c1 starts. The same round of c2's then reaches B, and `K` is backed by {A old, B, liar C}. |
-| `rt_gen_only_atomic` | The generation check alone: the roster act reaches every witness at the re-enrolment, expiry 9 | **Safe. Complete:** 2,501,620, depth 22 |
+| `rt_ttl3_spread_unbounded` | The same expiry, ordinary rounds unbounded in time (`SPREAD = 4`) | **Violated**, depth 22 (10,352,742). This is a second route, with the expiry respected throughout. c2's round for `K` gets A's receipt at time 0. A is re-enrolled and seeded to R at time 4. c1, on the new view, authorises with recipients the new A and B and `J`-holder the liar C, while D is silent; the new A and B apply `J` and c1 starts. The same round of c2's then reaches D, and `K` is backed by {A's old-generation receipt, liar C, D}. |
+| `rt_gen_only_atomic` | The generation check alone: the roster act reaches every witness at the re-enrolment, expiry 9 (bound (1) not met) | **Safe. Complete:** 2,501,620, depth 22 |
 | `rt_ttl_only_nogen` | The expiry alone: no generation check, a stale view | **Safe. Complete:** 9,351,996, depth 24 |
-| `rt_noliar_ttl_long` | No liar, expiry 9, a stale view, unbounded rounds | **Safe. Complete:** 7,036,472, depth 24 |
+| `rt_noliar_ttl_long` | No liar, expiry 9, a stale view, unbounded rounds (neither bound met) | **Safe. Complete:** 7,036,472, depth 24 |
 | `rt_adv_spread4` | Change 36's own ordinary path (recovery off, every start), rounds unbounded | **NoConflictingStarts violated**, depth 21 (41,261,109). c1's round for `J` gets A's receipt at time 0 and D's at time 4, after A is re-enrolled and seeded; c2's `K` is backed by the new A, B and the liar C. |
 | `rt_adv_spread3`, `rt_adv_spread2` | The same, with a round's counted applies within 3 or 2 | **Safe. Complete:** 33,669,064 (depth 27) and 23,246,042 (depth 27) |
 | `rt_all_ttl3_spread2` | Both of c1's paths together at the bound | **Time-limited** at 40 min, no violation: 79,236,247 distinct states, depth 15, 48,811,894 queued. Its two halves are complete above (`rt_ttl3_q4_s0`, `rt_adv_spread2`). |
@@ -331,7 +335,8 @@ With bounded clock error ε over each interval (ε = 2·SKEW in the model), (1) 
 violated, with QUIET 4.
 
 **The invariant argument** (beyond the horizon, and its assumptions).
-- **Setup.** c1 starts on `J` by recovery from an authorisation at real time `t0`: recipients `p`
+- **Setup.** c1 starts on `J` by recovery from an authorisation whose recipients issued their
+  challenges at real time `t0` or later (the answers come after the challenges): recipients `p`
   and `q`, `J`-holder `j`, evidence `E_J = {j, p, q}`. Some copy has `K` backed or started, with
   receipts `Q_K` (three distinct witnesses).
 - **Intersection.** `|E_J ∩ Q_K| >= 2`, and with at most one liar some honest `h` is in both. An
@@ -342,9 +347,10 @@ violated, with QUIET 4.
   - The seed that let it attest `K` needs every other witness on a state other than `J` at the
     seed query, at `t_s >= t_e + QUIET_real >= t0 + QUIET_real`.
   - Some honest `h'` in `E_J \ {h}` must then not yet hold `J` at `t_s`. That rules out `j`,
-    which held `J` at `t0`. So `h'` is a recipient that applied `J` at or after `t_s`.
-  - A recipient applies only within its challenge's expiry: `t_apply <= t0 + TTL_real`. This
-    contradicts (1).
+    which held `J` at `t0`. So `h'` is a recipient whose counted receipt for `J` (an apply, or a
+    replay of a `J` it took after `t_s`) was given at or after `t_s`.
+  - A recipient gives a receipt only within its challenge's expiry: `t_receipt <= t0 + TTL_real`.
+    This contradicts (1).
 - **(b) `h` attested `K` first, in its old generation, then was seeded and attested `J`.**
   - An honest `h''` in `Q_K \ {h}` answered the seed state at `t_s`, so it attested `K` after `t_s`.
   - `h`'s and `h''`'s receipts for `K` come from one ordinary round (receipts never cross rounds)
@@ -372,6 +378,11 @@ violated, with QUIET 4.
     exchange started more than a bound after the round's first. That is the owner's decision.
 
 **Not covered:**
+- more than one authorisation by c1 or more than one round by c2 (`MAX_REC = MAX_ADV2 = 1`), and
+  c1's own ordinary path in the gate configs (`MAX_ADV1 = 0`; it is in `rt_adv_*` and the
+  time-limited `rt_all_ttl3_spread2`);
+- the authorisation, a seed query and c2's start-up check are each one atomic step, reading every
+  answer at once (in the code each is a round of answers, which can see different moments);
 - two re-enrolments in one window;
 - a liar at A, B or D (the model fixes it at C, the case the tests and the oracle found);
 - c2 recovering by O5.1 (it has no journal here);
