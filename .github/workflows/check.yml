@@ -71,6 +71,8 @@ jobs:
         run: python3 -I verification/test_p5_exact_target.py
       - name: Rollback-resistant witness anchor, O5 (change 36; real witnesses, unanchored controls reproduce the residuals)
         run: python3 -I verification/test_p5_witness_anchor.py
+      - name: One deadline per witness round and an elapsed-time quiet period (change 37; real witnesses, paused and delayed rounds, two copies across a re-enrolment)
+        run: python3 -I verification/test_p5_round_deadline.py
       - name: The three witness-fence limits of b30f8f2 stay closed (probe; exits 1 if one shows)
         run: python3 -I docs/research/probes/fence-limits/limits_probe.py verification
       - name: One Byzantine validator per axis, witness outages, and validators killed during one (real processes)
