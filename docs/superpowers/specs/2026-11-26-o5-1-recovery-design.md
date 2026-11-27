@@ -227,6 +227,33 @@ this argued completely or checked in a targeted model run.
 - **What the promotion gate must state.** The gate's argument must cover start-level conflicts
   (`NoConflictBacked`), not only conflicts between emitted signatures.
 
+## Owner's decisions (2026-11-27, after the regression tests)
+
+- **Status.** O5.1 stays on hold for runtime implementation. `oracle.patch` and `oracle.py`
+  are kept as reproducibility fixtures: they make the 32 passing tests and the mutation failures
+  reproducible.
+- **Promotion gate: no conflicting starts.** Two copies of one signer must never *start* on
+  different operations at the same sequence number. This holds even when settle would later stop
+  one of them from signing.
+- **What the model or proof must cover:**
+  - a recipient whose generation list is stale;
+  - delayed delivery;
+  - re-enrolment;
+  - the time between applying `J` and starting.
+
+  If the challenge's expiry supplies the guarantee, the gate must show that an old authorisation
+  becomes unusable before the new generation can contribute to a conflicting start, accounting
+  for clock skew and work in flight.
+- **Expiry only invalidates an authorisation.** It is never a reason to start or to repair.
+- **Availability criterion (revised).**
+  - **Live load runs:** reported as 41 resumes at the 42 baseline stops, with one stop in each run
+    forming the excluded `R, J, older, silent` shape.
+  - **Acceptance:** replay all 42 baseline stops with controlled receipt delivery
+    (`crash_matrix.py --controlled --stops-from <baseline log>`). Every eligible case
+    (`R, R, J, silent`) must resume the same `J` while the fourth witness stays down.
+  - **Load matrix:** count the observed life-2 shapes (the `SHAPE` lines); the requirement there
+    is zero new anomalies.
+
 **The oracle.** `docs/research/probes/recovery-o5-1/oracle.patch` implements this interface. It
 is applied only to a temporary copy of the runner (`oracle.py`), so that the tests can be shown to
 pass on a correct implementation and to catch both mutations. It is not the implementation, it is

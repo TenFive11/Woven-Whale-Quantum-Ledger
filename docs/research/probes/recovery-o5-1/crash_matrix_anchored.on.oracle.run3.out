@@ -1,0 +1,70 @@
+$ python3 -I docs/research/probes/fence-limits/crash_matrix.py $SCRATCH/orc $SCRATCH/load_on --jobs 3 --registration --anchored --recovery
+826 cases; issuing certificates ...
+rig up in 38.9s
+  ... 50/826 done, 0 with anomalies, 52s
+  ... 100/826 done, 0 with anomalies, 65s
+  ... 150/826 done, 0 with anomalies, 78s
+  ... 200/826 done, 0 with anomalies, 91s
+  ... 250/826 done, 0 with anomalies, 104s
+  ... 300/826 done, 0 with anomalies, 117s
+  ... 350/826 done, 0 with anomalies, 130s
+  ... 400/826 done, 0 with anomalies, 144s
+  ... 450/826 done, 0 with anomalies, 157s
+  ... 500/826 done, 0 with anomalies, 171s
+  ... 550/826 done, 0 with anomalies, 185s
+  ... 600/826 done, 0 with anomalies, 198s
+  ... 650/826 done, 0 with anomalies, 210s
+  ... 700/826 done, 0 with anomalies, 224s
+  ... 750/826 done, 0 with anomalies, 237s
+  ... 800/826 done, 0 with anomalies, 251s
+RECOVERY_RESUMED first_nil_prevote/wit0/dead3 (s0019): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED first_nil_prevote/wit3/dead0 (s0021): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED first_nil_prevote/wit01/dead0 (s0024): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED nil_precommit_same_round/wit0/dead3 (s0078): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED nil_precommit_same_round/wit3/dead0 (s0080): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED nil_precommit_same_round/wit01/dead0 (s0083): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED nil_prevote_later_round/wit0/dead3 (s0137): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED nil_prevote_later_round/wit3/dead0 (s0139): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED nil_prevote_later_round/wit01/dead0 (s0142): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED value_prevote/wit0/dead3 (s0196): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED value_prevote/wit3/dead0 (s0198): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED value_prevote/wit01/dead0 (s0201): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED locking_precommit/wit0/dead3 (s0255): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED locking_precommit/wit3/dead0 (s0257): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED locking_precommit/wit01/dead0 (s0260): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED vote_after_round_skip/wit0/dead3 (s0314): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED vote_after_round_skip/wit3/dead0 (s0316): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED vote_after_round_skip/wit01/dead0 (s0319): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED prevote_with_unlock_proof/wit0/dead3 (s0373): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED prevote_with_unlock_proof/wit3/dead0 (s0375): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED prevote_with_unlock_proof/wit01/dead0 (s0378): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED relock_precommit_after_unlock/wit0/dead3 (s0432): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED relock_precommit_after_unlock/wit3/dead0 (s0434): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED relock_precommit_after_unlock/wit01/dead0 (s0437): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED height_advance/wit0/dead3 (s0491): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED height_advance/wit3/dead0 (s0493): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED height_advance/wit01/dead0 (s0496): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED height_advance_epoch_change/wit0/dead3 (s0550): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED height_advance_epoch_change/wit3/dead0 (s0552): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED height_advance_epoch_change/wit01/dead0 (s0555): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED height_advance_no_votes/wit0/dead3 (s0609): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED height_advance_no_votes/wit3/dead0 (s0611): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED height_advance_no_votes/wit01/dead0 (s0614): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED first_vote_of_new_height/wit0/dead3 (s0668): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED first_vote_of_new_height/wit3/dead0 (s0670): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED first_vote_of_new_height/wit01/dead0 (s0673): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED first_vote_of_new_epoch/wit0/dead3 (s0727): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED first_vote_of_new_epoch/wit3/dead0 (s0729): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED first_vote_of_new_epoch/wit01/dead0 (s0732): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED third_height_no_votes/wit0/dead3 (s0786): life2 ['wit1', 'wit2', 'wit3']
+RECOVERY_RESUMED third_height_no_votes/wit3/dead0 (s0788): life2 ['wit2', 'wit3', 'wit4']
+RECOVERY_RESUMED third_height_no_votes/wit01/dead0 (s0791): life2 ['wit2', 'wit3', 'wit4']
+
+SHAPE (life 2)  614  started
+SHAPE (life 2)  142  started after a start-up repair
+SHAPE (life 2)   42  R,R,J,silent: resumed by recovery
+SHAPE (life 2)   14  J,J,silent,silent: waited (exact target)
+SHAPE (life 2)   14  R,R,silent,silent: waited (exact target)
+
+SUMMARY: 826 cases, 0 with anomalies, 0 waited for a fourth witness, 0 exact-target waits (change 35), 42 resumed by recovery (O5.1), anchored, recovery on, 258s
+exit 0
