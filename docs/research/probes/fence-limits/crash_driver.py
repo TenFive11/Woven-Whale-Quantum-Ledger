@@ -7,7 +7,10 @@ usage: python3 -I crash_driver.py <cfg.json>
 cfg: module_dir (the directory holding run_p5_multiheight_testnet.py), sid, db, out, wit_dbs[4], eps[4], dead[idx...], ca, crt, key, ops[...],
      crash: {"at": op index, "point": name, "deliver": [witness indexes] or null} or null,
      recovery: true to build the client with O5.1 recovery (recovery=True); anchored endpoints carry
-     anchor_generation in eps
+     anchor_generation in eps,
+     controlled: true to deliver every ADVANCE to every witness (or every one in `only`), one after
+     the other, each reply awaited, instead of the client's own round (which returns on three
+     receipts and skips a witness still busy); a crash point's own `deliver` list is kept as it is
 
 It opens a MultiHeightDurableSigner for `sid` against the REAL witness daemons (pinned mTLS),
 runs `ops`, and kills itself with a real SIGKILL at the configured point. Every step is appended
@@ -167,6 +170,8 @@ def make_fence() -> m.PinnedMTLSWitnessClient:
             return real_rpc_all(payload, enough, only)
         log(event="advance_request", payload=payload, only=sorted(only) if only is not None else None)
         deliver = ARMED["deliver"]
+        if deliver is None and cfg.get("controlled"):
+            deliver = list(range(len(fence.endpoints)))      # controlled delivery: every witness, awaited
         if deliver is None:
             res = real_rpc_all(payload, enough, only)
         else:
