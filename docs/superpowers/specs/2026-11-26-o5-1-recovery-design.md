@@ -92,8 +92,8 @@ never landed, the answers are `R, R, J, silent` again and a fresh authorisation 
 - **Without the anchor** a restored witness can present a stale `R`. With two restored
   witnesses the model violates `NoConflict` in 16 states with the recovery on and with it off
   (change 35's own exact-restore residual): the anchor is needed, and the recovery is no worse
-  there. Whether the recovery is weaker than change 35 without the anchor is checked with one
-  restored witness, recovery on against off (results in the model README).
+  there. With one restored witness, recovery on against off, both runs are time-limited with no
+  violation: inconclusive (results in the model README).
 
 ## Model
 
