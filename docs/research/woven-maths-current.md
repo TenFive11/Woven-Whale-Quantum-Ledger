@@ -396,6 +396,49 @@ Model-checked in `formal/witness_fence/WitnessAnchor.tla` (results in its README
 - an anchor that can be rolled back and a two-of-three seeding rule are both violated (negative
   controls).
 
+**5.10a One deadline per witness round, and an elapsed-time quiet period (change 37, 2026-11-27;
+Implemented, tested on real processes).** Owner's decision after the gate model found it
+(`WitnessRecoveryTime.tla`, `rt_adv_spread4`, recovery off).
+- **The gap.** Change 36's quiet period separates a re-enrolled witness's old-generation receipts
+  from its seeded ones only if every round counts receipts within a window shorter than the
+  quiet period. But `_rpc_all` gave each exchange its own deadline from its own launch, and took
+  the round's deadline after its launch loop, so a pause inside that loop spread a round without
+  bound. On real processes on `75d3d40`, with a liar, a re-enrolled and seeded witness and a
+  partition, two copies were both backed at one sequence number
+  (`test_two_copies_are_never_both_backed_at_one_sequence_number_across_a_reenrolment`). Only one
+  witness refused, so change 34's duplicate-signer halt did not see it. The quiet period also read
+  wall time, so a forward clock step shortened it.
+- **The rule.**
+  - A round has one absolute deadline on `round_clock()` (`CLOCK_BOOTTIME`: never stepped, slewed
+    within `CLOCK_RATE_ERROR`, counting suspend), set before its first exchange is dispatched, of
+    one exchange deadline plus 1 s (2.5 s).
+  - Nothing is dispatched after it, every exchange ends at it, and a reply read after it is no
+    reply. A round that runs out backs nothing, and the journalled request stays pending,
+    unchanged.
+  - The quiet period runs on the witness's `time.monotonic()` from the start of its process. It
+    starts again in full at every process start until it has once run its whole length, which the
+    anchor then records (`quiet_done`).
+  - `check_timing_bounds`, at import and at every round, requires
+    `round_limit · (1 + ρ) < quiet · (1 − ρ)` with `ρ = CLOCK_RATE_ERROR = 0.001`, i.e.
+    2.5025 s < 4.995 s.
+- **Why it closes bound (2) of §5.11.** Every counted receipt was given after the round started
+  (its request was sent after that) and read before the deadline, so one round's counted applies
+  fall within `round_limit · (1 + ρ)` of real time. A re-enrolled witness can give countable
+  evidence only after `quiet · (1 − ρ)` of real time from its process start, which is after its
+  re-enrolment. That is the model's `SPREAD < QUIET` (`rt_adv_spread3`, `rt_ttl3_spread3`
+  complete and safe).
+- **Tests.** `verification/test_p5_round_deadline.py` has 8 tests; all fail on `75d3d40` and pass
+  after the change:
+  - a round paused in dispatch past its deadline;
+  - a reply delayed past it from an exchange launched on time (the witness applied the request);
+  - a witness restarted in its quiet period;
+  - a wall-clock step;
+  - the two copies;
+  - the bound and the clock.
+  Every existing P5 suite passes; results are in `probes/round-deadline/`.
+- **Limits.** Rate error above `ρ`, and hosts without `CLOCK_BOOTTIME` (the round clock then
+  falls back to `time.monotonic()`, which may not count a suspend), are outside the bound.
+
 **5.11 Pending-operation recovery (open item O5.1; Proposed, research only; Argued; model-checked
 as below; not implemented).** Owner's choice option 1 (2026-11-26); design:
 `docs/superpowers/specs/2026-11-26-o5-1-recovery-design.md`. The case is change 35's wait with
@@ -512,7 +555,8 @@ implementation).**
   - **The second bound is not enforced by change 36.** A pause inside `_rpc_all`'s spawn loop
     spreads a round. Without it the gate fails with the expiry respected
     (`rt_ttl3_spread_unbounded`: another copy's ordinary round for `K` spans the re-enrolment),
-    and change 36's ordinary path alone starts two operations (`rt_adv_spread4`).
+    and change 36's ordinary path alone starts two operations (`rt_adv_spread4`). **Change 37 (§5.10a) now enforces it**,
+    with a round of at most 2.5 s against the 5 s quiet period on non-stepping clocks.
   - **With both bounds,** the runs are complete and safe: `rt_ttl3_q4_s0`, `rt_ttl3_spread3` (the
     round window at its edge) and `rt_ttl_only_nogen`
     (and `rt_adv_spread2`, `rt_adv_spread3` for the ordinary path alone). The combined run
@@ -647,7 +691,7 @@ in this repository.
 | O2 | No liveness proof or model for P5 | A TLA+ liveness property (eventual commit) under weak fairness after GST, checked for MaxRound ≤ 2 at 4 × 4 (1 faulty per axis); or a TLAPS proof | engineering |
 | O3 | Regimes 1 and 2 at MaxRound = 2 are incomplete (§2.4) | Complete TLC runs: more cores or time, or a further sound reduction validated as in the TLC README | engineering (compute) |
 | O4 | The owner chose the `both` certificate for research (2026-11-25); no canonical or P5 change is authorised. Three rounds at 4 + 1 and 4 × 4 are incomplete; the planted-lock case (§4.4) is a real liveness limit | Complete TLC at 3 rounds (4 + 1) and a refinement before any P5 integration; then an implementation with a failing test first. No round cap, forced withdrawal or forced unlock | engineering, then owner |
-| O5 | **Done for the testnet (change 36, 2026-11-26; §5.10).** An anchor per witness (counter, height, seq and state digest per key) that every answer and storage decision reads; protocol-3 receipts bound to the generation; re-enrollment under a new generation and key, seeded from nonce-bound answers of every other witness, after a 5 s quiet period. `test_p5_witness_anchor.py` runs the acceptance test below on real processes, with unanchored controls that reproduce the residuals. `WitnessAnchor.tla`: with the anchor, all three residuals (exact restore, stray refill, two live copies with two forgetting witnesses) are safe and complete in reduced models (no crash or resend, each copy its own operation), and all three are violated without it; one liar with one replaced witness is safe and complete (37,618,856 states); two live copies in the full model is bounded only (no violation in 69.6 million states, not complete). Remaining: a complete check of two live copies in the full model; a real TPM or HSM behind the anchor (the trust assumption, shown to carry the result by a rollback control); two lost anchors in one set cannot be seeded; a multi-host run (O7). Original entry: exact restored backups and wiped witnesses that a stray registration refills (§5.7 residuals) | Per witness, an independently anchored identity, generation and high-water mark that a restore cannot roll back, bound atomically to the witness's durable state; updates and receipts bound to the generation; old generations refused; controlled re-enrollment. A quorum-signed high-water mark kept in rollbackable storage is not enough, nor a counter not bound to the state. Test: two witnesses restored to exactly the stale state, plus a liar or an honest witness behind it, are refused | owner (design), engineering |
+| O5 | **Done for the testnet (change 36, 2026-11-26; §5.10).** Change 37 (2026-11-27, §5.10a) closes a gap the O5.1 gate model found in it: each witness round now has one deadline set before its first exchange, and the quiet period runs on an elapsed-time clock that restarts with the witness process (before, a pause in a round's dispatch loop let two copies both be backed across a re-enrolment, reproduced on real processes, and a wall-clock step shortened the quiet period). An anchor per witness (counter, height, seq and state digest per key) that every answer and storage decision reads; protocol-3 receipts bound to the generation; re-enrollment under a new generation and key, seeded from nonce-bound answers of every other witness, after a 5 s quiet period. `test_p5_witness_anchor.py` runs the acceptance test below on real processes, with unanchored controls that reproduce the residuals. `WitnessAnchor.tla`: with the anchor, all three residuals (exact restore, stray refill, two live copies with two forgetting witnesses) are safe and complete in reduced models (no crash or resend, each copy its own operation), and all three are violated without it; one liar with one replaced witness is safe and complete (37,618,856 states); two live copies in the full model is bounded only (no violation in 69.6 million states, not complete). Remaining: a complete check of two live copies in the full model; a real TPM or HSM behind the anchor (the trust assumption, shown to carry the result by a rollback control); two lost anchors in one set cannot be seeded; a multi-host run (O7). Original entry: exact restored backups and wiped witnesses that a stray registration refills (§5.7 residuals) | Per witness, an independently anchored identity, generation and high-water mark that a restore cannot roll back, bound atomically to the witness's durable state; updates and receipts bound to the generation; old generations refused; controlled re-enrollment. A quorum-signed high-water mark kept in rollbackable storage is not enough, nor a counter not bound to the state. Test: two witnesses restored to exactly the stale state, plus a liar or an honest witness behind it, are refused | owner (design), engineering |
 | O5.1 | **Designed and modelled, research only (2026-11-26/27; §5.11); not implemented.** Owner's choice option 1: exact (2,1) recovery on anchored witness sets with an explicit authorisation step, recipients that apply `J` only while holding exactly `R`, and a start only on three exact receipts. All 42 crash-matrix waits match its trigger. `WitnessRecovery.tla`: reachable (recovery, resumption after a crash between applications, authorisation with an honest silent witness ahead); controls violated; safe and complete with no faults at one operation per copy; every anchored safety run with a liar, restored or replaced witnesses, or two operations per copy time-limited (no violation in the explored states). Regression tests written first (2026-11-27, §5.11): 32 on real anchored processes, all failing on change 36, all passing on a test oracle (not an implementation), with three mutation controls caught; the anchored crash matrix with recovery off has the same 42 waits. Controlled replay of the 42 baseline stops (the owner's acceptance criterion; `crash_matrix.py --controlled --stops-from`, logs `probes/recovery-o5-1/replay42_controlled.*.out`): `SUMMARY: 42 cases, 0 with anomalies, ... 42 resumed by recovery` on the oracle, twice. On hold for runtime implementation (owner, 2026-11-27). Gate model (2026-11-27, §5.11, `WitnessRecoveryTime.tla`): **no conflicting starts** holds only with challenge expiry plus clock error below the quiet period AND every ordinary round's apply window below the quiet period; the second bound is not enforced by change 36 (a pause in the spawn loop spreads a round), and without it the gate fails, as does change 36's ordinary path alone; complete and safe runs with both bounds; the oracle's conflicting start reproduced. Remaining: an owner decision on bounding ordinary rounds (a change to change 36) and on a non-stepping clock for the quiet period; two re-enrolments in one window; a complete run with a liar; promotion itself is the owner's decision. Original entry: pending-operation recovery for the honest partial write (two at `R`, one at `J`, one silent), research only and only after O5 | A design and a TLA+ model first (four witnesses, threshold 3, one faulty, two concurrent copies, crash and journal boundaries, delayed receipts, restores, generations); the two-restore residual reproduced without the anchor. A request that reached one witness has no quorum proof, so any recovery needs a separate authorised phase before partial application, with its own uniqueness and rollback argument. No timeout, mixed count or genesis-only rule (O1-32C is rejected for promotion) | owner (anchor), engineering |
 | O6 | **Done (change 34, 2026-11-25).** A request that two distinct witnesses refuse as `conflicting_equal_sequence_advance` halts the signer and the node (exit code 4, `DUPLICATE_SIGNER_HALT`); one refusal does not. `test_p5_duplicate_signer.py` | Remaining: nothing for detection. Recovery stays an operator's act (remove one copy) | — |
 | O7 | Witnesses are not independent; gate G2 | 4 witnesses on 4 hosts under separate operators; testnet across at least 2 machines with real WAN delay; all campaigns pass | external site |

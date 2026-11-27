@@ -274,6 +274,21 @@ result beyond the model's horizon. It covers one re-enrolment and one liar. The 
 therefore met for the protocol only with (2) added, and that is a change to change 36: the
 owner's decision.
 
+**Change 37** (owner's decision of 2026-11-27, made separately with its own tests; O5.1 stays on
+hold for runtime implementation). It adds (2): one absolute deadline per witness round, set
+before the first exchange, with only replies read before it counted. And it moves the quiet
+period onto an elapsed-time clock that restarts in full at every witness process start. Maths
+§5.10a has the details.
+
+For O5.1 this fixes the clock assumptions. An implementation must keep its recovery challenge's
+life within `check_timing_bounds(TTL, QUIET, CLOCK_RATE_ERROR)`, measured on the recipient's
+elapsed-time clock; the regenerated oracle checks it at witness start-up. Expiry still only
+invalidates an authorisation.
+
+**Skew.** The model's completed runs are all without clock skew. Skew coverage rests on the
+written containment argument (zero skew with `TTL + 2·SKEW` and `QUIET − 2·SKEW`), and the direct
+skew run `rt_ttl0_q4_s1` stays time-limited.
+
 **The oracle.** `docs/research/probes/recovery-o5-1/oracle.patch` implements this interface. It
 is applied only to a temporary copy of the runner (`oracle.py`), so that the tests can be shown to
 pass on a correct implementation and to catch both mutations. It is not the implementation, it is

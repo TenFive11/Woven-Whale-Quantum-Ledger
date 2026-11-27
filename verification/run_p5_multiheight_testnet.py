@@ -462,6 +462,34 @@ Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance 
      explored). What stays: the anchor is simulated here (a file the tests never restore; a TPM
      or HSM in deployment); two anchors of one witness set lost at once cannot be seeded. verification/test_p5_witness_anchor.py,
      formal/witness_fence/WitnessAnchor.tla.
+
+ 37. A whole witness round has one deadline, and the re-enrolment quiet period is timed on an
+     elapsed-time clock (owner's decision of 2026-11-27; found by
+     formal/witness_fence/WitnessRecoveryTime.tla, config rt_adv_spread4, with recovery off).
+     Before, each exchange of a round had its own 1.5 s deadline from its own launch and the
+     round's deadline was taken after the loop that launched them. So a process pause inside
+     that loop spread one round's counted receipts without bound, and change 36's quiet period
+     no longer separated a re-enrolled witness's old-generation receipts from its seeded ones:
+     with a liar and a seeded re-enrolled witness, two copies of one key could both be backed at
+     one sequence number (reproduced on real processes on 75d3d40). The quiet period also read
+     wall time (enrolled_at plus 5 s against time.time()), so a forward clock step shortened it.
+     Now:
+       - _rpc_all sets one absolute deadline, witness_round_limit_s() (one exchange deadline
+         plus WITNESS_ROUND_SLACK_S, 2.5 s, as the old round's deadline) on round_clock()
+         (CLOCK_BOOTTIME: never stepped, slewed within CLOCK_RATE_ERROR, counting suspend),
+         before it dispatches the first exchange. Nothing is dispatched after it, each exchange
+         ends at it at the latest, and a reply read after it is no reply. A round that runs out
+         backs nothing, and a journalled request stays pending, unchanged, for settle_pending.
+       - A re-enrolled witness's quiet period (QuietPeriod) runs on time.monotonic() from the
+         start of its process, starts again in full at every process start (elapsed time across
+         a restart or reboot is unknown), and is recorded in the anchor (quiet_done) once it has
+         run its whole length.
+       - check_timing_bounds, at import and at every round, requires the round's length * (1 + CLOCK_RATE_ERROR)
+         to be strictly below ANCHOR_REENROLL_QUIET_S * (1 - CLOCK_RATE_ERROR).
+     Limits: rate errors beyond CLOCK_RATE_ERROR are outside the bound; where the OS has no
+     CLOCK_BOOTTIME the round clock is time.monotonic(), which may not count a suspend. The
+     signatures of rpc_one, _exchange and _rpc_all are unchanged; the round's deadline reaches
+     each exchange's thread through a thread-local. verification/test_p5_round_deadline.py.
 """
 
 from __future__ import annotations
@@ -1359,11 +1387,15 @@ def witness_store_advance(
 
 ANCHOR_FORMAT = 1
 ANCHOR_SEED_NONCE_TTL_S = 30.0          # a seeding challenge is good for one attempt within this time
-# A re-enrolled witness takes no seed until this long after its anchor was made. A signer counts
-# receipts only within one exchange round (WITNESS_EXCHANGE_DEADLINE_S + 1 s, 2.5 s), so no round
+# A re-enrolled witness takes no seed until this long has passed. A signer counts receipts only
+# within one round (change 37: WITNESS_ROUND_LIMIT_S from before its first exchange), so no round
 # can hold a receipt from the witness's old generation together with one given after it is seeded.
 # Found by WitnessAnchor.tla (results/an1_liar_replace.no-quiet.out): without it, a copy holding an
 # old receipt, a lying witness and the seeded witness backed two operations at one seq.
+# Change 37: the period is timed by QuietPeriod on the witness's elapsed-time clock from the
+# start of its process, never on wall time, and starts again in full whenever the process starts
+# again, until it has once run its whole length (then recorded in the anchor, quiet_done).
+# check_timing_bounds below enforces WITNESS_ROUND_LIMIT_S * (1 + e) < ANCHOR_REENROLL_QUIET_S * (1 - e).
 ANCHOR_REENROLL_QUIET_S = 5.0
 NOTHING_STATE = (0, 0, -1, -1, "Nil", "")
 _HEX_DIGITS = frozenset("0123456789abcdef")
@@ -1414,6 +1446,8 @@ class WitnessAnchor:
         enrolled = doc.get("enrolled_at")
         if isinstance(enrolled, bool) or not isinstance(enrolled, (int, float)) or not math.isfinite(enrolled):
             raise AnchorError("anchor enrolment time malformed")
+        if not isinstance(doc.get("quiet_done", False), bool):
+            raise AnchorError("anchor quiet_done malformed")                  # change 37
         counter, keys, need = doc.get("counter"), doc.get("keys"), doc.get("seed_required")
         if not _is_int(counter) or counter < 0 or not isinstance(keys, dict) or not isinstance(need, list):
             raise AnchorError("anchor malformed")
@@ -1503,9 +1537,20 @@ class WitnessAnchor:
         return kid in self._doc["seed_required"] and kid not in self._doc["keys"]
 
     @property
-    def quiet_until(self) -> float:
-        """Wall-clock time before which a re-enrolled witness takes no seed (0 for a fresh one)."""
-        return float(self._doc["enrolled_at"]) + ANCHOR_REENROLL_QUIET_S if self.origin == "reenrolled" else 0.0
+    def quiet_done(self) -> bool:
+        """Change 37. Whether a re-enrolled witness has once kept its whole quiet period (a fresh
+        anchor needs none). Before change 37 the period ended at enrolled_at plus
+        ANCHOR_REENROLL_QUIET_S on wall time, which a forward clock step shortened."""
+        return self.origin != "reenrolled" or bool(self._doc.get("quiet_done", False))
+
+    def mark_quiet_done(self) -> None:
+        """Change 37. Record that the quiet period has once run its whole length."""
+        with self._lock:
+            if self._doc.get("quiet_done"):
+                return
+            doc = json.loads(json.dumps(self._doc))
+            doc["quiet_done"] = True
+            self._write(self.path, doc, committed=lambda: setattr(self, "_doc", doc))
 
     def advance(self, kid: str, h: int, seq: int, sd: str) -> int:
         """Bind a new state of `kid`; returns its counter. It only goes forward: a state not ahead
@@ -1524,6 +1569,32 @@ class WitnessAnchor:
                 doc["seed_required"].remove(kid)
             self._write(self.path, doc, committed=lambda: setattr(self, "_doc", doc))
             return c
+
+
+class QuietPeriod:
+    """Change 37. A re-enrolled witness's quiet period, timed on time.monotonic() from the start of
+    the witness process. That is CLOCK_MONOTONIC on Linux: it never steps (wall-clock and NTP
+    steps do not move it), NTP slews it by at most 500 ppm (CLOCK_RATE_ERROR allows twice that),
+    it stops while the host is suspended (so the period only grows in real time), and it starts
+    again at every reboot. Elapsed time across a restart cannot be known, so every process start
+    of a witness whose anchor has not recorded quiet_done begins the whole period again; once it
+    has run its whole length the anchor records it and later starts need none."""
+
+    def __init__(self, anchor: Optional[WitnessAnchor], clock: Callable[[], float] = time.monotonic) -> None:
+        self._anchor, self._clock = anchor, clock
+        self._start = clock()
+
+    def active(self) -> bool:
+        a = self._anchor
+        if a is None or a.quiet_done:
+            return False
+        if self._clock() - self._start < ANCHOR_REENROLL_QUIET_S:
+            return True
+        try:
+            a.mark_quiet_done()
+        except (AnchorError, OSError):
+            pass                                  # not recorded: the next process start keeps a whole period again
+        return False
 
 
 _ROW_FIELDS = "height, max_seq, max_round, lock_round, lock_val, op_digest"
@@ -1780,6 +1851,7 @@ def run_witness_daemon(cfg_path: str) -> None:
     conn = open_witness_db(cfg["db_path"], anchored=anchor is not None)
     if anchor is not None:
         reconcile_witness_db(conn, anchor)
+    quiet = QuietPeriod(anchor)                      # change 37: from this process's start, before anything is served
     nonces: Dict[str, Tuple[str, float]] = {}       # change 36: key -> (seeding nonce, expiry), one each
     nonce_lock = threading.Lock()
 
@@ -1885,8 +1957,8 @@ def run_witness_daemon(cfg_path: str) -> None:
                         nonce = req.get("nonce")
                         resp = ({"ok": False, "error": "bad_request"} if nonce is not None and not _is_hex64(nonce)
                                 else anchored_answer(kid, nonce))
-                    elif op in ("SEED_CHALLENGE", "SEED") and anchor is not None and time.time() < anchor.quiet_until:
-                        resp = {"ok": False, "error": "anchor_quiet"}       # change 36: ANCHOR_REENROLL_QUIET_S
+                    elif op in ("SEED_CHALLENGE", "SEED") and anchor is not None and quiet.active():
+                        resp = {"ok": False, "error": "anchor_quiet"}       # changes 36, 37: ANCHOR_REENROLL_QUIET_S
                     elif op == "SEED_CHALLENGE" and anchor is not None:   # change 36
                         if anchor.needs_seed(kid):
                             fresh = os.urandom(32).hex()
@@ -1983,6 +2055,59 @@ def parse_witness_reply(raw: bytes, ep: WitnessEndpoint, verify_sig: bool) -> Op
 
 WITNESS_EXCHANGE_DEADLINE_S = 1.5     # for one whole exchange with a witness: connect, handshake, request and reply
 
+# Change 37 (owner's decision of 2026-11-27): a whole witness round has one deadline, set before
+# its first exchange is dispatched. A reply counts only if it was read before that deadline, and
+# no exchange is dispatched after it, so every receipt a round counts was given within
+# WITNESS_ROUND_LIMIT_S of the round's start, however the signer is paused. Before, each exchange
+# had its own deadline from its own launch and the round's deadline was taken after the loop that
+# launched them, so a pause inside that loop spread one round's receipts without bound
+# (WitnessRecoveryTime.tla, rt_adv_spread4; verification/test_p5_round_deadline.py).
+# The round lasts one exchange deadline plus WITNESS_ROUND_SLACK_S, as the old round's deadline
+# did (2.5 s), but measured from before its first exchange is dispatched.
+WITNESS_ROUND_SLACK_S = 1.0
+
+
+def witness_round_limit_s() -> float:
+    """Change 37. The length of a whole witness round (read at each round)."""
+    return WITNESS_EXCHANGE_DEADLINE_S + WITNESS_ROUND_SLACK_S
+
+
+WITNESS_ROUND_LIMIT_S = witness_round_limit_s()
+# The largest rate error assumed for the elapsed-time clocks below over one interval: NTP slews
+# CLOCK_MONOTONIC and CLOCK_BOOTTIME by at most 500 ppm, and never steps them; this is twice that.
+CLOCK_RATE_ERROR = 0.001
+
+if hasattr(time, "CLOCK_BOOTTIME"):
+    ROUND_CLOCK_NAME = "CLOCK_BOOTTIME"
+
+    def round_clock() -> float:
+        """Change 37. The clock a witness round is timed on: CLOCK_BOOTTIME (Linux). It never
+        steps, NTP may slew it within CLOCK_RATE_ERROR, and it keeps counting while the host is
+        suspended, so a suspended signer cannot hold a round open past its deadline unseen."""
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+else:                                     # pragma: no cover - not Linux
+    ROUND_CLOCK_NAME = "monotonic"
+
+    def round_clock() -> float:
+        """Change 37. Where the OS has no CLOCK_BOOTTIME: time.monotonic(), which never steps but
+        on some systems stops while the host is suspended (a documented limit: a round's deadline
+        then does not count a suspend)."""
+        return time.monotonic()
+
+
+def check_timing_bounds(round_limit_s: float, quiet_s: float, rate_error: float) -> None:
+    """Change 37. The longest a round can last, read on a clock that may run slow by rate_error,
+    must be strictly shorter than the shortest quiet period, read on a clock that may run fast by
+    rate_error: round_limit_s * (1 + rate_error) < quiet_s * (1 - rate_error). Otherwise one round
+    could hold a receipt from a re-enrolled witness's old generation and one given after it is
+    seeded (WitnessRecoveryTime.tla). ValueError if not."""
+    if not (0 <= rate_error < 1 and round_limit_s > 0 and round_limit_s * (1 + rate_error) < quiet_s * (1 - rate_error)):
+        raise ValueError(f"timing bound violated: round {round_limit_s} s, quiet period {quiet_s} s, "
+                         f"clock rate error {rate_error}")
+
+
+check_timing_bounds(WITNESS_ROUND_LIMIT_S, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)     # and again at every round
+
 
 def read_reply_line(sock: Any, deadline_s: float, clock: Callable[[], float] = time.monotonic) -> bytes:
     """Change 23. One reply line from a witness, read within deadline_s in all (what is left of
@@ -2048,11 +2173,17 @@ class PinnedMTLSWitnessClient:
     def _exchange(self, ep: WitnessEndpoint, payload: Dict[str, Any]) -> Optional[bytes]:
         """One request to one witness over pinned mTLS; the raw reply, or None if it cannot be had.
         Change 23: connecting, the handshake, the request and the reply share one deadline, so
-        no witness holds a request longer than WITNESS_EXCHANGE_DEADLINE_S."""
+        no witness holds a request longer than WITNESS_EXCHANGE_DEADLINE_S.
+        Change 37: inside a round (_rpc_all, which sets this thread's round deadline) the
+        exchange also ends at the round's deadline: one that has not begun by then sends nothing,
+        and a reply read after it is no reply."""
         end = time.monotonic() + WITNESS_EXCHANGE_DEADLINE_S
+        round_end: Optional[float] = getattr(self.__dict__.setdefault("_round_tls", threading.local()), "deadline", None)
 
         def left() -> float:
             remaining = end - time.monotonic()
+            if round_end is not None:
+                remaining = min(remaining, round_end - round_clock())
             if remaining <= 0:
                 raise TimeoutError("witness exchange deadline")       # an OSError: caught below
             return remaining
@@ -2067,6 +2198,8 @@ class PinnedMTLSWitnessClient:
                     ssock.settimeout(left())
                     ssock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
                     buf = read_reply_line(ssock, left())
+            if round_end is not None and round_clock() > round_end:
+                return None                                           # change 37: read too late for its round
             return buf or None
         except (ssl.SSLError, OSError, ValueError):
             return None
@@ -2115,17 +2248,33 @@ class PinnedMTLSWitnessClient:
         witness holds one thread, not one per request.
         A request that arrives late can only be one that was backed, or one that is still
         pending and will be repeated unchanged (changes 17 and 25): the signer sends nothing
-        else. A witness stores it if it is ahead of what it holds and refuses it otherwise."""
+        else. A witness stores it if it is ahead of what it holds and refuses it otherwise.
+        Change 37: the round has one deadline, witness_round_limit_s() on round_clock() from
+        before its first exchange is dispatched. No exchange is dispatched after it, each
+        exchange ends at it at the latest (_exchange), and a reply read after it is no reply. So
+        every result this returns was read, and every receipt in it given, within one round
+        window, however long the signer is paused in between; a round that runs out leaves its
+        caller without the receipts, and a journalled request stays pending unchanged. Before, a
+        pause inside the dispatch loop gave the later exchanges fresh deadlines and the round's
+        own deadline was taken after the loop."""
         busy = self._busy
         done: "queue.Queue[Tuple[int, Optional[Dict[str, Any]]]]" = queue.Queue()
+        tls = self.__dict__.setdefault("_round_tls", threading.local())
+        limit = witness_round_limit_s()
+        check_timing_bounds(limit, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)    # a misconfigured round is refused
+        deadline = round_clock() + limit
 
         def ask(i: int, ep: WitnessEndpoint) -> None:
             reply: Optional[Dict[str, Any]] = None
+            tls.deadline = deadline
             try:
                 reply = self.rpc_one(ep, payload)
+                if round_clock() > deadline:
+                    reply = None                     # change 37: too late for this round
             except Exception:
                 reply = None
             finally:
+                tls.deadline = None
                 busy[ep.witness_id] = False
                 done.put((i, reply))
 
@@ -2134,6 +2283,8 @@ class PinnedMTLSWitnessClient:
         for i, ep in enumerate(self.endpoints):
             if busy.get(ep.witness_id) or (only is not None and i not in only):
                 continue
+            if round_clock() >= deadline:
+                break                                # change 37: nothing is dispatched after the deadline
             busy[ep.witness_id] = True
             try:
                 threading.Thread(target=ask, args=(i, ep), daemon=True).start()
@@ -2141,10 +2292,9 @@ class PinnedMTLSWitnessClient:
                 busy[ep.witness_id] = False
                 continue
             waiting += 1
-        give_up = time.monotonic() + WITNESS_EXCHANGE_DEADLINE_S + 1.0
         while waiting and not (enough is not None and enough(results)):
             try:
-                i, reply = done.get(timeout=max(0.0, give_up - time.monotonic()))
+                i, reply = done.get(timeout=max(0.0, deadline - round_clock()))
             except queue.Empty:
                 break
             results[i] = reply
@@ -4008,7 +4158,8 @@ class TestnetRig:
         new signing key and a new anchor that must seed every key of the set before answering for
         it. The witness peers file and the endpoints the signers pin are updated (a roster act:
         signers must be given the returned endpoints). The TLS certificate is kept here. With
-        wait_quiet, returns once the witness's quiet period (ANCHOR_REENROLL_QUIET_S) is over."""
+        wait_quiet, returns once the witness's quiet period (ANCHOR_REENROLL_QUIET_S) is over:
+        change 37 times it from the witness process's start, which is before it first answers."""
         if not self.anchored:
             raise RuntimeError("re-enrollment is for anchored witnesses")
         p = self.wit_procs.pop(w, None)
@@ -4023,13 +4174,13 @@ class TestnetRig:
         self.wit_seeds[w] = hashlib.sha256(f"woven-p5-wit-ed25519-reenrolled:{w}:{g}".encode()).digest()
         s = self.wit_seeds[w]
         self.wit_pubs[w] = (_LIBCRYPTO.public_key(s) if _LIBCRYPTO is not None else ed25519_public_key(s)).hex()
-        anchor = WitnessAnchor.create(self.anchor_path(w), w, g, origin="reenrolled", seed_required=tuple(self.all_vids))
+        WitnessAnchor.create(self.anchor_path(w), w, g, origin="reenrolled", seed_required=tuple(self.all_vids))
         self._write_peers()
         self.wit_procs[w] = subprocess.Popen([sys.executable, __file__, "--witness", str(self._write_witness_cfg(w))])
         self.eps = [self._endpoint(x) for x in self.wit_ids]
         self._wait_for_witnesses(self.eps, only={w})
         if wait_quiet:
-            time.sleep(max(0.0, anchor.quiet_until - time.time()) + 0.05)
+            time.sleep(ANCHOR_REENROLL_QUIET_S + 0.1)    # change 37: its quiet period began before it answered
         return [dict(e) for e in self.eps]
 
     def start_validator(

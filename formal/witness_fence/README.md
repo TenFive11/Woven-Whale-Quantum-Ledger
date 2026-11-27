@@ -361,7 +361,18 @@ violated, with QUIET 4.
 - **Scope.** The argument covers one re-enrolment overlapping the two decisions, and at most one
   liar. Two re-enrolments are not covered (by the argument or the model).
 
-**What the code does not enforce today.**
+**Change 37 (2026-11-27, the owner's decision on the findings below).**
+- **Bound (2).** It now holds in the code: each witness round has one deadline (2.5 s on
+  `CLOCK_BOOTTIME`), set before its first exchange, and only replies read before it count.
+- **The quiet period.** It runs on an elapsed-time clock that never steps (`time.monotonic()`),
+  restarting in full at every witness process start.
+- **The inequality.** It is checked at import and at every round:
+  `2.5 · (1 + 0.001) < 5 · (1 − 0.001)`.
+- **Evidence.** The real-process tests and logs are in `docs/research/probes/round-deadline/`.
+- **Skew evidence is unchanged.** The completed runs here are without clock skew; skew rests on
+  the containment argument above; the direct skew run (`rt_ttl0_q4_s1`) is time-limited.
+
+**What the code did not enforce before change 37** (as found):
 - **(1) has nothing to enforce yet.** O5.1 is not implemented; the oracle's `TTL` is 2.5 s
   against a 5 s quiet period.
 - **The quiet period reads wall time** (`time.time()` against the anchor's `enrolled_at`). A

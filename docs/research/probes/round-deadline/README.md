@@ -1,0 +1,75 @@
+# Change 37: one deadline per witness round, and an elapsed-time quiet period (2026-11-27)
+
+This is a fix to change 36, decided by the owner, while O5.1 stays on hold. It was found by
+`formal/witness_fence/WitnessRecoveryTime.tla` (config `rt_adv_spread4`, recovery off).
+
+- Code: `verification/run_p5_multiheight_testnet.py`, change 37 in its header.
+- Tests: `verification/test_p5_round_deadline.py`, which runs in CI.
+- Maths: §5.10a.
+
+## What was wrong
+
+- **Rounds had no overall deadline.** `_rpc_all` gave each exchange its own 1.5 s deadline from
+  its own launch, and took the round's deadline only after the loop that launched them. A
+  process pause inside that loop therefore spread one round's counted receipts without bound.
+- **That broke change 36's quiet period.** The quiet period then no longer separated a
+  re-enrolled witness's old-generation receipts from the ones it gives once seeded.
+- **The quiet period read wall time.** A forward clock step shortened it.
+
+## What changed
+
+- **One round deadline.**
+  - A round has one absolute deadline: one exchange deadline plus 1 s (2.5 s), on
+    `round_clock()` (`CLOCK_BOOTTIME`), set before its first exchange is dispatched.
+  - Nothing is dispatched after the deadline, and each exchange ends at it at the latest.
+  - A reply read after the deadline is no reply.
+  - A round that runs out backs nothing, and the journalled request stays pending.
+- **An elapsed-time quiet period.**
+  - It runs on the witness's `time.monotonic()` from the start of its process.
+  - It starts again in full at every process start, until it has once run its whole length.
+    The anchor then records that (`quiet_done`).
+- **A checked bound.** `check_timing_bounds` checks
+  `round · (1 + 0.001) < quiet · (1 − 0.001)` at import and at every round.
+
+## Clocks
+
+| Clock | Used for | Steps | Slew | Suspend | Reboot |
+|---|---|---|---|---|---|
+| `CLOCK_BOOTTIME` (`round_clock`; `time.monotonic` where absent) | a signer's round deadline | never | NTP, ≤ 500 ppm | keeps counting, so the deadline comes no later in real time | n/a (one round) |
+| `CLOCK_MONOTONIC` (`time.monotonic`) | a witness's quiet period | never | NTP, ≤ 500 ppm | stops, so the period only grows in real time | restarts; the whole period begins again at every process start |
+
+`CLOCK_RATE_ERROR = 0.001` is twice NTP's maximum slew. Rate error beyond it, and a round clock
+without `CLOCK_BOOTTIME` (which may not count a suspend), are outside the bound.
+
+## Evidence
+
+| File | What it shows |
+|---|---|
+| `test_p5_round_deadline.before.out` | The test file on the runner of `75d3d40`: `FAILED (failures=8)`. A paused round and a late reply are backed. A restarted witness and a stepped clock end the quiet period at once. Both copies are backed at height 0, seq 3: `c1` for J (round 1) and `c2` for K (round 2). The constants do not exist. |
+| `test_p5_round_deadline.after.out` | The same file on change 37: `OK`, 8 tests. |
+| `regression/status.txt` and the logs beside it | On change 37 (runner sha256 prefix in `status.txt`): every P5 suite, the limits probe, the cluster crash probe, campaigns C1 to C4, and the 826-case crash matrix with registration, unanchored and anchored. |
+
+Reproduce from the repository root:
+
+```sh
+git show 75d3d40:verification/run_p5_multiheight_testnet.py > "$TMPDIR/old/run_p5_multiheight_testnet.py"
+cp verification/test_p5_round_deadline.py "$TMPDIR/old/"
+python3 -I "$TMPDIR/old/test_p5_round_deadline.py"        # 8 failures
+python3 -I verification/test_p5_round_deadline.py           # OK
+```
+
+## How the tests pause and delay
+
+- **Pausing dispatch.** A round's dispatch loop is paused by a stand-in for `threading.Thread`.
+  It waits in `start()` on the round's owner thread, before a chosen exchange thread is launched.
+  This is the pause the model found: the process stops between two launches.
+- **Delaying a reply.** A late reply comes from a stand-in for the witness, presenting the
+  witness's own certificate. It forwards the request at once, so the witness applies it, and
+  holds only the reply.
+
+## Not covered
+
+- A pause of the whole witness host, as opposed to the signer.
+- The clocks' real rate error on a given host; `CLOCK_RATE_ERROR` is an assumption.
+- O5.1: it is on hold. Its oracle fixture was regenerated for change 37
+  (`../recovery-o5-1/oracle.patch`).
