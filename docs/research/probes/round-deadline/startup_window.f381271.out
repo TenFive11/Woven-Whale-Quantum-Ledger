@@ -1,0 +1,17 @@
+test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment (__main__.StartupWindowTest.test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment) ... FAIL
+
+======================================================================
+FAIL: test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment (__main__.StartupWindowTest.test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "$SCRATCH/f38/test_p5_round_deadline.py", line 669, in test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment
+    self.assertFalse(out.get("c1_started") and out.get("c1_pending") is not None,
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     f"c1 started on J {out.get('c1_pending')} while K is backed: a conflicting start")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: True is not false : c1 started on J (0, 3, 1, -1, 'Nil') while K is backed: a conflicting start
+
+----------------------------------------------------------------------
+Ran 1 test in 6.857s
+
+FAILED (failures=1)

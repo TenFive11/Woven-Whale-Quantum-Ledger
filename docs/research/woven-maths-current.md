@@ -418,22 +418,36 @@ Implemented, tested on real processes).** Owner's decision after the gate model 
   - The quiet period runs on the witness's `time.monotonic()` from the start of its process. It
     starts again in full at every process start until it has once run its whole length, which the
     anchor then records (`quiet_done`).
-  - `check_timing_bounds`, at import and at every round, requires
-    `round_limit · (1 + ρ) < quiet · (1 − ρ)` with `ρ = CLOCK_RATE_ERROR = 0.001`, i.e.
-    2.5025 s < 4.995 s.
+  - The start-up check is one decision with its own window, `WITNESS_DECISION_LIMIT_S = 4.0` s.
+    Every round and exchange it makes (first query, seeding, re-query, change-35 repair) ends by
+    then. The contract review of the first change-37 commit (`f381271`) found that, with only each
+    round bounded, a pause between the first query and the repair let a start count an answer from
+    before a re-enrolment and a receipt from after the seeding: a conflicting start
+    (`StartupWindowTest`, reproduced on `f381271`). A check that runs out is undecided, not a
+    mismatch.
+  - `check_timing_bounds`, at import, at every round and at every start-up check, requires
+    `window · (1 + ρ) < quiet · (1 − ρ)` with `ρ = CLOCK_RATE_ERROR = 0.001`: 2.5025 s and
+    4.004 s, each below 4.995 s.
 - **Why it closes bound (2) of §5.11.** Every counted receipt was given after the round started
   (its request was sent after that) and read before the deadline, so one round's counted applies
-  fall within `round_limit · (1 + ρ)` of real time. A re-enrolled witness can give countable
+  fall within `round_limit · (1 + ρ)` of real time (a start decision's within
+  `decision_limit · (1 + ρ)`). A re-enrolled witness can give countable
   evidence only after `quiet · (1 − ρ)` of real time from its process start, which is after its
   re-enrolment. That is the model's `SPREAD < QUIET` (`rt_adv_spread3`, `rt_ttl3_spread3`
-  complete and safe).
-- **Tests.** `verification/test_p5_round_deadline.py` has 8 tests; all fail on `75d3d40` and pass
-  after the change:
+  complete and safe; these, like all the model's completed runs, are without clock skew, and skew
+  rests on the written containment argument). The model treats the start-up check as one atomic
+  step, which is why the start-up gap above was found in review, not by the model.
+- **Tests.** `verification/test_p5_round_deadline.py` has 12 tests; all fail on `75d3d40` and pass
+  after the change. `guard_mutations.py` removes each of the seven guards in turn, and its aimed
+  test then fails. The tests cover:
   - a round paused in dispatch past its deadline;
   - a reply delayed past it from an exchange launched on time (the witness applied the request);
   - a witness restarted in its quiet period;
   - a wall-clock step;
   - the two copies;
+  - a start across a re-enrolment (a pause between the start-up check's rounds);
+  - each guard: a late reply discarded in its thread, a reply returned late after its read, and a
+    misconfigured round or decision refused;
   - the bound and the clock.
   Every existing P5 suite passes; results are in `probes/round-deadline/`.
 - **Limits.** Rate error above `ρ`, and hosts without `CLOCK_BOOTTIME` (the round clock then
