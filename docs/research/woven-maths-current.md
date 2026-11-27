@@ -466,8 +466,8 @@ implementation).**
   exact-target waits, the same 42 stops as unanchored and all of the recovery pattern. With
   recovery on, change 36 is refused up front. On the oracle, two runs each gave 0 anomalies and 41
   resumed by recovery, the same `J` every time. The 42nd stop (a different one in each run) had
-  the excluded shape `R, J, older, silent`, because under load one witness was skipped as busy
-  (change 26) twice in life 1. Every stop that reached the pattern resumed; the literal "all 42"
+  the excluded shape `R, J, older, silent`: one witness gave no receipt for two requests in a row
+  in life 1 (`life1_replies.out`; why is not recorded). Every stop that reached the pattern resumed; the literal "all 42"
   is not met, since the set of stops depends on timing.
 - **Finding.** Two recipient checks overlap across a re-enrolment: the challenge's expiry, and
   the retired generation once the roster act reaches the recipient. While a recipient's view lags

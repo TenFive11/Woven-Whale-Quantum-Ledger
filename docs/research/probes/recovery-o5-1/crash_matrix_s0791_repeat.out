@@ -1,3 +1,4 @@
+$ for i in 1 2 3 4 5; do python3 -I docs/research/probes/fence-limits/crash_matrix.py $SCRATCH/orc $SCRATCH/cm_one third_height_no_votes/wit01/dead0 --registration --anchored --recovery; done   # $SCRATCH/orc built by oracle.py; workdir emptied before each run; lines filtered to EXACT|RECOVERY_RESUMED|ANOMALY|SUMMARY
 RECOVERY_RESUMED third_height_no_votes/wit01/dead0 (s0000): life2 ['wit2', 'wit3', 'wit4']
 SUMMARY: 1 cases, 0 with anomalies, 0 waited for a fourth witness, 0 exact-target waits (change 35), 1 resumed by recovery (O5.1), anchored, recovery on, 1s
 RECOVERY_RESUMED third_height_no_votes/wit01/dead0 (s0000): life2 ['wit2', 'wit3', 'wit4']

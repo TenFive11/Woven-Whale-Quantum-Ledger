@@ -1,0 +1,38 @@
+$ python3 -I docs/research/probes/recovery-o5-1/life1_replies.py off=$SCRATCH/cm_off/results.json on=$SCRATCH/cm_on/results.json on_run2=$SCRATCH/cm_on2/results.json -- third_height_no_votes/wit01/dead0 third_height_no_votes/wit3/dead0
+off  third_height_no_votes/wit01/dead0 (s0791)
+    life 1, request for height 0: receipts [True, True, True, True]
+    life 1, request for height 1: receipts [True, True, False, True]
+    life 1, request for height 2: receipts [False, True, True, True]
+    life 1, request for height 3: receipts [True, True, False, False]
+    life 2: recovery_resumed=False quarantined=True wait held_targets counts=[1, 2]
+off  third_height_no_votes/wit3/dead0 (s0788)
+    life 1, request for height 0: receipts [True, True, True, True]
+    life 1, request for height 1: receipts [False, True, True, True]
+    life 1, request for height 2: receipts [True, True, False, True]
+    life 1, request for height 3: receipts [False, False, False, True]
+    life 2: recovery_resumed=False quarantined=True wait held_targets counts=[1, 2]
+on  third_height_no_votes/wit01/dead0 (s0791)
+    life 1, request for height 0: receipts [True, True, True, True]
+    life 1, request for height 1: receipts [True, True, False, True]
+    life 1, request for height 2: receipts [True, True, False, True]
+    life 1, request for height 3: receipts [True, True, False, False]
+    life 2: recovery_resumed=False quarantined=True wait held_targets counts=[1, 1]
+on  third_height_no_votes/wit3/dead0 (s0788)
+    life 1, request for height 0: receipts [True, True, True, True]
+    life 1, request for height 1: receipts [False, True, True, True]
+    life 1, request for height 2: receipts [True, True, False, True]
+    life 1, request for height 3: receipts [False, False, False, True]
+    life 2: recovery_resumed=True quarantined=False wait held_targets counts=None
+on_run2  third_height_no_votes/wit01/dead0 (s0791)
+    life 1, request for height 0: receipts [True, True, True, True]
+    life 1, request for height 1: receipts [False, True, True, True]
+    life 1, request for height 2: receipts [False, True, True, True]
+    life 1, request for height 3: receipts [True, True, False, False]
+    life 2: recovery_resumed=True quarantined=False wait held_targets counts=None
+on_run2  third_height_no_votes/wit3/dead0 (s0788)
+    life 1, request for height 0: receipts [True, True, True, True]
+    life 1, request for height 1: receipts [True, True, False, True]
+    life 1, request for height 2: receipts [True, True, False, True]
+    life 1, request for height 3: receipts [False, False, False, True]
+    life 2: recovery_resumed=False quarantined=True wait held_targets counts=[1, 1]
+exit 0
