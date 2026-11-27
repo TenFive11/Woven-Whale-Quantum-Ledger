@@ -247,10 +247,13 @@ found no violation in the states it explored and proves nothing beyond them.
 its `acc` entry, and `startW` is the receipt set), so they check the model's bookkeeping, not the
 design. `WitnessRecoveryChecks.tla` identifies the witness silent at authorisation by using that a
 down witness's answer cannot change; its comment says "a witness that is down cannot change", which
-is too broad (Wipe, Restore and Replace have no `down` guard), but with the anchor a wipe or a
-restore changes only the database, which no answer reads, and Replace makes the answer Unseeded,
-which fails the check's condition; so the check is sound in every anchored configuration. Two more
-runs:
+is too broad. The check is not sound in general: while an authorisation is held, a down witness
+can come up, take a request and go down again, and a replaced witness can be seeded while down
+(and leaves `rcptJ`), so the invariant can fire without the case it names. It is a reachability
+check, so each trace must be read: in both `rck_silent_*` traces the authorisation is the last
+step, and the silent witness went down before it (state 5 of 7; state 9 of 10) and never came back
+up, so they show the case. (Wipes and restores, with the anchor, change only the database, which
+no answer reads.) Two more runs:
 
 | Config | Faults and copies | Result |
 |---|---|---|
