@@ -2,9 +2,17 @@
 """Deterministic crash-point matrix for change 25, on real witness daemons with real SIGKILL.
 
 usage: python3 -I crash_matrix.py <verification dir> <workdir> [filter-substring] [--jobs N] [--registration]
+                                    [--anchored [--recovery]]
 
 With --registration every signer is opened with bootstrap_registration (change 30): its key is
 registered on all four witnesses before life 1 signs anything.
+
+With --anchored the four witnesses are anchored (change 36, protocol 3) and the signers pin their
+generations. With --recovery (O5.1, needs --anchored) every signer's client is built with
+recovery=True: an exact-target wait of the recovery pattern (two witnesses at the recorded state,
+one at the journalled request, one silent) is then an anomaly, because the recovery must resume
+that request in the same life; a start through the recovery is counted (RECOVERY_RESUMED) and must
+still resume the journal row unchanged. Code without O5.1 is refused before any case runs.
 
 Every case is a fresh validator key. Life 1 runs a prelude and a target operation and is killed
 (SIGKILL, by itself, at an exact point). Life 2 reopens the same database (optionally with a
@@ -37,6 +45,9 @@ HERE = Path(__file__).resolve().parent
 MODULE_DIR = str(Path(sys.argv[1]).resolve())
 sys.path.insert(0, MODULE_DIR)
 import run_p5_multiheight_testnet as m  # noqa: E402
+
+ANCHORED = "--anchored" in sys.argv
+RECOVERY = "--recovery" in sys.argv
 
 CASES: List[Tuple[str, List[str], str]] = [
     ("first_nil_prevote", [], "nilpv"),
@@ -137,6 +148,7 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
     anomalies: List[str] = []
     waits: List[str] = []
     exact_waits: List[str] = []
+    recovered: List[str] = []
     lives_out = []
     journal_before: List[Tuple[Any, ...]] = []
     for li, life in enumerate(case["lives"]):
@@ -147,7 +159,7 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
             "module_dir": MODULE_DIR, "sid": sid, "db": str(db), "out": str(out), "wit_dbs": ctx["wit_dbs"], "eps": ctx["eps"],
             "dead": life.get("dead", []), "dead_port": ctx["dead_port"], "ca": ctx["ca"], "crt": str(crt), "key": str(key),
             "ops": life["ops"], "crash": life.get("crash"), "open_wait_s": life.get("open_wait_s", 6.0),
-            "registration": ctx["registration"],
+            "registration": ctx["registration"], "recovery": RECOVERY,
         }))
         try:
             proc = subprocess.run([sys.executable, "-I", str(HERE / "crash_driver.py"), str(cfgp)], capture_output=True, text=True, timeout=120)
@@ -181,9 +193,16 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
             # witnesses at the recorded state and one at the journalled request), the one-fault
             # cost the owner accepted. Counted, not an anomaly; the next life, with every witness
             # up, must start. Before change 35 this was an anomaly (it did not occur).
+            # O5.1 (--recovery): the recovery pattern must not wait.
+            if RECOVERY and recovery_pattern(opened["wait_diag"]):
+                anomalies.append(f"{tag}: RECOVERY PATTERN WAITED: {opened['wait_diag']}")
             exact_waits.append(f"{tag} {opened['wait_diag']['held_targets']}")
             journal_before = read_journal(db)
             continue
+        if opened.get("recovery_resumed") is not None:
+            if not RECOVERY:
+                anomalies.append(f"{tag}: RECOVERY_RESUMED without --recovery: {opened['recovery_resumed']}")
+            recovered.append(f"{tag} {opened['recovery_resumed'].get('receipts')}")
         if opened["quarantined"]:
             anomalies.append(f"{tag}: QUARANTINED (undecided={opened['undecided']}) with {live} witnesses up; state={opened['state']}")
             break
@@ -246,7 +265,18 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
                 anomalies.append(f"{tag}: journal/intent left at a clean end: {end['state']['journal']} {end['state']['unresolved']}")
         journal_before = read_journal(db)
     return {"name": case["name"], "sid": sid, "anomalies": anomalies, "waits": waits, "exact_waits": exact_waits,
-            "lives": lives_out}
+            "recovered": recovered, "lives": lives_out}
+
+
+def recovery_pattern(diag: Dict[str, Any]) -> bool:
+    """Whether an exact-target wait is the O5.1 pattern: the journalled request held by one
+    witness, the recorded state by two, one witness silent."""
+    j = diag.get("journalled_state")
+    held = diag.get("held_targets") or {}
+    if j is None or diag.get("silent_witnesses") != 1 or len(held) != 2:
+        return False
+    jk = json.dumps(j, separators=(",", ":"))
+    return held.get(jk) == 1 and sum(held.values()) == 3
 
 
 def main() -> int:
@@ -257,12 +287,18 @@ def main() -> int:
             jobs = int(sys.argv[i + 1])
     args = [a for a in args if not a.isdigit()]
     root = Path(args[0]).resolve()
+    if RECOVERY and not ANCHORED:
+        print("REFUSED: --recovery needs --anchored (O5.1 recovers on anchored witness sets only)", flush=True)
+        return 2
+    if RECOVERY and not hasattr(m, "RECOVERY_RECEIPTS_NEEDED"):
+        print(f"REFUSED: --recovery, but {m.__file__} has no O5.1 recovery (no RECOVERY_RECEIPTS_NEEDED)", flush=True)
+        return 2
     flt = args[1] if len(args) > 1 else ""
     cases = [c for c in plan() if flt in c["name"]]
     sids = [f"s{i:04d}" for i in range(len(cases))]
     print(f"{len(cases)} cases; issuing certificates ...", flush=True)
     t0 = time.monotonic()
-    rig = m.TestnetRig(root, tuple(sids))
+    rig = m.TestnetRig(root, tuple(sids), anchored=ANCHORED)
     eps = rig.start_witnesses()
     print(f"rig up in {time.monotonic() - t0:.1f}s", flush=True)
     kr_cache: Dict[str, Any] = {}
@@ -298,8 +334,13 @@ def main() -> int:
     exact = [r for r in results if r["exact_waits"]]
     for r in exact:
         print(f"EXACT-TARGET WAIT {r['name']} ({r['sid']}): {'; '.join(r['exact_waits'])}")
+    rec = [r for r in results if r["recovered"]]
+    for r in rec:
+        print(f"RECOVERY_RESUMED {r['name']} ({r['sid']}): {'; '.join(r['recovered'])}")
+    mode = ("anchored" if ANCHORED else "unanchored") + (", recovery on" if RECOVERY else ", recovery off")
     print(f"\nSUMMARY: {len(results)} cases, {len(bad)} with anomalies, {len(waited)} waited for a fourth witness, "
-          f"{len(exact)} exact-target waits (change 35), {time.monotonic() - t0:.0f}s")
+          f"{len(exact)} exact-target waits (change 35), {len(rec)} resumed by recovery (O5.1), {mode}, "
+          f"{time.monotonic() - t0:.0f}s")
     return 1 if bad else 0
 
 

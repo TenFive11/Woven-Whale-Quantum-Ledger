@@ -1,0 +1,250 @@
+--- a/verification/run_p5_multiheight_testnet.py	2026-11-27 14:02:06.489847589 +0000
++++ b/verification/run_p5_multiheight_testnet.py	2026-11-27 14:02:06.519634106 +0000
+@@ -1366,6 +1366,75 @@
+ # old receipt, a lying witness and the seeded witness backed two operations at one seq.
+ ANCHOR_REENROLL_QUIET_S = 5.0
+ NOTHING_STATE = (0, 0, -1, -1, "Nil", "")
++
++# ---- O5.1 TEST ORACLE (docs/research/probes/recovery-o5-1/oracle.patch): not the implementation ----
++RECOVERY_RECEIPTS_NEEDED = 3
++RECOVERY_CHALLENGE_TTL_S = 2.5               # below ANCHOR_REENROLL_QUIET_S: the cross-generation bound
++
++
++def recovery_nonce(kid: str, challenges: Dict[str, str], sd_recorded: str, sd_journalled: str) -> str:
++    return hashlib.sha256(b"woven.p5.o5.1.recovery|" + canonical_json(
++        {"k": kid, "c": {str(w): str(c) for w, c in challenges.items()}, "r": sd_recorded, "j": sd_journalled})).hexdigest()
++
++
++def recovery_successor_ok(recorded: Tuple[Any, ...], journalled: Tuple[Any, ...]) -> bool:
++    try:
++        if len(recorded) != 6 or len(journalled) != 6:
++            return False
++        if not (witness_request_storable(*recorded) and witness_request_storable(*journalled)):
++            return False
++        hr, sr, hj, sj = recorded[0], recorded[1], journalled[0], journalled[1]
++        return (hj, sj) in ((hr, sr + 1), (hr + 1, sr))
++    except Exception:
++        return False
++
++
++def recovery_recipient_accepts(held_sd: Optional[str], recorded_sd: str, journalled_sd: str) -> str:
++    if held_sd is not None and held_sd == recorded_sd:
++        return "apply"
++    if held_sd is not None and held_sd == journalled_sd:
++        return "replay"
++    return "refuse"
++
++
++def verify_recovery_authorisation(
++    peers: Any, kid: str, challenges: Dict[str, str], recorded: Tuple[Any, ...], journalled: Tuple[Any, ...], answers: Any,
++) -> Optional[str]:
++    if not (isinstance(answers, list) and len(answers) == 3 and all(isinstance(a, dict) for a in answers)):
++        return "recover_bad_request"
++    if any(a.get("key_id") != kid for a in answers):
++        return "recover_wrong_key"
++    if not (isinstance(peers, dict) and peers and all(isinstance(p, dict) and _is_int(p.get("g")) for p in peers.values())):
++        return "recover_set_not_anchored"
++    if not recovery_successor_ok(recorded, journalled):
++        return "recover_not_successor"
++    sd_r, sd_j = witness_state_digest(kid, *recorded), witness_state_digest(kid, *journalled)
++    nonce = recovery_nonce(kid, challenges, sd_r, sd_j)
++    if any(a.get("nonce") != nonce for a in answers):
++        return "recover_nonce_mismatch"
++    ws = [a.get("witness_id") for a in answers]
++    if len(set(ws)) != 3:
++        return "recover_duplicate_witness"
++    if any(w not in peers for w in ws):
++        return "recover_pattern"
++    for a in answers:
++        g = peers[a["witness_id"]]["g"]
++        if a.get("generation") != g:
++            return "recover_stale_generation"
++        try:
++            body = receipt_signed_body(a, g)
++            ok = body is not None and ed25519_verify_any(bytes.fromhex(peers[a["witness_id"]]["pub"]), body,
++                                                          bytes.fromhex(a["sig_hex"]))
++        except Exception:
++            ok = False
++        if not ok:
++            return "recover_bad_signature"
++    got = {a["witness_id"]: (a.get("height"), a.get("max_seq"), a.get("state_digest")) for a in answers}
++    r_ans = {w for w, st in got.items() if st == (recorded[0], recorded[1], sd_r)}
++    j_ans = {w for w, st in got.items() if st == (journalled[0], journalled[1], sd_j)}
++    if r_ans != set(challenges) or len(j_ans) != 1 or j_ans & set(challenges):
++        return "recover_pattern"
++    return None
+ _HEX_DIGITS = frozenset("0123456789abcdef")
+ 
+ 
+@@ -1781,6 +1850,7 @@
+     if anchor is not None:
+         reconcile_witness_db(conn, anchor)
+     nonces: Dict[str, Tuple[str, float]] = {}       # change 36: key -> (seeding nonce, expiry), one each
++    rchallenges: Dict[str, Tuple[str, float]] = {}  # O5.1 oracle: key -> (recovery challenge, expiry), one each
+     nonce_lock = threading.Lock()
+ 
+     srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+@@ -1833,6 +1903,47 @@
+             return {"ok": False, "error": err}
+         return sign_witness_receipt(seed, witness_id, kid, state, generation, c)
+ 
++    def recover_key(req: Dict[str, Any], kid: str) -> Dict[str, Any]:
++        """O5.1 oracle: RECOVER."""
++        assert anchor is not None and generation is not None
++        ch, rec, jr, answers = req.get("challenges"), req.get("recorded"), req.get("journalled"), req.get("answers")
++        if not (isinstance(ch, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in ch.items())
++                and isinstance(rec, list) and len(rec) == 6 and isinstance(jr, list) and len(jr) == 6
++                and isinstance(answers, list)):
++            return {"ok": False, "error": "recover_bad_request"}
++        own = ch.get(witness_id)
++        if own is None or len(ch) != 2:
++            return {"ok": False, "error": "recover_challenges"}
++        with nonce_lock:
++            issued = rchallenges.pop(kid, None)
++        if issued is None or not _is_hex64(own) or not hmac.compare_digest(issued[0], own) or time.monotonic() > issued[1]:
++            return {"ok": False, "error": "recover_unknown_challenge"}
++        if anchor.needs_seed(kid):
++            return {"ok": False, "error": "anchor_unseeded"}
++        try:
++            peers = json.loads(Path(cfg["peers_path"]).read_text(encoding="utf-8"))
++        except (KeyError, OSError, ValueError):
++            return {"ok": False, "error": "recover_set_not_anchored"}
++        R, J = tuple(rec), tuple(jr)
++        err = verify_recovery_authorisation(peers, kid, ch, R, J, answers)
++        if err is not None:
++            return {"ok": False, "error": err}
++        sd_r, sd_j = witness_state_digest(kid, *R), witness_state_digest(kid, *J)
++        nonce = recovery_nonce(kid, ch, sd_r, sd_j)
++        with db_lock:
++            a = anchor.record(kid)
++        decision = recovery_recipient_accepts(None if a is None else a["sd"], sd_r, sd_j)
++        if decision == "apply":
++            error, c = anchored_store_advance(conn, db_lock, anchor, kid, *J)
++            if error is not None:
++                return {"ok": False, "error": "recover_state_moved"
++                        if error in ("monotonic_regression", "conflicting_equal_sequence_advance") else error}
++        elif decision == "replay" and a is not None:
++            c = a["c"]
++        else:
++            return {"ok": False, "error": "recover_state_moved"}
++        return sign_witness_receipt(seed, witness_id, kid, J, generation, c, nonce)
++
+     class Handler(socketserver.BaseRequestHandler):
+         def handle(self) -> None:
+             self.request.settimeout(2.0)
+@@ -1897,6 +2008,18 @@
+                             resp = {"ok": False, "error": "not_unseeded"}
+                     elif op == "SEED" and anchor is not None:             # change 36
+                         resp = seed_key(req, kid)
++                    elif op in ("RECOVER_CHALLENGE", "RECOVER") and anchor is not None and time.time() < anchor.quiet_until:
++                        resp = {"ok": False, "error": "anchor_quiet"}       # O5.1 oracle
++                    elif op == "RECOVER_CHALLENGE" and anchor is not None:  # O5.1 oracle
++                        if anchor.needs_seed(kid):
++                            resp = {"ok": False, "error": "anchor_unseeded"}
++                        else:
++                            fresh = os.urandom(32).hex()
++                            with nonce_lock:
++                                rchallenges[kid] = (fresh, time.monotonic() + RECOVERY_CHALLENGE_TTL_S)
++                            resp = {"ok": True, "witness_id": witness_id, "challenge": fresh}
++                    elif op == "RECOVER" and anchor is not None:            # O5.1 oracle
++                        resp = recover_key(req, kid)
+                     elif op == "QUERY":
+                         with db_lock:
+                             row = conn.execute(
+@@ -2014,7 +2137,10 @@
+     def __init__(
+         self, endpoints: Tuple[WitnessEndpoint, ...], ca_crt: Path,
+         client_crt: Path, client_key: Path, threshold: int = 3, production_mode: bool = False,
++        recovery: bool = False,
+     ) -> None:
++        self.recovery = recovery                     # O5.1 oracle
++        self.last_recovery: Optional[Dict[str, Any]] = None
+         if production_mode:
+             seen: Set[str] = set()
+             for ep in endpoints:
+@@ -2210,6 +2336,51 @@
+                 seeded.append(ep.witness_id)
+         return seeded
+ 
++    def recover_pending(self, kid: str, recorded: Tuple[Any, ...], journalled: Tuple[Any, ...],
++                        results: List[Optional[Dict[str, Any]]]) -> bool:
++        """O5.1 oracle: the R, R, J, silent recovery. True iff J now has the receipts needed."""
++        if any(ep.anchor_generation is None for ep in self.endpoints):
++            return False
++        R6, J6 = tuple(recorded[1:]), tuple(journalled[1:])
++        if not recovery_successor_ok(R6, J6):
++            return False
++        holders_r = [i for i, r in enumerate(results) if r is not None and answer_matches(r, recorded)]
++        holders_j = [i for i, r in enumerate(results) if r is not None and answer_matches(r, journalled)]
++        silent = [i for i, r in enumerate(results) if r is None or r.get("key_id") != kid]
++        if len(holders_r) != 2 or len(holders_j) != 1 or len(silent) != 1:
++            return False
++        eps = self.endpoints
++        challenges: Dict[str, str] = {}
++        for i in holders_r:
++            r = self.rpc_one(eps[i], {"op": "RECOVER_CHALLENGE", "key_id": kid}, verify_sig=False)
++            if r is None or r.get("witness_id") != eps[i].witness_id or not _is_hex64(r.get("challenge")):
++                return False
++            challenges[eps[i].witness_id] = str(r["challenge"])
++        nonce = recovery_nonce(kid, challenges, witness_state_digest(*recorded), witness_state_digest(*journalled))
++        askers = set(holders_r + holders_j)
++        got = self._rpc_all({"op": "QUERY", "key_id": kid, "nonce": nonce}, only=askers)
++        answers = []
++        for i in sorted(askers):
++            a = got[i]
++            if a is None or a.get("nonce") != nonce or not answer_matches(a, recorded if i in holders_r else journalled):
++                return False
++            answers.append(a)
++        payload = {"op": "RECOVER", "key_id": kid, "challenges": challenges, "recorded": list(R6),
++                   "journalled": list(J6), "answers": answers}
++        rec = self._rpc_all(payload, only=set(holders_r))
++        receipts = {eps[holders_j[0]].witness_id}
++        for i in holders_r:
++            r = rec[i]
++            if (r is not None and r.get("witness_id") == eps[i].witness_id and r.get("nonce") == nonce
++                    and r.get("generation") == eps[i].anchor_generation and answer_matches(r, journalled)
++                    and r.get("anchored_only") is False):
++                receipts.add(eps[i].witness_id)
++        if len(receipts) < RECOVERY_RECEIPTS_NEEDED:
++            return False
++        self.last_recovery = {"event": "RECOVERY_RESUMED", "recorded": list(R6), "journalled": list(J6),
++                              "receipts": sorted(receipts)}
++        return True
++
+     def attest_advance(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str) -> None:
+         # Change 23: a receipt backs this request only if it states this request.
+         # Change 24: the request, and so the receipt, names the operation by digest.
+@@ -2328,6 +2499,7 @@
+         witnesses at the recorded state, one at the journalled request and one silent now wait,
+         where they used to start; and the journalled request may now be the one sent at start-up."""
+         t = self.threshold
++        self.__dict__["last_recovery"] = None        # O5.1 oracle
+         recorded = (kid, h, seq, mr, lr, lv, digest)
+         journalled = None if pending is None else (kid,) + tuple(pending)
+         targets = ([journalled] if journalled is not None and journalled != recorded else []) + [recorded]
+@@ -2387,6 +2559,9 @@
+                 results[i] = replies[i] if held(replies[i]) == chosen else None
+             if count(results, chosen) >= t:
+                 return start()
++        if getattr(self, "recovery", False) and journalled is not None and journalled != recorded \
++                and self.recover_pending(kid, recorded, journalled, results):      # O5.1 oracle
++            return start()
+         silent = sum(1 for r in results if held(r) is None)
+         for x in targets:
+             potential = count(results, x) + silent
+@@ -2549,6 +2724,7 @@
+         self.quarantined: bool = True
+         self.continuity_undecided: bool = False                      # change 23: too few witnesses answered at start-up
+         self.recovery_wait_diagnostic: Optional[Dict[str, Any]] = None   # change 35: RECOVERY_WAIT_EXACT_TARGET
++        self.recovery_resumed_diagnostic: Optional[Dict[str, Any]] = None  # O5.1 oracle: RECOVERY_RESUMED
+         self._step_started: Dict[Tuple[int, int, str], float] = {}
+         self._latest_round_started: Tuple[int, int] = (-1, -1)      # (height, round) of the newest step clock
+         self._pending: Optional[PendingAttempt] = None              # change 17: the request the witnesses have yet to back
+@@ -2793,6 +2969,7 @@
+         if not same:
+             self._quarantine()
+             return
++        self.recovery_resumed_diagnostic = getattr(self.fence, "last_recovery", None)    # O5.1 oracle
+ 
+         self.height = active_h
+         self.epoch = cur_e

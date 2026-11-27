@@ -5,7 +5,9 @@ crash_matrix.py and cluster_crash_at_commit.py; written during the review of cha
 usage: python3 -I crash_driver.py <cfg.json>
 
 cfg: module_dir (the directory holding run_p5_multiheight_testnet.py), sid, db, out, wit_dbs[4], eps[4], dead[idx...], ca, crt, key, ops[...],
-     crash: {"at": op index, "point": name, "deliver": [witness indexes] or null} or null
+     crash: {"at": op index, "point": name, "deliver": [witness indexes] or null} or null,
+     recovery: true to build the client with O5.1 recovery (recovery=True); anchored endpoints carry
+     anchor_generation in eps
 
 It opens a MultiHeightDurableSigner for `sid` against the REAL witness daemons (pinned mTLS),
 runs `ops`, and kills itself with a real SIGKILL at the configured point. Every step is appended
@@ -156,7 +158,8 @@ def make_fence() -> m.PinnedMTLSWitnessClient:
         if i in cfg.get("dead", []):
             e["port"] = cfg["dead_port"]          # nothing listens there: this witness is down
         eps.append(m.WitnessEndpoint(**e))
-    fence = m.PinnedMTLSWitnessClient(tuple(eps), Path(cfg["ca"]), Path(cfg["crt"]), Path(cfg["key"]))
+    fence = m.PinnedMTLSWitnessClient(tuple(eps), Path(cfg["ca"]), Path(cfg["crt"]), Path(cfg["key"]),
+                                      **({"recovery": True} if cfg.get("recovery") else {}))
     real_rpc_all = fence._rpc_all
 
     def rpc_all(payload: Dict[str, Any], enough: Any = None, only: Any = None) -> List[Optional[Dict[str, Any]]]:
@@ -269,7 +272,8 @@ def main() -> int:
     log(event="open", quarantined=s.quarantined, undecided=s.continuity_undecided, resumed=s.resumed_request,
         pending=s.pending_attempt(), height=s.height, epoch=s.epoch, r_max=s.r_max_signed, min_new=s.min_new_signing_round,
         locked=[str(s.locked_val), s.locked_round], waits=s.startup_waits, open_ms=round((time.monotonic() - t0) * 1000),
-        state=db_state(s), wait_diag=getattr(s, "recovery_wait_diagnostic", None))
+        state=db_state(s), wait_diag=getattr(s, "recovery_wait_diagnostic", None),
+        recovery_resumed=getattr(s, "recovery_resumed_diagnostic", None))
     if s.quarantined:
         s.close()
         return 3
