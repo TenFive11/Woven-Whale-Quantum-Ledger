@@ -49,6 +49,6 @@ Times in the saved outputs are from one run on a 4-CPU machine and vary by a few
 
 With `--recovery`, an exact-target wait of the recovery pattern is an anomaly, and a start through the recovery is counted and listed as `RECOVERY_RESUMED`. Code without O5.1 is refused before any case runs. `crash_driver.py` passes `recovery` to the client and logs the signer's `recovery_resumed_diagnostic`.
 
-It also takes `--controlled`, which delivers every request outside a crash point to every live witness in turn and awaits each reply, so no witness lags through a busy skip or a late reply. And it takes `--stops-from <log>`, which runs only the cases named in that log's `EXACT-TARGET WAIT` lines. Every summary is followed by a tally of how each case's second life came up (`SHAPE` lines).
+It also takes `--controlled`. With it, every ADVANCE outside a crash point is sent to every witness it is addressed to, one after the other, and each reply is awaited, so no witness lags through a busy skip or a late reply. QUERY, seeding and RECOVER rounds keep the runner's own path, which in anchored mode already waits for every witness asked. And it takes `--stops-from <log>`, which runs only the cases named in that log's `EXACT-TARGET WAIT` lines. Every run prints a tally of how each case's second life came up (`SHAPE` lines), just before its `SUMMARY` line.
 
 Results are in `../recovery-o5-1/`.
