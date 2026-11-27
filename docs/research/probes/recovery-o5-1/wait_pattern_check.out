@@ -1,3 +1,4 @@
+input: docs/research/probes/witness-anchor/regression/crash_matrix_registration.out
 match    first_nil_prevote/wit0/dead3 (s0019)
 match    first_nil_prevote/wit3/dead0 (s0021)
 match    first_nil_prevote/wit01/dead0 (s0024)

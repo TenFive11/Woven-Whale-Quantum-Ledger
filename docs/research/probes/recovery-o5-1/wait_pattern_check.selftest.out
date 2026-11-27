@@ -1,0 +1,6 @@
+ok   rejects a/wit0/dead3: the once-held target [0, 0] is not ahead of the twice-held one [0, 1]
+ok   rejects b/wit0: not one silent witness ([])
+ok   rejects c/wit0/dead3: counts are not exactly 2 and 1: [1, 1]
+ok   accepts d/wit0/dead3
+
+self-test: passed
