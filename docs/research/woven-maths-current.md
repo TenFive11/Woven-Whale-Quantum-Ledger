@@ -513,7 +513,8 @@ implementation).**
     spreads a round. Without it the gate fails with the expiry respected
     (`rt_ttl3_spread_unbounded`: another copy's ordinary round for `K` spans the re-enrolment),
     and change 36's ordinary path alone starts two operations (`rt_adv_spread4`).
-  - **With both bounds,** the runs are complete and safe: `rt_ttl3_q4_s0` and `rt_ttl_only_nogen`
+  - **With both bounds,** the runs are complete and safe: `rt_ttl3_q4_s0`, `rt_ttl3_spread3` (the
+    round window at its edge) and `rt_ttl_only_nogen`
     (and `rt_adv_spread2`, `rt_adv_spread3` for the ordinary path alone). The combined run
     `rt_all_ttl3_spread2` is time-limited.
   - **Where (1) is not needed:** `rt_gen_only_atomic` (expiry 9, the roster act reaching every
