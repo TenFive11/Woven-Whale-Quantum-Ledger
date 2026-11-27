@@ -1,0 +1,915 @@
+# WitnessRecoveryTime.tla sha256 142a91d0a4113b68; config cfg/rt_ttl3_spread_unbounded.cfg; TLC 1.7.4; WORKERS=3; cap 2400s; 2026-11-27T17:35:06Z
+Picked up JAVA_TOOL_OPTIONS: 
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 24 and seed 1097665049621184618 with 3 workers on 4 cores with 3040MB heap and 64MB offheap memory [pid: 2653] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.pQ2n9I9yHu/WitnessRecoveryTime.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module WitnessRecoveryTime
+Starting... (2026-11-27 17:35:06)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-27 17:35:07.
+Progress(10) at 2026-11-27 17:35:10: 201,396 states generated (201,396 s/min), 70,184 distinct states found (70,184 ds/min), 44,125 states left on queue.
+Progress(15) at 2026-11-27 17:36:10: 10,020,046 states generated (9,818,650 s/min), 2,383,624 distinct states found (2,313,440 ds/min), 1,066,422 states left on queue.
+Progress(16) at 2026-11-27 17:37:10: 21,512,420 states generated (11,492,374 s/min), 4,553,536 distinct states found (2,169,912 ds/min), 1,559,744 states left on queue.
+Progress(17) at 2026-11-27 17:38:10: 33,421,550 states generated (11,909,130 s/min), 6,621,514 distinct states found (2,067,978 ds/min), 1,732,815 states left on queue.
+Progress(18) at 2026-11-27 17:39:10: 45,693,028 states generated (12,271,478 s/min), 8,528,174 distinct states found (1,906,660 ds/min), 1,395,655 states left on queue.
+Error: Invariant NoConflictingStartsRec is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ lc = [A |-> 0, C |-> 0, B |-> 0, D |-> 0]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> FALSE, c2 |-> FALSE]
+/\ now = 0
+/\ seedq = "none"
+/\ quietUntil = 0
+/\ ex = {}
+/\ rep = {}
+/\ rview = [A |-> FALSE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "R", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = FALSE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = FALSE
+/\ gen = [A |-> 0, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 0]
+
+State 2: <Start2 line 253, col 3 to line 257, col 51 of module WitnessRecoveryTime>
+/\ lc = [A |-> 0, C |-> 0, B |-> 0, D |-> 0]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> FALSE, c2 |-> FALSE]
+/\ now = 0
+/\ seedq = "none"
+/\ quietUntil = 0
+/\ ex = {}
+/\ rep = {}
+/\ rview = [A |-> FALSE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "R", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = FALSE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 0, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 0]
+
+State 3: <StartAdv line 237, col 3 to line 242, col 45 of module WitnessRecoveryTime>
+/\ lc = [A |-> 0, C |-> 0, B |-> 0, D |-> 0]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> FALSE, c2 |-> FALSE]
+/\ now = 0
+/\ seedq = "none"
+/\ quietUntil = 0
+/\ ex = {}
+/\ rep = {}
+/\ rview = [A |-> FALSE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "R", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = FALSE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 0, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 4: <SendNow line 194, col 3 to line 203, col 30 of module WitnessRecoveryTime>
+/\ lc = [A |-> 0, C |-> 0, B |-> 0, D |-> 0]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> FALSE, c2 |-> FALSE]
+/\ now = 0
+/\ seedq = "none"
+/\ quietUntil = 0
+/\ ex = {}
+/\ rep = {[c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0]}
+/\ rview = [A |-> FALSE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "K", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = FALSE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 0, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 5: <Reenrol line 261, col 3 to line 269, col 102 of module WitnessRecoveryTime>
+/\ lc = [A |-> 0, C |-> 0, B |-> 0, D |-> 0]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> FALSE, c2 |-> FALSE]
+/\ now = 0
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = {[c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0]}
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "unseeded", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 6: <RosterC line 277, col 3 to line 279, col 45 of module WitnessRecoveryTime>
+/\ lc = [A |-> 0, C |-> 0, B |-> 0, D |-> 0]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 0
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = {[c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0]}
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "unseeded", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 7: <Tick line 133, col 3 to line 139, col 57 of module WitnessRecoveryTime>
+/\ lc = [A |-> 1, C |-> 1, B |-> 1, D |-> 1]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 1
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = {[c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0]}
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "unseeded", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 8: <Tick line 133, col 3 to line 139, col 57 of module WitnessRecoveryTime>
+/\ lc = [A |-> 2, C |-> 2, B |-> 2, D |-> 2]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 2
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = {[c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0]}
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "unseeded", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 9: <Tick line 133, col 3 to line 139, col 57 of module WitnessRecoveryTime>
+/\ lc = [A |-> 3, C |-> 3, B |-> 3, D |-> 3]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 3
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = {[c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0]}
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "unseeded", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 10: <Tick line 133, col 3 to line 139, col 57 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = {[c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0]}
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "unseeded", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 11: <SendNow line 194, col 3 to line 203, col 30 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> FALSE]
+/\ st = [A |-> "unseeded", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 12: <RosterW line 272, col 3 to line 274, col 45 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> TRUE]
+/\ st = [A |-> "unseeded", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {"D"}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 13: <Up line 297, col 3 to line 299, col 45 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> TRUE]
+/\ st = [A |-> "unseeded", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 14: <SeedQuery line 282, col 3 to line 287, col 45 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "R"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> TRUE]
+/\ st = [A |-> "unseeded", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 15: <SeedApply line 290, col 3 to line 294, col 45 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 0,
+        k |-> "none",
+        t0 |-> 0,
+        rw |-> {},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> TRUE]
+/\ st = [A |-> "R", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 0
+/\ down = {}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 16: <Authorise line 145, col 3 to line 159, col 45 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 1,
+        k |-> "REC",
+        t0 |-> 4,
+        rw |-> {"A", "D"},
+        jw |-> "C",
+        gens |-> [A |-> 1, C |-> 0, B |-> -1, D |-> 0],
+        sent |-> {} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = -1
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> TRUE]
+/\ st = [A |-> "R", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "c1", id |-> 1, t |-> 4],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "c1", id |-> 1, t |-> 4] ]
+/\ nrec = 1
+/\ down = {}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 17: <SendNow line 194, col 3 to line 203, col 30 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 1,
+        k |-> "REC",
+        t0 |-> 4,
+        rw |-> {"A", "D"},
+        jw |-> "C",
+        gens |-> [A |-> 1, C |-> 0, B |-> -1, D |-> 0],
+        sent |-> {"A"} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = 4
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c1", id |-> 1, k |-> "REC", w |-> "A", g |-> 1],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> TRUE]
+/\ st = [A |-> "J", C |-> "J", B |-> "R", D |-> "R"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "c1", id |-> 1, t |-> 4] ]
+/\ nrec = 1
+/\ down = {}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 18: <SendNow line 194, col 3 to line 203, col 30 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 1,
+        k |-> "REC",
+        t0 |-> 4,
+        rw |-> {"A", "D"},
+        jw |-> "C",
+        gens |-> [A |-> 1, C |-> 0, B |-> -1, D |-> 0],
+        sent |-> {"A", "D"} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C"} ] ]
+/\ start = [c1 |-> "none", c2 |-> "none"]
+/\ tApply = 4
+/\ tStart = -1
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c1", id |-> 1, k |-> "REC", w |-> "A", g |-> 1],
+  [c |-> "c1", id |-> 1, k |-> "REC", w |-> "D", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> TRUE]
+/\ st = [A |-> "J", C |-> "J", B |-> "R", D |-> "J"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 1
+/\ down = {}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "none", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 19: <RecDone line 224, col 3 to line 230, col 37 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 1,
+        k |-> "REC",
+        t0 |-> 4,
+        rw |-> {"A", "D"},
+        jw |-> "C",
+        gens |-> [A |-> 1, C |-> 0, B |-> -1, D |-> 0],
+        sent |-> {"A", "D"} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C"} ] ]
+/\ start = [c1 |-> "J", c2 |-> "none"]
+/\ tApply = 4
+/\ tStart = 4
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c1", id |-> 1, k |-> "REC", w |-> "A", g |-> 1],
+  [c |-> "c1", id |-> 1, k |-> "REC", w |-> "D", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> TRUE]
+/\ st = [A |-> "J", C |-> "J", B |-> "R", D |-> "J"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 1
+/\ down = {}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "rec", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 20: <SendNow line 194, col 3 to line 203, col 30 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 1,
+        k |-> "REC",
+        t0 |-> 4,
+        rw |-> {"A", "D"},
+        jw |-> "C",
+        gens |-> [A |-> 1, C |-> 0, B |-> -1, D |-> 0],
+        sent |-> {"A", "D"} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C", "B"} ] ]
+/\ start = [c1 |-> "J", c2 |-> "none"]
+/\ tApply = 4
+/\ tStart = 4
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c1", id |-> 1, k |-> "REC", w |-> "A", g |-> 1],
+  [c |-> "c1", id |-> 1, k |-> "REC", w |-> "D", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "B", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> TRUE]
+/\ st = [A |-> "J", C |-> "J", B |-> "K", D |-> "J"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 1
+/\ down = {}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "rec", c2 |-> "none"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+State 21: <Backed line 245, col 3 to line 249, col 45 of module WitnessRecoveryTime>
+/\ lc = [A |-> 4, C |-> 4, B |-> 4, D |-> 4]
+/\ rnd = [ c1 |->
+      [ id |-> 1,
+        k |-> "REC",
+        t0 |-> 4,
+        rw |-> {"A", "D"},
+        jw |-> "C",
+        gens |-> [A |-> 1, C |-> 0, B |-> -1, D |-> 0],
+        sent |-> {"A", "D"} ],
+  c2 |->
+      [ id |-> 101,
+        k |-> "ADV",
+        t0 |-> 0,
+        rw |-> {"A", "C", "B", "D"},
+        jw |-> "none",
+        gens |-> [A |-> -1, C |-> -1, B |-> -1, D |-> -1],
+        sent |-> {"A", "C", "B"} ] ]
+/\ start = [c1 |-> "J", c2 |-> "K"]
+/\ tApply = 4
+/\ tStart = 4
+/\ cview = [c1 |-> TRUE, c2 |-> FALSE]
+/\ now = 4
+/\ seedq = "none"
+/\ quietUntil = 4
+/\ ex = {}
+/\ rep = { [c |-> "c1", id |-> 1, k |-> "REC", w |-> "A", g |-> 1],
+  [c |-> "c1", id |-> 1, k |-> "REC", w |-> "D", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "A", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "C", g |-> 0],
+  [c |-> "c2", id |-> 101, k |-> "ADV", w |-> "B", g |-> 0] }
+/\ rview = [A |-> TRUE, C |-> FALSE, B |-> FALSE, D |-> TRUE]
+/\ st = [A |-> "J", C |-> "J", B |-> "K", D |-> "J"]
+/\ chal = [ A |-> [c |-> "none", id |-> 0, t |-> 0],
+  C |-> [c |-> "none", id |-> 0, t |-> 0],
+  B |-> [c |-> "none", id |-> 0, t |-> 0],
+  D |-> [c |-> "none", id |-> 0, t |-> 0] ]
+/\ nrec = 1
+/\ down = {}
+/\ reenrolled = TRUE
+/\ via = [c1 |-> "rec", c2 |-> "adv"]
+/\ run2 = TRUE
+/\ gen = [A |-> 1, C |-> 0, B |-> 0, D |-> 0]
+/\ nadv = [c1 |-> 0, c2 |-> 1]
+
+59067145 states generated, 10352340 distinct states found, 159710 states left on queue.
+The depth of the complete state graph search is 22.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 13 and the 95th percentile is 4).
+Finished in 05min 02s at (2026-11-27 17:40:08)
+exit 12
