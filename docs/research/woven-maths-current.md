@@ -396,6 +396,48 @@ Model-checked in `formal/witness_fence/WitnessAnchor.tla` (results in its README
 - an anchor that can be rolled back and a two-of-three seeding rule are both violated (negative
   controls).
 
+**5.11 Pending-operation recovery (open item O5.1; Proposed, research only; Argued; model-checked
+as below; not implemented).** Owner's choice option 1 (2026-11-26); design:
+`docs/superpowers/specs/2026-11-26-o5-1-recovery-design.md`. The case is change 35's wait with
+answers `R, R, J, silent`: 42 of 826 crash-matrix stops, and `probes/recovery-o5-1/` checks that
+**all 42** have exactly that shape (in the change-35 and change-36 logs).
+
+- **Rule.** Only on an anchored witness set, when change 35 neither starts nor repairs, the answers
+  are exactly `R` twice, `J` once and one silent, and `J` is this signer's own journalled successor
+  of `R`. (1) *Authorise*: three fresh, signed, nonce-bound answers from three distinct witnesses,
+  bound to the signer, the generations, exact `R` and `J` and the recipients' challenges; held in
+  memory only. (2) *Apply*: `J` goes to the two `R`-holders only; each applies it only while it
+  still holds exactly `R`, or replays exact `J`. (3) *Start*: only on three exact receipts for `J`.
+- **No mixed count, no timeout, no genesis-only rule, no second record.** The start is three exact
+  receipts of one state; the pattern only decides whether `J` is sent.
+- **Lemma 5 (Argued).** With anchored witnesses (assumption A) and at most one liar, any two sets
+  of three witnesses share an honest one, which holds one state per `(h, seq)` and never goes back,
+  so no two operations at one sequence number both get three receipts, whatever rule a signer
+  follows; and a copy that forms the pattern for `J` while an operation `N ≠ J` beyond `R` is backed
+  would need two honest witnesses below `N`, of which there is at most one. The recovery's safety
+  rests on the anchor (as change 35's does against two restored witnesses), and what it adds is
+  availability.
+- **Crash between the two applications.** The answers become `R, J, J, silent` (or a variant), and
+  change 35's repair resumes the same `J`; a lost first application leaves `R, R, J, silent` and a
+  fresh authorisation.
+- **Silence is not proved.** The witnesses cannot verify the fourth's silence. Safety does not rest
+  on it: the model lets the silent witness hold anything, a newer state included
+  (`rcr_silent_ahead` shows an authorisation with a newer state unseen).
+
+Model-checked in `formal/witness_fence/WitnessRecovery.tla` (results in its README, "Recovery"):
+- reachable: recovery; resumption of the same `J` after a crash between the two applications; an
+  authorisation with the silent witness ahead;
+- controls violated: no recipient check (`NeverForgets`); a start on two receipts (`SignedBacked`);
+  the anchor disabled with two restored witnesses (`NoConflict`, with recovery on and off alike:
+  change 35's own residual);
+- safe and complete: no faults, one operation per copy (11,284,066 distinct states);
+- time-limited, no violation in the explored states: no faults at two operations per copy; one
+  liar with one or two live copies, one operation per copy; two restored witnesses with two live
+  copies; the anchor disabled with one restored witness and recovery on. Remaining runs are listed
+  in the README.
+- **Not shown:** a complete run with a liar; liveness; that the 42 waits become starts on real
+  processes (no code).
+
 ---
 
 ## 6. Availability under correlated failures (Measured, exact; TAR §2)
@@ -516,7 +558,7 @@ in this repository.
 | O3 | Regimes 1 and 2 at MaxRound = 2 are incomplete (§2.4) | Complete TLC runs: more cores or time, or a further sound reduction validated as in the TLC README | engineering (compute) |
 | O4 | The owner chose the `both` certificate for research (2026-11-25); no canonical or P5 change is authorised. Three rounds at 4 + 1 and 4 × 4 are incomplete; the planted-lock case (§4.4) is a real liveness limit | Complete TLC at 3 rounds (4 + 1) and a refinement before any P5 integration; then an implementation with a failing test first. No round cap, forced withdrawal or forced unlock | engineering, then owner |
 | O5 | **Done for the testnet (change 36, 2026-11-26; §5.10).** An anchor per witness (counter, height, seq and state digest per key) that every answer and storage decision reads; protocol-3 receipts bound to the generation; re-enrollment under a new generation and key, seeded from nonce-bound answers of every other witness, after a 5 s quiet period. `test_p5_witness_anchor.py` runs the acceptance test below on real processes, with unanchored controls that reproduce the residuals. `WitnessAnchor.tla`: with the anchor, all three residuals (exact restore, stray refill, two live copies with two forgetting witnesses) are safe and complete in reduced models (no crash or resend, each copy its own operation), and all three are violated without it; one liar with one replaced witness is safe and complete (37,618,856 states); two live copies in the full model is bounded only (no violation in 69.6 million states, not complete). Remaining: a complete check of two live copies in the full model; a real TPM or HSM behind the anchor (the trust assumption, shown to carry the result by a rollback control); two lost anchors in one set cannot be seeded; a multi-host run (O7). Original entry: exact restored backups and wiped witnesses that a stray registration refills (§5.7 residuals) | Per witness, an independently anchored identity, generation and high-water mark that a restore cannot roll back, bound atomically to the witness's durable state; updates and receipts bound to the generation; old generations refused; controlled re-enrollment. A quorum-signed high-water mark kept in rollbackable storage is not enough, nor a counter not bound to the state. Test: two witnesses restored to exactly the stale state, plus a liar or an honest witness behind it, are refused | owner (design), engineering |
-| O5.1 | Pending-operation recovery for the honest partial write (two at `R`, one at `J`, one silent), research only and only after O5 | A design and a TLA+ model first (four witnesses, threshold 3, one faulty, two concurrent copies, crash and journal boundaries, delayed receipts, restores, generations); the two-restore residual reproduced without the anchor. A request that reached one witness has no quorum proof, so any recovery needs a separate authorised phase before partial application, with its own uniqueness and rollback argument. No timeout, mixed count or genesis-only rule (O1-32C is rejected for promotion) | owner (anchor), engineering |
+| O5.1 | **Designed and modelled, research only (2026-11-26/27; §5.11); not implemented.** Owner's choice option 1: exact (2,1) recovery on anchored witness sets with an explicit authorisation step, recipients that apply `J` only while holding exactly `R`, and a start only on three exact receipts. All 42 crash-matrix waits match its trigger. `WitnessRecovery.tla`: reachable (recovery, resumption after a crash between applications, authorisation with the silent witness ahead); controls violated; safe and complete with no faults at one operation per copy; every configuration with a liar time-limited (no violation in the explored states). Remaining: a complete run with a liar; promotion (code, tests first, an anchored crash matrix whose 42 waits start) is the owner's decision. Original entry: pending-operation recovery for the honest partial write (two at `R`, one at `J`, one silent), research only and only after O5 | A design and a TLA+ model first (four witnesses, threshold 3, one faulty, two concurrent copies, crash and journal boundaries, delayed receipts, restores, generations); the two-restore residual reproduced without the anchor. A request that reached one witness has no quorum proof, so any recovery needs a separate authorised phase before partial application, with its own uniqueness and rollback argument. No timeout, mixed count or genesis-only rule (O1-32C is rejected for promotion) | owner (anchor), engineering |
 | O6 | **Done (change 34, 2026-11-25).** A request that two distinct witnesses refuse as `conflicting_equal_sequence_advance` halts the signer and the node (exit code 4, `DUPLICATE_SIGNER_HALT`); one refusal does not. `test_p5_duplicate_signer.py` | Remaining: nothing for detection. Recovery stays an operator's act (remove one copy) | — |
 | O7 | Witnesses are not independent; gate G2 | 4 witnesses on 4 hosts under separate operators; testnet across at least 2 machines with real WAN delay; all campaigns pass | external site |
 | O8 | Missing artifacts: `--require-all-four` exits 3 | The SIGKILL/mTLS suite, the multi-height/HSM suite, the TLAPS stack with logs, the P5 matrix runner and the P6 manifest builder are supplied and pass through `ingest-drop`; then the command exits 0 | owner (supply) |
