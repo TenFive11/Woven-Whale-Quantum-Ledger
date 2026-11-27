@@ -223,7 +223,7 @@ found no violation in the states it explored and proves nothing beyond them.
 | `rcx_liar_nocheck` | the recipient check (a recipient overwrites whatever it holds) | `NeverForgets` violated, 13 states |
 | `rcx_liar_need2` | three receipts (a start on two) | `SignedBacked` violated, 7 states |
 | `rcx_restore_noanchor` / `_norec` | the anchor, two restored witnesses; recovery on / off | `NoConflict` violated, 16 states, **both**: the trace does not use recovery (it is change 35's exact-restore residual) |
-| `rcx_1restore_noanchor` / `_norec` | the anchor, one restored witness; recovery on / off | on: time-limited, no violation in 60,669,405 distinct states (29,146,727 queued); off: pending |
+| `rcx_1restore_noanchor` / `_norec` | the anchor, one restored witness; recovery on / off | both time-limited, no violation: on 60,669,405 distinct states (29,146,727 queued), off 38,641,037 (13,241,688 queued). **Inconclusive**: no evidence that the recovery is weaker than change 35 here, and no proof that it is not |
 
 **Safety** (`NoConflict`, `SignedBacked`, `NoConflictBacked`, `NeverForgets`, `StartOnThree`,
 `RecoveredUnique`):

@@ -431,10 +431,13 @@ Model-checked in `formal/witness_fence/WitnessRecovery.tla` (results in its READ
   the anchor disabled with two restored witnesses (`NoConflict`, with recovery on and off alike:
   change 35's own residual);
 - safe and complete: no faults, one operation per copy (11,284,066 distinct states);
-- time-limited, no violation in the explored states: no faults at two operations per copy; one
-  liar with one or two live copies, one operation per copy; two restored witnesses with two live
-  copies; the anchor disabled with one restored witness and recovery on. Remaining runs are listed
-  in the README.
+- time-limited, no violation in the explored states (10.5 to 64.2 million distinct states each):
+  no faults at two operations per copy; one liar with one or two live copies at one operation,
+  and with one live copy at two; two restored witnesses with two live copies at one operation, and
+  with one live copy at two;
+- inconclusive: the anchor disabled with one restored witness, recovery on against off. Both runs
+  are time-limited with no violation, so the model gives no evidence that the recovery is weaker
+  than change 35 there, and no proof that it is not.
 - **Not shown:** a complete run with a liar; liveness; that the 42 waits become starts on real
   processes (no code).
 
