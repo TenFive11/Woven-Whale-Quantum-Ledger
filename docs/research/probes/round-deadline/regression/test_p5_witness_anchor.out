@@ -43,6 +43,6 @@ test_control_exact_restore_with_an_honest_witness_behind_starts_the_stale_copy (
 test_unanchored_witnesses_speak_protocol_2 (__main__.UnanchoredControlTest.test_unanchored_witnesses_speak_protocol_2) ... ok
 
 ----------------------------------------------------------------------
-Ran 43 tests in 72.498s
+Ran 43 tests in 72.569s
 
 OK

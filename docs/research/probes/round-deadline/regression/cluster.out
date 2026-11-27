@@ -6,13 +6,13 @@
 [resumed] before the crash, e2: signed ['valpv:BLK0', 'lockpc']; process ended rc=0
 [resumed] before the crash, e3: signed ['valpv:BLK0', 'lockpc']; process ended rc=0
 [resumed] before the crash, e4: signed ['valpv:BLK0', 'lockpc']; process ended rc=0
-[resumed] module: verification; 1.2s after the restart of all eight: heights {'w1': 3, 'w2': 3, 'w3': 3, 'w4': 3, 'e1': 3, 'e2': 3, 'e3': 3, 'e4': 3}
-    w1: height=3 round=0 resumed_requests=1 commit certificates sent=41 quarantined=False last_reject='None'
-    w2: height=3 round=0 resumed_requests=1 commit certificates sent=32 quarantined=False last_reject='None'
-    w3: height=3 round=0 resumed_requests=0 commit certificates sent=41 quarantined=False last_reject='None'
+[resumed] module: verification; 1.4s after the restart of all eight: heights {'w1': 3, 'w2': 3, 'w3': 3, 'w4': 3, 'e1': 3, 'e2': 3, 'e3': 3, 'e4': 3}
+    w1: height=3 round=0 resumed_requests=1 commit certificates sent=42 quarantined=False last_reject='None'
+    w2: height=3 round=0 resumed_requests=1 commit certificates sent=42 quarantined=False last_reject='None'
+    w3: height=3 round=0 resumed_requests=0 commit certificates sent=42 quarantined=False last_reject='None'
     w4: height=3 round=0 resumed_requests=0 commit certificates sent=42 quarantined=False last_reject='None'
-    e1: height=3 round=0 resumed_requests=0 commit certificates sent=35 quarantined=False last_reject='None'
-    e2: height=3 round=0 resumed_requests=0 commit certificates sent=35 quarantined=False last_reject='None'
-    e3: height=3 round=0 resumed_requests=0 commit certificates sent=41 quarantined=False last_reject='None'
-    e4: height=3 round=0 resumed_requests=0 commit certificates sent=35 quarantined=False last_reject='None'
+    e1: height=3 round=0 resumed_requests=0 commit certificates sent=42 quarantined=False last_reject='None'
+    e2: height=3 round=0 resumed_requests=0 commit certificates sent=42 quarantined=False last_reject='None'
+    e3: height=3 round=0 resumed_requests=0 commit certificates sent=42 quarantined=False last_reject='None'
+    e4: height=3 round=0 resumed_requests=0 commit certificates sent=42 quarantined=False last_reject='None'
 [resumed] chain reached height 3 on all eight validators: True
