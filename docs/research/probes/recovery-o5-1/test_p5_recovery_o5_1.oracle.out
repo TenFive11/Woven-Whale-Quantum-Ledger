@@ -1,0 +1,43 @@
+test_killed_after_both_applies_before_the_start (__main__.CrashBoundaryTest.test_killed_after_both_applies_before_the_start) ... ok
+test_killed_after_the_first_durable_apply_before_its_reply (__main__.CrashBoundaryTest.test_killed_after_the_first_durable_apply_before_its_reply) ... ok
+test_killed_before_the_first_apply (__main__.CrashBoundaryTest.test_killed_before_the_first_apply) ... ok
+test_honest_witnesses_recovery_completes_after_reenrolment (__main__.CrossGenerationTest.test_honest_witnesses_recovery_completes_after_reenrolment) ... ok
+test_liar_at_c_delayed_receipt_delivered_after_the_new_copy_collects (__main__.CrossGenerationTest.test_liar_at_c_delayed_receipt_delivered_after_the_new_copy_collects) ... ok
+test_liar_at_c_delayed_receipt_delivered_before_the_new_copy_collects (__main__.CrossGenerationTest.test_liar_at_c_delayed_receipt_delivered_before_the_new_copy_collects) ... ok
+test_liar_at_c_delayed_request_reaches_b_before_the_roster_act (__main__.CrossGenerationTest.test_liar_at_c_delayed_request_reaches_b_before_the_roster_act) ... ok
+test_forged_requests_are_refused_and_the_valid_one_applies (__main__.ForgedRecoverTest.test_forged_requests_are_refused_and_the_valid_one_applies) ... ok
+test_a_fourth_answer_at_r_starts_without_recovery (__main__.IneligibleClientTest.test_a_fourth_answer_at_r_starts_without_recovery) ... ok
+test_a_journal_entry_that_fails_successor_validation_does_not_recover (__main__.IneligibleClientTest.test_a_journal_entry_that_fails_successor_validation_does_not_recover) ... ok
+test_a_missing_journal_does_not_recover (__main__.IneligibleClientTest.test_a_missing_journal_does_not_recover) ... ok
+test_a_mixed_anchored_and_unanchored_set_does_not_recover (__main__.IneligibleClientTest.test_a_mixed_anchored_and_unanchored_set_does_not_recover) ... ok
+test_r_r_and_a_newer_state_at_c_does_not_recover (__main__.IneligibleClientTest.test_r_r_and_a_newer_state_at_c_does_not_recover)
+C holds a state newer than J (not R's successor). ... ok
+test_r_r_k_does_not_recover (__main__.IneligibleClientTest.test_r_r_k_does_not_recover)
+C holds a competing operation at J's sequence number, not J. ... ok
+test_two_silent_witnesses_do_not_recover (__main__.IneligibleClientTest.test_two_silent_witnesses_do_not_recover) ... ok
+test_the_challenge_ttl_mutation_is_caught (__main__.MutationControlTest.test_the_challenge_ttl_mutation_is_caught) ... ok
+test_the_recipient_check_mutation_is_caught (__main__.MutationControlTest.test_the_recipient_check_mutation_is_caught) ... ok
+test_the_targets_pass_unmutated (__main__.MutationControlTest.test_the_targets_pass_unmutated) ... ok
+test_the_two_receipt_mutation_is_caught (__main__.MutationControlTest.test_the_two_receipt_mutation_is_caught) ... ok
+test_successor (__main__.PureInterfaceTest.test_successor) ... ok
+test_the_nonce_binds_key_challenges_and_both_states (__main__.PureInterfaceTest.test_the_nonce_binds_key_challenges_and_both_states) ... ok
+test_the_recipient_decision (__main__.PureInterfaceTest.test_the_recipient_decision) ... ok
+test_three_receipts_and_a_challenge_shorter_than_the_quiet_period (__main__.PureInterfaceTest.test_three_receipts_and_a_challenge_shorter_than_the_quiet_period) ... ok
+test_a_competing_operation_at_js_sequence_is_kept (__main__.RecipientRecheckTest.test_a_competing_operation_at_js_sequence_is_kept) ... ok
+test_a_newer_state_is_kept (__main__.RecipientRecheckTest.test_a_newer_state_is_kept) ... ok
+test_an_exact_j_already_held_is_a_replay (__main__.RecipientRecheckTest.test_an_exact_j_already_held_is_a_replay) ... ok
+test_r_r_j_with_d_down_recovers_the_exact_j (__main__.RecoverWithOneWitnessDownTest.test_r_r_j_with_d_down_recovers_the_exact_j) ... ok
+test_the_interface_exists (__main__.SentinelTest.test_the_interface_exists) ... ok
+test_a_duplicate_third_waits (__main__.ThreeReceiptsTest.test_a_duplicate_third_waits) ... ok
+test_a_third_for_another_digest_waits (__main__.ThreeReceiptsTest.test_a_third_for_another_digest_waits) ... ok
+test_a_third_of_the_wrong_generation_waits (__main__.ThreeReceiptsTest.test_a_third_of_the_wrong_generation_waits) ... ok
+test_a_valid_third_from_a_distinct_witness_resumes (__main__.ThreeReceiptsTest.test_a_valid_third_from_a_distinct_witness_resumes) ... ok
+
+----------------------------------------------------------------------
+Ran 32 tests in 80.635s
+
+OK
+
+real	1m20.752s
+user	0m48.449s
+sys	0m8.597s

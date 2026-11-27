@@ -1,0 +1,6 @@
+$ python3 -I docs/research/probes/fence-limits/crash_matrix.py verification $SCRATCH/m --registration --anchored --recovery
+REFUSED: --recovery, but ./verification/run_p5_multiheight_testnet.py has no O5.1 recovery (no RECOVERY_RECEIPTS_NEEDED)
+exit 2
+$ python3 -I docs/research/probes/fence-limits/crash_matrix.py verification $SCRATCH/m --registration --recovery
+REFUSED: --recovery needs --anchored (O5.1 recovers on anchored witness sets only)
+exit 2

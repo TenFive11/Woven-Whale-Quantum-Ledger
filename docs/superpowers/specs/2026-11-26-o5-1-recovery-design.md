@@ -121,6 +121,113 @@ witnesses, and one); the recipient check removed; a start on two receipts. Resul
 ## Left for promotion (not built)
 
 Witness operations `RECOVER_CHALLENGE` and `RECOVER`; the client path after a change-35 wait; a
-`RECOVERY_RESUMED` diagnostic; tests first (the 42-wait case on real processes, every
-precondition's negative case, a crash between the applications); an anchored crash matrix whose
-42 waits become starts.
+`RECOVERY_RESUMED` diagnostic; an anchored crash matrix whose 42 waits become starts. The tests
+came first (2026-11-27, below); the implementation waits for the promotion gate.
+
+## The interface the regression tests fix (2026-11-27)
+
+`verification/test_p5_recovery_o5_1.py` is written against this interface and fails on change 36,
+which has none of it. Names are in `run_p5_multiheight_testnet.py`.
+
+**Constants and pure functions.**
+- `RECOVERY_RECEIPTS_NEEDED = 3`: exact receipts for `J` before a start.
+- `RECOVERY_CHALLENGE_TTL_S`: how long a recipient's challenge stays good. It must be below
+  `ANCHOR_REENROLL_QUIET_S` (5 s); the cross-generation argument below rests on it.
+- `recovery_nonce(kid, challenges, sd_recorded, sd_journalled) -> str`: 64 hex digits. It binds the
+  key, both recipients' challenges (`{witness_id: challenge}`) and the state digests of `R` and `J`.
+- `recovery_successor_ok(recorded, journalled) -> bool`, on 6-tuples (height, seq, max round, lock
+  round, lock value, digest). `J` must be storable and be `R`'s next state: `(h, seq + 1)` for a
+  vote, or `(h + 1, seq)` for a height advance.
+- `recovery_recipient_accepts(held_sd, recorded_sd, journalled_sd) -> "apply" | "replay" | "refuse"`.
+  This is the recipient's only decision. `held_sd` is the state digest the recipient's anchor
+  holds for the key, or None. The two-receipt mutation patches the constant; the recipient-check
+  mutation patches this function.
+
+**Witness operations.** Only an anchored witness has them; an unanchored one answers
+`unknown_op`. Both are refused with `anchor_quiet` during a re-enrolled witness's quiet period, and
+with `anchor_unseeded` for a key it has not seeded.
+- `RECOVER_CHALLENGE {key_id}` returns `{ok, witness_id, challenge}`. The challenge lives only in
+  memory, so a restart drops it. There is one per key: a new one replaces the last. Each is used
+  once and expires after `RECOVERY_CHALLENGE_TTL_S`.
+- `RECOVER {key_id, challenges, recorded, journalled, answers}`. `answers` are three protocol-3
+  `QUERY` answers bound to `recovery_nonce(...)`. The recipient's checks run in this order:
+  1. It takes its own challenge out of `challenges`; the challenge is used up by any attempt.
+  2. It verifies the authorisation: exactly two challenges, its own among them; every witness of
+     the set anchored in its peers file; a successor; three distinct witnesses, each at its pinned
+     generation and key and bound to the nonce. The answers must be exactly `R` from the two
+     challengers and `J` from a third witness.
+  3. Under the database lock, `recovery_recipient_accepts` decides. "apply" writes `J` through the
+     anchor (the store rule of change 36), "replay" answers for the `J` already held, and anything
+     else is `recover_state_moved`.
+  The reply is a protocol-3 receipt for `J` whose `nonce` is the recovery nonce.
+
+  Refusal codes:
+
+  | Code | Cause |
+  |------|-------|
+  | `recover_unknown_challenge` | the challenge was never issued, already used, replaced, expired, or from before a restart |
+  | `recover_bad_request` | the request is malformed |
+  | `recover_wrong_key` | the answers are about another key |
+  | `recover_set_not_anchored` | not every witness of the set is anchored |
+  | `recover_not_successor` | `J` is not `R`'s next state |
+  | `recover_challenges` | the request does not carry exactly two challenges, with the recipient's among them |
+  | `recover_nonce_mismatch` | an answer is not bound to the recovery nonce |
+  | `recover_duplicate_witness` | two answers come from one witness |
+  | `recover_stale_generation` | an answer names a generation other than the pinned one |
+  | `recover_bad_signature` | an answer's signature does not verify |
+  | `recover_pattern` | the answers are not exactly `R` from the challengers and `J` from a third witness |
+  | `recover_state_moved` | the recipient holds neither exactly `R` nor exactly `J` |
+  | `cross_validator_spoof_refused` | another key's mTLS identity sent the request (as for every operation) |
+
+**Client.**
+- `PinnedMTLSWitnessClient(..., recovery=False)`. With `recovery=True`, every endpoint anchored,
+  and a change-35 wait of exactly `R, R, J, silent` (nothing else answered), `verify_continuity`
+  recovers instead of raising `ExactTargetWait`. Each step goes through `rpc_one`:
+  1. `RECOVER_CHALLENGE` to the two `R`-holders;
+  2. one `_rpc_all` round of nonce-bound `QUERY` to the three answering witnesses, which must
+     answer exactly `R`, `R`, `J`;
+  3. one `_rpc_all` round of `RECOVER` to the two `R`-holders only.
+  It starts iff `RECOVERY_RECEIPTS_NEEDED` distinct witnesses give a verified, exact answer or
+  receipt for `J` bound to this attempt's nonce: the `J`-holder's answer and the receipts. If it
+  does not start, the wait is raised as before.
+- On a start through the recovery, `client.last_recovery` and the signer's
+  `recovery_resumed_diagnostic` hold `{"event": "RECOVERY_RESUMED", "recorded": [...],
+  "journalled": [...], "receipts": [witness ids]}`; otherwise they are None. The signer resumes
+  `J` as its pending request (`resumed_request`), and `settle_pending` signs exactly the journalled
+  bytes.
+
+**The cross-generation invariant the tests attack (argued, not yet checked).** Promotion needs
+this argued completely or checked in a targeted model run.
+- **Setup.** A copy starts at `J` on receipts from `A` and `B` (applied at `t_A` and `t_B`) and
+  `C`'s answer. Suppose `A` is re-enrolled at `t_e > t_A` and seeded at `t_s >= t_e + 5 s`.
+- **Seeding.** Seeding needs every other witness on one exact state, so a seed that lets `A` back
+  a conflicting `K` at `J`'s sequence number needs `B` at a state other than `J` at `t_s`. Then
+  `t_s < t_B`, so `t_B - t_A > 5 s`.
+- **The bound.** A recipient applies only within `RECOVERY_CHALLENGE_TTL_S` of issuing its
+  challenge. Both challenges are issued before the authorisation, and so before `t_A`. Therefore
+  `t_B - t_A <= TTL < 5 s`, which contradicts the seeding step.
+- **Receipts.** A delayed receipt counts only in the attempt whose nonce it carries, and a copy
+  pinned at the new generation never counts an old-generation receipt.
+- **Limit.** The argument covers one re-enrolment during one attempt. The model run must cover
+  the rest (two re-enrolments, a liar among `B`, `C` and `D`, and clock skew between witnesses).
+
+**What the tests found about this invariant** (oracle, 2026-11-27):
+- **Two checks overlap.** A delayed `RECOVER` reaching `B` after `A`'s re-enrolment is refused
+  twice over. Its challenge has expired (it outlived the 5 s quiet period). And once the roster
+  act has updated `B`'s peers file, `A`'s answer in the authorisation names a retired generation
+  (`recover_stale_generation`).
+- **When only the TTL holds.** It is the one barrier while a recipient's view lags the roster
+  act. `test_liar_at_c_delayed_request_reaches_b_before_the_roster_act` puts `B`'s peers file
+  back to generation 0 for that reason, and it is the test the TTL mutation targets.
+- **Without the TTL in that case.** The copy **starts** on `{A-old, B, liar C}` while `K` is backed
+  by `{A-new, liar C, D}`, so there is a conflicting quorum at the start. It still signs nothing:
+  `settle_pending` sends `J` again, `A-new` and `D` refuse it as a conflict, and change 34 halts
+  the copy. So the TTL protects the start, and the re-attestation at settle (with change 34)
+  protects the signatures.
+- **What the promotion gate must state.** The gate's argument must cover start-level conflicts
+  (`NoConflictBacked`), not only conflicts between emitted signatures.
+
+**The oracle.** `docs/research/probes/recovery-o5-1/oracle.patch` implements this interface. It
+is applied only to a temporary copy of the runner (`oracle.py`), so that the tests can be shown to
+pass on a correct implementation and to catch both mutations. It is not the implementation, it is
+not reviewed as one, and the runner is unchanged.

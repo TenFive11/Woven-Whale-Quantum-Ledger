@@ -103,5 +103,10 @@
     "title": "This repository's reproductions of the Revision 3 numerical claims (r3_checks.py and its output) and the change-35 tests",
     "url": "docs/research/probes/r3-2026-11-25/r3_checks.out",
     "kind": "repo"
+  },
+  "repo:recovery-o5-1-tests-2026-11-27": {
+    "title": "O5.1 regression tests written before the code, their test oracle, mutation controls and the anchored crash matrix, with logs",
+    "url": "docs/research/probes/recovery-o5-1/README.md",
+    "kind": "repo"
   }
 }
