@@ -28,8 +28,14 @@ This is a fix to change 36, decided by the owner, while O5.1 stays on hold. It w
   - It runs on the witness's `time.monotonic()` from the start of its process.
   - It starts again in full at every process start, until it has once run its whole length.
     The anchor then records that (`quiet_done`).
-- **A checked bound.** `check_timing_bounds` checks
-  `round · (1 + 0.001) < quiet · (1 − 0.001)` at import and at every round.
+- **One window per start-up check.** The start-up check counts answers from several rounds
+  (first query, seeding, re-query, change-35 repair), so it is one decision with its own window,
+  4.0 s. Every round and exchange inside it ends by then. The contract review of the first commit
+  of this change (`f381271`) found the gap: with only each round bounded, a pause between the
+  first query and the repair let a start count an answer from before a re-enrolment and a receipt
+  from after the seeding.
+- **A checked bound.** `check_timing_bounds` checks `window · (1 + 0.001) < quiet · (1 − 0.001)`
+  for the round (2.5 s) and the decision (4.0 s), at import and at every use.
 
 ## Clocks
 
@@ -45,8 +51,10 @@ without `CLOCK_BOOTTIME` (which may not count a suspend), are outside the bound.
 
 | File | What it shows |
 |---|---|
-| `test_p5_round_deadline.before.out` | The test file on the runner of `75d3d40`: `FAILED (failures=8)`. A paused round and a late reply are backed. A restarted witness and a stepped clock end the quiet period at once. Both copies are backed at height 0, seq 3: `c1` for J (round 1) and `c2` for K (round 2). The constants do not exist. |
-| `test_p5_round_deadline.after.out` | The same file on change 37: `OK`, 8 tests. |
+| `test_p5_round_deadline.before.out` | The test file (12 tests) on the runner of `75d3d40`: `FAILED (failures=12)`. A paused round and a late reply are backed. A restarted witness and a stepped clock end the quiet period at once. Both copies are backed at height 0, seq 3: `c1` for J (round 1) and `c2` for K (round 2). The constants do not exist. |
+| `test_p5_round_deadline.after.out` | The same file on change 37: `OK`, 12 tests. |
+| `startup_window.f381271.out` | `StartupWindowTest` on the runner of `f381271` (each round bounded, the start-up check not): it fails with `c1 started on J ... while K is backed: a conflicting start`. |
+| `guard_mutations.py`, `guard_mutations.out` | Each of the seven guards is removed in turn from a temporary copy of the runner, and its aimed test fails: 7 of 7 caught. Where a removed guard is covered by another (sending nothing after the deadline, against the in-thread discard), the overlap shows in the log. |
 | `regression/status.txt` and the logs beside it | On change 37 (runner sha256 prefix in `status.txt`): every P5 suite, the limits probe, the cluster crash probe, campaigns C1 to C4, and the 826-case crash matrix with registration, unanchored and anchored. |
 
 Reproduce from the repository root:
@@ -68,6 +76,9 @@ python3 -I verification/test_p5_round_deadline.py           # OK
   holds only the reply.
 
 ## Not covered
+
+- The model (`WitnessRecoveryTime.tla`) treats the start-up check as one atomic step, so the
+  start-up window is tested on real processes, not model-checked.
 
 - A pause of the whole witness host, as opposed to the signer.
 - The clocks' real rate error on a given host; `CLOCK_RATE_ERROR` is an assumption.

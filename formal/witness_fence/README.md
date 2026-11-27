@@ -366,8 +366,12 @@ violated, with QUIET 4.
   `CLOCK_BOOTTIME`), set before its first exchange, and only replies read before it count.
 - **The quiet period.** It runs on an elapsed-time clock that never steps (`time.monotonic()`),
   restarting in full at every witness process start.
-- **The inequality.** It is checked at import and at every round:
-  `2.5 · (1 + 0.001) < 5 · (1 − 0.001)`.
+- **The start-up check.** It is one decision with a 4.0 s window, since it counts answers from
+  several rounds. This model treats the start-up check as one atomic step (above), so the
+  multi-round gap was found in the contract review and is tested on real processes, not
+  model-checked.
+- **The inequality.** It is checked at import, at every round and at every start-up check:
+  `2.5 · 1.001` and `4.0 · 1.001`, each below `5 · 0.999`.
 - **Evidence.** The real-process tests and logs are in `docs/research/probes/round-deadline/`.
 - **Skew evidence is unchanged.** The completed runs here are without clock skew; skew rests on
   the containment argument above; the direct skew run (`rt_ttl0_q4_s1`) is time-limited.

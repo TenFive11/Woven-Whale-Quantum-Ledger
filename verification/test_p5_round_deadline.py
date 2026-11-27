@@ -516,5 +516,159 @@ class CrossGenerationBackingTest(Rig):
         self.assertEqual(out["c1_pending"][1], 3, "c1's J stays pending")
 
 
+
+class RoundGuardTest(Rig):
+    """Each guard of the round on its own: a test fails if that guard is removed."""
+
+    def test_a_reply_returned_after_the_deadline_while_the_round_waits_is_discarded(self) -> None:
+        """The in-thread discard: the collecting thread is paused past the deadline (here inside
+        `enough`) while an exchange returns after it; the queued late reply must not count."""
+        c = self.client()
+        calls = {"n": 0}
+
+        def enough(rs: List[Any]) -> bool:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                time.sleep(ROUND_S + 0.6)              # the collecting thread is paused
+            return False
+
+        def fake(ep: Any, payload: Dict[str, Any], verify_sig: bool = True) -> Dict[str, Any]:
+            if ep.witness_id == "wit1":
+                time.sleep(ROUND_S + 0.3)              # returns after the deadline
+            return {"witness_id": ep.witness_id}
+
+        c.rpc_one = fake                               # type: ignore[method-assign]
+        res = c._rpc_all({"op": "QUERY", "key_id": KID}, enough=enough)
+        self.assertIsNone(res[0], "a reply returned after the round's deadline counts for nothing")
+        self.assertEqual([r["witness_id"] for r in res[1:]], ["wit2", "wit3", "wit4"])
+
+    def test_a_reply_read_before_but_returned_after_the_deadline_is_no_reply(self) -> None:
+        """_exchange's check after the read: a pause between reading the reply and returning it."""
+        if not HAS_37:
+            self.fail("no change 37 in this code")
+        c = self.client()
+        real = m.read_reply_line
+
+        def slow_read(sock: Any, deadline_s: float, *a: Any) -> bytes:
+            buf = real(sock, deadline_s, *a)
+            time.sleep(0.8)                            # paused after the read
+            return buf
+
+        tls = c.__dict__.setdefault("_round_tls", threading.local())
+        m.read_reply_line = slow_read
+        try:
+            tls.deadline = m.round_clock() + 0.5
+            raw = c._exchange(self.ep(c, "wit1"), {"op": "QUERY", "key_id": KID})
+        finally:
+            m.read_reply_line = real
+            tls.deadline = None
+        self.assertIsNone(raw, "a reply returned after the round's deadline is no reply")
+        self.assertIsNotNone(c._exchange(self.ep(c, "wit1"), {"op": "QUERY", "key_id": KID}), "outside a round it is read")
+
+    def test_a_misconfigured_round_or_decision_is_refused(self) -> None:
+        if not HAS_37:
+            self.fail("no change 37 in this code")
+        c = self.client()
+        keep = m.WITNESS_ROUND_SLACK_S
+        m.WITNESS_ROUND_SLACK_S = m.ANCHOR_REENROLL_QUIET_S
+        try:
+            with self.assertRaises(ValueError):
+                c._rpc_all({"op": "QUERY", "key_id": KID})
+        finally:
+            m.WITNESS_ROUND_SLACK_S = keep
+        self.assertTrue(hasattr(m, "WITNESS_DECISION_LIMIT_S"), "no decision window for the start-up check")
+        keep = m.WITNESS_DECISION_LIMIT_S
+        m.WITNESS_DECISION_LIMIT_S = m.ANCHOR_REENROLL_QUIET_S
+        try:
+            with self.assertRaises(ValueError):
+                c.verify_continuity(KID, 0, 0, -1, -1, "Nil", m.registration_digest(KID))
+        finally:
+            m.WITNESS_DECISION_LIMIT_S = keep
+
+
+class StartupWindowTest(Rig):
+    """The start-up check counts answers from several rounds (its first query, a re-query after
+    seeding, a change-35 repair). c1 journalled J, which reached A (generation 0) and C. Its
+    start-up check reads A at J, C at J, B and D at R, and chooses to repair B and D to J; c1 then
+    pauses between that first round and the repair round (a pause inside one round's dispatch is
+    RoundDeadlineTest's case). Meanwhile A is re-enrolled and seeded to R, C becomes a
+    liar, and c2, cut off from B, is backed for K at J's sequence number by the new A, the liar and
+    D. Then the repair reaches B. Counting A's old answer, C's and B's receipt, c1 would start on J
+    while K is backed: a start-level conflict before settlement (the gate's NoConflictingStarts).
+    The whole start-up check must fit one window shorter than the quiet period."""
+
+    def test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment(self) -> None:
+        s0 = self.at_r()
+        R = self.held("wit1")
+        shutil.copyfile(self.root / "w1.db", self.root / "copy2.db")
+        for w in ("wit2", "wit4"):
+            self.stop(w)
+        with self.assertRaises(m.WitnessShortfall):
+            self.prevote_nil(s0, 1)                    # J reaches A and C only
+        J = s0.pending_attempt()
+        self.assertEqual(J[1], 3)
+        self.close(s0)
+        for w in ("wit2", "wit4"):
+            self.start(w)
+        self.assertEqual(self.held("wit1")[1], 3)
+        self.assertEqual(self.held("wit2")[1], 2)
+        release, paused = threading.Event(), threading.Event()
+        out: Dict[str, Any] = {}
+        c1 = self.client([dict(e) for e in self.rig.eps])     # the old view
+        real_round = c1._rpc_all
+
+        def between_rounds(payload: Dict[str, Any], enough: Any = None, only: Any = None) -> Any:
+            if payload.get("op") == "ADVANCE" and not paused.is_set():
+                paused.set()                           # the repair round is next: c1 pauses here
+                release.wait(120)
+            return real_round(payload, enough, only)
+
+        c1._rpc_all = between_rounds                   # type: ignore[method-assign]
+
+        def copy1() -> None:
+            s1 = m.MultiHeightDurableSigner(KID, 1, {1: ROSTER}, m.Ed25519Keyring(VIDS), self.root / "w1.db", c1,
+                                            timeout_duration_s=0.3, clock=self.clock, bootstrap_registration=True)
+            try:
+                out["c1_started"] = not s1.quarantined
+                out["c1_pending"] = s1.pending_attempt()
+            finally:
+                s1.close()
+
+        t = _REAL_THREAD(target=copy1, daemon=True)
+        t.start()
+        deadline = time.monotonic() + 15
+        while not paused.is_set():
+            self.assertLess(time.monotonic(), deadline, "c1's start-up check never reached its repair")
+            time.sleep(0.02)
+        k_backed = False
+        try:
+            self.rig.reenroll_witness("wit1", wait_quiet=True)
+            self.obs = self.client()
+            self.stop("wit3")
+            self.liars["wit3"] = LiarWitness(self.rig, "wit3", R)
+            c2 = self.client()
+            real_x = c2._exchange
+
+            def cut_b(ep: Any, payload: Dict[str, Any]) -> Optional[bytes]:
+                if ep.witness_id == "wit2" and payload.get("op") == "ADVANCE":
+                    return None
+                return real_x(ep, payload)
+
+            c2._exchange = cut_b                       # type: ignore[method-assign]
+            clock2 = ManualClock()
+            clock2.t = self.clock.t
+            s2 = self.open("copy2.db", c2, clock2)
+            self.assertFalse(s2.quarantined, "c2 starts at R")
+            self.prevote_nil(s2, 2, clock2)            # K, backed by the new A, the liar and D
+            k_backed = True
+        finally:
+            release.set()
+            t.join(30)
+        self.assertFalse(t.is_alive())
+        self.assertTrue(k_backed)
+        self.assertFalse(out.get("c1_started") and out.get("c1_pending") is not None,
+                         f"c1 started on J {out.get('c1_pending')} while K is backed: a conflicting start")
+
+
 if __name__ == "__main__":
     unittest.main()

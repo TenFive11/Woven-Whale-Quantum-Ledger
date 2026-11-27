@@ -276,7 +276,9 @@ owner's decision.
 
 **Change 37** (owner's decision of 2026-11-27, made separately with its own tests; O5.1 stays on
 hold for runtime implementation). It adds (2): one absolute deadline per witness round, set
-before the first exchange, with only replies read before it counted. And it moves the quiet
+before the first exchange, with only replies read before it counted. The whole start-up check,
+which counts answers from several rounds, gets one window of 4.0 s; an O5.1 recovery inside the
+check (challenges, authorisation, RECOVER) would fall within it too. And it moves the quiet
 period onto an elapsed-time clock that restarts in full at every witness process start. Maths
 §5.10a has the details.
 

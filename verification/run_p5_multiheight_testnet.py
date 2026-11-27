@@ -484,7 +484,14 @@ Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance 
          start of its process, starts again in full at every process start (elapsed time across
          a restart or reboot is unknown), and is recorded in the anchor (quiet_done) once it has
          run its whole length.
-       - check_timing_bounds, at import and at every round, requires the round's length * (1 + CLOCK_RATE_ERROR)
+       - The start-up check (verify_continuity) is one decision with its own window,
+         WITNESS_DECISION_LIMIT_S (4.0 s): every round and exchange it makes (first query,
+         seeding, re-query, change-35 repair) ends by then, so a start never counts an answer
+         from before a witness's re-enrolment together with one from after its seeding. Found in
+         the contract review of the first change-37 commit (f381271): with only each round
+         bounded, a pause between the first query and the repair let a start count both
+         (StartupWindowTest). A check that runs out is undecided, not a mismatch.
+       - check_timing_bounds, at import and at every round and start-up check, requires the window's length * (1 + CLOCK_RATE_ERROR)
          to be strictly below ANCHOR_REENROLL_QUIET_S * (1 - CLOCK_RATE_ERROR).
      Limits: rate errors beyond CLOCK_RATE_ERROR are outside the bound; where the OS has no
      CLOCK_BOOTTIME the round clock is time.monotonic(), which may not count a suspend. The
@@ -2073,6 +2080,14 @@ def witness_round_limit_s() -> float:
 
 
 WITNESS_ROUND_LIMIT_S = witness_round_limit_s()
+# Change 37: the start-up check (verify_continuity) counts answers from several rounds (its
+# first query, a re-query after seeding, a change-35 repair), so the whole check is one decision
+# with its own window: every round and exchange it makes ends by this long after it began.
+# Without it, a pause between two of those rounds let one start count an answer given before a
+# witness's re-enrolment and a receipt given after its seeding (test_p5_round_deadline.py,
+# StartupWindowTest). Longer than one round, so a first round that waits out a slow witness still
+# leaves time for a repair, and checked against the quiet period like the round.
+WITNESS_DECISION_LIMIT_S = 4.0
 # The largest rate error assumed for the elapsed-time clocks below over one interval: NTP slews
 # CLOCK_MONOTONIC and CLOCK_BOOTTIME by at most 500 ppm, and never steps them; this is twice that.
 CLOCK_RATE_ERROR = 0.001
@@ -2107,6 +2122,7 @@ def check_timing_bounds(round_limit_s: float, quiet_s: float, rate_error: float)
 
 
 check_timing_bounds(WITNESS_ROUND_LIMIT_S, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)     # and again at every round
+check_timing_bounds(WITNESS_DECISION_LIMIT_S, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)  # and at every start-up check
 
 
 def read_reply_line(sock: Any, deadline_s: float, clock: Callable[[], float] = time.monotonic) -> bytes:
@@ -2263,6 +2279,9 @@ class PinnedMTLSWitnessClient:
         limit = witness_round_limit_s()
         check_timing_bounds(limit, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)    # a misconfigured round is refused
         deadline = round_clock() + limit
+        decision = getattr(tls, "decision", None)    # change 37: inside a start-up check, its window too
+        if decision is not None:
+            deadline = min(deadline, decision)
 
         def ask(i: int, ep: WitnessEndpoint) -> None:
             reply: Optional[Dict[str, Any]] = None
@@ -2425,6 +2444,25 @@ class PinnedMTLSWitnessClient:
             raise WitnessShortfall(f"bootstrap registration needs every witness: {ok} of {everyone}")
 
     def verify_continuity(
+        self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str,
+        pending: Optional[Tuple[int, int, int, int, str, str]] = None,
+    ) -> bool:
+        """The start-up check (_continuity_check, below) as one decision (change 37): every round
+        and every exchange it makes ends by WITNESS_DECISION_LIMIT_S on round_clock() after it
+        began, so every answer and receipt it counts was given within one window shorter than a
+        re-enrolled witness's quiet period, however long the signer pauses between its rounds.
+        Answers that come too late are silence, so a check that runs out is undecided
+        (WitnessShortfall), never a mismatch, and is made again from the start."""
+        check_timing_bounds(WITNESS_DECISION_LIMIT_S, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)
+        tls = self.__dict__.setdefault("_round_tls", threading.local())
+        saved = (getattr(tls, "decision", None), getattr(tls, "deadline", None))
+        tls.decision = tls.deadline = round_clock() + WITNESS_DECISION_LIMIT_S   # direct exchanges too (seeding)
+        try:
+            return self._continuity_check(kid, h, seq, mr, lr, lv, digest, pending)
+        finally:
+            tls.decision, tls.deadline = saved
+
+    def _continuity_check(
         self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str,
         pending: Optional[Tuple[int, int, int, int, str, str]] = None,
     ) -> bool:

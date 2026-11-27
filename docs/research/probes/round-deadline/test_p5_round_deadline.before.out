@@ -3,6 +3,12 @@ test_a_witness_restarted_in_its_quiet_period_starts_it_again (__main__.QuietCloc
 test_the_quiet_period_does_not_read_wall_time (__main__.QuietClockTest.test_the_quiet_period_does_not_read_wall_time) ... FAIL
 test_a_reply_delayed_past_the_deadline_from_an_exchange_launched_on_time_is_not_counted (__main__.RoundDeadlineTest.test_a_reply_delayed_past_the_deadline_from_an_exchange_launched_on_time_is_not_counted) ... FAIL
 test_a_round_paused_in_dispatch_past_its_deadline_backs_nothing (__main__.RoundDeadlineTest.test_a_round_paused_in_dispatch_past_its_deadline_backs_nothing) ... FAIL
+test_a_misconfigured_round_or_decision_is_refused (__main__.RoundGuardTest.test_a_misconfigured_round_or_decision_is_refused) ... FAIL
+test_a_reply_read_before_but_returned_after_the_deadline_is_no_reply (__main__.RoundGuardTest.test_a_reply_read_before_but_returned_after_the_deadline_is_no_reply)
+_exchange's check after the read: a pause between reading the reply and returning it. ... FAIL
+test_a_reply_returned_after_the_deadline_while_the_round_waits_is_discarded (__main__.RoundGuardTest.test_a_reply_returned_after_the_deadline_while_the_round_waits_is_discarded)
+The in-thread discard: the collecting thread is paused past the deadline (here inside ... FAIL
+test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment (__main__.StartupWindowTest.test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment) ... FAIL
 test_the_constants_and_clocks_of_change_37_exist (__main__.TimingBoundsTest.test_the_constants_and_clocks_of_change_37_exist) ... FAIL
 test_the_round_clock_counts_suspend_where_the_os_can (__main__.TimingBoundsTest.test_the_round_clock_counts_suspend_where_the_os_can) ... FAIL
 test_the_round_is_strictly_shorter_than_the_quiet_period_after_clock_error (__main__.TimingBoundsTest.test_the_round_is_strictly_shorter_than_the_quiet_period_after_clock_error) ... FAIL
@@ -65,6 +71,46 @@ Traceback (most recent call last):
 AssertionError: WitnessShortfall not raised : two receipts in time; the rest were dispatched after the deadline
 
 ======================================================================
+FAIL: test_a_misconfigured_round_or_decision_is_refused (__main__.RoundGuardTest.test_a_misconfigured_round_or_decision_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "$SCRATCH/old75/test_p5_round_deadline.py", line 570, in test_a_misconfigured_round_or_decision_is_refused
+    self.fail("no change 37 in this code")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: no change 37 in this code
+
+======================================================================
+FAIL: test_a_reply_read_before_but_returned_after_the_deadline_is_no_reply (__main__.RoundGuardTest.test_a_reply_read_before_but_returned_after_the_deadline_is_no_reply)
+_exchange's check after the read: a pause between reading the reply and returning it.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "$SCRATCH/old75/test_p5_round_deadline.py", line 548, in test_a_reply_read_before_but_returned_after_the_deadline_is_no_reply
+    self.fail("no change 37 in this code")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: no change 37 in this code
+
+======================================================================
+FAIL: test_a_reply_returned_after_the_deadline_while_the_round_waits_is_discarded (__main__.RoundGuardTest.test_a_reply_returned_after_the_deadline_while_the_round_waits_is_discarded)
+The in-thread discard: the collecting thread is paused past the deadline (here inside
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "$SCRATCH/old75/test_p5_round_deadline.py", line 542, in test_a_reply_returned_after_the_deadline_while_the_round_waits_is_discarded
+    self.assertIsNone(res[0], "a reply returned after the round's deadline counts for nothing")
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'witness_id': 'wit1'} is not None : a reply returned after the round's deadline counts for nothing
+
+======================================================================
+FAIL: test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment (__main__.StartupWindowTest.test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "$SCRATCH/old75/test_p5_round_deadline.py", line 669, in test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment
+    self.assertFalse(out.get("c1_started") and out.get("c1_pending") is not None,
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     f"c1 started on J {out.get('c1_pending')} while K is backed: a conflicting start")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: True is not false : c1 started on J (0, 3, 1, -1, 'Nil') while K is backed: a conflicting start
+
+======================================================================
 FAIL: test_the_constants_and_clocks_of_change_37_exist (__main__.TimingBoundsTest.test_the_constants_and_clocks_of_change_37_exist)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
@@ -94,6 +140,6 @@ Traceback (most recent call last):
 AssertionError: no change 37 in this code
 
 ----------------------------------------------------------------------
-Ran 8 tests in 21.824s
+Ran 12 tests in 33.869s
 
-FAILED (failures=8)
+FAILED (failures=12)
