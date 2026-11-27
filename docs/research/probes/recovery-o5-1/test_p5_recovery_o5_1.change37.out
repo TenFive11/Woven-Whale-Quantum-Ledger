@@ -185,7 +185,7 @@ AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_C
 FAIL: test_the_challenge_ttl_mutation_is_caught (__main__.MutationControlTest.test_the_challenge_ttl_mutation_is_caught)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "./verification/test_p5_recovery_o5_1.py", line 1263, in setUp
+  File "./verification/test_p5_recovery_o5_1.py", line 1269, in setUp
     self.fail(f"O5.1 interface missing: {MISSING} (no hook to mutate)")
     ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)'] (no hook to mutate)
@@ -194,7 +194,7 @@ AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_C
 FAIL: test_the_recipient_check_mutation_is_caught (__main__.MutationControlTest.test_the_recipient_check_mutation_is_caught)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "./verification/test_p5_recovery_o5_1.py", line 1263, in setUp
+  File "./verification/test_p5_recovery_o5_1.py", line 1269, in setUp
     self.fail(f"O5.1 interface missing: {MISSING} (no hook to mutate)")
     ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)'] (no hook to mutate)
@@ -203,7 +203,7 @@ AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_C
 FAIL: test_the_targets_pass_unmutated (__main__.MutationControlTest.test_the_targets_pass_unmutated)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "./verification/test_p5_recovery_o5_1.py", line 1263, in setUp
+  File "./verification/test_p5_recovery_o5_1.py", line 1269, in setUp
     self.fail(f"O5.1 interface missing: {MISSING} (no hook to mutate)")
     ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)'] (no hook to mutate)
@@ -212,7 +212,7 @@ AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_C
 FAIL: test_the_two_receipt_mutation_is_caught (__main__.MutationControlTest.test_the_two_receipt_mutation_is_caught)
 ----------------------------------------------------------------------
 Traceback (most recent call last):
-  File "./verification/test_p5_recovery_o5_1.py", line 1263, in setUp
+  File "./verification/test_p5_recovery_o5_1.py", line 1269, in setUp
     self.fail(f"O5.1 interface missing: {MISSING} (no hook to mutate)")
     ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)'] (no hook to mutate)
@@ -373,6 +373,6 @@ Traceback (most recent call last):
 AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
 
 ----------------------------------------------------------------------
-Ran 32 tests in 16.731s
+Ran 32 tests in 15.413s
 
 FAILED (failures=32)

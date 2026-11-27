@@ -1,21 +1,21 @@
 826 cases; issuing certificates ...
-rig up in 34.4s
-  ... 50/826 done, 0 with anomalies, 51s
-  ... 100/826 done, 0 with anomalies, 67s
-  ... 150/826 done, 0 with anomalies, 83s
-  ... 200/826 done, 0 with anomalies, 99s
-  ... 250/826 done, 0 with anomalies, 111s
-  ... 300/826 done, 0 with anomalies, 128s
-  ... 350/826 done, 0 with anomalies, 145s
-  ... 400/826 done, 0 with anomalies, 161s
-  ... 450/826 done, 0 with anomalies, 179s
-  ... 500/826 done, 0 with anomalies, 196s
-  ... 550/826 done, 0 with anomalies, 206s
-  ... 600/826 done, 0 with anomalies, 222s
-  ... 650/826 done, 0 with anomalies, 239s
-  ... 700/826 done, 0 with anomalies, 255s
-  ... 750/826 done, 0 with anomalies, 272s
-  ... 800/826 done, 0 with anomalies, 289s
+rig up in 33.0s
+  ... 50/826 done, 0 with anomalies, 49s
+  ... 100/826 done, 0 with anomalies, 65s
+  ... 150/826 done, 0 with anomalies, 81s
+  ... 200/826 done, 0 with anomalies, 97s
+  ... 250/826 done, 0 with anomalies, 108s
+  ... 300/826 done, 0 with anomalies, 125s
+  ... 350/826 done, 0 with anomalies, 142s
+  ... 400/826 done, 0 with anomalies, 158s
+  ... 450/826 done, 0 with anomalies, 175s
+  ... 500/826 done, 0 with anomalies, 191s
+  ... 550/826 done, 0 with anomalies, 201s
+  ... 600/826 done, 0 with anomalies, 216s
+  ... 650/826 done, 0 with anomalies, 232s
+  ... 700/826 done, 0 with anomalies, 249s
+  ... 750/826 done, 0 with anomalies, 265s
+  ... 800/826 done, 0 with anomalies, 281s
 EXACT-TARGET WAIT first_nil_prevote/wit0/dead3 (s0019): life2 {'[0,0,-1,-1,"Nil","c29ab4a35acc01f70f6c2a17ca7de50278e0d567846d7850d0420c90b0d5386f"]': 2, '[0,1,0,-1,"Nil","ebbf1e7c5e421fe9eed09c4f8756ae812f80592e7273566b1cdccba0fd966a7d"]': 1}
 EXACT-TARGET WAIT first_nil_prevote/wit3/dead0 (s0021): life2 {'[0,0,-1,-1,"Nil","71812947f74ab13b043bc2e369a1444f5889c4b2a7783256f52ad734ec10ed59"]': 2, '[0,1,0,-1,"Nil","abf71dc6c6132b9ebaee2b97f5ebb5214e54c0ce02713d21c1ee2677df8d9172"]': 1}
 EXACT-TARGET WAIT first_nil_prevote/wit01/dead0 (s0024): life2 {'[0,0,-1,-1,"Nil","f2599cf6984395124a375bb37cad7aeb70322f4dee0c60b8aede4f3fc51d543f"]': 2, '[0,1,0,-1,"Nil","b3ce2803a8565268b2c04403b43d6c9016596fc6a54bafe0ee2ed2393a0d96e2"]': 1}
@@ -59,10 +59,10 @@ EXACT-TARGET WAIT third_height_no_votes/wit0/dead3 (s0786): life2 {'[2,0,-1,-1,"
 EXACT-TARGET WAIT third_height_no_votes/wit3/dead0 (s0788): life2 {'[2,0,-1,-1,"Nil","91edcdad14b74dc2c35c2caab8008d03743bccaceac26ba538a66eb0432532d4"]': 2, '[3,0,-1,-1,"Nil","9ac9968637eb6d9e7e2a456455693e2ad779090837b7ec9176cba404d4357466"]': 1}
 EXACT-TARGET WAIT third_height_no_votes/wit01/dead0 (s0791): life2 {'[2,0,-1,-1,"Nil","0d0181ee5a036b0df4d36f5e742e34af8a1c65e76f82ce14e0aee11ed20f7f88"]': 2, '[3,0,-1,-1,"Nil","05d679f7673c1055353c0509a085b7d11f12130c91aad57702c89f543cb3b4b7"]': 1}
 
-SHAPE (life 2)  616  started
-SHAPE (life 2)  140  started after a start-up repair
+SHAPE (life 2)  615  started
+SHAPE (life 2)  141  started after a start-up repair
 SHAPE (life 2)   42  R,R,J,silent: waited (exact target)
 SHAPE (life 2)   14  J,J,silent,silent: waited (exact target)
 SHAPE (life 2)   14  R,R,silent,silent: waited (exact target)
 
-SUMMARY: 826 cases, 0 with anomalies, 0 waited for a fourth witness, 42 exact-target waits (change 35), 0 resumed by recovery (O5.1), unanchored, recovery off, 295s
+SUMMARY: 826 cases, 0 with anomalies, 0 waited for a fourth witness, 42 exact-target waits (change 35), 0 resumed by recovery (O5.1), unanchored, recovery off, 287s

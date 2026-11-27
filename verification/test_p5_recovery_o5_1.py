@@ -1072,7 +1072,19 @@ class CrossGenerationTest(RecoveryRig):
             box["a_receipt"] = res[iA]
             suspended.set()
             release.wait(180)
-            res[iB] = c.rpc_one(c.endpoints[iB], payload)     # the request reaches B late
+            # Change 37: the client itself sends nothing after its round's (and start-up check's)
+            # deadline. The request here was already on the wire and the network delivers it late,
+            # so it bypasses the client's deadline, to test the recipient's own checks.
+            tls = c.__dict__.get("_round_tls")
+            saved = (getattr(tls, "deadline", None), getattr(tls, "decision", None)) if tls is not None else None
+            if tls is not None:
+                box["client_refused_late"] = c._exchange(c.endpoints[iB], payload) is None
+                tls.deadline = tls.decision = None
+            try:
+                res[iB] = c.rpc_one(c.endpoints[iB], payload)     # the request reaches B late
+            finally:
+                if tls is not None and saved is not None:
+                    tls.deadline, tls.decision = saved
             return res
 
         self.rhooks[("copy1", "RECOVER")] = round_hook
@@ -1136,6 +1148,8 @@ class CrossGenerationTest(RecoveryRig):
 
     def check(self, box: Dict[str, Any]) -> None:
         self.assertNotIn("copy1_error", box)
+        if "client_refused_late" in box:                   # change 37: the client sends nothing after its window
+            self.assertTrue(box["client_refused_late"], "the client itself sent the request after its deadline")
         self.assertIsNotNone(box["b_late"], "the delayed request never reached B")
         self.assertIn(error_of(box["b_late"]["raw"]), ("recover_unknown_challenge", "recover_stale_generation"),
                       f"B took the delayed request: {box['b_late']['resp']}")

@@ -4,7 +4,7 @@
   AssertionError: None != 'recover_state_moved' : A answered {'ok': True, 'v': 3, 'witness_id': 'wit1', 'generation': 0, 'anchor_counter': 4, 'key_id': 'w1', 'height': 0, 'max_seq': 3, 'max_round': 1, 'lock_round': -1, 'lock_val': 'Nil', 'op_digest': 'dc2022a7c8fb6b7613bc89e9304ab1c58fa7d2fab64e8d43ac
   FAIL: test_a_newer_state_is_kept (__main__.RecipientRecheckTest.test_a_newer_state_is_kept)
   AssertionError: None != 'recover_state_moved' : A answered {'ok': True, 'v': 3, 'witness_id': 'wit1', 'generation': 0, 'anchor_counter': 4, 'key_id': 'w1', 'height': 0, 'max_seq': 3, 'max_round': 1, 'lock_round': -1, 'lock_val': 'Nil', 'op_digest': 'dc2022a7c8fb6b7613bc89e9304ab1c58fa7d2fab64e8d43ac
-  Ran 2 tests in 2.454s
+  Ran 2 tests in 2.294s
   FAILED (failures=2)
 == two_receipts: RECOVERY_RECEIPTS_NEEDED = 2  # MUTATION
   FAIL: test_a_duplicate_third_waits (__main__.ThreeReceiptsTest.test_a_duplicate_third_waits)
@@ -13,7 +13,7 @@
   AssertionError: 'started' != 'waits'
   FAIL: test_a_third_of_the_wrong_generation_waits (__main__.ThreeReceiptsTest.test_a_third_of_the_wrong_generation_waits)
   AssertionError: 'started' != 'waits'
-  Ran 3 tests in 3.915s
+  Ran 3 tests in 3.423s
   FAILED (failures=3)
 == challenge_ttl: RECOVERY_CHALLENGE_TTL_S = 3600.0  # MUTATION
 
@@ -21,11 +21,11 @@ def check_timing_bounds(round_limit_s, quiet_s, rate_error):  # MUTATION: bound 
     return None
   FAIL: test_liar_at_c_delayed_request_reaches_b_before_the_roster_act (__main__.CrossGenerationTest.test_liar_at_c_delayed_request_reaches_b_before_the_roster_act)
   AssertionError: None != 'recover_unknown_challenge' : with B's view not yet updated only the challenge's expiry refuses the delayed request
-  Ran 1 test in 7.220s
+  Ran 1 test in 7.186s
   FAILED (failures=1)
 == challenge_ttl: what the first copy did
   B's reply to the delayed request: a receipt
   copy1: started | its settle: DuplicateSignerDetected('another live copy of w1 holds seq 3 at height 0 on witnesses wit1, wit4; this copy halts and signs nothing more (remove one copy)')
   copy1 signatures: 0 | copy2's K: signed | copy2 signatures (hs, honest holders): [((0, 3), ['wit1', 'wit4'])]
-  copy1's ADVANCE replies at settle: [('wit1', 'conflicting_equal_sequence_advance'), ('wit3', 'receipt'), ('wit2', 'receipt'), ('wit4', 'conflicting_equal_sequence_advance')]
+  copy1's ADVANCE replies at settle: [('wit1', 'conflicting_equal_sequence_advance'), ('wit4', 'conflicting_equal_sequence_advance'), ('wit2', 'receipt'), ('wit3', 'receipt')]
   NoConflict over the emitted signatures holds
