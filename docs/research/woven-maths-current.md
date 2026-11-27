@@ -517,7 +517,8 @@ implementation).**
     `rt_gen_only_atomic`, `rt_noliar_ttl_long`, `rt_adv_spread2` and `rt_adv_spread3`. The
     combined run `rt_all_ttl3_spread2` is time-limited.
   - **Skew** is covered by the zero-skew runs with `TTL + 2·SKEW` and `QUIET − 2·SKEW`, which
-    contain every behaviour with skew.
+    contain every behaviour with skew. A direct skew run (`rt_ttl0_q4_s1`) is time-limited and
+    inconclusive, so the tightness of those terms is not shown.
   - **The invariant argument** in that README extends the result beyond the horizon, for one
     re-enrolment and one liar.
   - **Clock assumption.** The quiet period reads wall time today, so it needs a clock that does not

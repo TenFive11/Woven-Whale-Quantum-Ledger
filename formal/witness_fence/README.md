@@ -313,6 +313,7 @@ exhausted within that horizon.
 | `rt_adv_spread4` | Change 36's own ordinary path (recovery off, every start), rounds unbounded | **NoConflictingStarts violated**, depth 21 (41,261,109). c1's round for `J` gets A's receipt at time 0 and D's at time 4, after A is re-enrolled and seeded; c2's `K` is backed by the new A, B and the liar C. |
 | `rt_adv_spread3`, `rt_adv_spread2` | The same, with a round's counted applies within 3 or 2 | **Safe. Complete:** 33,669,064 (depth 27) and 23,246,042 (depth 27) |
 | `rt_all_ttl3_spread2` | Both of c1's paths together at the bound | **Time-limited** at 40 min, no violation: 79,236,247 distinct states, depth 15, 48,811,894 queued. Its two halves are complete above (`rt_ttl3_q4_s0`, `rt_adv_spread2`). |
+| `rt_ttl0_q4_s1` | Clock skew directly: every witness clock within 1 of real time, expiry 0, QUIET 4, horizon 3. By the bound, even expiry 0 should fail | **Time-limited** at 40 min, no violation: 71,306,238 distinct states, depth 13, 38,892,257 queued. Inconclusive: the expected counterexample lies deeper. So safety under skew rests on the containment argument above, and the tightness of the `2*SKEW` terms is not shown. |
 | `rtr_recovers`, `rtr_recovers_after_reenrol`, `rtr_pause_after_apply`, `rtr_backs_k` | Reachability, each meant to be violated: recovery completes; it completes after a re-enrolment and seeding; it starts at least 2 ticks after its last apply; `K` can be backed | **Each violated**: depths 6, 14, 9, 9 |
 
 **The bound, and what it rests on.** No conflicting starts holds when both of the following hold;
@@ -375,4 +376,5 @@ violated, with QUIET 4.
 - a liar at A, B or D (the model fixes it at C, the case the tests and the oracle found);
 - c2 recovering by O5.1 (it has no journal here);
 - a horizon beyond `TMAX` (the argument above extends it);
+- a direct check that the skew terms are tight (`rt_ttl0_q4_s1` is time-limited);
 - the combined run `rt_all_ttl3_spread2` (time-limited).
