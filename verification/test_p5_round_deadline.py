@@ -715,18 +715,27 @@ class SuspendAwareClockTest(Rig):
             self.assertTrue(m.ROUND_CLOCK_SUSPEND_AWARE, "this host has a working CLOCK_BOOTTIME")
 
     def test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock(self) -> None:
-        self.assertTrue(hasattr(m, "ROUND_CLOCK_SUSPEND_AWARE"), "no ROUND_CLOCK_SUSPEND_AWARE in this code")
-        keep = m.ROUND_CLOCK_SUSPEND_AWARE
+        # No hasattr precondition: on code without the flag, setting it changes nothing, and each
+        # subtest then records the set it accepted.
+        missing = object()
+        keep = getattr(m, "ROUND_CLOCK_SUSPEND_AWARE", missing)
         m.ROUND_CLOCK_SUSPEND_AWARE = False
         try:
             for name, flags in (("all anchored", (True, True, True, True)), ("one anchored", (False, False, True, False))):
-                with self.subTest(name), self.assertRaises(m.SignerRejection) as cm:
-                    self.client(self.eps_with(flags))
-                self.assertIn("CLOCK_BOOTTIME", str(cm.exception))
+                with self.subTest(name):
+                    try:
+                        self.client(self.eps_with(flags))
+                    except m.SignerRejection as e:
+                        self.assertIn("CLOCK_BOOTTIME", str(e))
+                    else:
+                        self.fail(f"{name}: accepted with a fallback round clock")
             c = self.client(self.eps_with((False, False, False, False)))      # unanchored: the fallback is kept
             self.assertEqual(len(c.endpoints), 4)
         finally:
-            m.ROUND_CLOCK_SUSPEND_AWARE = keep
+            if keep is missing:
+                del m.ROUND_CLOCK_SUSPEND_AWARE
+            else:
+                m.ROUND_CLOCK_SUSPEND_AWARE = keep
         for flags in ((True, True, True, True), (False, False, True, False), (False, False, False, False)):
             self.assertEqual(len(self.client(self.eps_with(flags)).endpoints), 4)   # a working clock: all accepted
 

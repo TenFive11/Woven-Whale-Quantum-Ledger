@@ -1,5 +1,5 @@
 runner sha256 7fa457b61f74c506
-test_p5_round_deadline exit 0 51s Ran 16 tests in 51.626s OK 
+test_p5_round_deadline exit 0 54s Ran 16 tests in 54.358s OK (rerun 2026-11-28 after the mixed-set subtest fix)
 test_p5_liveness exit 0 11s Ran 138 tests in 10.190s OK 
 test_p0_f1_f2_controls exit 0 9s Ran 14 tests in 9.730s OK 
 test_p5_adaptive_timeout exit 0 1s Ran 14 tests in 0.185s OK 
