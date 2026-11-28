@@ -81,6 +81,9 @@ def _check_signatures(py, rs, res):
         if p["outcome"] != "receipt" or r is None or r["outcome"] != "receipt":
             continue
         env = p["env"]
+        if "sig_hex" not in r:
+            res.errors.append("signature error at %s step %d: the Rust receipt has no sig_hex" % (p["id"], p["step"]))
+            continue
         sigs = [p["sig_hex"], env["pure_sig"], r["sig_hex"]] + ([env["libcrypto_sig"]] if env["libcrypto_sig"] is not None else [])
         if len(set(sigs)) != 1:
             res.errors.append("signature mismatch at %s step %d: %r" % (p["id"], p["step"], sigs))
@@ -160,11 +163,17 @@ def run_steps(parents, seed, steps, ref, binary, batch_vectors=BATCH_VECTORS,
 
 
 def _minimise_all(res, ref, binary, calls, seconds):
-    seen = set()
+    seen, printed = set(), set()
     todo = res.report.disagreements + res.report.bad_exclusions
     if todo:
         _log("minimising up to %d of %d failures (budget %d calls / %.0fs each)" % (
             MAX_MINIMISED, len(todo), calls, seconds))
+    for d in todo[:MAX_MINIMISED * 4]:   # raw lines first: a timeout while minimising must not lose them
+        v = res.by_id.get(d["id"])
+        if v is not None and d["id"] not in printed:
+            printed.add(d["id"])
+            if len(printed) <= MAX_MINIMISED:
+                _log(cmp.format_failure(d, v))
     for d in todo:
         if len(seen) >= MAX_MINIMISED:
             break

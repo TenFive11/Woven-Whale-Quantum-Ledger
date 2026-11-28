@@ -661,6 +661,80 @@ class MutatedFailurePathTest(unittest.TestCase):
         self.assertIn("not-in-batch", msg)
         self.assertIn("id not among this batch's vectors", msg)
 
+    def test_minimise_returns_within_its_budget_on_a_large_vector(self):
+        v = vector("big", [b"a" * 70000])
+        t0 = time.time()
+        out = gm.minimise(v, lambda c: True, max_calls=10 ** 9, max_seconds=1.0)
+        self.assertLess(time.time() - t0, 3.0)
+        self.assertLess(len(vec.request_bytes(out["steps"][0])), 70000)
+        t0 = time.time()
+        gm.minimise(v, lambda c: True, max_calls=0, max_seconds=0)
+        self.assertLess(time.time() - t0, 2.0)
+
+    def test_the_raw_vector_line_is_printed_before_minimising_starts(self):
+        real = self.real
+        seen = {}
+
+        def fake(binary, path):
+            out = real(binary, path)
+            for o in out:
+                if o["outcome"] == "refusal":
+                    o["error"] = "zzz"
+            return out
+
+        def spy(vector, still_fails, **kw):
+            seen.setdefault("stderr", buf.getvalue())
+            seen.setdefault("ids", vector["id"])
+            return vector
+        buf = io.StringIO()
+        old_rust, old_min = cmp.run_rust, gm.minimise
+        cmp.run_rust, gm.minimise = fake, spy
+        try:
+            with contextlib.redirect_stderr(buf):
+                res = rx.run_steps(self.parents, self.SEED, 150, self.ref, cmp.rust_binary(), batch_vectors=self.BATCH)
+        finally:
+            cmp.run_rust, gm.minimise = old_rust, old_min
+        d, _ = res.minimised[0]
+        self.assertIn("DISAGREEMENT " + d["id"], seen["stderr"])
+        self.assertIn(vec.dump_vector(res.by_id[d["id"]]).rstrip(), seen["stderr"])
+
+    def test_a_rust_receipt_without_sig_hex_is_a_signature_error(self):
+        real = self.real
+        hit = {}
+
+        def fake(binary, path):
+            out = real(binary, path)
+            for o in out:
+                if o["outcome"] == "receipt" and not hit:
+                    hit["id"] = o["id"]
+                    del o["sig_hex"]
+            return out
+        res = self.run_with(fake, minimise_calls=5, minimise_seconds=1)
+        self.assertTrue(any("signature error at %s" % hit["id"] in e and "no sig_hex" in e for e in res.errors), res.errors)
+
+    def test_malformed_rust_output_with_exit_zero_is_reported_like_a_crash(self):
+        with tempfile.TemporaryDirectory() as d:
+            w = Path(d) / "wrap.sh"
+            w.write_text('#!/bin/sh\nif grep -q \'"%s"\' "$1"; then echo "this is not json"; exit 0; fi\nexec %s "$@"\n'
+                         % (self.target["id"], cmp.rust_binary()))
+            w.chmod(0o755)
+            with contextlib.redirect_stderr(io.StringIO()):
+                res = rx.run_steps(self.parents, self.SEED, 150, self.ref, w, batch_vectors=self.BATCH)
+        msg = rx.failure_message(res, self.SEED)
+        self.assertTrue(msg.startswith("seed=%d" % self.SEED), msg)
+        self.assertIn("not JSON", msg)
+        self.assertIn("mutator_seed=%d" % self.SEED, msg)
+        self.assertIn(vec.dump_vector(self.target).rstrip(), msg)
+
+    def test_run_rust_names_the_bad_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            w = Path(d) / "wrap.sh"
+            w.write_text('#!/bin/sh\necho \'{"a":1}\'\necho oops\n')
+            w.chmod(0o755)
+            with self.assertRaises(RuntimeError) as cm:
+                cmp.run_rust(w, Path(d) / "x.jsonl")
+        self.assertIn("line 2", str(cm.exception))
+
     def test_minimise_obeys_its_budget_and_returns_best_so_far(self):
         v = vector("m", [b"x" * 400 + b"NEEDLE"])
         calls = []

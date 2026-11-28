@@ -47,7 +47,15 @@ def run_rust(binary: Path, vectors_path: Path) -> list:
     r = subprocess.run([str(binary), str(vectors_path)], capture_output=True, check=False)
     if r.returncode != 0:
         raise RuntimeError(f"{binary} exited {r.returncode}: {r.stderr.decode('utf-8', 'replace')}")
-    return [json.loads(line) for line in r.stdout.decode("utf-8").splitlines() if line.strip()]
+    out = []
+    for n, line in enumerate(r.stdout.decode("utf-8", "replace").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            out.append(json.loads(line))
+        except ValueError as e:
+            raise RuntimeError(f"{binary} exited 0 but output line {n} is not JSON ({e}): {line[:200]!r}") from None
+    return out
 
 
 def _index(obs, side):
