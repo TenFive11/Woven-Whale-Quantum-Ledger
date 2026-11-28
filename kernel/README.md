@@ -69,9 +69,14 @@ mutated steps (22,120 in the recorded run). Run it from a temp directory, with t
 
 ```sh
 cd "$(mktemp -d)"
-KERNEL_DIFF_BIN=/path/to/repo/kernel/target/release/woven-diff \
+WOVEN_ED25519_BACKEND=openssl KERNEL_DIFF_BIN=/path/to/repo/kernel/target/release/woven-diff \
   python3 -I -W error::ResourceWarning /path/to/repo/verification/test_kernel_parity.py
 ```
+
+`WOVEN_ED25519_BACKEND=openssl` (as in CI) makes the runner fail to load rather than fall back to
+pure Python, so every receipt's libcrypto signature is checked too. Each observation records the
+signing library (`env.libcrypto`, `env.libcrypto_path`) apart from the `ssl` module's OpenSSL
+(`env.ssl_openssl`).
 
 Without `KERNEL_DIFF_BIN` the suite uses `kernel/target/release/woven-diff` and fails (never
 skips) when it is missing. On any parity failure it prints the mutation seed and the raw vector
@@ -95,8 +100,9 @@ caught only if the comparison disagrees at its intended (vector, field). Record:
 python3 -I verification/kernel_parity/run_extended.py --steps 200000 [--seed S]
 ```
 
-It prints the Python and OpenSSL versions, then the seed (random when not given). It takes 6 to
-11 minutes (about 10.5 minutes for the recorded run on this container). Record:
+It prints the Python version and the library the reference signs with (`libcrypto=`,
+`libcrypto_path=`, and `ssl_openssl=` for the `ssl` module), then the seed (random when not given). It takes 6 to
+11 minutes (about 11 minutes for the recorded run on this container). Record:
 `docs/research/probes/kernel-m1/extended.out`.
 
 ## CI
