@@ -407,9 +407,12 @@ def minimise(vector: dict, still_fails, max_calls: int = 10 ** 9, max_seconds: f
     calls = 0
     judge = still_fails
 
+    def spent():
+        return calls >= max_calls or time.monotonic() > deadline
+
     def still_fails(c):   # noqa: F811  (budgeted wrapper)
         nonlocal calls
-        if calls >= max_calls or time.monotonic() > deadline:
+        if spent():
             return False
         calls += 1
         return judge(c)
@@ -425,6 +428,8 @@ def minimise(vector: dict, still_fails, max_calls: int = 10 ** 9, max_seconds: f
         while chunk >= 1:
             pos, changed = 0, False
             while pos < len(data):
+                if spent():
+                    return cur
                 trial = data[:pos] + data[pos + chunk:]
                 if trial != data and still_fails(with_step(cur, i, trial)):
                     data, changed = trial, True
@@ -437,6 +442,8 @@ def minimise(vector: dict, still_fails, max_calls: int = 10 ** 9, max_seconds: f
                 chunk //= 2
     i = 0
     while len(cur["steps"]) > 1 and i < len(cur["steps"]):
+        if spent():
+            return cur
         c = copy.deepcopy(cur)
         del c["steps"][i]
         if still_fails(c):
