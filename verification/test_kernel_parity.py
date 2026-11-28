@@ -534,6 +534,14 @@ class MutationGeneratorTest(unittest.TestCase):
         self.assertEqual(vec.request_bytes(out["steps"][0]), b"NEEDLE")
         self.assertEqual(len(v["steps"]), 3)   # the input is not modified
 
+    def test_a_parent_longer_than_max_steps_is_mutated_as_a_prefix(self):
+        long = vector("long", [adv(seq=i) for i in range(1, 20)])   # like a captured campaign vector
+        vs = gm.generate([long], 3, 300)
+        self.assertTrue(all(1 <= len(v["steps"]) <= gm.MAX_STEPS for v in vs))
+        self.assertGreaterEqual(sum(1 for v in vs if v["provenance"]["ops"]), 270)   # not passed through whole
+        firsts = [vec.request_bytes(v["steps"][0]) for v in vs if not v["provenance"]["ops"]]
+        self.assertTrue(all(f == adv(seq=1) for f in firsts))   # a prefix: it starts where the parent does
+
     def test_minimise_keeps_a_case_that_cannot_shrink(self):
         v = vector("m", [adv()])
         self.assertEqual(gm.minimise(v, lambda c: c["steps"] == v["steps"]), v)
@@ -545,7 +553,8 @@ class ParityMutatedTest(unittest.TestCase):
         steps = int(os.environ.get("KERNEL_PARITY_STEPS", "20000"))
         parents = rx.parent_vectors()
         self.assertLessEqual({v["id"] for v in vec.load_vectors(HW_PATH)}, {v["id"] for v in parents})
-        self.assertGreaterEqual(len(parents), 73)
+        self.assertLessEqual({v["id"] for v in captured()["vs"]}, {v["id"] for v in parents})   # Task 8
+        self.assertGreaterEqual(len(parents), 73 + len(captured()["vs"]))
         t0 = time.time()
         ref = reference()
         res = rx.run_steps(parents, seed, steps, ref, cmp.rust_binary())
@@ -567,6 +576,314 @@ class ParityMutatedTest(unittest.TestCase):
             self.assertGreaterEqual(res.outcomes.get(kind, 0) * 20, r.compared,
                                     "%s is under 5%% of compared steps: %s" % (kind, res.outcomes))
         self.assertEqual(set(gm.OPERATORS) - set(res.op_counts), set())
+
+
+CAP_PATH = REPO / "verification" / "kernel_parity" / "vectors" / "captured.jsonl.gz"
+VEC_README = REPO / "verification" / "kernel_parity" / "vectors" / "README.md"
+CAMPAIGNS = ("C1", "C2", "C3", "C4")
+MAX_SHOWN = 5
+_CAPTURED: dict = {}
+
+
+def captured():
+    """Captured vectors (spec 5.5 item 2) with both sides' observations, computed once per process."""
+    if not _CAPTURED:
+        import gzip
+        raw = CAP_PATH.read_bytes()
+        vs = vec.load_vectors(CAP_PATH)
+        ref = reference()
+        py = [o for v in vs for o in ref.run_vector(v)]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "captured.jsonl"   # the Rust runner reads plain JSON lines
+            p.write_bytes(gzip.decompress(raw))
+            rs = cmp.run_rust(cmp.rust_binary(), p)
+        by_id = {v["id"]: v for v in vs}
+        _CAPTURED.update(raw=raw, vs=vs, by_id=by_id, py=py, rs=rs, ref=ref, report=cmp.compare(py, rs, by_id))
+    return _CAPTURED
+
+
+def _capture_module():
+    import capture
+    return capture
+
+
+class CapturedFileTest(unittest.TestCase):
+    def test_every_vector_is_a_captured_exchange_under_the_rigs_test_seed(self):
+        m = captured()["ref"].module
+        seeds = m.Ed25519Keyring(("wit1", "wit2", "wit3", "wit4"), domain_seed="woven-p5-wit-ed25519")._seeds
+        seen = set()
+        for v in captured()["vs"]:
+            prov = v["provenance"]
+            self.assertEqual(v["source"], "captured", v["id"])
+            self.assertEqual(set(prov), {"campaign", "rig_index", "ordered"}, v["id"])
+            self.assertIn(prov["campaign"], CAMPAIGNS, v["id"])
+            self.assertEqual(prov["rig_index"], CAMPAIGNS.index(prov["campaign"]), v["id"])
+            self.assertIsInstance(prov["ordered"], bool, v["id"])
+            self.assertIsNone(v["initial"], v["id"])   # fresh witness databases
+            self.assertTrue(vec.key_id_conforms(v["bound_key_id"]), v["id"])   # D1 (the loader also checks)
+            self.assertEqual(v["seed_hex"], seeds[v["witness_id"]].hex(), v["id"])   # the rig's test seed
+            self.assertEqual(v["id"], "cap-%s-%s-%s" % (prov["campaign"], v["witness_id"], v["bound_key_id"]))
+            key = (prov["campaign"], v["witness_id"], v["bound_key_id"])
+            self.assertNotIn(key, seen)   # one vector per (rig, witness, validator)
+            seen.add(key)
+            self.assertGreater(len(v["steps"]), 0, v["id"])
+            for i, st in enumerate(v["steps"]):
+                self.assertEqual(set(st), {"request_b64", "expected_response_b64"}, (v["id"], i))
+                base64.b64decode(st["expected_response_b64"], validate=True)
+
+    def test_the_gzip_header_has_no_timestamp_and_the_readme_matches_the_file(self):
+        cap = _capture_module()
+        raw = captured()["raw"]
+        self.assertEqual(raw[:3], b"\x1f\x8b\x08")
+        self.assertEqual(raw[3] & 0x08, 0)   # no file name
+        self.assertEqual(raw[4:8], b"\x00\x00\x00\x00")   # mtime=0
+        stats = cap.stats(captured()["vs"], captured()["py"])
+        self.assertEqual(VEC_README.read_text(encoding="utf-8"), cap.render_readme(raw, stats))
+        self.assertIn(hashlib.sha256(raw).hexdigest(), VEC_README.read_text(encoding="utf-8"))
+        if len(raw) > 5 * 1024 * 1024:
+            print("captured.jsonl.gz is %d bytes (over 5 MB)" % len(raw), file=sys.stderr)
+
+
+class CapturedReplayTest(unittest.TestCase):
+    def test_the_adapter_reproduces_the_real_daemons_replies(self):
+        """For every ordered vector, each step's adapter reply equals the real daemon's reply, byte for
+        byte. In scope: response_line_b64 (silence is ""). Out of scope (PING, QUERY with the bound key):
+        reference_reply_b64, the bytes the pinned handler sent. A PING reply carries ssock.version():
+        the adapter's stand-in says "TLSv1.3", and the real reply must say exactly that (both legs of
+        the recording proxy are TLS 1.3 minimum, and TLS 1.3 is the highest version)."""
+        c = captured()
+        obs_ = {(o["id"], o["step"]): o for o in c["py"]}
+        checked = {"in_scope": 0, "ping": 0, "query": 0}
+        bad = []
+        ordered = [v for v in c["vs"] if v["provenance"]["ordered"]]
+        for v in ordered:
+            for i, st in enumerate(v["steps"]):
+                o = obs_[(v["id"], i)]
+                want = st["expected_response_b64"]
+                if o["outcome"] == "out_of_scope":
+                    self.assertIn(o["branch"], ("ping", "query"), (v["id"], i))
+                    if o["branch"] == "ping":
+                        tls = json.loads(base64.b64decode(want))["tls"] if want else None
+                        if tls != "TLSv1.3":
+                            bad.append((v, i, "ping tls %r" % (tls,), o["reference_reply_b64"], want))
+                            continue
+                    got = o["reference_reply_b64"] or ""
+                    checked[o["branch"]] += 1
+                else:
+                    got = o["response_line_b64"] or ""
+                    checked["in_scope"] += 1
+                if got != want:
+                    bad.append((v, i, o["outcome"], got, want))
+        msgs = ["REPLY MISMATCH %s step %d (%s)\n  adapter: %r\n  daemon:  %r\n  vector: %s" % (
+            v["id"], i, what, base64.b64decode(got or ""), base64.b64decode(want or ""), vec.dump_vector(v).rstrip())
+            for v, i, what, got, want in bad[:MAX_SHOWN]]
+        self.assertEqual(len(bad), 0, "%d mismatches\n%s" % (len(bad), "\n".join(msgs)))
+        self.assertGreater(checked["in_scope"], 0)
+        self.assertEqual(c["ref"].stub_calls, [])
+        print("captured replay python-%s: ordered vectors=%d of %d, steps checked in scope=%d ping=%d query=%d" % (
+            sys.version.split()[0], len(ordered), len(c["vs"]), checked["in_scope"], checked["ping"],
+            checked["query"]), file=sys.stderr)
+
+
+class ParityCapturedTest(unittest.TestCase):
+    def test_python_and_rust_agree_on_captured_requests(self):
+        c = captured()
+        r = c["report"]
+        failures = r.disagreements + r.bad_exclusions
+        msgs = [cmp.format_failure(d, c["by_id"][d["id"]]) for d in failures[:MAX_SHOWN]]
+        self.assertEqual((len(r.disagreements), len(r.bad_exclusions)), (0, 0),
+                         "%d disagreements, %d bad exclusions\n%s" % (len(r.disagreements), len(r.bad_exclusions),
+                                                                       "\n".join(msgs)))
+        self.assertGreater(r.compared, 0)
+        self.assertEqual({v["provenance"]["campaign"] for v in c["vs"]}, set(CAMPAIGNS))
+        steps = sum(len(v["steps"]) for v in c["vs"])
+        self.assertEqual(r.compared + r.out_of_scope + len(r.excluded), steps)
+        self.assertEqual(c["ref"].stub_calls, [])
+        print("captured parity python-%s: vectors=%d steps=%d compared=%d out_of_scope=%d excluded=%d "
+              "bad_exclusions=%d disagreements=%d unordered_vectors=%d" % (
+                  sys.version.split()[0], len(c["vs"]), steps, r.compared, r.out_of_scope, len(r.excluded),
+                  len(r.bad_exclusions), len(r.disagreements),
+                  sum(1 for v in c["vs"] if not v["provenance"]["ordered"])), file=sys.stderr)
+
+
+class CaptureOrderingTest(unittest.TestCase):
+    def test_steps_follow_start_time_and_an_overlap_marks_the_pair_unordered(self):
+        cap = _capture_module()
+        X = cap.Exchange
+        recs = [X(0, "wit1", "w1", 2.0, 3.0, b"b\n", b""), X(0, "wit1", "w1", 0.0, 1.0, b"a\n", b"r\n"),
+                X(1, "wit2", "e1", 0.0, 2.0, b"c\n", b""), X(1, "wit2", "e1", 1.0, 3.0, b"d\n", b""),
+                X(1, "wit2", "e2", 0.0, 1.0, b"e\n", b"")]
+        seeds = {(0, "wit1"): "11" * 32, (1, "wit2"): "22" * 32}
+        vs = {v["id"]: v for v in cap.build_vectors(recs, seeds)}
+        self.assertEqual(sorted(vs), ["cap-C1-wit1-w1", "cap-C2-wit2-e1", "cap-C2-wit2-e2"])
+        a = vs["cap-C1-wit1-w1"]
+        self.assertEqual([vec.request_bytes(s) for s in a["steps"]], [b"a\n", b"b\n"])
+        self.assertEqual([s["expected_response_b64"] for s in a["steps"]], [b64(b"r\n"), ""])
+        self.assertEqual(a["provenance"], {"campaign": "C1", "rig_index": 0, "ordered": True})
+        self.assertEqual((a["seed_hex"], a["initial"], a["source"]), ("11" * 32, None, "captured"))
+        self.assertFalse(vs["cap-C2-wit2-e1"]["provenance"]["ordered"])
+        self.assertTrue(vs["cap-C2-wit2-e2"]["provenance"]["ordered"])
+        with self.assertRaises(ValueError):   # D1: a bound key the loader would refuse is not written
+            cap.build_vectors([X(0, "wit1", "True", 0.0, 1.0, b"x", b"")], seeds)
+
+
+class RecordingProxyTest(unittest.TestCase):
+    """The proxy against real witness daemons of a small rig (validators v1 and v2)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cap = _capture_module()
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.m = ra.load_reference(RUNNER)
+        cls.rig = cls.m.TestnetRig(Path(cls.tmp.name) / "rig", ("v1", "v2"))
+        try:
+            cls.rig.start_witnesses()
+        except BaseException:
+            cls.rig.stop_all()
+            cls.tmp.cleanup()
+            raise
+        cls.pin_to_vid = {cls.rig.pki.validator_certs[v][2]: v for v in ("v1", "v2")}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.rig.stop_all()
+        cls.tmp.cleanup()
+
+    def proxy(self, upstream_w="wit1"):
+        p = self.cap.RecordingProxy("wit1", self.m._free_port(), self.rig.wit_ports[upstream_w], self.rig.pki,
+                                    self.pin_to_vid, rig_index=7)
+        self.addCleanup(p.close)
+        return p
+
+    def client(self, vid, port):
+        key, crt, _ = self.rig.pki.validator_certs[vid]
+        ep = self.m.WitnessEndpoint(witness_id="wit1", host="127.0.0.1", port=port, ed25519_pub_hex="00" * 32,
+                                    tls_cert_sha256=self.rig.pki.witness_certs["wit1"][2])
+        return self.m.PinnedMTLSWitnessClient((ep,), self.rig.pki.ca_crt, crt, key), ep
+
+    def raw_tls(self, vid, port):
+        import socket
+        import ssl
+        key, crt, _ = self.rig.pki.validator_certs[vid]
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+        ctx.check_hostname = False
+        ctx.load_verify_locations(cafile=str(self.rig.pki.ca_crt))
+        ctx.load_cert_chain(certfile=str(crt), keyfile=str(key))
+        raw = socket.create_connection(("127.0.0.1", port), timeout=5)
+        return ctx.wrap_socket(raw)
+
+    @staticmethod
+    def read_all(s):
+        """The reply bytes, up to end of stream or a TLS or socket error."""
+        out = b""
+        while True:
+            try:
+                chunk = s.recv(4096)
+            except OSError:
+                return out
+            if not chunk:
+                return out
+            out += chunk
+
+    def exchange(self, vid, port, payload, end):
+        """Send payload, end the stream as `end` says ("" keeps it open), read the reply."""
+        import socket
+        import ssl
+        with self.raw_tls(vid, port) as s:
+            s.sendall(payload)
+            if end == "eof":
+                socket.socket.shutdown(s, socket.SHUT_WR)   # a TCP FIN without close_notify
+            elif end == "close_notify":
+                s.setblocking(False)
+                try:
+                    s.unwrap()
+                except ssl.SSLWantReadError:
+                    pass
+                s.setblocking(True)
+                s.settimeout(5)
+            return self.read_all(s)
+
+    def test_each_client_is_forwarded_under_its_own_identity(self):
+        p = self.proxy()
+        sent = []
+        replies = []
+        for vid, key in (("v2", "v2"), ("v1", "v2"), ("v1", "v1")):
+            cli, ep = self.client(vid, p.listen_port)
+            payload = {"op": "ADVANCE", "v": 2, "key_id": key, "height": 1, "seq": 1, "max_round": 0,
+                       "lock_round": -1, "lock_val": "Nil", "op_digest": DIGEST}
+            sent.append((json.dumps(payload) + "\n").encode())
+            replies.append(cli._exchange(ep, payload))
+        p.close()
+        self.assertTrue(json.loads(replies[0])["ok"])   # v2's key under v2's own certificate: a receipt
+        self.assertEqual(json.loads(replies[1]), {"ok": False, "error": "cross_validator_spoof_refused"})
+        self.assertTrue(json.loads(replies[2])["ok"])
+        recs = sorted(p.records, key=lambda r: r.t_start)
+        self.assertEqual([(r.rig_index, r.witness_id, r.vid) for r in recs],
+                         [(7, "wit1", "v2"), (7, "wit1", "v1"), (7, "wit1", "v1")])
+        self.assertEqual([r.request_bytes for r in recs], sent)
+        self.assertEqual([r.response_bytes for r in recs], replies)
+        self.assertTrue(all(r.t_start <= r.t_end for r in recs))
+        self.assertEqual((p.errors, p.handshake_failures), ([], 0))
+
+    def test_raw_bytes_and_each_end_of_stream_reach_the_daemon_unchanged(self):
+        """Through the proxy, the daemon answers exactly as it answers a direct connection, for raw
+        bytes and for each way a client can end its stream before the newline."""
+        p = self.proxy()
+        ping = b'{"ok": true, "witness_id": "wit1", "tls": "TLSv1.3"}\n'
+        cases = [
+            ("v1", b'{ "op" :"PING",\t"x":[1, 2.50]}  \n', "", ping),
+            ("v2", b'{"op":"PING"}', "close_notify", ping),   # the daemon parses what it has at end of stream
+            ("v2", b'{"op":"PI', "close_notify", b""),        # truncated: silence
+            ("v2", b'{"op":"PING"}', "eof", b""),             # FIN without close_notify: the daemon's TLS fails
+        ]
+        for vid, payload, end, want in cases:
+            direct = self.exchange(vid, self.rig.wit_ports["wit1"], payload, end)
+            proxied = self.exchange(vid, p.listen_port, payload, end)
+            self.assertEqual((direct, proxied), (want, want), (payload, end))
+        deadline = time.time() + 5
+        while len(p.records) < len(cases) and time.time() < deadline:
+            time.sleep(0.02)
+        p.close()
+        recs = sorted(p.records, key=lambda r: r.t_start)
+        self.assertEqual([(r.vid, r.request_bytes, r.response_bytes, r.client_end) for r in recs],
+                         [(vid, payload, want, end) for vid, payload, end, want in cases])
+        self.assertEqual((p.errors, p.handshake_failures), ([], 0))
+        # The adapter's stand-in ends every stream cleanly, as close_notify does.
+        o = reference().run_vector(vector("hc", [c[1] for c in cases[:3]], bound_key_id="v2"))
+        self.assertEqual([x["reference_reply_b64"] for x in o], [b64(ping), b64(ping), None])
+
+    def test_a_wrong_upstream_pin_or_an_unknown_client_forwards_nothing(self):
+        p = self.proxy(upstream_w="wit2")   # wit2's certificate is not wit1's pin
+        cli, ep = self.client("v1", p.listen_port)
+        self.assertIsNone(cli._exchange(ep, {"op": "PING"}))
+        p.close()
+        self.assertEqual(p.records, [])
+        self.assertEqual(len(p.errors), 1)
+        self.assertIn("pin", p.errors[0])
+        q = self.proxy()
+        key, crt, _ = self.rig.pki.witness_certs["wit3"]   # signed by the CA, but no validator's
+        ep = self.m.WitnessEndpoint(witness_id="wit1", host="127.0.0.1", port=q.listen_port,
+                                    ed25519_pub_hex="00" * 32, tls_cert_sha256=self.rig.pki.witness_certs["wit1"][2])
+        cli = self.m.PinnedMTLSWitnessClient((ep,), self.rig.pki.ca_crt, crt, key)
+        self.assertIsNone(cli._exchange(ep, {"op": "PING"}))
+        q.close()
+        self.assertEqual(q.records, [])
+        self.assertEqual(len(q.errors), 1)
+        self.assertIn("client", q.errors[0])
+
+    def test_close_stops_the_listener_and_its_threads(self):
+        import socket
+        import threading
+        before = threading.active_count()
+        p = self.proxy()
+        cli, ep = self.client("v1", p.listen_port)
+        self.assertIsNotNone(cli._exchange(ep, {"op": "PING"}))
+        p.close()
+        p.close()   # idempotent
+        self.assertEqual(threading.active_count(), before)
+        with self.assertRaises(OSError):
+            socket.create_connection(("127.0.0.1", p.listen_port), timeout=1).close()
 
 
 class MutatedFailurePathTest(unittest.TestCase):

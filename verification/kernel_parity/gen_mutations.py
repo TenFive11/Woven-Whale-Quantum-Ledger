@@ -377,6 +377,10 @@ def generate(parents: list, seed: int, n_vectors: int) -> list:
     for n in range(n_vectors):
         parent = rng.choice(parents)
         steps = [request_bytes(s) for s in parent["steps"]]
+        if len(steps) > MAX_STEPS:
+            # a long parent (a captured campaign vector) gives a prefix: no operator could apply to the
+            # whole sequence (_ok), and a prefix keeps the parent's initial state meaningful
+            steps = steps[:rng.randint(1, MAX_STEPS)]
         want = rng.choice([1, 1, 1, 2, 2, 3])
         applied = []
         for _ in range(want * 4):
