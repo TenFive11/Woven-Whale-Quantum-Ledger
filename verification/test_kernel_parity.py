@@ -4,6 +4,8 @@ Run from a temp dir:  python3 -I verification/test_kernel_parity.py
 Stdlib only. Never run with -O: some checks are asserts in the reference.
 """
 import base64
+import contextlib
+import io
 import hashlib
 import json
 import os
@@ -541,30 +543,136 @@ class ParityMutatedTest(unittest.TestCase):
     def test_20000_seeded_steps_agree(self):
         seed = int(os.environ.get("KERNEL_PARITY_SEED", "20261128"))
         steps = int(os.environ.get("KERNEL_PARITY_STEPS", "20000"))
-        parents = vec.load_vectors(HW_PATH)
+        parents = rx.parent_vectors()
+        self.assertLessEqual({v["id"] for v in vec.load_vectors(HW_PATH)}, {v["id"] for v in parents})
+        self.assertGreaterEqual(len(parents), 73)
         t0 = time.time()
-        res = rx.run_steps(parents, seed, steps, reference(), cmp.rust_binary())
+        ref = reference()
+        res = rx.run_steps(parents, seed, steps, ref, cmp.rust_binary())
         r = res.report
         elapsed = time.time() - t0
         total = sum(res.outcomes.values())
-        summary = ("mutated python-%s: seed=%d vectors=%d compared=%d out_of_scope=%d excluded=%d "
-                   "bad_exclusions=%d disagreements=%d seconds=%.1f\n  outcomes=%s\n  operators=%s" % (
-                       sys.version.split()[0], seed, res.vectors, r.compared, r.out_of_scope, len(r.excluded),
-                       len(r.bad_exclusions), len(r.disagreements), elapsed,
-                       json.dumps(res.outcomes, sort_keys=True), json.dumps(res.op_counts, sort_keys=True)))
-        print(summary, file=sys.stderr)
-        if r.disagreements or r.bad_exclusions:
-            msgs = ["seed=%d" % seed]
-            for d, small in res.minimised[:5]:
-                msgs.append(cmp.format_failure(d, res.by_id[d["id"]]))
-                msgs.append("minimised: " + vec.dump_vector(small).rstrip())
-            self.fail("\n".join(msgs))
+        print("mutated python-%s: seed=%d vectors=%d compared=%d out_of_scope=%d excluded=%d "
+              "bad_exclusions=%d disagreements=%d signatures_checked=%d seconds=%.1f\n  outcomes=%s\n  operators=%s" % (
+                  sys.version.split()[0], seed, res.vectors, r.compared, r.out_of_scope, len(r.excluded),
+                  len(r.bad_exclusions), len(r.disagreements), res.sig_checked, elapsed,
+                  json.dumps(res.outcomes, sort_keys=True), json.dumps(res.op_counts, sort_keys=True)), file=sys.stderr)
+        if res.failed:
+            self.fail(rx.failure_message(res, seed))
         self.assertGreaterEqual(r.compared, steps)
         self.assertEqual(total, r.compared)
+        self.assertEqual(ref.stub_calls, [])
+        self.assertEqual(res.sig_checked, res.outcomes["receipt"])
         for kind in ("receipt", "refusal", "silence"):
             self.assertGreaterEqual(res.outcomes.get(kind, 0) * 20, r.compared,
                                     "%s is under 5%% of compared steps: %s" % (kind, res.outcomes))
         self.assertEqual(set(gm.OPERATORS) - set(res.op_counts), set())
+
+
+class MutatedFailurePathTest(unittest.TestCase):
+    """The harness must fail loudly, with the seed and the vector line, and must end."""
+    SEED, BATCH = 4242, 100
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parents = vec.load_vectors(HW_PATH)
+        cls.ref = reference()
+        cls.real = staticmethod(cmp.run_rust)
+        cls.target = gm.generate(cls.parents, cls.SEED, cls.BATCH)[37]
+
+    def run_with(self, fake, steps=150, **kw):
+        old = cmp.run_rust
+        cmp.run_rust = fake
+        t0 = time.time()
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                res = rx.run_steps(self.parents, self.SEED, steps, self.ref, cmp.rust_binary(),
+                                   batch_vectors=self.BATCH, **kw)
+        finally:
+            cmp.run_rust = old
+        self.assertLess(time.time() - t0, 120)
+        return res
+
+    def test_a_rust_crash_names_the_seed_and_the_vector(self):
+        real = self.real
+
+        def fake(binary, path):
+            if any(v["id"] == self.target["id"] for v in vec.load_vectors(path)):
+                raise RuntimeError("woven-diff exited 101: panicked")
+            return real(binary, path)
+        res = self.run_with(fake)
+        msg = rx.failure_message(res, self.SEED)
+        self.assertTrue(msg.startswith("seed=%d" % self.SEED), msg)
+        self.assertIn(vec.dump_vector(self.target).rstrip(), msg)
+        self.assertTrue(res.failed)
+
+    def test_a_batch_with_nothing_compared_stops(self):
+        real = self.real
+
+        def fake(binary, path):
+            out = real(binary, path)
+            for o in out:
+                o.update(outcome="excluded", error="depth_cap")
+            return out
+        res = self.run_with(fake)
+        self.assertEqual(res.batches, 1)
+        self.assertTrue(res.failed)
+        self.assertIn("compared 0 steps", rx.failure_message(res, self.SEED))
+
+    def test_a_clean_empty_batch_stops(self):
+        old = cmp.compare
+        cmp.compare = lambda py, rs, by_id: cmp.Report()
+        try:
+            res = self.run_with(self.real)
+        finally:
+            cmp.compare = old
+        self.assertEqual(res.batches, 1)
+        self.assertIn("compared 0 steps", rx.failure_message(res, self.SEED))
+
+    def test_a_corrupted_field_is_reported_minimised_within_budget(self):
+        real = self.real
+
+        def fake(binary, path):
+            out = real(binary, path)
+            for o in out:
+                if o["outcome"] == "refusal":
+                    o["error"] = "zzz"
+            return out
+        res = self.run_with(fake, minimise_calls=60, minimise_seconds=3)
+        msg = rx.failure_message(res, self.SEED)
+        self.assertTrue(msg.startswith("seed=%d" % self.SEED), msg)
+        self.assertIn("DISAGREEMENT", msg)
+        self.assertEqual(msg.count("minimised: "), min(5, len(res.minimised)))
+        self.assertGreaterEqual(len(res.minimised), 1)
+        self.assertEqual(res.batches, 1)   # stops after the first batch with failures
+        for d, small in res.minimised:
+            self.assertEqual(d["field"], "error")
+            self.assertLessEqual(len(small["steps"]), len(res.by_id[d["id"]]["steps"]))
+
+    def test_an_unexpected_observation_is_reported_not_a_keyerror(self):
+        real = self.real
+
+        def fake(binary, path):
+            out = real(binary, path)
+            out.append(dict(out[0], id="not-in-batch"))
+            return out
+        res = self.run_with(fake)
+        msg = rx.failure_message(res, self.SEED)
+        self.assertIn("not-in-batch", msg)
+        self.assertIn("id not among this batch's vectors", msg)
+
+    def test_minimise_obeys_its_budget_and_returns_best_so_far(self):
+        v = vector("m", [b"x" * 400 + b"NEEDLE"])
+        calls = []
+
+        def pred(c):
+            calls.append(1)
+            return b"NEEDLE" in vec.request_bytes(c["steps"][0])
+        out = gm.minimise(v, pred, max_calls=5)
+        self.assertEqual(len(calls), 5)
+        self.assertIn(b"NEEDLE", vec.request_bytes(out["steps"][0]))
+        out = gm.minimise(v, pred, max_seconds=0)
+        self.assertEqual(out, v)
 
 
 class DepthTest(unittest.TestCase):
