@@ -2,7 +2,7 @@
 
     python3 -I verification/kernel_parity/run_extended.py --steps 200000 [--seed S]
 
-Prints the Python and OpenSSL versions, then the seed, then the report; minimised disagreements go to stdout as vector lines.
+Prints the Python version and the signing library (the runner's own libcrypto), then the seed, then the report; minimised disagreements go to stdout as vector lines.
 Stdlib only. Never run with -O.
 """
 import argparse
@@ -226,6 +226,13 @@ def load_reference():
     return ra.Reference(module, ra.handler_source(RUNNER.read_text(encoding="utf-8")))
 
 
+def version_line(ref) -> str:
+    """The Python and the library the reference signs with (not the ssl module's OpenSSL)."""
+    return "python=%s sign_backend=%s libcrypto=%s libcrypto_path=%s ssl_openssl=%s" % (
+        platform.python_version(), ref.module.ED25519_BACKEND, ref.libcrypto, ref.libcrypto_path,
+        ssl.OPENSSL_VERSION)
+
+
 def parent_vectors():
     out = []
     for p in sorted(VECTORS_DIR.glob("*.jsonl*")):
@@ -240,9 +247,10 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=None)
     a = ap.parse_args(argv)
     seed = a.seed if a.seed is not None else random.SystemRandom().randrange(2 ** 31)
-    print("python=%s libcrypto=%s" % (platform.python_version(), ssl.OPENSSL_VERSION), flush=True)
+    ref = load_reference()
+    print(version_line(ref), flush=True)
     print("seed=%d" % seed, flush=True)
-    res = run_steps(parent_vectors(), seed, a.steps, load_reference(), cmp.rust_binary())
+    res = run_steps(parent_vectors(), seed, a.steps, ref, cmp.rust_binary())
     r = res.report
     print("vectors=%d compared=%d out_of_scope=%d excluded=%d bad_exclusions=%d disagreements=%d" % (
         res.vectors, r.compared, r.out_of_scope, len(r.excluded), len(r.bad_exclusions), len(r.disagreements)))

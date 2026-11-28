@@ -92,6 +92,66 @@ class HandlerSourceTest(unittest.TestCase):
         self.assertNotIn("class Srv(", src)
 
 
+class SignReceiptSourceTest(unittest.TestCase):
+    LINE = "        return sign_witness_receipt(seed, witness_id, kid, (h, seq, mr, lr, lv, digest))\n"
+
+    def test_the_daemon_closure_is_extracted_whole(self):
+        src = ra.sign_receipt_source(RUNNER.read_text(encoding="utf-8"))
+        self.assertTrue(src.startswith("def sign_receipt(kid: str, h: int, seq: int, mr: int, lr: int, lv: str, "
+                                       "digest: str) -> Dict[str, Any]:\n"), src[:120])
+        self.assertIn(self.LINE.lstrip(), src)
+        self.assertEqual(src.count("\ndef ") + src.count("\n    def "), 0, src)   # one function, nothing after it
+
+    def test_a_changed_sign_receipt_line_changes_the_observation(self):
+        text = RUNNER.read_text(encoding="utf-8")
+        self.assertEqual(text.count(self.LINE), 1)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "runner_sr.py"
+            p.write_text(text.replace(self.LINE, self.LINE.replace("witness_id, kid", 'witness_id + "X", kid')),
+                         encoding="utf-8")
+            changed = reference(p, hashlib.sha256(p.read_bytes()).hexdigest())
+            o = changed.run_vector(vector("sr", [adv()]))[0]
+        self.assertEqual(o["outcome"], "receipt")
+        self.assertIn(b'"w":"wit1X"', base64.b64decode(o["signed_body_b64"]))
+        self.assertIn(b'"witness_id": "wit1X"', base64.b64decode(o["response_line_b64"]))
+        g = reference().run_vector(vector("sr", [adv()]))[0]
+        self.assertEqual(base64.b64decode(g["signed_body_b64"]), GOLD_BODY)
+
+
+class SigningLibraryTest(unittest.TestCase):
+    """env.libcrypto is the library the runner signs with (_LIBCRYPTO), not the ssl module's OpenSSL."""
+
+    @staticmethod
+    def _reported(module):
+        import ctypes
+        f = module._LIBCRYPTO._lib["OpenSSL_version"]
+        f.restype, f.argtypes = ctypes.c_char_p, [ctypes.c_int]
+        return f(0).decode("ascii")
+
+    def test_env_libcrypto_is_the_signing_library(self):
+        import ssl
+        module = ra.load_reference(RUNNER)
+        ref = ra.Reference(module, ra.handler_source(RUNNER.read_text(encoding="utf-8")))
+        env = ref.run_vector(vector("lib", [adv()]))[0]["env"]
+        self.assertEqual(env["ssl_openssl"], ssl.OPENSSL_VERSION)
+        if module.ED25519_BACKEND != "openssl":
+            self.assertIsNone(module._LIBCRYPTO)
+            self.assertEqual((env["libcrypto"], env["libcrypto_path"]), (None, None))
+            self.skipTest("signing backend is pure Python here: no signing library to compare")
+        want = self._reported(module)
+        self.assertTrue(want.startswith("OpenSSL "), want)
+        self.assertEqual(env["libcrypto"], want)
+        self.assertIsInstance(env["libcrypto_path"], str)
+        self.assertIn("crypto", env["libcrypto_path"])
+        self.assertTrue(Path(env["libcrypto_path"]).is_file(), env["libcrypto_path"])   # the mapped file
+        line = rx.version_line(ref)
+        self.assertIn("libcrypto=" + want, line)
+        self.assertIn("libcrypto_path=" + env["libcrypto_path"], line)
+        self.assertIn("ssl_openssl=" + ssl.OPENSSL_VERSION, line)
+        print("signing library python-%s: libcrypto=%s path=%s ssl_openssl=%s" % (
+            sys.version.split()[0], env["libcrypto"], env["libcrypto_path"], env["ssl_openssl"]), file=sys.stderr)
+
+
 class HandlerExecTest(unittest.TestCase):
     def test_a_changed_handler_line_changes_the_observation(self):
         text = RUNNER.read_text(encoding="utf-8")
