@@ -349,16 +349,28 @@ class PinnedBytesTest(unittest.TestCase):
             self.assertEqual((o["outcome"], o["error"]), ("receipt", None))
             self.assertEqual(o["env"]["runner_sha256"], ra.PIN_SHA256)
 
-    def test_the_file_changing_after_hashing_is_not_executed(self):
+    def test_the_file_changing_between_hashing_and_execution_is_not_executed(self):
+        from unittest import mock
         text = RUNNER.read_text(encoding="utf-8")
+        marker = "    if not (all(_is_int(x) for x in (h, seq, mr, lr)) and isinstance(lv, str)):\n"
+        evil = text.replace(marker, "    return False\n" + marker)
+        orig = Path.read_bytes
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "runner_late.py"
             p.write_bytes(RUNNER.read_bytes())
-            module = ra.load_reference(p, ra.PIN_SHA256)
-            p.write_text(text.replace('"unknown_op"', '"unknown_opX"'), encoding="utf-8")
+
+            def spy(self):
+                data = orig(self)
+                if self == p:   # the file changes right after it has been read for hashing
+                    p.write_text(evil, encoding="utf-8")
+                return data
+
+            with mock.patch.object(Path, "read_bytes", spy):
+                module = ra.load_reference(p, ra.PIN_SHA256)
+            self.assertEqual(p.read_text(encoding="utf-8"), evil)   # the swap really happened
             ref = ra.Reference(module, ra.handler_source(text))
-            o = ref.run_vector(vector("late", [b'{"op":"SEED","key_id":"w1"}\n']))[0]
-            self.assertEqual(o["error"], "unknown_op")
+            o = ref.run_vector(vector("late", [adv()]))[0]
+            self.assertEqual((o["outcome"], o["error"]), ("receipt", None))
 
 
 class ConnectionCleanupTest(unittest.TestCase):
@@ -410,7 +422,11 @@ class HandwrittenFileTest(unittest.TestCase):
         v = next(x for x in vs if x["id"] == "hw-read-at-cap")
         raw = vec.request_bytes(v["steps"][0])
         self.assertEqual(raw[65536:], b"junk")
+        self.assertEqual(raw[65535:65536], b"}")   # the closing brace is byte 65,536 (1-based)
         self.assertNotIn(b"\n", raw)
+        cut = vector("cut", [raw[:65535]])   # a cap of 65,535 would see this
+        self.assertEqual(hw()["ref"].run_vector(cut)[0]["outcome"], "silence")
+        self.assertEqual(hw()["ref"].run_vector(vector("full", [raw]))[0]["outcome"], "receipt")
         self.assertEqual(obs("py", "hw-read-at-cap")["outcome"], "receipt")
         self.assertEqual(obs("rs", "hw-read-at-cap")["outcome"], "receipt")
         for vid, want in (("hw-int-neg4300", "refusal"), ("hw-int-neg4301", "silence")):
@@ -578,6 +594,19 @@ class ComparatorSelfTest(unittest.TestCase):
         inside = {"x": vector("x", [b"[" * 1001 + b"]" * 1001 + b" " * 5000 + b"\n"])}
         r = cmp.compare([_o(outcome="silence")], [ex], inside)
         self.assertEqual((len(r.excluded), r.bad_exclusions), (1, []))
+
+    def test_20000_single_step_vectors_compare_fast(self):
+        import time
+        n = 20000
+        vs = {f"v{i}": vector(f"v{i}", [adv()]) for i in range(n)}
+        po = [_o(oid=f"v{i}") for i in range(n)]
+        ro = [_o(oid=f"v{i}") for i in range(n)]
+        t = time.perf_counter()
+        r = cmp.compare(po, ro, vs)
+        dt = time.perf_counter() - t
+        print("compare 20000 single-step vectors: %.2fs" % dt, file=sys.stderr)
+        self.assertEqual((r.compared, r.disagreements), (n, []))
+        self.assertLess(dt, 5.0)
 
     def test_read_rule(self):
         self.assertEqual(cmp.read_buffer(b""), b"")

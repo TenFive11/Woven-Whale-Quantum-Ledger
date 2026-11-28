@@ -66,7 +66,8 @@ def compare(py_obs, rs_obs, vectors_by_id) -> Report:
     rep = Report()
     py, rs = _index(py_obs, "python"), _index(rs_obs, "rust")
     expected = [(vid, i) for vid, v in vectors_by_id.items() for i in range(len(v["steps"]))]
-    extra = [k for k in list(py) + list(rs) if k not in set(expected)]
+    expected_set = set(expected)
+    extra = [k for k in list(py) + list(rs) if k not in expected_set]
     for key in dict.fromkeys(extra):
         rep.disagreements.append({"id": key[0], "step": key[1], "field": "unexpected",
                                   "python": py.get(key), "rust": rs.get(key)})
