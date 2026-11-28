@@ -139,9 +139,9 @@ def build() -> list:
     add("hw-read-chunk-boundary", "byte 4096 is a newline, junk follows in the same data: receipt, junk never read",
         base + b" " * (4095 - len(base)) + b"\n" + b"junk after the boundary")
     atcap = req(nl=False)
-    add("hw-read-at-cap", "valid request padded with spaces to exactly 65536 bytes, no newline, then junk: "
-        "the sixteenth read ends the loop, the junk is never read: receipt",
-        atcap + b" " * (65536 - len(atcap)) + b"junk")
+    add("hw-read-at-cap", "spaces then a valid request whose closing brace is byte 65536, no newline, then junk: "
+        "the sixteenth read ends the loop, the junk is never read: receipt; cut at 65535 bytes it is silence",
+        b" " * (65536 - len(atcap)) + atcap + b"junk")
     add("hw-read-cap", "70000 bytes with no newline: the buffer stops at 65536, does not parse: silence", b"a" * 70000)
     # Ops
     add("hw-ping", "PING is answered before the key check: out of scope", op("PING"))
