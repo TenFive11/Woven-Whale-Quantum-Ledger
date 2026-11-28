@@ -1,10 +1,10 @@
-# Woven-Whale-Quantum-Ledger: the mathematics, current state (2026-11-25)
+# Woven-Whale-Quantum-Ledger: the mathematics, current state (2026-11-28)
 
 This document gathers in one place every formula, rule and theorem that the protocol and its
 tests rely on. For each one it states how far it is established, and it ends with the open
 items, each with an acceptance criterion.
 
-The code it describes is `verification/run_p5_multiheight_testnet.py` (P5, through change 35)
+The code it describes is `verification/run_p5_multiheight_testnet.py` (P5, through change 37), the Rust kernel `kernel/` (milestone 1, §5.12)
 and the canonical TLA+ spec `formal/formal_p2_corrected/WovenP2_Core.tla`. Longer derivations
 stay where they were written: `rule-of-five-and-unasking.md` (RoF),
 `p5-timeouts-availability-registration.md` (TAR) and `formal/tlc/README.md` (TLC). Section
@@ -599,6 +599,114 @@ implementation).**
     re-enrolment and one liar.
   - **Clock assumption.** The quiet period reads wall time today, so it needs a clock that does not
     step.
+
+**5.12 The Rust kernel, milestone 1: the unanchored ADVANCE transition and the parity relation
+(2026-11-28; Measured, with one Proved lemma).**
+
+This section states, as equations, the witness transition that `kernel/woven-kernel` implements
+and the relation the harness `verification/kernel_parity/` checks between it and the reference.
+The reference is the pinned handler: `verification/run_p5_multiheight_testnet.py`, sha256
+`7fa457b61f74c506d4c4205faafd070e2342d7bffcb451240681a4aab376eb9d`, `Handler.handle` (lines
+1923 to 2005) with `witness_request_storable`, `witness_store_advance` and `sign_witness_receipt`.
+Design: `docs/superpowers/specs/2026-11-28-rust-kernel-design.md`. Evidence:
+`docs/research/probes/kernel-m1/`.
+
+- **State and inputs.** For a witness with id `W`, bound key `K` (the key mapped to the client's
+  certificate pin) and seed `s`, the state for that key is `w ∈ {⊥} ∪ Watermark`, where a
+  watermark is `(h, q, mr, lr, lv, d)`: height, max sequence, max round, lock round, lock value
+  (a string of code points) and operation digest (§5.1). One step takes the bytes `x` a client
+  sends and returns `(outcome, error, w', B, σ, L)`: an outcome in {receipt, refusal, silence,
+  out_of_scope, excluded}, a refusal string or nothing, the stored state after the step, the
+  signed body, the signature and the response line. Nothing is stored except on a write
+  (below), so `w' = w` on every other path.
+- **Read rule.** `R(x)` is the shortest prefix of `x` reached in 4,096-byte reads that ends in
+  `\n` or is at least 65,536 bytes long, or `x` itself if the data ends first:
+  `b₀ = ε; bᵢ₊₁ = x[0 : min(|x|, 4096·(i+1))]`, stop at the first `i` with `bᵢ` ending in
+  `\n`, `|bᵢ| ≥ 65,536` or `bᵢ = x`. With fixed 4,096-byte reads the cap is exactly 65,536 bytes
+  (milestone 2 covers variable TCP segmentation).
+- **Parse.** `J = loads(utf8⁻¹(R(x)))` with CPython's `json.loads` semantics: duplicate keys keep
+  the last value; integers are unbounded but more than 4,300 digits (sign not counted) raise
+  `ValueError`; `NaN`, `Infinity` and `-Infinity` are floats; `\uD800`-style lone surrogates are
+  kept as code points; an escaped high surrogate followed by an escaped low surrogate combines;
+  whitespace is exactly space, tab, CR and LF; a BOM, leading zeros, trailing data or a raw
+  control character (U+0000 to U+001F) inside a string is an error. **D2:** the depth `δ(J)`
+  counts the root container as 1; the kernel returns `excluded/depth_cap` when `δ > 1,000`. The
+  reference parses up to about 10,000 levels and beyond that raises an uncaught `RecursionError`,
+  so the boundary differs between CPython 3.12.3 (9,998 fails) and 3.13.18 (10,000 fails) and
+  with stack depth; this is the one intended divergence and is excluded from parity.
+- **Dispatch (in this order).**
+  1. `R(x) = ε`, invalid UTF-8, a parse error or a top-level value that is not an object →
+     **silence** (nothing sent).
+  2. `J.op = "PING"` → **out_of_scope** (answered before the key check).
+  3. `J.key_id` is not the string `K` → **refusal** `cross_validator_spoof_refused`.
+  4. `J.op = "ADVANCE"`:
+     - `J.v` is not Python-equal to 2 (an integer 2 or a float equal to 2.0 passes; `true`
+       does not) → **refusal** `unsupported_protocol`;
+     - `¬S(J)` → **refusal** `bad_request`, where `S(J)` (`witness_request_storable`) is:
+       `h, q, mr, lr` are integers and not booleans; `0 ≤ h < 2^63`, `0 ≤ q < 2^63`,
+       `−1 ≤ mr < 2^63`, `−1 ≤ lr < 2^63`; `lv` is a string with `0 < |utf8(lv)| ≤ 4,096`
+       bytes and no lone surrogate; `d` is exactly 64 characters from `0-9a-f`;
+     - otherwise the store rule `T(w, r)` with `r = (h, q, mr, lr, lv, d)` from `J`:
+       - `w = ⊥` → **write**: `w' = r`;
+       - `h < w.h ∨ q < w.q` → **refusal** `monotonic_regression`;
+       - `(h, q) = (w.h, w.q)` and `(mr, lr, lv, d) = (w.mr, w.lr, w.lv, w.d)` (code-point
+         equality, no normalisation) → **replay**: a receipt for `w`, `w' = w`;
+       - `(h, q) = (w.h, w.q)` otherwise → **refusal** `conflicting_equal_sequence_advance`;
+       - otherwise → **write** `w' = r` (the rounds may go down).
+  5. `J.op = "QUERY"` (with the bound key) → **out_of_scope**.
+  6. Otherwise (including `SEED` and `SEED_CHALLENGE` on an unanchored witness, a non-string or
+     missing `op`) → **refusal** `unknown_op`.
+- **Receipt (protocol 2).** For the watermark `u` that a write or replay leaves:
+  `B = C({"v":2,"w":W,"k":K,"h":u.h,"seq":u.q,"mr":u.mr,"lr":u.lr,"lv":u.lv,"d":u.d})`, where `C`
+  is `json.dumps(·, sort_keys=True, separators=(",",":"))` with `ensure_ascii` (key order
+  `d, h, k, lr, lv, mr, seq, v, w`; `"`, `\`, `\n`, `\r`, `\t`, U+0008 and U+000C have their
+  short escapes; every other code point outside U+0020 to U+007E is `\uXXXX` in lower-case hex;
+  code points above U+FFFF are surrogate pairs). `σ = Ed25519_sign(s, B)` (RFC 8032,
+  deterministic). The response line is `D(...) + "\n"`, where `D` is default `json.dumps`
+  (insertion order, separators `", "` and `": "`, `ensure_ascii`) of `ok=true, v=2, witness_id,
+  key_id, height, max_seq, max_round, lock_round, lock_val, op_digest, sig_hex`; a refusal line is
+  `{"ok": false, "error": "<e>"}\n`. Golden values: plan `docs/superpowers/plans/2026-11-28-rust-kernel-m1.md`.
+- **Lemma (D1 equivalence; Proved).** If the configured key `K` fully matches
+  `[A-Za-z][A-Za-z0-9_.-]{0,63}` and is not one of `True`, `False`, `None`, `nan`, `inf`, then the
+  reference's test `str(J.get("key_id", "")) == K` holds iff `J.key_id` is the string `K`.
+  *Proof.* `json.loads` yields only `None`, `bool`, `int`, `float`, `str`, `list` and `dict`. Their
+  `str()` forms are `None`; `True`/`False`; a decimal numeral, which starts with a digit or `-`;
+  for a float, a numeral starting with a digit or `-`, or `inf`, `-inf`, `nan`; for a list or dict,
+  text starting with `[` or `{`. Each either starts with a character outside `[A-Za-z]` or is a
+  reserved name, so none equals a conforming `K`; and a missing key gives `""`, which does not
+  conform. For a string, `str` is the identity. ∎ So the kernel may treat every non-string
+  `key_id` as a mismatch without computing Python's `repr`.
+- **Parity relation (what is checked).** For a vector `v` (witness, `K`, `s`, initial state, steps
+  `x₁ … xₙ`), each implementation runs the steps in order from the initial state and records one
+  observation per step. Write `cj(·) = json.dumps(·, sort_keys=True, separators=(",",":"),
+  ensure_ascii=True)`. The comparator requires, for every expected step of every vector: both
+  observations exist and are unique; if the kernel says excluded, then `error = depth_cap` and
+  `δ(R(xᵢ)) > 1,000` (else a bad exclusion); out_of_scope on both sides is counted, on one side a
+  disagreement; otherwise `cj(fₚᵧ) = cj(f_rs)` for each of the six fields `outcome, error,
+  watermark_after, signed_body_b64, sig_hex, response_line_b64`. A run fails if no vector is given,
+  on any disagreement or bad exclusion, and (in the suite) unless the pinned counts are reached.
+  The reference side executes the pinned handler's own source (and the daemon's `sign_receipt`
+  closure) compiled from the exact hashed bytes, with stand-ins for the socket only.
+- **Evidence (Measured, 2026-11-28; `probes/kernel-m1/`).**
+
+  | Source | Vectors | Compared | Out of scope | Excluded (D2) | Disagreements |
+  |---|---|---|---|---|---|
+  | Hand-written | 73 | 72 | 2 | 2 | 0 |
+  | Captured, P5 campaigns C1 to C4 | 136 | 1,368 | 292 | 0 | 0 |
+  | Seeded mutations, seed 20261128 (17 operators) | 8,000 | 22,120 | 8,498 | 0 | 0 |
+  | Extended run, seed 1990529179 (CPython 3.13.18) | 74,000 | 205,174 | 77,688 | 0 | 0 |
+
+  On CPython 3.13.18 and 3.12.3 for the first three rows. Signatures: on every compared receipt
+  the pure-Python, the OpenSSL (3.0.13, the one build used for signing) and the Rust
+  (`ed25519-dalek` 3.0.0) signatures are identical. The adapter reproduced the real daemon's
+  replies byte for byte on all 135 ordered captured vectors. Seven planted faults in the kernel
+  (monotonic check, equal-sequence check, last-key-wins, `ensure_ascii`, key sorting, bool as
+  integer, silence) are each caught at their intended (vector, field) comparison.
+- **Not established here.** Parity is agreement on the cases exercised, not a proof of
+  equivalence and not a statement about the protocol's safety. Transport (TLS, pins, framing
+  under variable segmentation) is milestone 2; signature verification and its acceptance policy
+  (O12), the anchored witness (protocol 3) and the signer and consensus transitions are later
+  milestones. Constant-time behaviour of the Rust signer is not measured.
 
 ---
 
