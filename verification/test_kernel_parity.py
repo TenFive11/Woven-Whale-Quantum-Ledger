@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -17,8 +18,10 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "verification" / "kernel_parity"))
 
 import compare as cmp  # noqa: E402
+import gen_mutations as gm  # noqa: E402
 import make_handwritten as mh  # noqa: E402
 import reference_adapter as ra  # noqa: E402
+import run_extended as rx  # noqa: E402
 import vectors as vec  # noqa: E402
 
 RUNNER = REPO / "verification" / "run_p5_multiheight_testnet.py"
@@ -465,6 +468,103 @@ class ParityHandwrittenTest(unittest.TestCase):
         self.assertEqual({(o["id"], o["step"]) for o in h["py"]}, steps)
         self.assertEqual({(o["id"], o["step"]) for o in h["rs"]}, steps)
         self.assertEqual(h["ref"].stub_calls, [])   # the whole hand-written set (HandlerExecTest)
+
+
+class MutationGeneratorTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.parents = vec.load_vectors(HW_PATH)
+
+    def test_deterministic(self):
+        a = gm.generate(self.parents, 7, 300)
+        b = gm.generate(self.parents, 7, 300)
+        self.assertEqual([vec.dump_vector(v) for v in a], [vec.dump_vector(v) for v in b])
+        c = gm.generate(self.parents, 8, 300)
+        self.assertNotEqual([vec.dump_vector(v) for v in a], [vec.dump_vector(v) for v in c])
+
+    def test_every_operator_is_used(self):
+        used = set()
+        for v in gm.generate(self.parents, 11, 2000):
+            used.update(v["provenance"]["ops"])
+        self.assertEqual(set(gm.OPERATORS) - used, set())
+        self.assertEqual(len(gm.OPERATORS), len(set(gm.OPERATORS)))
+
+    def test_depth_bound(self):
+        deepest = 0
+        for v in gm.generate(self.parents, 13, 2000):
+            for st in v["steps"]:
+                deepest = max(deepest, vec.json_depth(vec.request_bytes(st)))
+        self.assertLessEqual(deepest, 1000)
+
+    def test_vector_shape(self):
+        by_id = {p["id"]: p for p in self.parents}
+        seen = set()
+        for n, v in enumerate(gm.generate(self.parents, 5, 200)):
+            self.assertEqual(v["id"], "mut-5-%d" % n)
+            self.assertNotIn(v["id"], seen)
+            seen.add(v["id"])
+            self.assertEqual(v["source"], "mutated")
+            self.assertEqual(set(v["provenance"]), {"parent", "mutator_seed", "ops"})
+            self.assertEqual(v["provenance"]["mutator_seed"], 5)
+            par = by_id[v["provenance"]["parent"]]
+            for k in ("witness_id", "bound_key_id", "seed_hex", "initial"):
+                self.assertEqual(v[k], par[k])
+            self.assertTrue(vec.key_id_conforms(v["bound_key_id"]))
+            self.assertTrue(set(v["provenance"]["ops"]) <= set(gm.OPERATORS))
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "m.jsonl"
+            p.write_text("".join(vec.dump_vector(v) for v in gm.generate(self.parents, 5, 200)), encoding="utf-8")
+            self.assertEqual(len(vec.load_vectors(p)), 200)
+
+    def test_sequence_operators_survive_huge_integers(self):
+        import random
+        big = adv(seq=int("9" * 4300), height=int("9" * 30), max_round=int("9" * 4300))
+        for fn in (gm.seq_regression, gm.seq_conflict, gm.seq_replay):
+            for i in range(200):
+                out = fn(random.Random(i), [big])
+                self.assertGreaterEqual(len(out), 2)
+
+    def test_minimise_shrinks_while_the_predicate_holds(self):
+        v = vector("m", [adv(), b"x" * 50 + b"NEEDLE" + b"y" * 50, adv(seq=9)])
+        needle = lambda c: any(b"NEEDLE" in vec.request_bytes(s) for s in c["steps"])  # noqa: E731
+        out = gm.minimise(v, needle)
+        self.assertEqual(len(out["steps"]), 1)
+        self.assertEqual(vec.request_bytes(out["steps"][0]), b"NEEDLE")
+        self.assertEqual(len(v["steps"]), 3)   # the input is not modified
+
+    def test_minimise_keeps_a_case_that_cannot_shrink(self):
+        v = vector("m", [adv()])
+        self.assertEqual(gm.minimise(v, lambda c: c["steps"] == v["steps"]), v)
+
+
+class ParityMutatedTest(unittest.TestCase):
+    def test_20000_seeded_steps_agree(self):
+        seed = int(os.environ.get("KERNEL_PARITY_SEED", "20261128"))
+        steps = int(os.environ.get("KERNEL_PARITY_STEPS", "20000"))
+        parents = vec.load_vectors(HW_PATH)
+        t0 = time.time()
+        res = rx.run_steps(parents, seed, steps, reference(), cmp.rust_binary())
+        r = res.report
+        elapsed = time.time() - t0
+        total = sum(res.outcomes.values())
+        summary = ("mutated python-%s: seed=%d vectors=%d compared=%d out_of_scope=%d excluded=%d "
+                   "bad_exclusions=%d disagreements=%d seconds=%.1f\n  outcomes=%s\n  operators=%s" % (
+                       sys.version.split()[0], seed, res.vectors, r.compared, r.out_of_scope, len(r.excluded),
+                       len(r.bad_exclusions), len(r.disagreements), elapsed,
+                       json.dumps(res.outcomes, sort_keys=True), json.dumps(res.op_counts, sort_keys=True)))
+        print(summary, file=sys.stderr)
+        if r.disagreements or r.bad_exclusions:
+            msgs = ["seed=%d" % seed]
+            for d, small in res.minimised[:5]:
+                msgs.append(cmp.format_failure(d, res.by_id[d["id"]]))
+                msgs.append("minimised: " + vec.dump_vector(small).rstrip())
+            self.fail("\n".join(msgs))
+        self.assertGreaterEqual(r.compared, steps)
+        self.assertEqual(total, r.compared)
+        for kind in ("receipt", "refusal", "silence"):
+            self.assertGreaterEqual(res.outcomes.get(kind, 0) * 20, r.compared,
+                                    "%s is under 5%% of compared steps: %s" % (kind, res.outcomes))
+        self.assertEqual(set(gm.OPERATORS) - set(res.op_counts), set())
 
 
 class DepthTest(unittest.TestCase):
