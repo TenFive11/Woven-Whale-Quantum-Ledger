@@ -60,6 +60,11 @@ def _check(v, line_no: int, seen: set) -> None:
                 bad(f"initial.{k} is not an int64")
         if not isinstance(init["lock_val"], str) or not isinstance(init["op_digest"], str):
             bad("initial.lock_val and initial.op_digest must be strings")
+        for k in ("lock_val", "op_digest"):
+            try:
+                init[k].encode("utf-8")
+            except UnicodeEncodeError:
+                bad(f"initial.{k} cannot be encoded as UTF-8 (lone surrogate)")
     steps = v.get("steps")
     if not isinstance(steps, list):
         bad("steps is missing or not an array")

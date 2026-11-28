@@ -16,6 +16,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "verification" / "kernel_parity"))
 
+import compare as cmp  # noqa: E402
+import make_handwritten as mh  # noqa: E402
 import reference_adapter as ra  # noqa: E402
 import vectors as vec  # noqa: E402
 
@@ -204,21 +206,13 @@ class JsonDepthTest(unittest.TestCase):
         self.assertEqual(vec.json_depth(b'[' * 1000 + b']' * 1000), 1000)
 
 
-def rust_binary() -> Path:
-    env = os.environ.get("KERNEL_DIFF_BIN")
-    p = Path(env) if env else REPO / "kernel" / "target" / "release" / "woven-diff"
-    if not p.is_file():
-        raise AssertionError("build with: cargo build --locked --release --manifest-path kernel/Cargo.toml")
-    return p
-
-
 class SmokeParityTest(unittest.TestCase):
     def test_one_receipt_and_one_refusal_end_to_end(self):
         vs = [
             vector("smoke-receipt", [adv()]),
             vector("smoke-regression", [adv(seq=2)], initial=GOLD_STATE),
         ]
-        binary = rust_binary()
+        binary = cmp.rust_binary()
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "smoke.jsonl"
             p.write_text("".join(vec.dump_vector(v) for v in vs), encoding="utf-8")
@@ -249,6 +243,262 @@ class SmokeParityTest(unittest.TestCase):
         self.assertIsNone(reg["signed_body_b64"])
         self.assertIsNone(reg["sig_hex"])
         self.assertEqual(reg["watermark_after"], GOLD_STATE)
+
+
+HW_PATH = REPO / "verification" / "kernel_parity" / "vectors" / "handwritten.jsonl"
+_CACHE: dict = {}
+
+
+def hw():
+    """Hand-written vectors with both sides' observations, computed once per process."""
+    if not _CACHE:
+        vs = vec.load_vectors(HW_PATH)
+        ref = reference()
+        py = [o for v in vs for o in ref.run_vector(v)]
+        rs = cmp.run_rust(cmp.rust_binary(), HW_PATH)
+        _CACHE.update(vs=vs, by_id={v["id"]: v for v in vs}, py=py, rs=rs, ref=ref,
+                      report=cmp.compare(py, rs, {v["id"]: v for v in vs}))
+    return _CACHE
+
+
+def obs(kind, vid, step=0):
+    return next(o for o in hw()[kind] if o["id"] == vid and o["step"] == step)
+
+
+class CarryInHardeningTest(unittest.TestCase):
+    def test_stubs_record_and_raise_on_protocol_use(self):
+        uses = {
+            "enter": lambda s: s.__enter__(), "exit": lambda s: s.__exit__(None, None, None),
+            "getitem": lambda s: s["k"], "setitem": lambda s: s.__setitem__("k", 1),
+            "contains": lambda s: "k" in s, "bool": lambda s: bool(s),
+            "call": lambda s: s(), "attr": lambda s: s.x,
+        }
+        for name, use in uses.items():
+            calls = []
+            stub = ra._Stub("nonces", calls)
+            with self.assertRaises(AssertionError, msg=name):
+                use(stub)
+            self.assertEqual(len(calls), 1, name)
+        calls = []
+        with self.assertRaises(AssertionError):
+            with ra._Stub("nonce_lock", calls):
+                pass
+        self.assertEqual(len(calls), 1)
+
+    def test_lone_surrogates_in_initial_are_refused(self):
+        for field in ("lock_val", "op_digest"):
+            init = dict(GOLD_STATE)
+            init[field] = "a" + chr(0xD800)
+            v = vector("lone-" + field, [adv()], initial=init)
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "v.jsonl"
+                p.write_text(vec.dump_vector(v), encoding="utf-8")   # json.dumps escapes it as \ud800
+                with self.assertRaises(vec.VectorError) as cm:
+                    vec.load_vectors(p)
+            self.assertIn("lone-" + field, str(cm.exception))
+
+    def test_reference_is_tied_to_the_pin(self):
+        module = ra.load_reference(RUNNER)
+        good = ra.handler_source(RUNNER.read_text(encoding="utf-8"))
+        with self.assertRaises(ra.PinError):
+            ra.Reference(module, good.replace('"unknown_op"', '"unknown_opX"'))
+        r = ra.Reference(module, good)
+        o = r.run_vector(vector("tie", [adv()]))[0]
+        self.assertEqual(o["env"]["runner_sha256"], ra.PIN_SHA256)
+        self.assertEqual(module._woven_verified_sha256, ra.PIN_SHA256)
+
+    def test_the_adapter_does_not_swallow_base_exceptions(self):
+        module = ra.load_reference(RUNNER)
+        good = ra.handler_source(RUNNER.read_text(encoding="utf-8"))
+        r = ra.Reference(module, good)
+
+        def boom(*a, **k):
+            raise KeyboardInterrupt()
+
+        module.witness_request_storable = boom
+        with self.assertRaises(KeyboardInterrupt):
+            r.run_vector(vector("kbd", [adv()]))
+
+
+class HandwrittenFileTest(unittest.TestCase):
+    def test_the_committed_file_is_the_generators_output(self):
+        self.assertEqual(HW_PATH.read_bytes(), mh.render().encode("utf-8"))
+        again = mh.render()
+        self.assertEqual(again, mh.render())
+
+    def test_every_vector_follows_the_authoring_rules(self):
+        vs = vec.load_vectors(HW_PATH)
+        self.assertEqual(len(vs), 70)
+        for v in vs:
+            self.assertEqual((v["witness_id"], v["bound_key_id"], v["seed_hex"], v["source"]),
+                             ("wit1", "w1", SEED_HEX, "handwritten"), v["id"])
+            self.assertTrue(v["id"].startswith("hw-"))
+            note = v["provenance"].get("note")
+            self.assertTrue(isinstance(note, str) and note and "\n" not in note, v["id"])
+        for vid in ("hw-depth-999", "hw-depth-1000", "hw-depth-1001", "hw-recursion-12000"):
+            v = next(x for x in vs if x["id"] == vid)
+            want = int(vid.rsplit("-", 1)[1])
+            self.assertEqual(vec.json_depth(vec.request_bytes(v["steps"][0])), want)
+            self.assertLess(len(vec.request_bytes(v["steps"][0])), 65536)
+        v = next(x for x in vs if x["id"] == "hw-read-chunk-boundary")
+        raw = vec.request_bytes(v["steps"][0])
+        self.assertEqual(raw[4095:4096], b"\n")
+        self.assertGreater(len(raw), 4096)
+        v = next(x for x in vs if x["id"] == "hw-read-cap")
+        raw = vec.request_bytes(v["steps"][0])
+        self.assertEqual((len(raw), b"\n" in raw), (70000, False))
+
+
+class CoverageTest(unittest.TestCase):
+    def test_every_outcome_and_error_is_reached(self):
+        h = hw()
+        py_outcomes = {o["outcome"] for o in h["py"]}
+        self.assertTrue({"receipt", "refusal", "silence", "out_of_scope"} <= py_outcomes, py_outcomes)
+        self.assertIn("excluded", {o["outcome"] for o in h["rs"]})
+        errors = {o["error"] for o in h["py"] if o["error"] is not None}
+        self.assertEqual(errors, {"cross_validator_spoof_refused", "unsupported_protocol", "bad_request",
+                                  "monotonic_regression", "conflicting_equal_sequence_advance", "unknown_op"})
+        self.assertNotIn("storage_error", errors)   # unreachable in memory (spec 5.7)
+        self.assertNotIn("storage_error", {o["error"] for o in h["rs"]})
+        print("coverage python outcomes=%s errors=%s" % (sorted(py_outcomes), sorted(errors)), file=sys.stderr)
+
+
+class ParityHandwrittenTest(unittest.TestCase):
+    def test_python_and_rust_agree(self):
+        h = hw()
+        r = h["report"]
+        msgs = [cmp.format_failure(d, h["by_id"][d["id"]]) for d in r.disagreements]
+        msgs += [cmp.format_failure(d, h["by_id"][d["id"]]) for d in r.bad_exclusions]
+        self.assertEqual((r.disagreements, r.bad_exclusions), ([], []), "\n".join(msgs))
+        print("parity python-%s: compared=%d out_of_scope=%d excluded=%d bad_exclusions=%d disagreements=%d" % (
+            sys.version.split()[0], r.compared, r.out_of_scope, len(r.excluded), len(r.bad_exclusions),
+            len(r.disagreements)), file=sys.stderr)
+
+    def test_each_vector_has_both_sides_and_stubs_are_untouched(self):
+        h = hw()
+        steps = {(v["id"], i) for v in h["vs"] for i in range(len(v["steps"]))}
+        self.assertEqual({(o["id"], o["step"]) for o in h["py"]}, steps)
+        self.assertEqual({(o["id"], o["step"]) for o in h["rs"]}, steps)
+        self.assertEqual(h["ref"].stub_calls, [])   # the whole hand-written set (HandlerExecTest)
+
+
+class DepthTest(unittest.TestCase):
+    def test_999_1000_1001(self):
+        h = hw()
+        for vid in ("hw-depth-999", "hw-depth-1000"):
+            self.assertEqual((obs("py", vid)["outcome"], obs("rs", vid)["outcome"]), ("receipt", "receipt"), vid)
+        self.assertEqual(obs("py", "hw-depth-1001")["outcome"], "receipt")
+        self.assertEqual(obs("py", "hw-recursion-12000")["outcome"], "silence")
+        self.assertEqual(obs("py", "hw-recursion-12000")["escaped"], "RecursionError")
+        ex = {(e["id"], e["step"]) for e in h["report"].excluded}
+        for vid in ("hw-depth-1001", "hw-recursion-12000"):
+            self.assertEqual(obs("rs", vid)["outcome"], "excluded", vid)
+            self.assertIn((vid, 0), ex)
+        self.assertEqual(len(ex), 2)
+
+
+class SigningTest(unittest.TestCase):
+    def test_backends_and_rust_sign_identically(self):
+        h = hw()
+        n = 0
+        for o in h["py"]:
+            if o["outcome"] != "receipt":
+                continue
+            n += 1
+            rs = obs("rs", o["id"], o["step"])
+            self.assertEqual(o["env"]["pure_sig"], o["sig_hex"], o["id"])
+            if rs["outcome"] == "excluded":   # D2: Rust signs nothing above the depth cap
+                n -= 1
+                continue
+            self.assertEqual(o["sig_hex"], rs["sig_hex"], o["id"])
+            if o["env"]["libcrypto_sig"] is not None:
+                self.assertEqual(o["env"]["libcrypto_sig"], o["sig_hex"], o["id"])
+        self.assertGreater(n, 10)
+
+
+def _o(oid="x", step=0, outcome="receipt", **kw):
+    d = {"id": oid, "step": step, "outcome": outcome, "error": None, "watermark_after": GOLD_STATE,
+         "signed_body_b64": "Ym9keQ==", "sig_hex": "aa", "response_line_b64": "bGluZQ=="}
+    d.update(kw)
+    return d
+
+
+class ComparatorSelfTest(unittest.TestCase):
+    V = {"x": vector("x", [adv()])}
+
+    def test_equal_sides_agree(self):
+        r = cmp.compare([_o()], [_o(impl="rust")], self.V)
+        self.assertEqual((r.compared, r.out_of_scope, r.excluded, r.bad_exclusions, r.disagreements),
+                         (1, 0, [], [], []))
+
+    def test_each_field_change_is_reported(self):
+        changes = {"outcome": "refusal", "error": "bad_request", "watermark_after": None,
+                   "signed_body_b64": "eA==", "sig_hex": "bb", "response_line_b64": "eA=="}
+        self.assertEqual(tuple(changes), cmp.FIELDS)
+        for f, val in changes.items():
+            r = cmp.compare([_o()], [_o(**{f: val})], self.V)
+            self.assertEqual([d["field"] for d in r.disagreements], [f], f)
+
+    def test_a_refusal_never_equals_silence(self):
+        r = cmp.compare([_o(outcome="silence", signed_body_b64=None, sig_hex=None, response_line_b64=None)],
+                        [_o(outcome="refusal", error="bad_request", signed_body_b64=None, sig_hex=None,
+                            response_line_b64="eA==")], self.V)
+        self.assertIn("outcome", [d["field"] for d in r.disagreements])
+
+    def test_a_missing_step_is_reported(self):
+        v = {"x": vector("x", [adv(), adv()])}
+        r = cmp.compare([_o(step=0), _o(step=1)], [_o(step=0)], v)
+        self.assertEqual([(d["step"], d["field"]) for d in r.disagreements], [(1, "missing")])
+        r = cmp.compare([_o(step=0)], [_o(step=0), _o(step=1)], v)
+        self.assertEqual([(d["step"], d["field"]) for d in r.disagreements], [(1, "missing")])
+
+    def test_excluded_needs_depth_over_1000(self):
+        deep = {"x": vector("x", [b"[" * 1001 + b"]" * 1001 + b"\n"])}
+        ex = _o(outcome="excluded", error="depth_cap")
+        r = cmp.compare([_o(outcome="silence")], [ex], deep)
+        self.assertEqual((len(r.excluded), r.bad_exclusions, r.disagreements, r.compared), (1, [], [], 0))
+        self.assertEqual(r.excluded[0]["python"]["outcome"], "silence")
+        shallow = {"x": vector("x", [b"[[[]]]\n"])}
+        r = cmp.compare([_o(outcome="silence")], [ex], shallow)
+        self.assertEqual((len(r.bad_exclusions), r.excluded, r.compared), (1, [], 0))
+
+    def test_one_sided_out_of_scope_is_reported(self):
+        oos = _o(outcome="out_of_scope", signed_body_b64=None, sig_hex=None, response_line_b64=None)
+        for py, rs in ((oos, _o()), (_o(), oos)):
+            r = cmp.compare([py], [rs], self.V)
+            self.assertEqual([d["field"] for d in r.disagreements], ["outcome"])
+            self.assertEqual(r.out_of_scope, 0)
+        r = cmp.compare([oos], [dict(oos)], self.V)
+        self.assertEqual((r.out_of_scope, r.compared, r.disagreements), (1, 0, []))
+
+    def test_format_failure_carries_provenance_and_the_vector(self):
+        v = vector("x", [adv()], provenance={"note": "n", "mutator_seed": 77})
+        r = cmp.compare([_o()], [_o(sig_hex="cc")], {"x": v})
+        text = cmp.format_failure(r.disagreements[0], v)
+        for needle in ("sig_hex", "mutator_seed", "77", vec.dump_vector(v).strip(), "x"):
+            self.assertIn(needle, text)
+
+
+class RustBinaryTest(unittest.TestCase):
+    def test_a_missing_binary_fails_with_the_build_hint(self):
+        old = os.environ.get("KERNEL_DIFF_BIN")
+        os.environ["KERNEL_DIFF_BIN"] = "/nonexistent/woven-diff"
+        try:
+            with self.assertRaises(AssertionError) as cm:
+                cmp.rust_binary()
+        finally:
+            if old is None:
+                del os.environ["KERNEL_DIFF_BIN"]
+            else:
+                os.environ["KERNEL_DIFF_BIN"] = old
+        self.assertIn("cargo build --locked --release --manifest-path kernel/Cargo.toml", str(cm.exception))
+
+    def test_a_failing_binary_is_a_total_failure(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "v.jsonl"
+            p.write_text(vec.dump_vector(vector("bad", [adv()], bound_key_id="True")), encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                cmp.run_rust(cmp.rust_binary(), p)
 
 
 if __name__ == "__main__":
