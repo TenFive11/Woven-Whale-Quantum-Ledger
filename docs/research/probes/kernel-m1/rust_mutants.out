@@ -37,7 +37,7 @@ mutant guard:last_key_wins (keeps the first value of a duplicate key)
     hw-dup-op step 0 outcome
   => CAUGHT
 
-mutant guard:ensure_ascii (writes non-ASCII as raw UTF-8 (DEL and controls stay escaped))
+mutant guard:ensure_ascii (writes DEL and non-ASCII as raw UTF-8 (only controls below 0x20 stay escaped))
   replacement: if cp > 0x7e { let mut b = [0u8; 4]; out.extend_from_slice(char::from_u32(cp).unwrap_or('?').encode_utf8(&mut b).as_bytes()); continue; } if !(0x20..=0x7e).contains(&cp) { push_unicode_escape(out, cp); continue; } // guard:ensure_ascii
   intended: vector hw-lv-astral-del-solidus field signed_body_b64
   intended comparison disagreed: yes

@@ -118,5 +118,10 @@
     "title": "O5.1 regression tests written before the code, their test oracle, mutation controls and the anchored crash matrix, with logs",
     "url": "docs/research/probes/recovery-o5-1/README.md",
     "kind": "repo"
+  },
+  "repo:kernel-m1-2026-11-28": {
+    "title": "Kernel milestone 1: the Rust witness kernel against the pinned Python handler; parity logs (Python 3.13 and 3.12), extended run, Rust mutants and lock-age record",
+    "url": "docs/research/probes/kernel-m1/README.md",
+    "kind": "repo"
   }
 }

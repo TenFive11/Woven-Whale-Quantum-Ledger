@@ -15,8 +15,10 @@ that validator's own certificate and key (checking the witness's pin), so every 
 the witness under the identity that sent it. Raw bytes are forwarded unchanged both ways. The
 recorded request is exactly the bytes the client sent before it half-closed or the upstream
 reply began; the recorded response is everything upstream sent before it closed. A client's end
-of stream is passed upstream as a TCP FIN (the daemon's ragged-EOF-suppressing socket reads it
-as end of stream), so the daemon sees what the client sent and nothing else.
+of stream is passed upstream the way the client ended it (`_pass_end`): close_notify as
+close_notify (the daemon parses what it has and may answer), a TCP FIN without close_notify as a
+FIN (the daemon's TLS read fails, so the reply is silence), and a reset as a reset. The daemon
+sees what the client sent and nothing else; each end is recorded as `client_end`.
 """
 import argparse
 import base64

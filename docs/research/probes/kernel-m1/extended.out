@@ -1,8 +1,5 @@
-seed=1791965952
-vectors=150000 compared=201507 out_of_scope=4014 excluded=0 bad_exclusions=0 disagreements=0
-outcomes={"receipt": 29491, "refusal": 121203, "silence": 50813}
-operators={"add_field": 14760, "delete_byte": 14739, "drop_field": 14802, "dup_key": 14694, "duplicate_span": 14425, "escape_string": 14755, "flip_bit": 14638, "insert_byte": 14520, "key_change": 14911, "op_change": 14776, "respell_number": 14640, "retype_field": 14694, "seq_conflict": 14689, "seq_regression": 14817, "seq_replay": 14806, "truncate": 14648, "whitespace": 14763}
-
-real	5m53.683s
-user	5m49.456s
-sys	0m1.193s
+seed=1076147318
+vectors=74000 compared=205368 out_of_scope=78051 excluded=0 bad_exclusions=0 disagreements=0
+outcomes={"receipt": 120811, "refusal": 58035, "silence": 26522}
+operators={"add_field": 7315, "delete_byte": 7406, "drop_field": 7290, "dup_key": 7551, "duplicate_span": 7411, "escape_string": 7303, "flip_bit": 7351, "insert_byte": 7392, "key_change": 7462, "op_change": 7310, "respell_number": 7459, "retype_field": 7307, "seq_conflict": 6677, "seq_regression": 6737, "seq_replay": 6441, "truncate": 7301, "whitespace": 7373}
+signatures_checked=120811

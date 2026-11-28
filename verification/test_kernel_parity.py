@@ -705,6 +705,54 @@ class ParityCapturedTest(unittest.TestCase):
                   len(r.bad_exclusions), len(r.disagreements),
                   sum(1 for v in c["vs"] if not v["provenance"]["ordered"])), file=sys.stderr)
 
+    def test_every_captured_receipt_is_signed_identically_by_both_backends_and_rust(self):
+        """Spec 5.7 item 5: on every captured receipt, pure == libcrypto (when present) == sig_hex == Rust's."""
+        c = captured()
+        bad, checked, with_libcrypto = captured_sig_problems(c["py"], c["rs"])
+        self.assertEqual(bad, [], "\n".join(bad[:MAX_SHOWN]))
+        self.assertGreater(checked, 0, "no captured receipts: nothing was signed")
+        print("captured signatures python-%s: receipts=%d libcrypto_checked=%d" % (
+            sys.version.split()[0], checked, with_libcrypto), file=sys.stderr)
+
+    def test_the_signature_check_bites(self):
+        c = captured()
+        receipt = next(o for o in c["py"] if o["outcome"] == "receipt")
+        for key in ("pure_sig", "libcrypto_sig"):
+            if key == "libcrypto_sig" and receipt["env"]["libcrypto_sig"] is None:
+                continue
+            tampered = dict(receipt, env=dict(receipt["env"], **{key: "00" * 64}))
+            bad, _, _ = captured_sig_problems([tampered], c["rs"])
+            self.assertEqual(len(bad), 1, key)
+        rs = [dict(o, sig_hex="00" * 64) if (o["id"], o["step"]) == (receipt["id"], receipt["step"]) else o
+              for o in c["rs"]]
+        self.assertEqual(len(captured_sig_problems([receipt], rs)[0]), 1)
+        rs = [o for o in c["rs"] if (o["id"], o["step"]) != (receipt["id"], receipt["step"])]
+        self.assertEqual(len(captured_sig_problems([receipt], rs)[0]), 1)
+        self.assertEqual(captured_sig_problems([], c["rs"])[1], 0)
+
+
+def captured_sig_problems(py, rs):
+    """Every Python receipt needs a Rust receipt, and its four signatures must be one value.
+    Returns (problems, receipts checked, receipts with a libcrypto signature)."""
+    rmap = {(o["id"], o["step"]): o for o in rs}
+    bad, checked, with_libcrypto = [], 0, 0
+    for p in py:
+        if p["outcome"] != "receipt":
+            continue
+        checked += 1
+        r = rmap.get((p["id"], p["step"]))
+        if r is None or r["outcome"] != "receipt" or not r.get("sig_hex"):
+            bad.append("%s step %d: no Rust receipt (%r)" % (p["id"], p["step"], r and r["outcome"]))
+            continue
+        env = p["env"]
+        sigs = [p["sig_hex"], env["pure_sig"], r["sig_hex"]]
+        if env["libcrypto_sig"] is not None:
+            sigs.append(env["libcrypto_sig"])
+            with_libcrypto += 1
+        if len(set(sigs)) != 1:
+            bad.append("%s step %d: signatures differ %r" % (p["id"], p["step"], sigs))
+    return bad, checked, with_libcrypto
+
 
 class CaptureOrderingTest(unittest.TestCase):
     def test_steps_follow_start_time_and_an_overlap_marks_the_pair_unordered(self):
@@ -1098,6 +1146,8 @@ class SigningTest(unittest.TestCase):
             if o["env"]["libcrypto_sig"] is not None:
                 self.assertEqual(o["env"]["libcrypto_sig"], o["sig_hex"], o["id"])
         self.assertGreater(n, 10)
+        print("hand-written signatures python-%s: receipts=%d libcrypto=%s" % (
+            sys.version.split()[0], n, h["py"][0]["env"].get("libcrypto")), file=sys.stderr)
 
 
 def _o(oid="x", step=0, outcome="receipt", **kw):
