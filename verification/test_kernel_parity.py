@@ -519,7 +519,8 @@ class ParityHandwrittenTest(unittest.TestCase):
         msgs = [cmp.format_failure(d, h["by_id"][d["id"]]) for d in r.disagreements]
         msgs += [cmp.format_failure(d, h["by_id"][d["id"]]) for d in r.bad_exclusions]
         self.assertEqual((r.disagreements, r.bad_exclusions), ([], []), "\n".join(msgs))
-        self.assertGreater(r.compared, 0)
+        # Pinned: a vector or step silently dropped (or newly out of scope) must fail, not pass.
+        self.assertEqual((r.compared, r.out_of_scope, len(r.excluded)), (72, 2, 2))
         print("parity python-%s: compared=%d out_of_scope=%d excluded=%d bad_exclusions=%d disagreements=%d" % (
             sys.version.split()[0], r.compared, r.out_of_scope, len(r.excluded), len(r.bad_exclusions),
             len(r.disagreements)), file=sys.stderr)
@@ -756,7 +757,7 @@ class ParityCapturedTest(unittest.TestCase):
         self.assertEqual((len(r.disagreements), len(r.bad_exclusions)), (0, 0),
                          "%d disagreements, %d bad exclusions\n%s" % (len(r.disagreements), len(r.bad_exclusions),
                                                                        "\n".join(msgs)))
-        self.assertGreater(r.compared, 0)
+        self.assertEqual((r.compared, r.out_of_scope), (1368, 292))   # pinned, as for the hand-written set
         self.assertEqual({v["provenance"]["campaign"] for v in c["vs"]}, set(CAMPAIGNS))
         steps = sum(len(v["steps"]) for v in c["vs"])
         self.assertEqual(r.compared + r.out_of_scope + len(r.excluded), steps)
@@ -1246,6 +1247,14 @@ class ComparatorSelfTest(unittest.TestCase):
         for f, val in changes.items():
             r = cmp.compare([_o()], [_o(**{f: val})], self.V)
             self.assertEqual([d["field"] for d in r.disagreements], [f], f)
+
+    def test_watermarks_are_compared_as_canonical_bytes(self):
+        """1 == True == 1.0 in Python; a watermark of height true is not a watermark of height 1."""
+        for other in (True, 1.0):
+            r = cmp.compare([_o()], [_o(watermark_after=dict(GOLD_STATE, height=other))], self.V)
+            self.assertEqual([d["field"] for d in r.disagreements], ["watermark_after"], other)
+        reordered = dict(reversed(list(GOLD_STATE.items())))   # key order is not a difference
+        self.assertEqual(cmp.compare([_o()], [_o(watermark_after=reordered)], self.V).disagreements, [])
 
     def test_a_refusal_never_equals_silence(self):
         r = cmp.compare([_o(outcome="silence", signed_body_b64=None, sig_hex=None, response_line_b64=None)],

@@ -16,6 +16,12 @@ class CompareError(ValueError):
     pass
 
 
+def canonical(x) -> str:
+    """One spelling per JSON value, so a comparison is of bytes, not of Python equality
+    (where 1 == True == 1.0)."""
+    return json.dumps(x, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
 def read_buffer(data: bytes) -> bytes:
     """What the reference handler holds: 4096-byte reads until the buffer ends with a newline
     or holds at least 65,536 bytes (spec 5.1 step 1)."""
@@ -102,7 +108,7 @@ def compare(py_obs, rs_obs, vectors_by_id) -> Report:
             continue
         rep.compared += 1
         for f in FIELDS:
-            if f not in p or f not in r or p[f] != r[f]:
+            if f not in p or f not in r or canonical(p[f]) != canonical(r[f]):
                 rep.disagreements.append({"id": vid, "step": step, "field": f,
                                           "python": p.get(f, "<absent>"), "rust": r.get(f, "<absent>")})
     return rep
