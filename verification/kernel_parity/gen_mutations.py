@@ -8,6 +8,7 @@ import base64
 import copy
 import json
 import random
+import time
 
 from vectors import dump_vector, json_depth, request_bytes  # noqa: F401  (dump_vector re-exported)
 
@@ -397,9 +398,21 @@ def generate(parents: list, seed: int, n_vectors: int) -> list:
     return out
 
 
-def minimise(vector: dict, still_fails) -> dict:
-    """Remove byte chunks from each request, then drop whole steps, while still_fails(candidate) holds."""
+def minimise(vector: dict, still_fails, max_calls: int = 10 ** 9, max_seconds: float = 1e9) -> dict:
+    """Remove byte chunks from each request, then drop whole steps, while still_fails(candidate) holds.
+
+    The call and time budgets bound the work; when one runs out the best vector so far is returned."""
     cur = copy.deepcopy(vector)
+    deadline = time.monotonic() + max_seconds
+    calls = 0
+    judge = still_fails
+
+    def still_fails(c):   # noqa: F811  (budgeted wrapper)
+        nonlocal calls
+        if calls >= max_calls or time.monotonic() > deadline:
+            return False
+        calls += 1
+        return judge(c)
 
     def with_step(v, i, data):
         c = copy.deepcopy(v)
