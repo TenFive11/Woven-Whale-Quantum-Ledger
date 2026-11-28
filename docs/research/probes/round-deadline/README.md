@@ -44,8 +44,15 @@ This is a fix to change 36, decided by the owner, while O5.1 stays on hold. It w
 | `CLOCK_BOOTTIME` (`round_clock`; `time.monotonic` where absent) | a signer's round deadline | never | NTP, ≤ 500 ppm | keeps counting, so the deadline comes no later in real time | n/a (one round) |
 | `CLOCK_MONOTONIC` (`time.monotonic`) | a witness's quiet period | never | NTP, ≤ 500 ppm | stops, so the period only grows in real time | restarts; the whole period begins again at every process start |
 
-`CLOCK_RATE_ERROR = 0.001` is twice NTP's maximum slew. Rate error beyond it, and a round clock
-without `CLOCK_BOOTTIME` (which may not count a suspend), are outside the bound.
+`CLOCK_RATE_ERROR = 0.001` is twice NTP's maximum slew; rate error beyond it is outside the bound.
+
+**The fallback round clock (owner's review of `9a4fed9`).**
+- `probe_round_clock` picks `CLOCK_BOOTTIME` only if the OS has it and reading it works.
+  Otherwise it picks `time.monotonic()`, which may stop during a suspend: CPython has
+  `CLOCK_BOOTTIME` only on Linux, and an old kernel can fail to read it.
+- A client with any anchored endpoint, a mixed set included, refuses to run without the
+  suspend-aware clock. An unanchored set keeps the fallback.
+- Not established: a hypervisor pause (whether the guest's `CLOCK_BOOTTIME` counts it).
 
 ## Evidence
 
@@ -53,8 +60,9 @@ without `CLOCK_BOOTTIME` (which may not count a suspend), are outside the bound.
 |---|---|
 | `test_p5_round_deadline.before.out` | The test file (12 tests) on the runner of `75d3d40`: `FAILED (failures=12)`. A paused round and a late reply are backed. A restarted witness and a stepped clock end the quiet period at once. Both copies are backed at height 0, seq 3: `c1` for J (round 1) and `c2` for K (round 2). The constants do not exist. |
 | `test_p5_round_deadline.after.out` | The same file on change 37: `OK`, 12 tests. |
+| `followup.before.out`, `followup.after.out` | The follow-up of the owner's review of `9a4fed9`. The test file (16 tests) on the runner of `9a4fed9` gives `FAILED (failures=4)`: the probe and the anchored and mixed refusals do not exist, and a start and a final mismatch decided after the window are returned as such. The same file on the follow-up gives `OK`. |
 | `startup_window.f381271.out` | `StartupWindowTest` on the runner of `f381271` (each round bounded, the start-up check not): it fails with `c1 started on J ... while K is backed: a conflicting start`. |
-| `guard_mutations.py`, `guard_mutations.out` | Each of the seven guards is removed in turn from a temporary copy of the runner, and its aimed test fails: 7 of 7 caught. Where a removed guard is covered by another (sending nothing after the deadline, against the in-thread discard), the overlap shows in the log. |
+| `guard_mutations.py`, `guard_mutations.out` | Each of the nine guards is removed in turn from a temporary copy of the runner, and its aimed test fails: 9 of 9 caught. Two were added in the follow-up: the anchored-mode clock refusal, and the start-up window checked before returning. Where a removed guard is covered by another (sending nothing after the deadline, against the in-thread discard), the overlap shows in the log. |
 | `regression/status.txt` and the logs beside it | On change 37 (runner sha256 prefix in `status.txt`): every P5 suite, the limits probe, the cluster crash probe, campaigns C1 to C4, and the 826-case crash matrix with registration, unanchored and anchored. |
 
 Reproduce from the repository root:

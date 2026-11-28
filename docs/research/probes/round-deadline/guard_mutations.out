@@ -1,23 +1,29 @@
 == in_thread_discard: caught
-   unmutated: exit 0: Ran 1 test in 3.835s | OK
-   removed:   exit 1: AssertionError: {'witness_id': 'wit1'} is not None : a reply returned after the round's deadline counts for nothing | Ran 1 test in 3.805s | FAILED (failures=1)
+   unmutated: exit 0: Ran 1 test in 3.827s | OK
+   removed:   exit 1: AssertionError: {'witness_id': 'wit1'} is not None : a reply returned after the round's deadline counts for nothing | Ran 1 test in 3.738s | FAILED (failures=1)
 == post_read_check: caught
-   unmutated: exit 0: Ran 1 test in 1.506s | OK
+   unmutated: exit 0: Ran 1 test in 1.456s | OK
    removed:   exit 1: AssertionError: b'{"ok": true, "v": 3, "witness_id": "wit1", "generation": 0, "anchor_counter": 0, "key_id": "w1", "height": 0, "max_seq": 0, "max_round": -1, "lock_round": -1, "lock_val": "Nil", "op_digest": "", "state_digest": "b3e860082ab5cd708c422eb5acb1044280e8ae82833064deb3a1194d53e66979", "anchored_only": false, "nonce": null, "sig_hex": "be7989035b9947a631b141db6e846746e29129a535904972a668
 == wait_bounded_by_deadline: caught
    unmutated: exit 0: Ran 1 test in 1.101s | OK
    removed:   exit 1: AssertionError: False is not true : gave up after 4.00 s; the bound is the deadline plus one second | Ran 1 test in 4.003s | FAILED (failures=1)
 == no_dispatch_or_send_after_deadline: caught
-   unmutated: exit 0: Ran 2 tests in 9.262s | OK
-   removed:   exit 1: AssertionError: 3 != 2 : wit3 was sent nothing after the deadline | Ran 2 tests in 9.136s | FAILED (failures=1)
+   unmutated: exit 0: Ran 2 tests in 9.151s | OK
+   removed:   exit 1: AssertionError: 3 != 2 : wit3 was sent nothing after the deadline | Ran 2 tests in 9.160s | FAILED (failures=1)
 == round_bound_checked_per_round: caught
-   unmutated: exit 0: Ran 1 test in 0.718s | OK
-   removed:   exit 1: AssertionError: ValueError not raised | Ran 1 test in 0.706s | FAILED (failures=1)
+   unmutated: exit 0: Ran 1 test in 0.621s | OK
+   removed:   exit 1: AssertionError: ValueError not raised | Ran 1 test in 0.696s | FAILED (failures=1)
 == startup_decision_window: caught
-   unmutated: exit 0: Ran 1 test in 6.945s | OK
-   removed:   exit 1: AssertionError: True is not false : c1 started on J (0, 3, 1, -1, 'Nil') while K is backed: a conflicting start | Ran 1 test in 7.059s | FAILED (failures=1)
+   unmutated: exit 0: Ran 1 test in 6.944s | OK
+   removed:   exit 1: AssertionError: 3 != 2 : nothing of c1's check was sent after its window: B was not repaired | Ran 1 test in 6.942s | FAILED (failures=1)
+== anchored_needs_suspend_aware_clock: caught
+   unmutated: exit 0: Ran 1 test in 0.667s | OK
+   removed:   exit 1: AssertionError: SignerRejection not raised | Ran 1 test in 0.740s | FAILED (failures=1, errors=1)
+== startup_window_checked_before_returning: caught
+   unmutated: exit 0: Ran 2 tests in 10.382s | OK
+   removed:   exit 1: AssertionError: False is not true : a start decided after the window must not be taken | AssertionError: False is not true : a mismatch decided after the window is undecided, not final | Ran 2 tests in 10.394s | FAILED (failures=2)
 == quiet_restarts_with_the_process: caught
-   unmutated: exit 0: Ran 2 tests in 10.701s | OK
-   removed:   exit 1: AssertionError: 'issued' != 'anchor_quiet' | AssertionError: 'issued' != 'anchor_quiet' | Ran 2 tests in 7.482s | FAILED (failures=2)
+   unmutated: exit 0: Ran 2 tests in 10.558s | OK
+   removed:   exit 1: AssertionError: 'issued' != 'anchor_quiet' | AssertionError: 'issued' != 'anchor_quiet' | Ran 2 tests in 7.466s | FAILED (failures=2)
 
-7 of 7 guards caught by their tests
+9 of 9 guards caught by their tests

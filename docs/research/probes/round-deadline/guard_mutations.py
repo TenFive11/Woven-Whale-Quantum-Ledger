@@ -45,10 +45,21 @@ GUARDS = {
         "test_p5_round_deadline.py",
         ["RoundGuardTest.test_a_misconfigured_round_or_decision_is_refused"]),
     "startup_decision_window": (
-        "        tls.decision = tls.deadline = round_clock() + WITNESS_DECISION_LIMIT_S   # direct exchanges too (seeding)\n",
+        "        tls.decision = tls.deadline = decision                     # direct exchanges too (seeding)\n",
         "        tls.decision = tls.deadline = None\n",
         "test_p5_round_deadline.py",
         ["StartupWindowTest.test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment"]),
+    "anchored_needs_suspend_aware_clock": (
+        "        if any(ep.anchor_generation is not None for ep in endpoints) and not ROUND_CLOCK_SUSPEND_AWARE:\n",
+        "        if False:\n",
+        "test_p5_round_deadline.py",
+        ["SuspendAwareClockTest.test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock"]),
+    "startup_window_checked_before_returning": (
+        "        if round_clock() > decision:\n            raise WitnessShortfall(",
+        "        if False:\n            raise WitnessShortfall(",
+        "test_p5_round_deadline.py",
+        ["StartupFinalDeadlineTest.test_a_start_decided_after_the_window_is_undecided",
+         "StartupFinalDeadlineTest.test_a_final_mismatch_decided_after_the_window_is_undecided"]),
     "quiet_restarts_with_the_process": (
         "        if self._clock() - self._start < ANCHOR_REENROLL_QUIET_S:\n",
         "        if time.time() < float(a._doc[\"enrolled_at\"]) + ANCHOR_REENROLL_QUIET_S:\n",

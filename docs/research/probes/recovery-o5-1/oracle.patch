@@ -1,6 +1,6 @@
 --- a/verification/run_p5_multiheight_testnet.py
 +++ b/verification/run_p5_multiheight_testnet.py
-@@ -1405,6 +1405,75 @@
+@@ -1412,6 +1412,75 @@
  # check_timing_bounds below enforces WITNESS_ROUND_LIMIT_S * (1 + e) < ANCHOR_REENROLL_QUIET_S * (1 - e).
  ANCHOR_REENROLL_QUIET_S = 5.0
  NOTHING_STATE = (0, 0, -1, -1, "Nil", "")
@@ -76,7 +76,7 @@
  _HEX_DIGITS = frozenset("0123456789abcdef")
  
  
-@@ -1860,6 +1929,8 @@
+@@ -1867,6 +1936,8 @@
          reconcile_witness_db(conn, anchor)
      quiet = QuietPeriod(anchor)                      # change 37: from this process's start, before anything is served
      nonces: Dict[str, Tuple[str, float]] = {}       # change 36: key -> (seeding nonce, expiry), one each
@@ -85,7 +85,7 @@
      nonce_lock = threading.Lock()
  
      srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-@@ -1912,6 +1983,47 @@
+@@ -1919,6 +1990,47 @@
              return {"ok": False, "error": err}
          return sign_witness_receipt(seed, witness_id, kid, state, generation, c)
  
@@ -133,7 +133,7 @@
      class Handler(socketserver.BaseRequestHandler):
          def handle(self) -> None:
              self.request.settimeout(2.0)
-@@ -1976,6 +2088,18 @@
+@@ -1983,6 +2095,18 @@
                              resp = {"ok": False, "error": "not_unseeded"}
                      elif op == "SEED" and anchor is not None:             # change 36
                          resp = seed_key(req, kid)
@@ -152,7 +152,7 @@
                      elif op == "QUERY":
                          with db_lock:
                              row = conn.execute(
-@@ -2155,7 +2279,10 @@
+@@ -2173,7 +2297,10 @@
      def __init__(
          self, endpoints: Tuple[WitnessEndpoint, ...], ca_crt: Path,
          client_crt: Path, client_key: Path, threshold: int = 3, production_mode: bool = False,
@@ -163,7 +163,7 @@
          if production_mode:
              seen: Set[str] = set()
              for ep in endpoints:
-@@ -2379,6 +2506,51 @@
+@@ -2405,6 +2532,51 @@
                  seeded.append(ep.witness_id)
          return seeded
  
@@ -215,7 +215,7 @@
      def attest_advance(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str) -> None:
          # Change 23: a receipt backs this request only if it states this request.
          # Change 24: the request, and so the receipt, names the operation by digest.
-@@ -2516,6 +2688,7 @@
+@@ -2549,6 +2721,7 @@
          witnesses at the recorded state, one at the journalled request and one silent now wait,
          where they used to start; and the journalled request may now be the one sent at start-up."""
          t = self.threshold
@@ -223,7 +223,7 @@
          recorded = (kid, h, seq, mr, lr, lv, digest)
          journalled = None if pending is None else (kid,) + tuple(pending)
          targets = ([journalled] if journalled is not None and journalled != recorded else []) + [recorded]
-@@ -2575,6 +2748,9 @@
+@@ -2608,6 +2781,9 @@
                  results[i] = replies[i] if held(replies[i]) == chosen else None
              if count(results, chosen) >= t:
                  return start()
@@ -233,7 +233,7 @@
          silent = sum(1 for r in results if held(r) is None)
          for x in targets:
              potential = count(results, x) + silent
-@@ -2737,6 +2913,7 @@
+@@ -2770,6 +2946,7 @@
          self.quarantined: bool = True
          self.continuity_undecided: bool = False                      # change 23: too few witnesses answered at start-up
          self.recovery_wait_diagnostic: Optional[Dict[str, Any]] = None   # change 35: RECOVERY_WAIT_EXACT_TARGET
@@ -241,7 +241,7 @@
          self._step_started: Dict[Tuple[int, int, str], float] = {}
          self._latest_round_started: Tuple[int, int] = (-1, -1)      # (height, round) of the newest step clock
          self._pending: Optional[PendingAttempt] = None              # change 17: the request the witnesses have yet to back
-@@ -2981,6 +3158,7 @@
+@@ -3014,6 +3191,7 @@
          if not same:
              self._quarantine()
              return

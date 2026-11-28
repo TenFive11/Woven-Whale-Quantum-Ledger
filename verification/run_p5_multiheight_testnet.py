@@ -493,10 +493,17 @@ Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance 
          (StartupWindowTest). A check that runs out is undecided, not a mismatch.
        - check_timing_bounds, at import and at every round and start-up check, requires the window's length * (1 + CLOCK_RATE_ERROR)
          to be strictly below ANCHOR_REENROLL_QUIET_S * (1 - CLOCK_RATE_ERROR).
-     Limits: rate errors beyond CLOCK_RATE_ERROR are outside the bound; where the OS has no
-     CLOCK_BOOTTIME the round clock is time.monotonic(), which may not count a suspend. The
-     signatures of rpc_one, _exchange and _rpc_all are unchanged; the round's deadline reaches
-     each exchange's thread through a thread-local. verification/test_p5_round_deadline.py.
+       - Owner's review of 9a4fed9: probe_round_clock picks CLOCK_BOOTTIME only if the OS has it
+         and reading it works (ROUND_CLOCK_SUSPEND_AWARE); otherwise time.monotonic(), which may
+         stop during a suspend. A client with any anchored endpoint, one in a mixed set included,
+         refuses to run without the suspend-aware clock (SignerRejection); an unanchored set keeps
+         the fallback. And verify_continuity checks its window once more before it returns either
+         result: a check that finished after its window is undecided (WitnessShortfall), so a
+         signer paused after its answers were in stays quarantined and undecided.
+     Limits: rate errors beyond CLOCK_RATE_ERROR are outside the bound; a hypervisor pause is
+     outside what CLOCK_BOOTTIME is known to count. The signatures of rpc_one, _exchange,
+     _rpc_all and verify_continuity are unchanged; the round's deadline reaches each exchange's
+     thread through a thread-local. verification/test_p5_round_deadline.py.
 """
 
 from __future__ import annotations
@@ -2092,22 +2099,33 @@ WITNESS_DECISION_LIMIT_S = 4.0
 # CLOCK_MONOTONIC and CLOCK_BOOTTIME by at most 500 ppm, and never steps them; this is twice that.
 CLOCK_RATE_ERROR = 0.001
 
-if hasattr(time, "CLOCK_BOOTTIME"):
-    ROUND_CLOCK_NAME = "CLOCK_BOOTTIME"
+def probe_round_clock(tm: Any = time) -> Tuple[str, Callable[[], float], bool]:
+    """Change 37. The clock witness rounds are timed on, as (name, clock, suspend_aware).
+    CLOCK_BOOTTIME (Linux) if the OS has it and reading it works: it never steps, NTP may slew it
+    within CLOCK_RATE_ERROR, and it keeps counting while the host is suspended, so a suspended
+    signer cannot hold a round open past its deadline unseen. Otherwise time.monotonic(): it never
+    steps, but on some systems (macOS, for one) it stops while the host is suspended, so a round
+    could outlast its deadline in real time; such a clock is not suspend-aware. A missing
+    attribute and a clock_gettime that fails (an old kernel) both give the fallback."""
+    clock_id = getattr(tm, "CLOCK_BOOTTIME", None)
+    gettime = getattr(tm, "clock_gettime", None)
+    if clock_id is not None and gettime is not None:
+        try:
+            gettime(clock_id)
+        except (OSError, ValueError):
+            pass
+        else:
+            return "CLOCK_BOOTTIME", lambda: gettime(clock_id), True
+    return "monotonic", tm.monotonic, False
 
-    def round_clock() -> float:
-        """Change 37. The clock a witness round is timed on: CLOCK_BOOTTIME (Linux). It never
-        steps, NTP may slew it within CLOCK_RATE_ERROR, and it keeps counting while the host is
-        suspended, so a suspended signer cannot hold a round open past its deadline unseen."""
-        return time.clock_gettime(time.CLOCK_BOOTTIME)
-else:                                     # pragma: no cover - not Linux
-    ROUND_CLOCK_NAME = "monotonic"
 
-    def round_clock() -> float:
-        """Change 37. Where the OS has no CLOCK_BOOTTIME: time.monotonic(), which never steps but
-        on some systems stops while the host is suspended (a documented limit: a round's deadline
-        then does not count a suspend)."""
-        return time.monotonic()
+ROUND_CLOCK_NAME, _ROUND_CLOCK, ROUND_CLOCK_SUSPEND_AWARE = probe_round_clock()
+
+
+def round_clock() -> float:
+    """Change 37. Elapsed time for witness rounds and start-up checks (probe_round_clock). A client
+    with any anchored witness refuses to run unless it is suspend-aware (PinnedMTLSWitnessClient)."""
+    return _ROUND_CLOCK()
 
 
 def check_timing_bounds(round_limit_s: float, quiet_s: float, rate_error: float) -> None:
@@ -2176,6 +2194,14 @@ class PinnedMTLSWitnessClient:
         for what, values in (("identities", [ep.witness_id for ep in endpoints]), ("signing keys", keys), ("TLS pins", pins)):
             if len(set(values)) != len(values):
                 raise SignerRejection(f"Witness set refused: {what} are not pairwise distinct")
+        # Change 37 (owner's review of 9a4fed9): an anchored witness's quiet period separates its
+        # old generation from its new one only if no round outlasts it in real time. A round clock
+        # that stops while this host is suspended cannot promise that, so any anchored endpoint,
+        # one in a mixed set included, needs a working CLOCK_BOOTTIME; an unanchored set keeps the
+        # time.monotonic() fallback.
+        if any(ep.anchor_generation is not None for ep in endpoints) and not ROUND_CLOCK_SUSPEND_AWARE:
+            raise SignerRejection(f"Witness set refused: an anchored witness needs a working CLOCK_BOOTTIME "
+                                  f"round clock, and this host has {ROUND_CLOCK_NAME}")
         self.endpoints = endpoints
         self.threshold = threshold
         self._busy: Dict[str, bool] = {}             # change 26: witnesses still inside an earlier exchange
@@ -2452,15 +2478,22 @@ class PinnedMTLSWitnessClient:
         began, so every answer and receipt it counts was given within one window shorter than a
         re-enrolled witness's quiet period, however long the signer pauses between its rounds.
         Answers that come too late are silence, so a check that runs out is undecided
-        (WitnessShortfall), never a mismatch, and is made again from the start."""
+        (WitnessShortfall), never a mismatch, and is made again from the start.
+        The window is checked once more before either result is returned (owner's review of
+        9a4fed9): a signer paused after its answers were in, and resuming after the window, has
+        neither a start nor a final mismatch it can vouch for, so that is undecided too."""
         check_timing_bounds(WITNESS_DECISION_LIMIT_S, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)
         tls = self.__dict__.setdefault("_round_tls", threading.local())
         saved = (getattr(tls, "decision", None), getattr(tls, "deadline", None))
-        tls.decision = tls.deadline = round_clock() + WITNESS_DECISION_LIMIT_S   # direct exchanges too (seeding)
+        decision = round_clock() + WITNESS_DECISION_LIMIT_S
+        tls.decision = tls.deadline = decision                     # direct exchanges too (seeding)
         try:
-            return self._continuity_check(kid, h, seq, mr, lr, lv, digest, pending)
+            same = self._continuity_check(kid, h, seq, mr, lr, lv, digest, pending)
         finally:
             tls.decision, tls.deadline = saved
+        if round_clock() > decision:
+            raise WitnessShortfall(f"start-up check outlasted its {WITNESS_DECISION_LIMIT_S} s window: undecided")
+        return same
 
     def _continuity_check(
         self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str,
