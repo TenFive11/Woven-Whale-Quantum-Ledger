@@ -22,3 +22,4 @@ woven_*_results.json
 .claude/traces.jsonl
 # Python bytecode
 __pycache__/
+kernel/target/
