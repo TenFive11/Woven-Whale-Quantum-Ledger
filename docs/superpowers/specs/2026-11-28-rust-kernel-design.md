@@ -1,6 +1,6 @@
 # Rust kernel and differential test harness: design
 
-Date: 2026-11-28. Status: draft for the owner's approval. Task #26.
+Date: 2026-11-28. Status: approved by the owner 2026-11-28 (D1 tightened, D2 (a)). Task #26.
 
 ## 1. Intent
 
@@ -469,9 +469,43 @@ R-numbers follow the order in `.claude/state.json` `open_risks` on 2026-11-28.
 - The pilot uses synthetic balances, on target hardware.
 - Operator names and performance targets are settled alongside the design.
 
+**Decided 2026-11-28 (owner's approval of this design, as summarised in chat; the document
+returned 404 to the owner, so the approval covers the design as described there):**
+
+- **D2 = (a), with these terms.**
+  - Parity runs through 1,000 levels of nesting, counting the root container as depth 1.
+  - Tests at 999, 1,000 and 1,001.
+  - Above 1,000, Rust rejects cleanly (outcome `excluded`, reason `depth_cap`). The harness
+    records the case outside the parity comparison, with the reference's own observation beside
+    it.
+  - The release protocol limit is set separately, later.
+- **D1 = (b), tightened.**
+  - A configured key ID must fully match `[A-Za-z][A-Za-z0-9_.-]{0,63}`, and must not be one of
+    the exact names `True`, `False`, `None`, `nan` or `inf`.
+  - The owner's check: Python turns `true`, `null` and `2.0` into `True`, `None` and `2.0`, and
+    the first pattern admitted those aliases.
+  - Under the tightened rule, Rust treats a non-string `key_id` as a mismatch
+    (`cross_validator_spoof_refused`). That is the reference's answer for every conforming bound
+    key, and its refusal order is kept.
+  - The rule is checked by the Rust configuration loader and by the vector loader, which refuses
+    a vector whose `bound_key_id` does not conform. The reference is not changed. The testnet's
+    key IDs (`w1` to `w4`, `e1`) conform.
+- **Also confirmed:**
+  - the pinned handler is the oracle;
+  - exclusions are counted by the branch it takes;
+  - the full response line is compared;
+  - the separate CI workflow, and 20,000 seeded mutations;
+  - **CI prints the seed and the raw vector on any failure**;
+  - the R23 fix is in the Rust rig;
+  - the toolchain and crate pins, with `Cargo.lock` committed and a `--locked` build proving the
+    pinned combination.
+- **The JSON reader's scope.** The custom reader covers only the compatibility behaviour the
+  vectors demonstrate. Before anything relies on it, vectors must cover duplicate keys,
+  non-finite numbers, large integers and lone-surrogate escapes.
+
 **Still open:**
 
-- **D1 (`key_id` coercion, Q9).** For scalars (null, bool, int, float, string), Rust reproduces
+- **D1 (`key_id` coercion, Q9). Superseded by the decision above; kept for the record.** For scalars (null, bool, int, float, string), Rust reproduces
   Python's `str()` exactly. For lists and objects, the reference produces Python's `repr`, which
   depends on Python's Unicode tables. The two options:
   - **(a)** reproduce `repr` in full;
@@ -481,7 +515,7 @@ R-numbers follow the order in `.claude/state.json` `open_risks` on 2026-11-28.
     configuration, without Rust computing `repr`.
   - Recommendation: **(b)**. It needs the owner's protocol decision, and until then the
     vectors avoid bound key IDs containing `[` or `{`.
-- **D2 (deep nesting, §5.1 step 11).**
+- **D2 (deep nesting, §5.1 step 11). Decided above as (a); kept for the record.**
   - The reference's limit is not a fixed number: it differs between Python versions and with the
     stack's depth, so no Rust limit can match it at the boundary.
   - Below about 9,990 levels the reference parses normally, and an unused nested field still
