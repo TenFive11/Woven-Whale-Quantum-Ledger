@@ -562,9 +562,10 @@ class ParityMutatedTest(unittest.TestCase):
         elapsed = time.time() - t0
         total = sum(res.outcomes.values())
         print("mutated python-%s: seed=%d vectors=%d compared=%d out_of_scope=%d excluded=%d "
-              "bad_exclusions=%d disagreements=%d signatures_checked=%d seconds=%.1f\n  outcomes=%s\n  operators=%s" % (
+              "bad_exclusions=%d disagreements=%d signatures_checked=%d libcrypto_checked=%d seconds=%.1f\n"
+              "  outcomes=%s\n  operators=%s" % (
                   sys.version.split()[0], seed, res.vectors, r.compared, r.out_of_scope, len(r.excluded),
-                  len(r.bad_exclusions), len(r.disagreements), res.sig_checked, elapsed,
+                  len(r.bad_exclusions), len(r.disagreements), res.sig_checked, res.sig_libcrypto, elapsed,
                   json.dumps(res.outcomes, sort_keys=True), json.dumps(res.op_counts, sort_keys=True)), file=sys.stderr)
         if res.failed:
             self.fail(rx.failure_message(res, seed))
@@ -572,6 +573,7 @@ class ParityMutatedTest(unittest.TestCase):
         self.assertEqual(total, r.compared)
         self.assertEqual(ref.stub_calls, [])
         self.assertEqual(res.sig_checked, res.outcomes["receipt"])
+        self.assertLessEqual(res.sig_libcrypto, res.sig_checked)
         for kind in ("receipt", "refusal", "silence"):
             self.assertGreaterEqual(res.outcomes.get(kind, 0) * 20, r.compared,
                                     "%s is under 5%% of compared steps: %s" % (kind, res.outcomes))
@@ -1132,7 +1134,7 @@ class DepthTest(unittest.TestCase):
 class SigningTest(unittest.TestCase):
     def test_backends_and_rust_sign_identically(self):
         h = hw()
-        n = 0
+        n = n_lib = 0
         for o in h["py"]:
             if o["outcome"] != "receipt":
                 continue
@@ -1145,9 +1147,21 @@ class SigningTest(unittest.TestCase):
             self.assertEqual(o["sig_hex"], rs["sig_hex"], o["id"])
             if o["env"]["libcrypto_sig"] is not None:
                 self.assertEqual(o["env"]["libcrypto_sig"], o["sig_hex"], o["id"])
+                n_lib += 1
         self.assertGreater(n, 10)
-        print("hand-written signatures python-%s: receipts=%d libcrypto=%s" % (
-            sys.version.split()[0], n, h["py"][0]["env"].get("libcrypto")), file=sys.stderr)
+        print("hand-written signatures python-%s: receipts=%d libcrypto_checked=%d libcrypto=%s" % (
+            sys.version.split()[0], n, n_lib, h["py"][0]["env"].get("libcrypto")), file=sys.stderr)
+
+    def test_the_mutated_signature_check_counts_libcrypto_presence(self):
+        receipt = next(o for o in hw()["py"] if o["outcome"] == "receipt" and o["env"]["libcrypto_sig"] is not None)
+        rust = dict(receipt)
+        without = dict(receipt, step=1, env=dict(receipt["env"], libcrypto_sig=None))
+        res = rx.Result()
+        rx._check_signatures([receipt, without], [rust, dict(rust, step=1)], res)
+        self.assertEqual((res.sig_checked, res.sig_libcrypto, res.errors), (2, 1, []))
+        res = rx.Result()
+        rx._check_signatures([dict(receipt, env=dict(receipt["env"], libcrypto_sig="00" * 64))], [rust], res)
+        self.assertEqual((res.sig_checked, res.sig_libcrypto, len(res.errors)), (1, 1, 1))
 
 
 def _o(oid="x", step=0, outcome="receipt", **kw):

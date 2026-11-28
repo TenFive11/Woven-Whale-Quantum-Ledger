@@ -26,7 +26,7 @@ Plan: `docs/superpowers/plans/2026-11-28-rust-kernel-m1.md`. How to run everythi
 
 Both parity logs were run from a temp working directory as
 `KERNEL_DIFF_BIN=<repo>/kernel/target/release/woven-diff python3.1x -I -W error::ResourceWarning <repo>/verification/test_kernel_parity.py`.
-Each ends `Ran 75 tests ... OK`.
+Each ends `Ran 76 tests ... OK`.
 
 ## Parity, per log
 
@@ -34,7 +34,7 @@ Each ends `Ran 75 tests ... OK`.
 |---|---|---|
 | Python | 3.13.18 | 3.12.3 |
 | libcrypto (`ssl.OPENSSL_VERSION`, recorded in every observation) | OpenSSL 3.5.9 29 Sep 2026 | OpenSSL 3.0.13 30 Jan 2024 |
-| tests | 75, OK | 75, OK |
+| tests | 76, OK | 76, OK |
 
 The counts are the same on both:
 
@@ -46,12 +46,14 @@ The counts are the same on both:
 
 - Bad exclusions: 0 in every source. The comparator accepts an exclusion only with error
   `depth_cap` and depth over 1,000 within the bytes the reference reads.
-- Signatures: on every compared receipt, the pure-Python signature, the OpenSSL (libcrypto)
-  signature, the reference's `sig_hex` and Rust's `sig_hex` are one value (`SigningTest` for the
-  hand-written set, `ParityCapturedTest` for every captured receipt, `ParityMutatedTest` for every
-  mutated receipt). libcrypto was present for all of them on both Pythons (captured: 1,368 of
-  1,368). The reference's receipt at depth 1,001 is excluded on the Rust side (D2), so it is
-  outside the 21.
+- Signatures: on every compared receipt, the pure-Python signature, the reference's `sig_hex`
+  and Rust's `sig_hex` are one value, and so is the OpenSSL (libcrypto) signature whenever the
+  adapter produced one (`SigningTest` for the hand-written set, `ParityCapturedTest` for every
+  captured receipt, `ParityMutatedTest` for every mutated receipt). The logs count the receipts
+  where the libcrypto signature was present and compared: hand-written `libcrypto_checked=21` of
+  21, captured `libcrypto_checked=1368` of 1,368, mutated `libcrypto_checked=12966` of 12,966,
+  on both Pythons. The reference's receipt at depth 1,001 is excluded on the Rust side (D2), so
+  it is outside the 21.
 - Coverage (hand-written): outcomes `receipt`, `refusal`, `silence`, `out_of_scope`; errors
   `bad_request`, `conflicting_equal_sequence_advance`, `cross_validator_spoof_refused`,
   `monotonic_regression`, `unknown_op`, `unsupported_protocol`. `storage_error` is unreachable with
@@ -91,8 +93,13 @@ added the captured vectors as parents), replacing the earlier record.
 - 74,000 vectors; **205,368 compared**, 78,051 out of scope, 0 excluded, 0 bad exclusions,
   **0 disagreements**.
 - Outcomes: 120,811 receipts, 58,035 refusals, 26,522 silences. 120,811 signatures checked
-  (pure == libcrypto == `sig_hex` == Rust's).
-- Python 3.13.18. About 10.5 minutes wall clock (run beside the parity suites).
+  (pure == `sig_hex` == Rust's, and libcrypto's whenever present). libcrypto was available in
+  that process (`env.libcrypto`, OpenSSL 3.5.9); the count of receipts where its signature was
+  present is not logged for this run.
+- CPython 3.13.18 only (not 3.12). `extended.out` predates the version line: `run_extended.py`
+  now prints `python=... libcrypto=...` first and `libcrypto_checked=` after
+  `signatures_checked=`, but this run was not repeated; its Python version is the one recorded in
+  the task report. About 10.5 minutes wall clock (run beside the parity suites).
 - Out of scope is much higher than in the earlier run (seed 1791965952, hand-written parents only:
   201,507 compared, 4,014 out of scope): the captured parents carry the campaigns' PING and QUERY
   steps (292 of their 1,660 steps), and their prefixes keep them.
