@@ -141,6 +141,12 @@ fn surrogates() {
     assert_eq!(string_of(r#""\ud800""#), vec![0xD800]);
     assert_eq!(string_of("\"\u{1F600}\""), vec![0x1F600]);
     assert_eq!(string_of(r#""😀""#), vec![0x1F600]);
+    // Six-character JSON escapes that must combine into one code point.
+    assert_eq!(string_of(r#""\ud83d\ude00""#), vec![0x1F600]);
+    assert_eq!(string_of(r#""\uD83D\uDE00""#), vec![0x1F600]);
+    assert_eq!(string_of(r#""\udbff\udfff""#), vec![0x10FFFF]);
+    assert_eq!(string_of(r#""\ud800\udc00\udc00""#), vec![0x10000, 0xDC00]);
+    assert_eq!(loads(r#""\ud800\uZZZZ""#), Err(ParseError::Syntax));
     assert_eq!(string_of(r#""\ud800A""#), vec![0xD800, 0x41]);
     assert_eq!(string_of(r#""\udc00""#), vec![0xDC00]);
     assert_eq!(string_of(r#""\ud800\ud800""#), vec![0xD800, 0xD800]);
