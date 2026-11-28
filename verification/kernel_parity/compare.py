@@ -95,6 +95,10 @@ def compare(py_obs, rs_obs, vectors_by_id) -> Report:
         if r["outcome"] == "excluded":
             req = read_buffer(request_bytes(vectors_by_id[vid]["steps"][step]))
             rec = {"id": vid, "step": step, "python": p, "rust": r}
+            # Limit: json_depth counts brackets over the whole read buffer, including bytes after a
+            # JSON syntax error that the reference's parser never reaches, so a buffer with an early
+            # syntax error and deep brackets later would count as over the cap. Not reachable today:
+            # the generator stays at or below depth 1,000 and DepthTest pins exactly 2 exclusions.
             ok = r.get("error") == "depth_cap" and json_depth(req) > DEPTH_CAP
             (rep.excluded if ok else rep.bad_exclusions).append(rec)
             continue
