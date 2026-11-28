@@ -267,23 +267,27 @@ def obs(kind, vid, step=0):
 
 class CarryInHardeningTest(unittest.TestCase):
     def test_stubs_record_and_raise_on_protocol_use(self):
+        import operator
         uses = {
-            "enter": lambda s: s.__enter__(), "exit": lambda s: s.__exit__(None, None, None),
-            "getitem": lambda s: s["k"], "setitem": lambda s: s.__setitem__("k", 1),
-            "contains": lambda s: "k" in s, "bool": lambda s: bool(s),
-            "call": lambda s: s(), "attr": lambda s: s.x,
+            "nonce_lock.__enter__": lambda st: st.__class__.__enter__(st),
+            "nonce_lock.__exit__": lambda st: type(st).__exit__(st, None, None, None),
+            "nonce_lock.__getitem__": lambda st: st["k"],
+            "nonce_lock.__setitem__": lambda st: operator.setitem(st, "k", 1),
+            "nonce_lock.__contains__": lambda st: "k" in st,
+            "nonce_lock.__bool__": lambda st: bool(st),
+            "nonce_lock": lambda st: st(),
+            "nonce_lock.attr": lambda st: st.attr,
         }
-        for name, use in uses.items():
+        for want, use in uses.items():
             calls = []
-            stub = ra._Stub("nonces", calls)
-            with self.assertRaises(AssertionError, msg=name):
-                use(stub)
-            self.assertEqual(len(calls), 1, name)
+            with self.assertRaises(AssertionError, msg=want):
+                use(ra._Stub("nonce_lock", calls))
+            self.assertEqual(calls, [want], want)
         calls = []
         with self.assertRaises(AssertionError):
-            with ra._Stub("nonce_lock", calls):
+            with ra._Stub("nonces", calls):   # the real protocol path
                 pass
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls, ["nonces.__enter__"])
 
     def test_lone_surrogates_in_initial_are_refused(self):
         for field in ("lock_val", "op_digest"):
@@ -320,6 +324,62 @@ class CarryInHardeningTest(unittest.TestCase):
             r.run_vector(vector("kbd", [adv()]))
 
 
+class PinnedBytesTest(unittest.TestCase):
+    def test_a_planted_pyc_cannot_change_what_executes(self):
+        import importlib.util
+        import importlib._bootstrap_external as be
+        text = RUNNER.read_text(encoding="utf-8")
+        marker = "    if not (all(_is_int(x) for x in (h, seq, mr, lr)) and isinstance(lv, str)):\n"
+        self.assertEqual(text.count(marker), 1)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "runner_pyc.py"
+            p.write_bytes(RUNNER.read_bytes())
+            st = p.stat()
+            evil = compile(text.replace(marker, "    return False\n" + marker), str(p), "exec")
+            pyc = Path(importlib.util.cache_from_source(str(p)))
+            pyc.parent.mkdir(exist_ok=True)
+            pyc.write_bytes(be._code_to_timestamp_pyc(evil, int(st.st_mtime), st.st_size))
+            old = sys.dont_write_bytecode
+            sys.dont_write_bytecode = False
+            try:
+                ref = reference(p, ra.PIN_SHA256)
+                o = ref.run_vector(vector("pyc", [adv()]))[0]
+            finally:
+                sys.dont_write_bytecode = old
+            self.assertEqual((o["outcome"], o["error"]), ("receipt", None))
+            self.assertEqual(o["env"]["runner_sha256"], ra.PIN_SHA256)
+
+    def test_the_file_changing_after_hashing_is_not_executed(self):
+        text = RUNNER.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "runner_late.py"
+            p.write_bytes(RUNNER.read_bytes())
+            module = ra.load_reference(p, ra.PIN_SHA256)
+            p.write_text(text.replace('"unknown_op"', '"unknown_opX"'), encoding="utf-8")
+            ref = ra.Reference(module, ra.handler_source(text))
+            o = ref.run_vector(vector("late", [b'{"op":"SEED","key_id":"w1"}\n']))[0]
+            self.assertEqual(o["error"], "unknown_op")
+
+
+class ConnectionCleanupTest(unittest.TestCase):
+    def test_no_resource_warning_when_handle_raises(self):
+        import gc
+        import warnings
+        module = ra.load_reference(RUNNER)
+        r = ra.Reference(module, ra.handler_source(RUNNER.read_text(encoding="utf-8")))
+
+        def boom(*a, **k):
+            raise KeyboardInterrupt()
+
+        module.witness_request_storable = boom
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            with self.assertRaises(KeyboardInterrupt):
+                r.run_vector(vector("leak", [adv()]))
+            gc.collect()
+        self.assertEqual([str(x.message) for x in w if issubclass(x.category, ResourceWarning)], [])
+
+
 class HandwrittenFileTest(unittest.TestCase):
     def test_the_committed_file_is_the_generators_output(self):
         self.assertEqual(HW_PATH.read_bytes(), mh.render().encode("utf-8"))
@@ -328,7 +388,7 @@ class HandwrittenFileTest(unittest.TestCase):
 
     def test_every_vector_follows_the_authoring_rules(self):
         vs = vec.load_vectors(HW_PATH)
-        self.assertEqual(len(vs), 70)
+        self.assertEqual(len(vs), 73)
         for v in vs:
             self.assertEqual((v["witness_id"], v["bound_key_id"], v["seed_hex"], v["source"]),
                              ("wit1", "w1", SEED_HEX, "handwritten"), v["id"])
@@ -347,6 +407,14 @@ class HandwrittenFileTest(unittest.TestCase):
         v = next(x for x in vs if x["id"] == "hw-read-cap")
         raw = vec.request_bytes(v["steps"][0])
         self.assertEqual((len(raw), b"\n" in raw), (70000, False))
+        v = next(x for x in vs if x["id"] == "hw-read-at-cap")
+        raw = vec.request_bytes(v["steps"][0])
+        self.assertEqual(raw[65536:], b"junk")
+        self.assertNotIn(b"\n", raw)
+        self.assertEqual(obs("py", "hw-read-at-cap")["outcome"], "receipt")
+        self.assertEqual(obs("rs", "hw-read-at-cap")["outcome"], "receipt")
+        for vid, want in (("hw-int-neg4300", "refusal"), ("hw-int-neg4301", "silence")):
+            self.assertEqual((obs("py", vid)["outcome"], obs("rs", vid)["outcome"]), (want, want), vid)
 
 
 class CoverageTest(unittest.TestCase):
@@ -370,6 +438,7 @@ class ParityHandwrittenTest(unittest.TestCase):
         msgs = [cmp.format_failure(d, h["by_id"][d["id"]]) for d in r.disagreements]
         msgs += [cmp.format_failure(d, h["by_id"][d["id"]]) for d in r.bad_exclusions]
         self.assertEqual((r.disagreements, r.bad_exclusions), ([], []), "\n".join(msgs))
+        self.assertGreater(r.compared, 0)
         print("parity python-%s: compared=%d out_of_scope=%d excluded=%d bad_exclusions=%d disagreements=%d" % (
             sys.version.split()[0], r.compared, r.out_of_scope, len(r.excluded), len(r.bad_exclusions),
             len(r.disagreements)), file=sys.stderr)
@@ -470,6 +539,51 @@ class ComparatorSelfTest(unittest.TestCase):
             self.assertEqual(r.out_of_scope, 0)
         r = cmp.compare([oos], [dict(oos)], self.V)
         self.assertEqual((r.out_of_scope, r.compared, r.disagreements), (1, 0, []))
+
+    def test_empty_input_and_vacuous_paths_fail(self):
+        with self.assertRaises(cmp.CompareError):
+            cmp.compare([], [], {})
+        with self.assertRaises(cmp.CompareError):
+            cmp.compare([_o()], [_o()], {})
+        v2 = {"x": vector("x", [adv(), adv()])}   # step 1 missing on BOTH sides
+        r = cmp.compare([_o(step=0)], [_o(step=0)], v2)
+        self.assertEqual([(d["step"], d["field"]) for d in r.disagreements], [(1, "missing")])
+        r = cmp.compare([_o(), _o(oid="zz")], [_o()], self.V)   # unexpected observation
+        self.assertIn("unexpected", [d["field"] for d in r.disagreements])
+
+    def test_duplicate_observations_are_rejected(self):
+        for py, rs in (([_o(), _o()], [_o()]), ([_o()], [_o(), _o()])):
+            with self.assertRaises(cmp.CompareError):
+                cmp.compare(py, rs, self.V)
+
+    def test_a_field_absent_on_both_sides_is_reported(self):
+        a, b = _o(), _o()
+        del a["sig_hex"], b["sig_hex"]
+        r = cmp.compare([a], [b], self.V)
+        self.assertEqual([d["field"] for d in r.disagreements], ["sig_hex"])
+
+    def test_exclusion_needs_the_depth_cap_error(self):
+        deep = {"x": vector("x", [b"[" * 1001 + b"]" * 1001 + b"\n"])}
+        r = cmp.compare([_o(outcome="silence")], [_o(outcome="excluded", error="other")], deep)
+        self.assertEqual((len(r.bad_exclusions), r.excluded), (1, []))
+
+    def test_depth_only_in_an_unread_tail_is_a_bad_exclusion(self):
+        head = b"{}" + b" " * 4093 + b"\n"
+        self.assertEqual(len(head), 4096)
+        tail = {"x": vector("x", [head + b"[" * 1001 + b"]" * 1001])}
+        ex = _o(outcome="excluded", error="depth_cap")
+        r = cmp.compare([_o(outcome="silence")], [ex], tail)
+        self.assertEqual((len(r.bad_exclusions), r.excluded), (1, []))
+        # but depth inside the 65,536 bytes read counts
+        inside = {"x": vector("x", [b"[" * 1001 + b"]" * 1001 + b" " * 5000 + b"\n"])}
+        r = cmp.compare([_o(outcome="silence")], [ex], inside)
+        self.assertEqual((len(r.excluded), r.bad_exclusions), (1, []))
+
+    def test_read_rule(self):
+        self.assertEqual(cmp.read_buffer(b""), b"")
+        self.assertEqual(cmp.read_buffer(b"a" * 4095 + b"\nzz"), b"a" * 4095 + b"\n")
+        self.assertEqual(cmp.read_buffer(b"ab\ncd"), b"ab\ncd")
+        self.assertEqual(len(cmp.read_buffer(b"a" * 70000)), 65536)
 
     def test_format_failure_carries_provenance_and_the_vector(self):
         v = vector("x", [adv()], provenance={"note": "n", "mutator_seed": 77})
