@@ -80,16 +80,20 @@ This document covers two things:
 
 ### 5.1 The reference transition
 
-The witness daemon's request handler (`run_witness_daemon`, lines 1925 to 1997 at the pin) does
-the following with one request. The **request bytes** are what it passes to `json.loads`.
+The witness daemon's request handler (`run_witness_daemon`, `Handler.handle`, lines 1923 to 2005
+at the pin) does the following with one request. The **request bytes** are the bytes the client
+sends after the TLS handshake.
 
-1. **Read.** It reads until the buffer ends with `\n` or reaches 65,536 bytes. An empty buffer
+1. **Read.** It reads with a 2 s timeout, in `recv(4096)` chunks, until the buffer ends with `\n`
+   or holds at least 65,536 bytes. It can therefore hold up to 69,631 bytes. An empty buffer
    gets **silence**: it returns without sending anything.
 2. **Parse.** `req = json.loads(buf.decode("utf-8"))`.
 3. **Ops.** Let `op = req.get("op")`. `PING` is answered and is out of scope here (§5.6).
 4. **Key check.** Let `kid = str(req.get("key_id", ""))`. If `kid` is not the key ID bound to
    the client's certificate pin, the answer is `cross_validator_spoof_refused`.
-5. **Protocol.** If `op == "ADVANCE"` and `req.get("v") != 2`, the answer is `unsupported_protocol`.
+5. **Protocol.** If `op == "ADVANCE"` and `req.get("v") != 2`, the answer is
+   `unsupported_protocol`. This is Python numeric equality, so `2.0`, `2e0` and `20e-1` pass;
+   `true` does not.
 6. **Fields.** If `op == "ADVANCE"` and `witness_request_storable(...)` fails, the answer is
    `bad_request`.
 7. **Store.** If `op == "ADVANCE"`, it calls `witness_store_advance`. That returns one of:
@@ -99,13 +103,19 @@ the following with one request. The **request bytes** are what it passes to `jso
    - nothing, for an exact replay, which is answered with a receipt and changes no state;
    - `storage_error`;
    - otherwise it stores the new watermark, and the answer is a receipt from `sign_witness_receipt`.
-8. **Other ops.** `QUERY`, `SEED_CHALLENGE` and `SEED` are out of scope. Any other op gets
-   `unknown_op`.
+8. **Other ops.** `QUERY` with the bound key is out of scope (§5.6). On an unanchored witness,
+   every branch for `SEED_CHALLENGE` and `SEED` needs `anchor is not None`, so they fall through
+   to `unknown_op`, like any other op.
 9. **Send.** It sends `json.dumps(resp) + "\n"`, using the default separators and `ensure_ascii`.
 10. **Silence.** `SSLError`, `OSError`, `JSONDecodeError`, `KeyError`, `ValueError`
-    (`UnicodeDecodeError` included), `TypeError` and `AttributeError` all lead to silence.
-    A top-level value that is not an object fails at `req.get` with `AttributeError`, so it is
-    silence too.
+    (`UnicodeDecodeError` included), `TypeError` and `AttributeError` are caught (line 1999)
+    and lead to silence. A top-level value that is not an object fails at `req.get` with
+    `AttributeError`, so it is silence too.
+11. **Uncaught.** `RecursionError` from `json.loads` is not caught. Nesting of about 10,000
+    levels (about 20 KB) raises it. It escapes `handle()`: socketserver prints a traceback, the
+    `finally` closes the socket, and the client gets silence. The depth at which it fires is
+    9,998 levels on CPython 3.12.3 and 10,000 on 3.13.18 (9,998 parses there), and it also
+    depends on the call stack's depth. This is decision D2 (§8).
 
 **The receipt.** It covers `canonical_json({"v","w","k","h","seq","mr","lr","lv","d"})`:
 `json.dumps(..., sort_keys=True, separators=(",",":"))`, ASCII-escaped, UTF-8. It is signed with
@@ -120,7 +130,7 @@ behaviour, and Rust reproduces it. Changing any of them needs a protocol decisio
 |---|---|---|
 | Q1 | A duplicate key | The last value wins |
 | Q2 | An integer of any size | Parsed. Out of range gives `bad_request`, not silence. More than 4,300 digits gives `ValueError`, so **silence** |
-| Q3 | `1.0`, `1e0`, `NaN`, `Infinity`, `-Infinity` | Parsed as floats, then `bad_request` in a numeric field. `-0` is the integer 0 |
+| Q3 | `1.0`, `1e0`, `NaN`, `Infinity`, `-Infinity` | Parsed as floats: `bad_request` in `height`, `seq`, `max_round` and `lock_round`. In `v`, Python's `==` applies, so a float equal to 2 passes (§5.1, step 5). Rust parses floats with correct rounding, as `float()` does. `-0` is the integer 0 |
 | Q4 | Leading zeros (`01`), a bare `+1`, a trailing comma, trailing data, a BOM | `JSONDecodeError`, so silence. JSON whitespace (space, tab, CR, LF) around the value is accepted |
 | Q5 | `true` or `false` in an integer field | `bad_request` (`_is_int` excludes bool) |
 | Q6 | Invalid UTF-8 in the bytes | Silence |
@@ -162,24 +172,51 @@ happen in the kernel. It is noted as unreachable in parity (§5.7).
 
 ### 5.4 The Python adapter (`verification/kernel_parity/`)
 
-`reference_adapter.py` (stdlib):
+`reference_adapter.py` (stdlib) **runs the reference's own handler code**. It mirrors nothing by
+hand.
 
 - It loads `verification/run_p5_multiheight_testnet.py` by path, and refuses unless its sha256 is
   the pin.
-- For each vector, it opens `open_witness_db(":memory:")` and inserts the initial watermark, if
-  there is one.
-- For each step, it runs the same glue as the handler (§5.1, steps 2 to 10), calling the
-  runner's own `witness_request_storable`, `witness_store_advance` and `sign_witness_receipt`. It
-  catches the same exception tuple to report silence, then reads the watermark back from the
-  database.
+- It extracts the source of `class Handler` from `run_witness_daemon`, locating it by its
+  `class Handler(socketserver.BaseRequestHandler):` line and the indentation. It dedents the
+  source and `exec`s it in a namespace holding the module's globals plus the daemon's closure
+  names:
+  - `witness_id`, `seed`, `conn` (`open_witness_db(":memory:")`), `db_lock` and `pin_to_key`;
+  - `anchor = None`, `generation = None`, and `sign_receipt` as the daemon defines it;
+  - stubs that raise if called (`quiet`, `anchored_answer`, `seed_key`, `nonces`, `nonce_lock`).
+    The unanchored path never reaches them, and a test shows they are not called.
+- For each step, it calls `handle()` on an instance with stand-ins:
+  - `self.request.settimeout` is a no-op;
+  - `srv_ctx.wrap_socket` returns a fake TLS socket;
+  - the fake socket's `getpeercert(True)` returns fixed bytes whose sha256 `pin_to_key` maps to
+    the bound key ID;
+  - its `recv(4096)` hands out the request bytes 4,096 at a time, then `b""`;
+  - its `sendall` records the response line;
+  - `version()` returns `"TLSv1.3"`.
+
+  An exception that escapes `handle()` (§5.1, step 11) is recorded by type and counts as
+  silence, as for the daemon's client. It then reads the watermark back from the database.
+- **Read rule.** In milestone 1, the stand-in's fixed 4,096-byte reads define the read rule, and
+  Rust implements the same loop over the request bytes. Segmentation that varies is milestone 2.
 - **Signed bytes.** It wraps the module's `ed25519_sign_any` to record `(seed, body)` and calls
   the original. That is an observation, not a change to the file. It also signs each body with
   both backends (the pure-Python and OpenSSL signing functions), records both, and flags any
   difference.
-- **The glue guard.** The glue the adapter mirrors is held as an excerpt of the handler (the
-  dispatch and send lines). A test checks that the excerpt's hash matches those lines in the
-  pinned runner. Milestone 2 then replays every vector through the real daemon, to show the
-  adapter and the daemon agree.
+- **Loading.** The module is registered in `sys.modules` before it runs, or its dataclasses
+  fail to build.
+- **Spike (2026-11-28, throwaway, not kept).** This approach was tried in the scratchpad on
+  CPython 3.13.18 and 3.12.3, with identical results on both:
+  - a valid advance gave a receipt, and its exact replay the same receipt;
+  - a changed `max_round` gave `conflicting_equal_sequence_advance`, and a lower seq
+    `monotonic_regression`;
+  - `v: 2.0` gave a receipt;
+  - 12,000 levels of nesting escaped as `RecursionError` with nothing sent, and invalid UTF-8
+    gave silence;
+  - another key gave `cross_validator_spoof_refused`, and `SEED` gave `unknown_op`;
+  - no stub was touched.
+- **What the pin proves.** The whole-file pin, together with executing the handler's own source,
+  means the reference side is the reviewed code, apart from the socket stand-ins. Milestone 2
+  replays every vector through the real daemon over mTLS, to check the stand-ins.
 
 ### 5.5 Vectors and observations
 
@@ -235,8 +272,17 @@ is included because milestone 2 needs it.
    - silence cases: empty, invalid UTF-8, a non-object, truncated.
 2. **Captured** (`vectors/captured.jsonl`). A TLS-terminating recording proxy sits in front of
    each witness during a run of the P5 campaigns, against fresh databases, so the initial state
-   is known. It records the request bytes in order, for each (witness, key). The pattern follows
-   `ReplyDelayProxy` in `test_p5_round_deadline.py`.
+   is known.
+   - It presents the witness's certificate to the client.
+   - It reads the client certificate's pin, and connects upstream with **that client's own**
+     certificate and key, which the rig's PKI already holds.
+   - It forwards the raw bytes unchanged in both directions, and records the request bytes in
+     order, for each (witness, key).
+   - `ReplyDelayProxy` in `test_p5_round_deadline.py` is not a template. It forwards under one
+     fixed identity and re-encodes the request, so every other validator's requests would become
+     spoof refusals.
+   - The C1 to C4 campaigns all run unanchored witnesses with fresh databases, which persist
+     through each campaign, C4's SIGKILL included.
 3. **Mutated.** `gen_mutations.py` has a seeded PRNG, and every vector records its seed and
    operators.
    - Operators work on bytes (flip, insert, delete, truncate), on JSON (duplicate keys,
@@ -257,8 +303,12 @@ is included because milestone 2 needs it.
 
 **Out of scope**, with the reason for each:
 
-- **`PING`, `QUERY`, `SEED_CHALLENGE`, `SEED`:** later milestones. The generator excludes these
-  ops; the adapter reports `out_of_scope`, and the comparator counts them and does not pass them.
+- **`PING`, and `QUERY` with the bound key:** milestone 2.
+  - A step is out of scope by the branch the reference takes. `PING` is answered before the key
+    check. `QUERY` with another key is a spoof refusal, which is in scope. `SEED_CHALLENGE` and
+    `SEED` are `unknown_op` on an unanchored witness, also in scope.
+  - Both sides classify each step, and a difference in classification fails the run.
+  - Out-of-scope steps change no state. They are reported and counted, but not in the 20,000.
 - **Anchored ADVANCE:** protocol 3, after the hardware decisions.
 - **Framing, TLS and pins:** milestone 2.
 - **Signature verification:** after the policy decision (§7, group B).
@@ -267,15 +317,20 @@ is included because milestone 2 needs it.
 
 1. **Pin.** The adapter refuses a runner whose hash is not the pin. Each observation records the
    Python version and libcrypto.
-2. **Glue guard.** The excerpt check passes on the pin and fails on a runner with a changed
-   handler line. A temporary copy is used for the failing case.
+2. **The handler is executed.**
+   - The adapter runs the pinned handler's own source.
+   - On a temporary copy, with one handler line changed and the pin check overridden for that
+     test only, the observations change.
+   - The raising stubs are never called on any in-scope vector.
 3. **Coverage.** The hand-written set reaches every outcome and every error string. The only
    exception is `storage_error`, documented as unreachable in memory. A coverage report lists
    them.
 4. **Agreement.**
    - All three sources agree on all six fields, with no disagreement: the hand-written vectors,
      the captured vectors (at least the whole C1 to C4 run), and 20,000 mutated steps.
-   - This holds for Python 3.13 here, Python 3.12 in CI, and Rust.
+   - This holds for Python 3.13.18 and 3.12.3 (both in the container) and Python 3.12 in CI,
+     against Rust.
+   - Nesting is held to the bound in decision D2.
 5. **Signing.** On every receipt, the pure-Python and OpenSSL signatures and Rust's are identical.
 6. **The harness catches faults.** Each of these mutants of the Rust kernel makes the
    comparator fail:
@@ -426,10 +481,26 @@ R-numbers follow the order in `.claude/state.json` `open_risks` on 2026-11-28.
     configuration, without Rust computing `repr`.
   - Recommendation: **(b)**. It needs the owner's protocol decision, and until then the
     vectors avoid bound key IDs containing `[` or `{`.
+- **D2 (deep nesting, §5.1 step 11).**
+  - The reference's limit is not a fixed number: it differs between Python versions and with the
+    stack's depth, so no Rust limit can match it at the boundary.
+  - Below about 9,990 levels the reference parses normally, and an unused nested field still
+    gets a receipt.
+  - The options:
+    - **(a)** in milestone 1, Rust parses any depth without recursion and matches the reference
+      exactly up to a bound well below the limit. The generator stays at or below 1,000 levels.
+      Above that, the band is excluded from parity and recorded as a reference finding.
+    - **(b)** a protocol depth limit now (for example 32 levels, then silence or
+      `bad_request`). This is a recorded divergence from the reference above 32.
+  - Recommendation: **(a) now, and (b) as a protocol decision before release.** The reference's
+    unbounded, version-dependent behaviour is itself a defect for a production protocol.
 - **B1, C1, F3:** in §7.
 
 **The designer's calls** (correct any):
 
+- the adapter executes the pinned handler's source with socket stand-ins, rather than a hand
+  translation (builder check);
+- a step is out of scope by the branch the reference takes (builder check);
 - the response line is compared too;
 - the suite gets a new workflow file, not a `check.yml` edit;
 - the crate and toolchain pins in §3;
