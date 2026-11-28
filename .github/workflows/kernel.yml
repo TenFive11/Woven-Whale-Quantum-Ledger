@@ -1,0 +1,53 @@
+name: kernel
+
+# Rust witness kernel, milestone 1: build, lint and test the kernel with the locked crates,
+# then the Python-reference parity suite against the release `woven-diff` binary.
+# The lock-age record is docs/research/probes/kernel-m1/lock_age.out: routine CI uses the
+# locked build only and does not query crate publication dates (owner, 2026-11-28).
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kernel-parity:
+    # Runs on pushes and on pull requests, like `check`: a skipped required check can
+    # satisfy branch protection.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Toolchain from kernel/rust-toolchain.toml (1.97.0)
+        working-directory: kernel
+        # rustup 1.28 and later no longer installs the active toolchain from `rustup show`;
+        # `rustup toolchain install` with no argument installs the one the toolchain file names.
+        run: |
+          rustup toolchain install
+          rustup show
+      - name: Build (locked, release)
+        working-directory: kernel
+        run: cargo build --locked --release
+      - name: Clippy (locked, all targets, warnings are errors)
+        working-directory: kernel
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Tests (locked)
+        working-directory: kernel
+        run: cargo test --locked
+      - name: Mutant runner self-tests
+        run: python3 -I kernel/mutants/test_run_mutants.py
+      - name: Parity suite (pinned Python reference against woven-diff)
+        # From a temp working directory, as the repository rules require for suites. On any
+        # parity failure the suite prints the mutation seed and the raw vector line.
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 --version
+          KERNEL_DIFF_BIN="$GITHUB_WORKSPACE/kernel/target/release/woven-diff" \
+            python3 -I -W error::ResourceWarning "$GITHUB_WORKSPACE/verification/test_kernel_parity.py"

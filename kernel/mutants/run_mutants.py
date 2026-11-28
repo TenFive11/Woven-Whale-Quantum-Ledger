@@ -31,7 +31,7 @@ MUTANTS = [
            ("hw-dup-seq", "watermark_after"), "keeps the first value of a duplicate key"),
     Mutant("ensure_ascii",
            "        if cp > 0x7e { let mut b = [0u8; 4]; out.extend_from_slice(char::from_u32(cp).unwrap_or('?').encode_utf8(&mut b).as_bytes()); continue; } if !(0x20..=0x7e).contains(&cp) { push_unicode_escape(out, cp); continue; } // guard:ensure_ascii",
-           ("hw-lv-astral-del-solidus", "signed_body_b64"), "writes non-ASCII as raw UTF-8 (DEL and controls stay escaped)"),
+           ("hw-lv-astral-del-solidus", "signed_body_b64"), "writes DEL and non-ASCII as raw UTF-8 (only controls below 0x20 stay escaped)"),
     Mutant("sort_keys",
            "    let sorted: Vec<&(&str, Field)> = fields.iter().collect(); // guard:sort_keys",
            ("hw-adv-fresh", "signed_body_b64"), "keeps insertion order"),
