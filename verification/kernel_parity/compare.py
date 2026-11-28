@@ -12,6 +12,20 @@ FIELDS = ("outcome", "error", "watermark_after", "signed_body_b64", "sig_hex", "
 DEPTH_CAP = 1000
 
 
+class CompareError(ValueError):
+    pass
+
+
+def read_buffer(data: bytes) -> bytes:
+    """What the reference handler holds: 4096-byte reads until the buffer ends with a newline
+    or holds at least 65,536 bytes (spec 5.1 step 1)."""
+    buf, pos = b"", 0
+    while pos < len(data) and not buf.endswith(b"\n") and len(buf) < 65536:
+        buf += data[pos:pos + 4096]
+        pos += 4096
+    return buf
+
+
 @dataclass
 class Report:
     compared: int = 0
@@ -36,15 +50,27 @@ def run_rust(binary: Path, vectors_path: Path) -> list:
     return [json.loads(line) for line in r.stdout.decode("utf-8").splitlines() if line.strip()]
 
 
-def _index(obs):
-    return {(o["id"], o["step"]): o for o in obs}
+def _index(obs, side):
+    out = {}
+    for o in obs:
+        key = (o["id"], o["step"])
+        if key in out:
+            raise CompareError(f"{side}: duplicate observation for {key}")
+        out[key] = o
+    return out
 
 
 def compare(py_obs, rs_obs, vectors_by_id) -> Report:
+    if not vectors_by_id:
+        raise CompareError("no vectors: an empty comparison proves nothing")
     rep = Report()
-    py, rs = _index(py_obs), _index(rs_obs)
-    keys = list(py) + [k for k in rs if k not in py]
-    for key in keys:
+    py, rs = _index(py_obs, "python"), _index(rs_obs, "rust")
+    expected = [(vid, i) for vid, v in vectors_by_id.items() for i in range(len(v["steps"]))]
+    extra = [k for k in list(py) + list(rs) if k not in set(expected)]
+    for key in dict.fromkeys(extra):
+        rep.disagreements.append({"id": key[0], "step": key[1], "field": "unexpected",
+                                  "python": py.get(key), "rust": rs.get(key)})
+    for key in expected:
         vid, step = key
         p, r = py.get(key), rs.get(key)
         if p is None or r is None:
@@ -52,9 +78,10 @@ def compare(py_obs, rs_obs, vectors_by_id) -> Report:
                                       "python": p, "rust": r})
             continue
         if r["outcome"] == "excluded":
-            req = request_bytes(vectors_by_id[vid]["steps"][step])
+            req = read_buffer(request_bytes(vectors_by_id[vid]["steps"][step]))
             rec = {"id": vid, "step": step, "python": p, "rust": r}
-            (rep.excluded if json_depth(req) > DEPTH_CAP else rep.bad_exclusions).append(rec)
+            ok = r.get("error") == "depth_cap" and json_depth(req) > DEPTH_CAP
+            (rep.excluded if ok else rep.bad_exclusions).append(rec)
             continue
         oos = (p["outcome"] == "out_of_scope", r["outcome"] == "out_of_scope")
         if all(oos):
@@ -66,9 +93,9 @@ def compare(py_obs, rs_obs, vectors_by_id) -> Report:
             continue
         rep.compared += 1
         for f in FIELDS:
-            if p.get(f) != r.get(f):
+            if f not in p or f not in r or p[f] != r[f]:
                 rep.disagreements.append({"id": vid, "step": step, "field": f,
-                                          "python": p.get(f), "rust": r.get(f)})
+                                          "python": p.get(f, "<absent>"), "rust": r.get(f, "<absent>")})
     return rep
 
 

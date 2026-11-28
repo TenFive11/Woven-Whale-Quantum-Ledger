@@ -5,7 +5,6 @@ stand-ins; the pin covers the whole runner file. Stdlib only.
 """
 import base64
 import hashlib
-import importlib.util
 import itertools
 import json
 import platform
@@ -35,11 +34,12 @@ def load_reference(runner: Path, pin: str = PIN_SHA256):
     if got != pin:
         raise PinError(f"{runner}: sha256 {got} is not the pinned {pin}")
     name = f"woven_reference_runner_{next(_COUNTER)}"
-    spec = importlib.util.spec_from_file_location(name, runner)
-    module = importlib.util.module_from_spec(spec)
+    module = types.ModuleType(name)
+    module.__file__ = str(runner)
+    code = compile(raw, str(runner), "exec")   # the exact hashed bytes: no loader, no re-read, no pyc
     sys.modules[name] = module   # before exec: dataclasses look the module up
     try:
-        spec.loader.exec_module(module)
+        exec(code, module.__dict__)
     except BaseException:
         sys.modules.pop(name, None)
         raise
@@ -181,6 +181,12 @@ class Reference:
         )
         exec(compile(self.handler_src, "<pinned Handler>", "exec"), ns)
         handler_cls = ns["Handler"]
+        try:
+            return self._run_steps(vector, handler_cls, holder, flags, seed, kid, conn)
+        finally:
+            conn.close()
+
+    def _run_steps(self, vector, handler_cls, holder, flags, seed, kid, conn):
         out = []
         for i, step in enumerate(vector["steps"]):
             data = base64.b64decode(step["request_b64"], validate=True)
@@ -196,7 +202,6 @@ class Reference:
             except Exception as e:   # recorded; silence as the daemon's client sees it
                 escaped = type(e).__name__
             out.append(self._observe(vector, i, sock, flags, escaped, seed, kid, conn))
-        conn.close()
         return out
 
     def _observe(self, vector, i, sock, flags, escaped, seed, kid, conn):

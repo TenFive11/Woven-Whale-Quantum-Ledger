@@ -105,6 +105,10 @@ def build() -> list:
     add("hw-ok-height-neg0", "height -0 is the integer 0", req(height="-0"))
     # Parsing quirks
     add("hw-int-4300", "4300-digit integer parses: bad_request (out of range)", req(height="1" * 4300))
+    add("hw-int-neg4300", "minus sign and 4300 digits (the sign is not counted): bad_request",
+        req(height="-" + "1" * 4300))
+    add("hw-int-neg4301", "negative integer of 4301 digits is a ValueError in Python: silence",
+        req(height="-" + "1" * 4301))
     add("hw-int-4301", "4301-digit integer is a ValueError in Python: silence", req(height="1" * 4301))
     add("hw-dup-seq", "duplicate seq: the last value wins", req(seq='1,"seq":3'))
     add("hw-dup-op", "duplicate op: the last value wins (ADVANCE, not PING)", req(op='"PING","op":"ADVANCE"'))
@@ -134,6 +138,10 @@ def build() -> list:
     base = req(nl=False)
     add("hw-read-chunk-boundary", "byte 4096 is a newline, junk follows in the same data: receipt, junk never read",
         base + b" " * (4095 - len(base)) + b"\n" + b"junk after the boundary")
+    atcap = req(nl=False)
+    add("hw-read-at-cap", "valid request padded with spaces to exactly 65536 bytes, no newline, then junk: "
+        "the sixteenth read ends the loop, the junk is never read: receipt",
+        atcap + b" " * (65536 - len(atcap)) + b"junk")
     add("hw-read-cap", "70000 bytes with no newline: the buffer stops at 65536, does not parse: silence", b"a" * 70000)
     # Ops
     add("hw-ping", "PING is answered before the key check: out of scope", op("PING"))
