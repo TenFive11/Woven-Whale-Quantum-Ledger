@@ -43,6 +43,8 @@ def load_reference(runner: Path, pin: str = PIN_SHA256):
     except BaseException:
         sys.modules.pop(name, None)
         raise
+    module._woven_verified_sha256 = got
+    module._woven_verified_handler_src = handler_source(raw.decode("utf-8"))
     return module
 
 
@@ -74,6 +76,28 @@ class _Stub:
         self._calls.append(self._name)
         raise AssertionError(f"stub called: {self._name}")
 
+    def _used(self, how):
+        self._calls.append(f"{self._name}.{how}")
+        raise AssertionError(f"stub used: {self._name}.{how}")
+
+    def __enter__(self):
+        self._used("__enter__")
+
+    def __exit__(self, *a):
+        self._used("__exit__")
+
+    def __getitem__(self, k):
+        self._used("__getitem__")
+
+    def __setitem__(self, k, v):
+        self._used("__setitem__")
+
+    def __contains__(self, k):
+        self._used("__contains__")
+
+    def __bool__(self):
+        self._used("__bool__")
+
 
 class _FakeSock:
     def __init__(self, data: bytes, flags: dict):
@@ -103,6 +127,9 @@ def _b64(b):
 
 class Reference:
     def __init__(self, module, handler_src: str):
+        verified = getattr(module, "_woven_verified_handler_src", None)
+        if verified is None or handler_src != verified:
+            raise PinError("handler source is not the source of the pinned runner that load_reference verified")
         self.module = module
         self.handler_src = handler_src
         self.stub_calls: list = []
@@ -114,8 +141,7 @@ class Reference:
             return orig(seed, msg)
 
         module.ed25519_sign_any = recording_sign   # observation only; the file is untouched
-        text = Path(module.__file__).read_bytes()
-        self._runner_sha = hashlib.sha256(text).hexdigest()
+        self._runner_sha = module._woven_verified_sha256
 
     def _watermark(self, conn, kid):
         row = conn.execute(f"SELECT {_COLS} FROM watermarks WHERE key_id=?", (kid,)).fetchone()
@@ -167,7 +193,7 @@ class Reference:
             try:
                 h.handle()
                 escaped = None
-            except BaseException as e:   # recorded; silence as the daemon's client sees it
+            except Exception as e:   # recorded; silence as the daemon's client sees it
                 escaped = type(e).__name__
             out.append(self._observe(vector, i, sock, flags, escaped, seed, kid, conn))
         conn.close()
