@@ -7,12 +7,15 @@ Plan: `docs/superpowers/plans/2026-11-28-rust-kernel-m1.md`. How to run everythi
 
 - Reference: `verification/run_p5_multiheight_testnet.py`, sha256
   `7fa457b61f74c506d4c4205faafd070e2342d7bffcb451240681a4aab376eb9d` (commit `cdabdd1`), never
-  edited. The adapter loads exactly the hashed bytes and executes the handler's own source.
+  edited. The adapter loads exactly the hashed bytes and executes the handler's own source and the
+  daemon's own `sign_receipt` closure (both extracted from the hashed text).
 - Rust: toolchain 1.97.0, `ed25519-dalek =3.0.0`, `sha2 =0.11.1`, `Cargo.lock` sha256
   `2bfa2aa57472a21c335d3c289a22b44c983efecdebdef391ef1b27c2f91dce3a`, `--locked` everywhere.
 - Compared fields: `outcome`, `error`, `watermark_after`, `signed_body_b64`, `sig_hex`,
-  `response_line_b64`. A refusal never equals silence. A step is `out_of_scope` by the branch the
-  reference takes (PING, or QUERY with the bound key); such steps are counted, not compared.
+  `response_line_b64`, each by its canonical JSON spelling (sorted keys, compact, ASCII), so a
+  height of `true` or `1.0` does not equal `1`. A refusal never equals silence. A step is
+  `out_of_scope` by the branch the reference takes (PING, or QUERY with the bound key); such steps
+  are counted, not compared.
 
 ## Files
 
@@ -25,16 +28,24 @@ Plan: `docs/superpowers/plans/2026-11-28-rust-kernel-m1.md`. How to run everythi
 | `lock_age.out` | every `check_lock_age.py` run on a lock change (date and lock sha256) |
 
 Both parity logs were run from a temp working directory as
-`KERNEL_DIFF_BIN=<repo>/kernel/target/release/woven-diff python3.1x -I -W error::ResourceWarning <repo>/verification/test_kernel_parity.py`.
-Each ends `Ran 76 tests ... OK`.
+`WOVEN_ED25519_BACKEND=openssl KERNEL_DIFF_BIN=<repo>/kernel/target/release/woven-diff python3.1x -I -W error::ResourceWarning <repo>/verification/test_kernel_parity.py`
+(CI sets the same backend variable). Each ends `Ran 80 tests ... OK`.
 
 ## Parity, per log
 
 | | `parity.py313.out` | `parity.py312.out` |
 |---|---|---|
 | Python | 3.13.18 | 3.12.3 |
-| libcrypto (`ssl.OPENSSL_VERSION`, recorded in every observation) | OpenSSL 3.5.9 29 Sep 2026 | OpenSSL 3.0.13 30 Jan 2024 |
-| tests | 76, OK | 76, OK |
+| signing libcrypto (`env.libcrypto`: `OpenSSL_version(0)` of the library the runner signs with) | OpenSSL 3.0.13 30 Jan 2024 | OpenSSL 3.0.13 30 Jan 2024 |
+| its file (`env.libcrypto_path`) | `/lib/x86_64-linux-gnu/libcrypto.so.3` | `/lib/x86_64-linux-gnu/libcrypto.so.3` |
+| `ssl` module's OpenSSL (`env.ssl_openssl`, not used for signing) | OpenSSL 3.5.9 29 Sep 2026 | OpenSSL 3.0.13 30 Jan 2024 |
+| tests | 80, OK | 80, OK |
+
+The runner signs with the library `ctypes.util.find_library("crypto")` loads, which on this
+container is the system libcrypto on both Pythons. **Only one OpenSSL build (3.0.13) was exercised
+for signing.** CPython 3.13.18's `ssl` module links OpenSSL 3.5.9, but no signature here came from
+3.5.9. (An earlier record of these logs gave `ssl.OPENSSL_VERSION` as the libcrypto, which was
+wrong on 3.13.)
 
 The counts are the same on both:
 
@@ -86,21 +97,21 @@ DEL stayed escaped; the mutant writes it raw). Only that line of the output chan
 
 ## Extended run (`extended.out`)
 
-Repeated on the final generator and parents (Task 8 changed `generate()` for long parents and
-added the captured vectors as parents), replacing the earlier record.
+Repeated on the final code (generator, parents, comparator, adapter and version line), replacing
+the earlier records. Run from the repo root as
+`python3 -I verification/kernel_parity/run_extended.py --steps 200000`.
 
-- Seed **1076147318** (random, printed first).
-- 74,000 vectors; **205,368 compared**, 78,051 out of scope, 0 excluded, 0 bad exclusions,
+- Version line (printed first): CPython **3.13.18** (not 3.12), `sign_backend=openssl`, signing
+  libcrypto **OpenSSL 3.0.13 30 Jan 2024** (`/lib/x86_64-linux-gnu/libcrypto.so.3`); the `ssl`
+  module's OpenSSL 3.5.9 was not used for signing.
+- Seed **1990529179** (random, printed second).
+- 74,000 vectors; **205,174 compared**, 77,688 out of scope, 0 excluded, 0 bad exclusions,
   **0 disagreements**.
-- Outcomes: 120,811 receipts, 58,035 refusals, 26,522 silences. 120,811 signatures checked
-  (pure == `sig_hex` == Rust's, and libcrypto's whenever present). libcrypto was available in
-  that process (`env.libcrypto`, OpenSSL 3.5.9); the count of receipts where its signature was
-  present is not logged for this run.
-- CPython 3.13.18 only (not 3.12). `extended.out` predates the version line: `run_extended.py`
-  now prints `python=... libcrypto=...` first and `libcrypto_checked=` after
-  `signatures_checked=`, but this run was not repeated; its Python version is the one recorded in
-  the task report. About 10.5 minutes wall clock (run beside the parity suites).
-- Out of scope is much higher than in the earlier run (seed 1791965952, hand-written parents only:
+- Outcomes: 120,280 receipts, 58,407 refusals, 26,487 silences; all 17 operators used. 120,280
+  signatures checked (pure == `sig_hex` == Rust's == libcrypto's): `libcrypto_checked=120280`,
+  so the libcrypto signature was present and compared on every receipt.
+- About 11 minutes wall clock (the two parity suites ran beside it for about 3 of them).
+- Out of scope is much higher than in the first run (seed 1791965952, hand-written parents only:
   201,507 compared, 4,014 out of scope): the captured parents carry the campaigns' PING and QUERY
   steps (292 of their 1,660 steps), and their prefixes keep them.
 
@@ -174,3 +185,9 @@ mutated sources have none.
   is safe, or that inputs outside these vectors agree. It closes no open risk: for R6 (Ed25519 not
   constant-time) it is evidence of signing parity only.
 - **Constant time.** Nothing here measures timing.
+- **Other OpenSSL builds.** Every libcrypto signature here came from one build, OpenSSL 3.0.13
+  (30 Jan 2024), the system library on both Pythons; no other OpenSSL version was exercised for
+  signing.
+- **Exclusion depth check.** The comparator measures depth over the whole read buffer, including
+  bytes after a JSON syntax error the reference never parses; not reachable today (the generator
+  stays at or below 1,000 and `DepthTest` pins exactly 2 exclusions).
