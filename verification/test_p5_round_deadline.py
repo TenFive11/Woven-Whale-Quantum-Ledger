@@ -670,6 +670,117 @@ class StartupWindowTest(Rig):
         self.assertFalse(out.get("c1_started") and out.get("c1_pending") is not None,
                          f"c1 started on J {out.get('c1_pending')} while K is backed: a conflicting start")
         self.assertTrue(out.get("c1_undecided"), "c1's start-up check ran out of its window: undecided, not a mismatch")
+        self.assertEqual(self.held("wit2")[1], 2, "nothing of c1's check was sent after its window: B was not repaired")
+
+
+
+class SuspendAwareClockTest(Rig):
+    """Follow-up of change 37 (owner's review of 9a4fed9): a round's deadline is only as good as its
+    clock. If the signer's host can suspend while a witness's host runs on, a round clock that stops
+    during the suspend lets a round outlast a re-enrolled witness's quiet period in real time. So a
+    client with any anchored witness refuses to run without a working CLOCK_BOOTTIME; an unanchored
+    set keeps the time.monotonic() fallback."""
+
+    def eps_with(self, anchored: Tuple[bool, bool, bool, bool]) -> List[Dict[str, Any]]:
+        eps = [dict(e) for e in self.rig.eps]
+        for e, a in zip(eps, anchored):
+            if not a:
+                e["anchor_generation"] = None
+        return eps
+
+    def test_the_probe_needs_the_attribute_and_a_working_clock(self) -> None:
+        self.assertTrue(hasattr(m, "probe_round_clock"), "no probe_round_clock in this code")
+        import types
+
+        def fake(boottime: bool, works: bool) -> Any:
+            ns = types.SimpleNamespace(monotonic=time.monotonic)
+            if boottime:
+                ns.CLOCK_BOOTTIME = 7
+
+                def gettime(clock_id: int) -> float:
+                    if not works:
+                        raise OSError(22, "Invalid argument")
+                    return 123.0
+                ns.clock_gettime = gettime
+            return ns
+
+        name, fn, aware = m.probe_round_clock(fake(True, True))
+        self.assertEqual((name, aware, fn()), ("CLOCK_BOOTTIME", True, 123.0))
+        name, fn, aware = m.probe_round_clock(fake(True, False))
+        self.assertEqual((name, aware), ("monotonic", False), "a failing clock_gettime is not a working clock")
+        name, fn, aware = m.probe_round_clock(fake(False, False))
+        self.assertEqual((name, aware), ("monotonic", False))
+        self.assertGreater(fn(), 0)
+        if hasattr(time, "CLOCK_BOOTTIME"):
+            self.assertTrue(m.ROUND_CLOCK_SUSPEND_AWARE, "this host has a working CLOCK_BOOTTIME")
+
+    def test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock(self) -> None:
+        self.assertTrue(hasattr(m, "ROUND_CLOCK_SUSPEND_AWARE"), "no ROUND_CLOCK_SUSPEND_AWARE in this code")
+        keep = m.ROUND_CLOCK_SUSPEND_AWARE
+        m.ROUND_CLOCK_SUSPEND_AWARE = False
+        try:
+            for name, flags in (("all anchored", (True, True, True, True)), ("one anchored", (False, False, True, False))):
+                with self.subTest(name), self.assertRaises(m.SignerRejection) as cm:
+                    self.client(self.eps_with(flags))
+                self.assertIn("CLOCK_BOOTTIME", str(cm.exception))
+            c = self.client(self.eps_with((False, False, False, False)))      # unanchored: the fallback is kept
+            self.assertEqual(len(c.endpoints), 4)
+        finally:
+            m.ROUND_CLOCK_SUSPEND_AWARE = keep
+        for flags in ((True, True, True, True), (False, False, True, False), (False, False, False, False)):
+            self.assertEqual(len(self.client(self.eps_with(flags)).endpoints), 4)   # a working clock: all accepted
+
+
+class StartupFinalDeadlineTest(Rig):
+    """Follow-up of change 37 (owner's review of 9a4fed9): the start-up check must check its window
+    before it returns either result. A signer paused after its first query's replies are in, and
+    resuming after the window, must stay quarantined and undecided: neither start nor take a final
+    mismatch on answers it can no longer vouch for."""
+
+    def opened(self, db: str, pause: bool) -> "m.MultiHeightDurableSigner":
+        c = self.client()
+        if pause:
+            real = c._rpc_all
+            done = {"paused": False}
+            limit = getattr(m, "WITNESS_DECISION_LIMIT_S", 4.0)
+
+            def paused(payload: Dict[str, Any], enough: Any = None, only: Any = None) -> Any:
+                res = real(payload, enough, only)
+                if payload.get("op") == "QUERY" and not done["paused"]:
+                    done["paused"] = True
+                    time.sleep(limit + 0.4)                # the replies are in; the signer pauses past the window
+                return res
+
+            c._rpc_all = paused                            # type: ignore[method-assign]
+        return self.open(db, c)
+
+    def test_a_start_decided_after_the_window_is_undecided(self) -> None:
+        s = self.at_r()
+        self.close(s)
+        control = self.opened("w1.db", pause=False)
+        self.assertFalse(control.quarantined, "control: without the pause it starts")
+        self.close(control)
+        late = self.opened("w1.db", pause=True)
+        self.assertTrue(late.quarantined, "a start decided after the window must not be taken")
+        self.assertTrue(late.continuity_undecided, "it stays undecided, to be checked again")
+
+    def test_a_final_mismatch_decided_after_the_window_is_undecided(self) -> None:
+        s = self.at_r()
+        shutil.copyfile(self.root / "w1.db", self.root / "stale.db")   # recorded: seq 2
+        s.start_step_clock(0, 1, "PROPOSE")
+        self.clock.t += m.round_timeout(0.3, 1)
+        s.sign_prevote_nil(1, m.TimeoutEvidence(1, "PROPOSE", self.clock.t))
+        s.start_step_clock(0, 1, "PREVOTE")
+        self.clock.t += m.round_timeout(0.3, 1)
+        s.sign_precommit_nil(1, m.TimeoutEvidence(1, "PREVOTE", self.clock.t))
+        self.level(4)
+        self.close(s)
+        control = self.opened("stale.db", pause=False)
+        self.assertTrue(control.quarantined and not control.continuity_undecided, "control: a final mismatch")
+        self.close(control)
+        late = self.opened("stale.db", pause=True)
+        self.assertTrue(late.quarantined)
+        self.assertTrue(late.continuity_undecided, "a mismatch decided after the window is undecided, not final")
 
 
 if __name__ == "__main__":

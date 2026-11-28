@@ -450,8 +450,22 @@ Implemented, tested on real processes).** Owner's decision after the gate model 
     misconfigured round or decision refused;
   - the bound and the clock.
   Every existing P5 suite passes; results are in `probes/round-deadline/`.
-- **Limits.** Rate error above `ρ`, and hosts without `CLOCK_BOOTTIME` (the round clock then
-  falls back to `time.monotonic()`, which may not count a suspend), are outside the bound.
+- **Follow-up (owner's review of `9a4fed9`; `tests-approved` held).**
+  - **Anchored mode fails closed.** The round clock is `CLOCK_BOOTTIME` only if the OS has it and
+    reading it works (`probe_round_clock`); otherwise it is `time.monotonic()`, which may stop
+    during a suspend. A client with any anchored endpoint, one in a mixed set included, now
+    refuses to run without the suspend-aware clock. An unanchored set keeps the fallback.
+  - **The start-up window is checked before returning.** `verify_continuity` checks its window
+    once more before it returns either result. A check that finished after its window is
+    undecided: a signer paused after its first query's replies were in, and resuming after the
+    window, stays quarantined and undecided where it would have started or taken a final
+    mismatch.
+  - **Tests.** The test file now has 16 tests; the 4 new ones fail on `9a4fed9`. Nine guards are
+    each caught by their aimed test (`guard_mutations.out`).
+- **Limits.** Rate error above `ρ` is outside the bound. So is a hypervisor pause: whether the
+  guest's `CLOCK_BOOTTIME` counts the paused time depends on the hypervisor's clock source, and
+  it is untested. Unanchored witness sets may run on the `time.monotonic()` fallback, which may not
+  count a suspend; nothing there rests on the quiet period.
 
 **5.11 Pending-operation recovery (open item O5.1; Proposed, research only; Argued; model-checked
 as below; not implemented).** Owner's choice option 1 (2026-11-26); design:
