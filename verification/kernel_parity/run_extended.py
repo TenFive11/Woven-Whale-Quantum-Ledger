@@ -2,12 +2,14 @@
 
     python3 -I verification/kernel_parity/run_extended.py --steps 200000 [--seed S]
 
-Prints the seed first, then the report; minimised disagreements go to stdout as vector lines.
+Prints the Python and OpenSSL versions, then the seed, then the report; minimised disagreements go to stdout as vector lines.
 Stdlib only. Never run with -O.
 """
 import argparse
 import json
+import platform
 import random
+import ssl
 import sys
 import tempfile
 from collections import Counter
@@ -37,6 +39,7 @@ class Result:
     minimised: list = field(default_factory=list)   # (disagreement, minimised vector or None)
     errors: list = field(default_factory=list)       # run-level failures (crash, empty batch, signature checks)
     sig_checked: int = 0
+    sig_libcrypto: int = 0   # of sig_checked, receipts whose libcrypto signature was present and compared
     batches: int = 0
 
     @property
@@ -85,6 +88,8 @@ def _check_signatures(py, rs, res):
             res.errors.append("signature error at %s step %d: the Rust receipt has no sig_hex" % (p["id"], p["step"]))
             continue
         sigs = [p["sig_hex"], env["pure_sig"], r["sig_hex"]] + ([env["libcrypto_sig"]] if env["libcrypto_sig"] is not None else [])
+        if env["libcrypto_sig"] is not None:
+            res.sig_libcrypto += 1
         if len(set(sigs)) != 1:
             res.errors.append("signature mismatch at %s step %d: %r" % (p["id"], p["step"], sigs))
         res.sig_checked += 1
@@ -235,6 +240,7 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=None)
     a = ap.parse_args(argv)
     seed = a.seed if a.seed is not None else random.SystemRandom().randrange(2 ** 31)
+    print("python=%s libcrypto=%s" % (platform.python_version(), ssl.OPENSSL_VERSION), flush=True)
     print("seed=%d" % seed, flush=True)
     res = run_steps(parent_vectors(), seed, a.steps, load_reference(), cmp.rust_binary())
     r = res.report
@@ -242,7 +248,7 @@ def main(argv=None) -> int:
         res.vectors, r.compared, r.out_of_scope, len(r.excluded), len(r.bad_exclusions), len(r.disagreements)))
     print("outcomes=" + json.dumps(res.outcomes, sort_keys=True))
     print("operators=" + json.dumps(res.op_counts, sort_keys=True))
-    print("signatures_checked=%d" % res.sig_checked)
+    print("signatures_checked=%d libcrypto_checked=%d" % (res.sig_checked, res.sig_libcrypto))
     if res.failed:
         print(failure_message(res, seed))
     return 1 if res.failed else 0

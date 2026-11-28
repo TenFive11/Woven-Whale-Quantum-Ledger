@@ -15,9 +15,10 @@ It is a parity kernel, not a deployable witness. There is no socket, framing, TL
 ## Layout
 
 - `woven-kernel/`: the library.
-  - `pyjson.rs`: a JSON reader that accepts what CPython's `json.loads` accepts and nothing else
-    (last key wins, 4,300-digit integer limit, lone surrogates, depth cap of 1,000 with the root
-    container at depth 1: decision D2).
+  - `pyjson.rs`: a JSON reader modelled on CPython's `json.loads` (last key wins, 4,300-digit
+    integer limit, lone surrogates), with a depth cap of 1,000 and the root container at depth 1
+    (decision D2). Agreement with the reference is shown on the parity vectors only (see
+    `docs/research/probes/kernel-m1/README.md`).
   - `canonical.rs`: the two writers the reference uses (sorted compact `ensure_ascii` for the
     signed body; Python's default separators for the response line).
   - `keyid.rs`: the key-ID rule (decision D1): `[A-Za-z][A-Za-z0-9_.-]{0,63}`, not `True`,
@@ -63,8 +64,8 @@ python3 -I check_lock_age.py Cargo.lock   # then append the output to the lock-a
 
 The suite (`verification/test_kernel_parity.py`) loads the pinned runner by hash, executes the
 handler's own source in-process with in-memory SQLite, and compares every in-scope step with
-`woven-diff`: the hand-written vectors, the captured C1-C4 requests and 20,000 seeded mutated
-steps. Run it from a temp directory, with the release binary built:
+`woven-diff`: the hand-written vectors, the captured C1-C4 requests and at least 20,000 compared
+mutated steps (22,120 in the recorded run). Run it from a temp directory, with the release binary built:
 
 ```sh
 cd "$(mktemp -d)"
@@ -94,7 +95,8 @@ caught only if the comparison disagrees at its intended (vector, field). Record:
 python3 -I verification/kernel_parity/run_extended.py --steps 200000 [--seed S]
 ```
 
-The seed is printed first (random when not given). It takes about 6 minutes. Record:
+It prints the Python and OpenSSL versions, then the seed (random when not given). It takes 6 to
+11 minutes (about 10.5 minutes for the recorded run on this container). Record:
 `docs/research/probes/kernel-m1/extended.out`.
 
 ## CI
