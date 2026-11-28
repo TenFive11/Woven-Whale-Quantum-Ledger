@@ -71,7 +71,7 @@
   `{"ok": true, "v": 2, "witness_id": "wit1", "key_id": "w1", "height": 1, "max_seq": 3, "max_round": 0, "lock_round": -1, "lock_val": "Nil", "op_digest": "abababababababababababababababababababababababababababababababab", "sig_hex": "3ec0bc8f…4d0f"}\n`
   (the full signature above, then a newline).
 - **Refusal line:** `{"ok": false, "error": "bad_request"}\n`
-- **Escaping:** `canonical_json({"lv": "é😀\x7f/\"\\\n\x01"})` gives `{"lv":"é😀\u007f/\"\\\n\u0001"}`.
+- **Escaping:** `canonical_json({"lv": "\u00e9\U0001F600\x7f/\"\\\n\x01"})` (Python source escapes) gives `{"lv":"\u00e9\ud83d\ude00\u007f/\"\\\n\u0001"}`.
 - **RFC 8032 test 1:**
   - seed `9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60`;
   - public key `d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a`;
@@ -83,7 +83,7 @@ Inputs the spec implies but does not spell out, most likely to bite first. Each 
 
 1. **A newline inside a request, or on a 4,096-byte read boundary.** The reference reads `recv(4096)` chunks and stops only when the buffer *ends* with `\n`. A multi-line request under 4,096 bytes parses whole. A valid request whose 4,096th byte is `\n`, followed by junk, gets a receipt: the junk is never read. (Task 3, Task 6.)
 2. **Requests at and over the read cap.** With fixed 4,096-byte reads, the buffer stops at exactly 65,536 bytes when no newline arrives, and then fails to parse, giving silence. (Task 3, Task 6.)
-3. **Lock values outside printable ASCII.** Astral characters, DEL (U+007F), and an input `\/` escape. The value is stored and compared as code points, and signed as `😀`, `\u007f`, `/`. (Task 2, Task 6.)
+3. **Lock values outside printable ASCII.** Astral characters, DEL (U+007F), and an input `\/` escape. The value is stored and compared as code points, and signed as `\ud83d\ude00`, `\u007f`, `/`. (Task 2, Task 6.)
 4. **Integer length at the 4,300-digit limit.** 4,300 digits (with or without `-`) is `bad_request`. 4,301 digits is silence. (Task 1, Task 6.)
 5. **Unicode normalisation.** `é` (U+00E9) and `e` + U+0301 are different lock values. At an equal (height, seq) that is a conflict, with no normalisation. (Task 3, Task 6.)
 
@@ -155,8 +155,8 @@ Inputs the spec implies but does not spell out, most likely to bite first. Each 
     - `"\u12"` → `Err(Syntax)`.
   - `surrogates`:
     - `"\ud800"` → `[0xD800]`;
-    - `"😀"` and `"😀"` → `[0x1F600]`;
-    - `"\ud800A"` → `[0xD800, 0x41]`;
+    - `"\ud83d\ude00"` and `"\uD83D\uDE00"` (six-character JSON escapes in the input text) → `[0x1F600]`;
+    - `"\ud800\u0041"` → `[0xD800, 0x41]`;
     - `"\udc00"` → `[0xDC00]`;
     - `"\ud800\ud800"` → `[0xD800, 0xD800]`.
   - `depth`:
@@ -290,7 +290,7 @@ Inputs the spec implies but does not spell out, most likely to bite first. Each 
   - `int_digits`: height with 4,300 digits → `bad_request`; 4,301 → `Silence`.
   - `dup_keys`: seq given as 3, then as 4 → stored seq 4. Op given as `"PING"`, then as `"ADVANCE"` → `Receipt`.
   - `no_normalisation`: prior `lock_val` `é` (U+00E9), then a request at the same height and seq with `"é"` → conflict.
-  - `astral_del_solidus`: `lock_val "a\/b😀\u007f"` → `Receipt`, stored as code points `a`, `/`, `b`, U+1F600, U+007F. The body contains `"lv":"a/b😀\u007f"`.
+  - `astral_del_solidus`: `lock_val "a\/b\ud83d\ude00\u007f"` (JSON escapes in the request) → `Receipt`, stored as code points `a`, `/`, `b`, U+1F600, U+007F. The body contains `"lv":"a/b\ud83d\ude00\u007f"`.
 
   **Silence:** each of these → `Silence`, with nothing sent. The silence return ends `// guard:silence`.
   - an empty buffer;
