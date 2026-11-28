@@ -30,7 +30,11 @@
   - Toolchain `1.97.0`, set in `kernel/rust-toolchain.toml`.
   - `ed25519-dalek = "=3.0.0"`, `sha2 = "=0.11.1"`, and no other direct dependencies (no serde, no base64 crate).
   - `Cargo.lock` is committed. Every build and test uses `--locked`.
-  - Every crate in the lock is at least 14 days old. `kernel/check_lock_age.py` enforces that.
+  - Every crate in the lock is at least 14 days old. `kernel/check_lock_age.py` checks that **whenever `Cargo.lock` is created or changed**. Each such run's output is appended to `docs/research/probes/kernel-m1/lock_age.out`, with the date and the lock's sha256.
+  - Routine CI uses the locked build only and does not query publication dates (owner, 2026-11-28).
+- **Review gate (owner, 2026-11-28).**
+  - Each task's reviewer checks the task against the pinned Python handler (spec §5.1, the runner at the pin) and against D1 and D2, before the next task builds on it.
+  - mTLS interoperability is milestone 2. O5.1 stays on hold.
 - **Kernel code.** `#![forbid(unsafe_code)]` in both crates. `cargo clippy --locked --all-targets -- -D warnings` must be clean.
 - **Python.** Stdlib only. Run with `python3 -I`, never `-O`, from a temp dir as the working directory.
 - **D1.**
@@ -88,7 +92,7 @@ Inputs the spec implies but does not spell out, most likely to bite first. Each 
 ### Task 1: Workspace, contract and the Python-compatible JSON reader
 
 **Files:**
-- Create: `.claude/contract.json`. Copy `.claude/contract.template.json`, set `base` to `git rev-parse HEAD`, and set:
+- Already in place before Task 1 (owner, 2026-11-28), and not to be rewritten by the task: `.claude/contract.json`, the milestone 1 contract. `base` is the commit that holds this amended plan. It sets:
   - `files_to_change`: `kernel/**`, `verification/kernel_parity/**`, `verification/test_kernel_parity.py`, `.github/workflows/kernel.yml`, `.gitignore`, `docs/superpowers/**`, `docs/research/**`, `.claude/state.json`;
   - `checks`: `npm run check`, `cargo test --locked --manifest-path kernel/Cargo.toml`;
   - `done_when`: copied from spec §5.7 items 1 to 9.
@@ -171,6 +175,7 @@ Inputs the spec implies but does not spell out, most likely to bite first. Each 
   - Run `cargo update --manifest-path kernel/Cargo.toml -p sha2 --precise 0.11.1`.
   - Then run `python3 -I kernel/check_lock_age.py kernel/Cargo.lock`.
   - For each offender, `cargo update -p <name> --precise <newest version ≥ 14 days old>`, until it exits 0.
+  - Append the passing run's output to `docs/research/probes/kernel-m1/lock_age.out`, under a header line with the date and `sha256sum kernel/Cargo.lock`. Commit it with the lock.
 
 - [ ] **Step 4: Implement `loads`.** Use an explicit stack, not recursion.
   - Whitespace is exactly space, `\t`, `\n` and `\r`.
@@ -435,7 +440,15 @@ Inputs the spec implies but does not spell out, most likely to bite first. Each 
 
 - [ ] **Step 4: Run them and see them pass,** on `python3.13` and `python3.12`. Expected: OK on both.
 
-- [ ] **Step 5: Commit.** `git commit -m "Kernel M1: reference adapter runs the pinned Handler source; vector loader (D1)"`
+- [ ] **Step 5: End-to-end smoke gate (owner, 2026-11-28).** This must pass before Task 6 expands the corpus.
+  - Add `SmokeParityTest.test_one_receipt_and_one_refusal_end_to_end` to the test file. It does not use the comparator, which does not exist yet.
+  - It uses two inline vectors:
+    - the golden request: an accepted ADVANCE;
+    - the golden request with seq 2 after a prior at seq 3: `monotonic_regression`.
+  - It runs them through `Reference.run_vector` and through the built `woven-diff`, called directly with `subprocess`.
+  - It asserts the six fields are equal, field by field, with the golden values, on both Pythons.
+
+- [ ] **Step 6: Commit.** `git commit -m "Kernel M1: reference adapter runs the pinned Handler source; vector loader (D1); end-to-end smoke gate"`
 
 ### Task 6: Comparator, hand-written vectors and parity
 
@@ -595,28 +608,29 @@ Inputs the spec implies but does not spell out, most likely to bite first. Each 
 - Consumes: the `// guard:<name>` markers from Tasks 1 to 3, `compare`, `load_vectors`, `Reference`.
 - Produces: `run_mutants.py <repo> <workdir>`. It has seven mutants, keyed by marker.
 
-  | Marker | What the mutant does |
-  |---|---|
-  | `monotonic` | drops the regression check |
-  | `equal_seq` | treats an equal (height, seq) as an advance |
-  | `last_key_wins` | keeps the first value |
-  | `ensure_ascii` | writes non-ASCII as raw UTF-8 |
-  | `sort_keys` | keeps insertion order |
-  | `bool_not_int` | accepts a bool as an integer |
-  | `silence` | returns `Refusal("bad_request")` |
+  | Marker | What the mutant does | Intended comparison: (vector, field) that must disagree |
+  |---|---|---|
+  | `monotonic` | drops the regression check | (`hw-reg-seq`, `outcome`) |
+  | `equal_seq` | treats an equal (height, seq) as an advance | (`hw-conflict-lock_val`, `outcome`) |
+  | `last_key_wins` | keeps the first value | (`hw-dup-seq`, `watermark_after`) |
+  | `ensure_ascii` | writes non-ASCII as raw UTF-8 | (`hw-lv-astral-del-solidus`, `signed_body_b64`) |
+  | `sort_keys` | keeps insertion order | (`hw-adv-fresh`, `signed_body_b64`) |
+  | `bool_not_int` | accepts a bool as an integer | (`hw-bad-height-bool`, `outcome`) |
+  | `silence` | returns `Refusal("bad_request")` | (`hw-sil-invalid-utf8`, `outcome`) |
 
   - Each mutant replaces exactly the one line carrying the marker with a replacement line kept in `MUTANTS`. The script fails if a marker is not found exactly once.
   - It copies `kernel/` without `target/`, builds with `cargo build --locked --offline --release`, runs `woven-diff` on the hand-written vectors, and compares against Python observations computed once.
-  - The unmutated copy must give 0 disagreements. Each mutant must give at least 1.
-  - It prints `N of 7 mutants caught` and exits non-zero unless N is 7.
+  - The unmutated copy must give 0 disagreements.
+  - **A mutant counts as caught only if** the report holds a disagreement on its intended (vector, field) (owner, 2026-11-28). Disagreements elsewhere are printed but do not count.
+  - It prints, for each mutant, the intended comparison and whether it disagreed. Then it prints `N of 7 mutants caught at their intended comparison`, and exits non-zero unless N is 7.
 
 - [ ] **Step 1: Write `run_mutants.py` with its self-check.** The unmutated copy must pass, and each marker must be found exactly once.
 
 - [ ] **Step 2: Run it and save the output.**
   `python3 -I kernel/mutants/run_mutants.py . "$(mktemp -d)" | tee docs/research/probes/kernel-m1/rust_mutants.out`
-  Expected: `7 of 7 mutants caught`.
+  Expected: `7 of 7 mutants caught at their intended comparison`.
 
-- [ ] **Step 3: Commit.** `git commit -m "Kernel M1: 7 of 7 Rust mutants caught by the hand-written vectors"`
+- [ ] **Step 3: Commit.** `git commit -m "Kernel M1: 7 of 7 Rust mutants caught at their intended comparison"`
 
 ### Task 10: CI, documents, state, claims and review
 
@@ -632,7 +646,7 @@ Inputs the spec implies but does not spell out, most likely to bite first. Each 
 - Produces: the CI job `kernel-parity`:
   - it runs on `ubuntu-24.04`, `timeout-minutes: 25`, on push and pull request;
   - checkout is pinned by SHA;
-  - working directory `kernel`: `rustup show` (installs 1.97.0 from `rust-toolchain.toml`), then `cargo build --locked --release`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked` and `python3 -I check_lock_age.py Cargo.lock`;
+  - working directory `kernel`: `rustup show` (installs 1.97.0 from `rust-toolchain.toml`), then `cargo build --locked --release`, `cargo clippy --locked --all-targets -- -D warnings` and `cargo test --locked`. CI does not query publication dates; the lock-age record is `docs/research/probes/kernel-m1/lock_age.out`;
   - then, from the repository root, `KERNEL_DIFF_BIN=kernel/target/release/woven-diff python3 -I verification/test_kernel_parity.py`.
 
 - [ ] **Step 1: Write the workflow and the READMEs.**
