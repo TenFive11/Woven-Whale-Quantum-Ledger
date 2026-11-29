@@ -221,9 +221,14 @@ GOOD_TRACE = """\
 101   pwrite64(3<{d}/witness.db>, "\\r\\0"..., 4096, 4096) = 4096
 101   fsync(3<{d}/witness.db>) = 0
 101   unlink("{d}/witness.db-journal") = 0
+101   openat(AT_FDCWD</cwd>, "{d}", O_RDONLY|O_CLOEXEC) = 7<{d}>
+101   fsync(7<{d}>) = 0
+101   openat(AT_FDCWD</cwd>, "{d}", O_RDONLY|O_CLOEXEC) = 7<{d}>
+101   fsync(7<{d}>) = 0
 101   write(5<TCP:[127.0.0.1:1->127.0.0.1:2]>, "\\27\\3\\3"..., 383) = 383
 101   +++ exited with 0 +++
 """
+POST_UNLINK = (12, 13, 14, 15)   # GOOD_TRACE's line numbers of the two directory syncs after the unlink
 
 
 class TestSyncAuditControls(unittest.TestCase):
@@ -293,6 +298,32 @@ class TestSyncAuditControls(unittest.TestCase):
 
     def test_record_length(self):
         self.assertEqual(cuts.receipt_record_len(b"x" * 361), 383)
+
+    def without(self, drop):
+        lines = GOOD_TRACE.splitlines(keepends=True)
+        self.assertTrue(all('"{d}", O_RDONLY' in lines[i] or "fsync(7<{d}>)" in lines[i] for i in POST_UNLINK))
+        return "".join(line for i, line in enumerate(lines) if i not in drop)
+
+    def test_full_downgrade_fires(self):
+        # Spec 5 Durability: a planted downgrade from EXTRA to FULL (no directory sync by SQLite
+        # after the unlink) is detected, though the barrier's sync is still there.
+        self.fires(self.without(POST_UNLINK[:2]))
+
+    def test_barrier_removed_fires(self):
+        self.fires(self.without(POST_UNLINK[2:]))
+
+    def test_no_directory_sync_after_the_unlink_fires(self):   # the reference's FULL
+        self.fires(self.without(POST_UNLINK))
+
+    def test_directory_open_without_its_sync_fires(self):
+        self.fires(self.without(POST_UNLINK[3:]))
+
+    def test_directory_syncs_after_the_receipt_fire(self):
+        lines = GOOD_TRACE.splitlines(keepends=True)
+        moved = [lines[i] for i in POST_UNLINK]
+        rest = [line for i, line in enumerate(lines) if i not in POST_UNLINK]
+        k = next(i for i, line in enumerate(rest) if "write(5<" in line)
+        self.fires("".join(rest[:k + 1] + moved + rest[k + 1:]))
 
 
 class TestClassifyControls(unittest.TestCase):
@@ -366,21 +397,39 @@ class TestTrace(unittest.TestCase):
         rec = cuts.recorded()
         mine = cuts.recorded_env(rec)
         primary = rec["storage"]["environments"][rec["storage"]["primary"]]
-        for impl, want in (("python", mine), ("rust", primary)):
-            for name, window in (("C3.n", "INSERT"), ("C5.n", "COMMIT")):
-                with self.subTest(impl=impl, window=window):
-                    got = [c.label for c in cuts.trace_handler(impl, "advance", LAB).window(window)]
-                    self.assertEqual(cuts.sequence_drift(cuts.recorded_labels(want, name), got), [])
+        rust = rec["storage"]["rust_sequence"]
+        for name in ("C3.n", "C5.n"):
+            with self.subTest(impl="python", case=name):
+                got = [c.label for c in cuts.c_n_calls(cuts.trace_handler("python", "advance", LAB), name)]
+                self.assertEqual(cuts.sequence_drift(cuts.recorded_labels(mine, name), got), [])
+        for kind in ("advance", "replay", "regression"):
+            t = cuts.trace_handler("rust", kind, LAB)
+            with self.subTest(impl="rust", kind=kind):
+                self.assertEqual(sorted(t.wins), sorted(rust["windows"][kind]))
+                for w in t.wins:
+                    self.assertEqual(cuts.sequence_drift(rust["windows"][kind][w], [c.label for c in t.window(w)]),
+                                     [], f"{kind} {w}")
+        for impl, want in (("python", cuts.recorded_labels(mine, "S4")), ("rust", cuts.recorded_labels(primary, "S4")),
+                           ("rust", rust["S4"])):
             with self.subTest(impl=impl, case="S4"):
-                self.assertEqual(cuts.sequence_drift(cuts.recorded_labels(want, "S4"),
-                                                     [n.split(".", 1)[1] for n in cuts.storage_cases(impl, LAB)
-                                                      if n.startswith("S4.")]), [])
+                self.assertEqual(cuts.sequence_drift(want, [n.split(".", 1)[1] for n in cuts.storage_cases(impl, LAB)
+                                                            if n.startswith("S4.")]), [])
+        with self.subTest(impl="rust", case="S7"):
+            self.assertEqual(cuts.sequence_drift(rust["S7"], cuts.s7_cases("rust", LAB)), [])
+        # The database calls of the two, window by window: equal, except exactly what EXTRA adds
+        # to COMMIT (SQLite's directory sync after the unlink) and the barrier's own window.
         for kind in ("advance", "replay", "regression"):
             py, rs = cuts.trace_handler("python", kind, LAB), cuts.trace_handler("rust", kind, LAB)
             for w in py.wins:
                 with self.subTest(kind=kind, window=w):
-                    self.assertEqual(cuts.sequence_drift(cuts.db_labels(py.window(w)), cuts.db_labels(rs.window(w))),
-                                     [])
+                    want = cuts.db_labels(py.window(w))
+                    if (kind, w) == ("advance", "COMMIT"):
+                        k = want.index("unlink(journal)") + 1
+                        want = want[:k] + list(cuts.DIR_SYNC) + want[k:]
+                    self.assertEqual(cuts.sequence_drift(want, cuts.db_labels(rs.window(w))), [])
+            self.assertNotIn("BARRIER", py.wins, "the reference has no durability barrier")
+            if kind != "regression":
+                self.assertEqual(cuts.db_labels(rs.window("BARRIER")), list(cuts.DIR_SYNC), kind)
 
 
 class TestDriftControls(unittest.TestCase):
@@ -563,12 +612,51 @@ class TestSyncAudit(unittest.TestCase):
     def test_sync_audit(self):
         """Spec 7: one ADVANCE under `strace -f -e trace=pwrite64,write,sendto,fsync,fdatasync,
         unlink,openat`; the journal is synced before the database is written, the database
-        before the journal is unlinked, and the receipt goes to the socket after the unlink."""
-        for impl in ("python", "rust"):
-            with self.subTest(impl=impl):
-                text, db, reply = cuts.sync_trace(impl, LAB)
-                self.assertEqual(reply, cuts.receipt_bytes("A1", cuts.STATE_NEW))
+        before the journal is unlinked, and the receipt goes to the socket after the unlink.
+        Spec 5 Durability adds: after that unlink and before the receipt, SQLite's directory sync
+        (EXTRA) and the independent barrier's. The pinned reference (FULL) must fail it."""
+        text, db, reply = cuts.sync_trace("rust", LAB)
+        self.assertEqual(reply, cuts.receipt_bytes("A1", cuts.STATE_NEW))
+        cuts.audit_sync(text, db, receipt_len=cuts.receipt_record_len(reply))
+        pairs = cuts.post_unlink_dir_syncs(text, db)
+        self.assertEqual(len(pairs), 2, pairs)
+        for name, drop in (("EXTRA downgraded to FULL", pairs[0]), ("barrier removed", pairs[1])):
+            with self.subTest(rust_trace=name):
+                lines = text.splitlines(keepends=True)
+                cut = "".join(line for i, line in enumerate(lines) if i not in drop)
+                with self.assertRaises(AssertionError) as cm:
+                    cuts.audit_sync(cut, db, receipt_len=cuts.receipt_record_len(reply))
+                self.assertTrue(str(cm.exception).startswith("VIOLATION:commit_without_fsync"))
+        with self.subTest(impl="python"):
+            text, db, reply = cuts.sync_trace("python", LAB)
+            self.assertEqual(reply, cuts.receipt_bytes("A1", cuts.STATE_NEW))
+            with self.assertRaises(AssertionError) as cm:
                 cuts.audit_sync(text, db, receipt_len=cuts.receipt_record_len(reply))
+            self.assertTrue(str(cm.exception).startswith("VIOLATION:commit_without_fsync"), str(cm.exception))
+            self.assertIn("directory", str(cm.exception))
+            self.assertEqual(cuts.post_unlink_dir_syncs(text, db), [])
+
+
+class TestDurability(unittest.TestCase):
+    """S7 (spec 5 Durability, Rust only: the reference has no barrier). EIO on a directory sync
+    after the journal unlink: SQLite's own (EXTRA) or the barrier's, once or for every later
+    directory sync in the process. No receipt while the directory cannot be synced; an exact
+    replay and QUERY are refused while the barrier keeps failing and answered once it succeeds; a
+    fresh process (no injection) answers on its first receipt path. R holds throughout."""
+
+    maxDiff = None
+
+    def test_s7(self):
+        names = cuts.s7_cases("rust", LAB)
+        self.assertEqual(sorted(names), sorted(cuts.S7_EXPECTED))
+        for name in names:
+            with self.subTest(case=name):
+                r = cuts.s7_case("rust", name, LAB)
+                self.assertTrue(r.injected_ok, f"{name}: {r.injected_at}")
+                self.assertEqual(r.outcome["replies"], cuts.s7_expected(name))
+                self.assertEqual(r.outcome["state"], {"A1": "new", "A2": "absent"})
+                self.assertEqual(r.outcome["integrity"], ["ok"])
+                r.check_R()
 
 
 class TestKill(unittest.TestCase):
@@ -612,6 +700,9 @@ class TestRecorded(unittest.TestCase):
         self.assertTrue(any(k.startswith("C3.n:") for k in env["cases"]))
         self.assertTrue(any(k.startswith("C5.n:") for k in env["cases"]))
         self.assertIn("process crash only", st["limit"])
+        rs = st["rust_sequence"]
+        self.assertEqual((rs["synchronous"], rs["sqlite"]), ("EXTRA", "3.54.1"))
+        self.assertIn("BARRIER", rs["windows"]["advance"])
 
     def test_recorded_receipts_name_committed_states(self):
         """R over the recording itself: every receipt the recorded client got is for a state the
@@ -654,7 +745,8 @@ class TestProcesses(unittest.TestCase):
 def load_tests(loader, tests, pattern):
     suite = unittest.TestSuite()
     for case in (TestRControls, TestRecoveredControls, TestCutVerifyControls, TestSyncAuditControls,
-                 TestClassifyControls, TestDriftControls, TestRecorded, TestTrace, TestCrashCuts, TestStorage, TestSyncAudit, TestKill,
+                 TestClassifyControls, TestDriftControls, TestRecorded, TestTrace, TestCrashCuts, TestStorage,
+                 TestSyncAudit, TestDurability, TestKill,
                  TestAccounting, TestProcesses):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
