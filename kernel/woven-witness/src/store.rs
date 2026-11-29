@@ -19,7 +19,9 @@
 //! - after `COMMIT` returns, and before the mutex is released (so no other connection can see the
 //!   new row first), an independent barrier opens the database's directory and syncs it, checking
 //!   the result: the bundled SQLite ignores a failed directory sync (measured in Task 9);
-//! - a failed barrier gives `storage_error` and leaves the store *durability-uncertain*; while it
+//! - a failed barrier, or a failed `COMMIT` (which can fail after the commit point: SQLite
+//!   reports a failed directory sync after the journal unlink), gives `storage_error` and leaves
+//!   the store *durability-uncertain*; while it
 //!   is, an exact replay and QUERY re-run the barrier before any receipt and are refused
 //!   (`storage_error`, silence) unless it succeeds, which clears the flag. A fresh commit always
 //!   runs it. A store starts uncertain: the previous process may have died between `COMMIT` and
@@ -183,13 +185,19 @@ impl PendingCommit<'_> {
     }
 
     /// Barrier B4, then `COMMIT`, then the durability barrier: `Committed` once both succeed;
-    /// `storage_error` (uncertain) if the barrier fails; H14 if `COMMIT` fails. Releases the mutex.
+    /// `storage_error` (uncertain) if the barrier fails; H14 (uncertain) if `COMMIT` fails.
+    /// Releases the mutex.
     pub fn commit(mut self) -> Advance {
         hit("B4");
         let result = match self.tx.execute_batch("COMMIT") {
             Ok(()) if self.durability.after_commit() => Advance::Committed(self.watermark.clone()),
             Ok(()) => Advance::StorageError,
-            Err(_) => fail(&self.tx),
+            Err(_) => {
+                // An uncertain outcome: COMMIT can fail after the commit point (SQLite reports a
+                // failed directory sync after the journal unlink).
+                self.durability.uncertain.store(true, Ordering::SeqCst);
+                fail(&self.tx)
+            }
         };
         self.tx.armed = false;
         result
