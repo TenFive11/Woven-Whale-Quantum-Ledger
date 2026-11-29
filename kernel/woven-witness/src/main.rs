@@ -5,7 +5,8 @@ use std::process::ExitCode;
 
 use woven_witness::buildinfo;
 use woven_witness::config::{self, ConfigError, PinReason};
-use woven_witness::server;
+use woven_witness::server::{self, StartError};
+use woven_witness::store::OpenError;
 
 const USAGE: &str = "usage: woven-witness --build-info | --witness <cfg.json>";
 
@@ -50,14 +51,21 @@ fn config_reason(e: ConfigError) -> String {
     }
 }
 
-/// Prints one line on stderr, whatever the reason's text holds.
+/// Prints one line on stderr, whatever the reason's text holds, and exits 1.
 fn fail(reason: &str) -> ExitCode {
-    let one_line: String = reason.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    eprintln!("woven-witness: {one_line}");
-    ExitCode::from(1)
+    fail_with(reason, 1)
 }
 
-/// `--witness <cfg>`: serves until killed; exits 1 with one line on stderr if it cannot start.
+/// Prints one line on stderr, whatever the reason's text holds, and exits with `code`.
+fn fail_with(reason: &str, code: u8) -> ExitCode {
+    let one_line: String = reason.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    eprintln!("woven-witness: {one_line}");
+    ExitCode::from(code)
+}
+
+/// `--witness <cfg>`: serves until killed. If it cannot start: exit 3 for a quarantine at start
+/// (spec §12.3: a marker present, or a failed startup barrier, whose `quarantined: <reason>`
+/// line the store has already printed), else exit 1, each with one line on stderr.
 fn witness(path: &Path) -> ExitCode {
     let cfg = match config::load(path) {
         Ok(cfg) => cfg,
@@ -65,6 +73,8 @@ fn witness(path: &Path) -> ExitCode {
     };
     match server::run(cfg) {
         Ok(never) => match never {},
+        Err(StartError::Open(OpenError::Quarantined(_))) => ExitCode::from(3),
+        Err(e @ StartError::Open(OpenError::MarkerPresent(_))) => fail_with(&e.to_string(), 3),
         Err(e) => fail(&e.to_string()),
     }
 }

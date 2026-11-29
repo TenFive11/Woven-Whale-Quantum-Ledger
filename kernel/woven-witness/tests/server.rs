@@ -541,6 +541,40 @@ fn witness_refuses_malformed_pin_before_bind() {
     drop(held);
 }
 
+/// Spec §12.3 "Restart authorization": a marker `<db_path>.quarantined` left by an earlier run,
+/// whatever it holds (here: empty), makes the witness exit 3 with one line before it binds.
+#[test]
+fn quarantine_marker_exits_3_before_bind() {
+    let pki = Pki::new("srv-marker");
+    let port = free_port();
+    let db = pki.dir.join("m.db");
+    let cfg_path = write_cfg(&pki, port, &db);
+    let marker = pki.dir.join("m.db.quarantined");
+    std::fs::write(&marker, b"").expect("plant an empty marker");
+    // The port is held: a witness that bound before it checked the marker would fail on the bind.
+    let held = TcpListener::bind(("127.0.0.1", port)).expect("hold the port");
+    let (code, out, err) = Witness::spawn(&cfg_path).exit(Duration::from_secs(10));
+    assert_eq!(code, Some(3), "stderr: {err}");
+    assert!(out.is_empty());
+    assert_eq!(
+        err,
+        format!(
+            "woven-witness: quarantine marker {} present: operator recovery required\n",
+            marker.display()
+        )
+    );
+    assert!(!db.exists(), "the database is not opened");
+    drop(held);
+    // After operator removal the witness starts and serves.
+    std::fs::remove_file(&marker).expect("operator removal");
+    let _w = Witness::spawn(&cfg_path).ready(port);
+    let cli = pki.client_config(&pki.client);
+    assert_eq!(
+        exchange(([127, 0, 0, 1], port).into(), &cli, b"{\"op\": \"PING\"}\n"),
+        ping_line(&PyStr::from_str(WITNESS_ID))
+    );
+}
+
 /// Waits for a `<conn>.<name>.hit` file in `dir`; returns its connection prefix.
 #[cfg(feature = "crash-barriers")]
 fn wait_hit(dir: &Path, name: &str) -> String {

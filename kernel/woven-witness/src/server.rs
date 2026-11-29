@@ -12,8 +12,11 @@
 //!   `UNAUTHORIZED_PIN_LINE` before anything is read (H2); then one frame, `classify`, and the
 //!   decision table. Every error drops the connection without a word; nothing sends
 //!   `close_notify`.
-//! - An ADVANCE is signed only from the watermark that `PendingCommit::commit` returns, after
-//!   `COMMIT` has returned (spec §5, invariant R).
+//! - Every receipt and every QUERY answer is signed inside `SigningPermit::sign`, from the
+//!   watermark the permit carries: CommitSuccess → BarrierSuccess → AuthorizeReceipt → Sign →
+//!   Emit (spec §12.5, invariant R). The permit holds the store's mutex and is dropped before
+//!   anything is written to the socket. No permit (the store is quarantined, spec §12.3) is
+//!   silence.
 //! - After a ragged EOF the request is processed as any other (an ADVANCE commits), and the
 //!   reply is withheld because `send_all` fails (spec §4.2 quirk 1, H18).
 
@@ -36,7 +39,7 @@ use woven_kernel::witness::handler::{
 use crate::barrier::{self, hit};
 use crate::config::Config;
 use crate::framing::read_frame;
-use crate::store::{Advance, Decided, OpenError, Store};
+use crate::store::{Advance, Decided, OpenError, SigningPermit, Store};
 use crate::tls::{self, RecordStream, SOCKET_TIMEOUT, TlsSetupError};
 
 /// Why the witness does not start.
@@ -63,6 +66,10 @@ impl fmt::Display for StartError {
             }
             StartError::Open(OpenError::Directory) => {
                 write!(f, "db_path: the database's directory cannot be resolved")
+            }
+            StartError::Open(OpenError::Quarantined(r)) => write!(f, "quarantined: {}", r.as_str()),
+            StartError::Open(OpenError::MarkerPresent(p)) => {
+                write!(f, "quarantine marker {} present: operator recovery required", p.display())
             }
             StartError::Tls(e) => write!(f, "{e}"),
             StartError::Bind(e) => write!(f, "bind 127.0.0.1: {e}"),
@@ -157,32 +164,49 @@ fn handle(sh: &Shared, sock: TcpStream) {
         Request::Refusal(code) => Some(refusal_line(code)),
         Request::SeedOp => Some(refusal_line("unknown_op")),
         Request::Query => {
-            let Ok(row) = sh.store.query(bound) else { return };
-            query_receipt(&cfg, row.as_ref()).response_line
+            let Some(permit) = sh.store.query_permit(bound) else { return };
+            let line = permit.sign(|| query_receipt(&cfg, permit.row()).response_line);
+            drop(permit);
+            line
         }
-        Request::Advance(fields) => {
-            let outcome = match sh.store.begin_advance(bound, &fields) {
-                Decided::Write(pending) => pending.commit(), // guard:commit_then_sign
-                Decided::Done(a) => a,
-            };
-            match outcome {
-                Advance::Committed(w) => {
-                    hit("B5");
-                    let Some(line) = receipt(&cfg, w).response_line else { return };
-                    hit("B6");
-                    let _ = send_receipt(&mut s, &line);
-                    return;
-                }
-                Advance::Replay(w) => receipt(&cfg, w).response_line,
-                Advance::Refused(code) => Some(refusal_line(code)),
-                Advance::StorageError => Some(refusal_line("storage_error")),
-                Advance::Silence => return,
+        Request::Advance(fields) => match sh.store.begin_advance(bound, &fields) {
+            Decided::Write(pending) => {
+                let permit = match pending.commit() {
+                    Ok(permit) => permit,
+                    Err(a) => return send_unsigned(&mut s, a),
+                };
+                hit("B5");
+                let line = sign_receipt(&cfg, permit);
+                hit("B6");
+                let Some(line) = line else { return };
+                let _ = send_receipt(&mut s, &line);
+                return;
             }
-        }
+            Decided::Replay(permit) => sign_receipt(&cfg, permit),
+            Decided::Done(a) => return send_unsigned(&mut s, a),
+        },
     };
     if let Some(line) = line {
         let _ = s.send_all(&line, SOCKET_TIMEOUT);
     }
+}
+
+/// Sign: the receipt for the permit's watermark, computed while the permit is held. The permit
+/// is consumed, so it (and the store's mutex) is released before the caller sends the line.
+fn sign_receipt(cfg: &WitnessConfig, permit: SigningPermit<'_>) -> Option<Vec<u8>> {
+    let w = permit.row().cloned()?;
+    permit.sign(|| receipt(cfg, w).response_line)
+}
+
+/// An outcome without a permit: a refusal line, or silence. Nothing here is signed.
+fn send_unsigned(s: &mut RecordStream, a: Advance) {
+    let line = match a {
+        Advance::Refused(code) => refusal_line(code),
+        Advance::StorageError => refusal_line("storage_error"),
+        // `begin_advance` and `commit` report these two only through a permit.
+        Advance::Committed(_) | Advance::Replay(_) | Advance::Silence => return,
+    };
+    let _ = s.send_all(&line, SOCKET_TIMEOUT);
 }
 
 /// The committed receipt: one `sendall`.
