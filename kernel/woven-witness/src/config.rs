@@ -1,7 +1,7 @@
 //! The witness config loader. It reads the runner's `_write_witness_cfg` JSON with the
 //! reference's coercions (`int(x)`, `bytes.fromhex`) and fails closed on anything else.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use woven_kernel::keyid::key_id_conforms;
@@ -20,12 +20,27 @@ pub struct Config {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Why one `pin_to_key` entry is refused (spec §12.2).
+pub enum PinReason {
+    Malformed,
+    Duplicate,
+    BadKeyId,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConfigError {
+    PinEntry { index: usize, reason: PinReason },
     Read,
     Json,
     Missing(&'static str),
     Invalid(&'static str),
     Anchored,
+}
+
+/// A pin the reference can match: `hashlib.sha256(..).hexdigest()` is exactly 64 characters of
+/// lower-case hex, and the lookup is exact.
+fn is_pin(p: &str) -> bool {
+    p.len() == 64 && p.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Python `int(v)` on a JSON value, as far as a port needs it. `None` is a Python exception or
@@ -141,6 +156,70 @@ fn path_field(root: &Value, key: &'static str) -> Result<PathBuf, ConfigError> {
     }
 }
 
+/// The keys of the top-level `pin_to_key` object in file order, repeats included (the last
+/// `pin_to_key` member wins, as in the reference). `text` has already parsed, so this only
+/// tracks nesting and reads string tokens.
+fn pin_keys_in_order(text: &str) -> Vec<PyStr> {
+    struct Frame {
+        object: bool,
+        expect_key: bool,
+        pin_pending: bool,
+        is_pin: bool,
+    }
+    let b = text.as_bytes();
+    let mut stack: Vec<Frame> = Vec::new();
+    let mut keys: Vec<PyStr> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'"' => {
+                let start = i;
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                let Some(Value::Str(tok)) = text.get(start..=i).and_then(|t| pyjson::loads(t).ok())
+                else {
+                    return keys;
+                };
+                if let Some(top) = stack.last_mut().filter(|f| f.object && f.expect_key) {
+                    top.expect_key = false;
+                    if top.is_pin {
+                        keys.push(tok);
+                    } else if stack.len() == 1 {
+                        let hit = tok.eq_str("pin_to_key");
+                        stack[0].pin_pending = hit;
+                        if hit {
+                            keys.clear();
+                        }
+                    }
+                }
+            }
+            c @ (b'{' | b'[') => {
+                let is_pin = c == b'{' && stack.len() == 1 && stack[0].pin_pending;
+                stack.push(Frame {
+                    object: c == b'{',
+                    expect_key: c == b'{',
+                    pin_pending: false,
+                    is_pin,
+                });
+            }
+            b'}' | b']' => {
+                stack.pop();
+            }
+            b',' => {
+                if let Some(top) = stack.last_mut().filter(|f| f.object) {
+                    top.expect_key = true;
+                    top.pin_pending = false;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    keys
+}
+
 pub fn load(path: &Path) -> Result<Config, ConfigError> {
     let bytes = std::fs::read(path).map_err(|_| ConfigError::Read)?;
     let text = std::str::from_utf8(&bytes).map_err(|_| ConfigError::Json)?;
@@ -168,16 +247,25 @@ pub fn load(path: &Path) -> Result<Config, ConfigError> {
     };
     let mut pin_to_key = BTreeMap::new();
     match required(&root, "pin_to_key")? {
+        // M1's reader merges a repeated key as the reference does (first position, last
+        // value), so the duplicates and the entry numbers come from `pin_keys_in_order`
+        // (spec §12.2).
         Value::Object(items) => {
-            for (k, v) in items {
-                let (Value::Str(v), Some(k)) = (v, pystr_to_string(k)) else {
-                    return Err(ConfigError::Invalid("pin_to_key"));
-                };
-                let v = pystr_to_string(v).ok_or(ConfigError::Invalid("pin_to_key"))?;
-                if !key_id_conforms(&v) {
-                    return Err(ConfigError::Invalid("pin_to_key"));
+            let mut seen = HashSet::new();
+            for (index, k) in pin_keys_in_order(text).iter().enumerate() {
+                let entry = |reason| ConfigError::PinEntry { index, reason };
+                let pin = pystr_to_string(k)
+                    .filter(|p| is_pin(p))
+                    .ok_or(entry(PinReason::Malformed))?;
+                if !seen.insert(pin.clone()) {
+                    return Err(entry(PinReason::Duplicate));
                 }
-                pin_to_key.insert(k, v);
+                let key_id = match items.iter().find(|(ik, _)| ik == k) {
+                    Some((_, Value::Str(v))) => pystr_to_string(v).filter(|v| key_id_conforms(v)),
+                    _ => None,
+                }
+                .ok_or(entry(PinReason::BadKeyId))?;
+                pin_to_key.insert(pin, key_id);
             }
         }
         _ => return Err(ConfigError::Invalid("pin_to_key")),
@@ -266,6 +354,9 @@ mod tests {
         p
     }
 
+    const PIN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    const PIN2: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
     const SEED: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
     fn cfg_with(overrides: &[(&str, &str)], extra: &str) -> Result<Config, ConfigError> {
@@ -274,7 +365,7 @@ mod tests {
             ("port", "5000".into()),
             ("db_path", "\"/tmp/w.db\"".into()),
             ("seed_hex", format!("\"{SEED}\"")),
-            ("pin_to_key", "{\"A\": \"k1\"}".into()),
+            ("pin_to_key", format!("{{\"{PIN}\": \"k1\"}}")),
             ("srv_crt", "\"/tmp/s.crt\"".into()),
             ("srv_key", "\"/tmp/s.key\"".into()),
             ("ca_crt", "\"/tmp/ca.crt\"".into()),
@@ -305,7 +396,7 @@ mod tests {
         assert_eq!(c.port, 5000);
         assert_eq!(c.db_path, PathBuf::from("/tmp/w.db"));
         assert_eq!(c.seed[31], 0x1f);
-        assert_eq!(c.pin_to_key.get("A").map(String::as_str), Some("k1"));
+        assert_eq!(c.pin_to_key.get(PIN).map(String::as_str), Some("k1"));
         assert_eq!(c.ca_crt, PathBuf::from("/tmp/ca.crt"));
     }
 
@@ -355,21 +446,107 @@ mod tests {
         }
     }
 
+    fn pin_entry(index: usize, reason: PinReason) -> Result<Config, ConfigError> {
+        Err(ConfigError::PinEntry { index, reason })
+    }
+
     #[test]
     fn refuses_bad_pin_values() {
         for bad in [
-            "{\"A\": 1}",
-            "{\"A\": \"None\"}",
-            "{\"A\": \"1abc\"}",
-            "[]",
-            "{\"A\": null}",
+            format!("{{\"{PIN}\": 1}}"),
+            format!("{{\"{PIN}\": \"None\"}}"),
+            format!("{{\"{PIN}\": \"1abc\"}}"),
+            format!("{{\"{PIN}\": null}}"),
         ] {
             assert_eq!(
-                cfg_with(&[("pin_to_key", bad)], ""),
-                Err(ConfigError::Invalid("pin_to_key")),
+                cfg_with(&[("pin_to_key", &bad)], ""),
+                pin_entry(0, PinReason::BadKeyId),
                 "{bad}"
             );
         }
+        let second = format!("{{\"{PIN}\": \"k1\", \"{PIN2}\": \"1abc\"}}");
+        assert_eq!(
+            cfg_with(&[("pin_to_key", &second)], ""),
+            pin_entry(1, PinReason::BadKeyId)
+        );
+        assert_eq!(
+            cfg_with(&[("pin_to_key", "[]")], ""),
+            Err(ConfigError::Invalid("pin_to_key"))
+        );
+    }
+
+    #[test]
+    fn refuses_malformed_pin() {
+        let upper = format!("A{}", &PIN[1..]);
+        let with_g = format!("g{}", &PIN[1..]);
+        let short = &PIN[..63];
+        let long = format!("{PIN}0");
+        for bad in [
+            "A",
+            short,
+            long.as_str(),
+            upper.as_str(),
+            with_g.as_str(),
+            "",
+            "\\ud800",
+        ] {
+            let body = format!("{{\"{bad}\": \"k1\"}}");
+            assert_eq!(
+                cfg_with(&[("pin_to_key", &body)], ""),
+                pin_entry(0, PinReason::Malformed),
+                "{bad}"
+            );
+        }
+        // the entry number is the position in the object
+        let body = format!("{{\"{PIN}\": \"k1\", \"A\": \"k1\"}}");
+        assert_eq!(
+            cfg_with(&[("pin_to_key", &body)], ""),
+            pin_entry(1, PinReason::Malformed)
+        );
+    }
+
+    #[test]
+    fn refuses_duplicate_pin() {
+        for second in ["k1", "k2"] {
+            let body = format!("{{\"{PIN}\": \"k1\", \"{PIN}\": \"{second}\"}}");
+            assert_eq!(
+                cfg_with(&[("pin_to_key", &body)], ""),
+                pin_entry(1, PinReason::Duplicate),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_pin_is_seen_through_escapes_and_nesting() {
+        // "\u0030" is "0": the same pin spelled two ways is one pin
+        let esc = format!("\\u0030{}", &PIN[1..]);
+        let body = format!("{{\"{PIN}\": \"k1\", \"{esc}\": \"k1\"}}");
+        assert_eq!(
+            cfg_with(&[("pin_to_key", &body)], ""),
+            pin_entry(1, PinReason::Duplicate)
+        );
+        // a repeated pin inside another object is not an entry of pin_to_key
+        let extra = format!("\"other\": {{\"{PIN}\": 1, \"{PIN}\": 2}}");
+        assert!(cfg_with(&[], &extra).is_ok());
+    }
+
+    #[test]
+    fn accepts_many_pins_one_key() {
+        let body = format!("{{\"{PIN}\": \"k1\", \"{PIN2}\": \"k1\"}}");
+        let c = cfg_with(&[("pin_to_key", &body)], "").unwrap();
+        assert_eq!(c.pin_to_key.len(), 2);
+        assert_eq!(c.pin_to_key.get(PIN2).map(String::as_str), Some("k1"));
+    }
+
+    #[test]
+    fn accepts_empty_pin_map() {
+        assert!(
+            cfg_with(&[("pin_to_key", "{}")], "")
+                .unwrap()
+                .pin_to_key
+                .is_empty()
+        );
     }
 
     #[test]

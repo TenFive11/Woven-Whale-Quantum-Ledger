@@ -518,6 +518,29 @@ fn startup_failures_exit_1_with_one_line() {
     drop(held);
 }
 
+#[test]
+fn witness_refuses_malformed_pin_before_bind() {
+    let pki = Pki::new("srv-pin");
+    let port = free_port();
+    let good = std::fs::read_to_string(write_cfg(&pki, port, &pki.dir.join("p.db"))).expect("read");
+    let bad = pki.dir.join("bad-pin.json");
+    std::fs::write(&bad, good.replace(&pin_of(&pki.client.crt), "A")).expect("write");
+    // The port is held: a witness that bound before it checked the pins would fail on the bind.
+    let held = TcpListener::bind(("127.0.0.1", port)).expect("hold the port");
+    let (code, out, err) = Witness::spawn(&bad).exit(Duration::from_secs(10));
+    assert_eq!(code, Some(1), "stderr: {err}");
+    assert!(out.is_empty());
+    assert_eq!(
+        err,
+        format!(
+            "woven-witness: config {}: invalid pin_to_key entry 0: malformed pin (need 64 lowercase hex)\n",
+            bad.display()
+        )
+    );
+    assert!(!err.contains("bind"));
+    drop(held);
+}
+
 /// Waits for a `<conn>.<name>.hit` file in `dir`; returns its connection prefix.
 #[cfg(feature = "crash-barriers")]
 fn wait_hit(dir: &Path, name: &str) -> String {

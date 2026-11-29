@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use woven_witness::buildinfo;
-use woven_witness::config::{self, ConfigError};
+use woven_witness::config::{self, ConfigError, PinReason};
 use woven_witness::server;
 
 const USAGE: &str = "usage: woven-witness --build-info | --witness <cfg.json>";
@@ -38,6 +38,14 @@ fn config_reason(e: ConfigError) -> String {
         ConfigError::Json => "not a JSON object".to_string(),
         ConfigError::Missing(key) => format!("missing {key}"),
         ConfigError::Invalid(key) => format!("invalid {key}"),
+        ConfigError::PinEntry { index, reason } => {
+            let why = match reason {
+                PinReason::Malformed => "malformed pin (need 64 lowercase hex)",
+                PinReason::Duplicate => "duplicate pin",
+                PinReason::BadKeyId => "invalid key id",
+            };
+            format!("invalid pin_to_key entry {index}: {why}")
+        }
         ConfigError::Anchored => "anchor_path is set: this witness is unanchored only".to_string(),
     }
 }
