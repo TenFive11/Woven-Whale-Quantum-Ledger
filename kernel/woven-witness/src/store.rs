@@ -22,6 +22,8 @@
 //!   directory is that of the file SQLite opened (its own filename, canonicalized at open: SQLite
 //!   follows symlinks and makes a relative name absolute), not the configured path's parent;
 //! - the flag lives inside the mutex-guarded value, so it cannot be touched without the lock;
+//!   a write sets it before `COMMIT` is issued, and only a successful `COMMIT` followed by a
+//!   successful barrier clears it;
 //! - a failed barrier, or a failed `COMMIT` (which can fail after the commit point: SQLite
 //!   reports a failed directory sync after the journal unlink), gives `storage_error` and leaves
 //!   the store *durability-uncertain*; while it
@@ -189,20 +191,21 @@ impl PendingCommit<'_> {
         &self.watermark
     }
 
-    /// Barrier B4, then `COMMIT`, then the durability barrier: `Committed` once both succeed;
-    /// `storage_error` (uncertain) if the barrier fails; H14 (uncertain) if `COMMIT` fails.
-    /// Releases the mutex.
+    /// The store is marked uncertain, then barrier B4, then `COMMIT`, then the durability
+    /// barrier: `Committed` once both succeed, which alone clears the flag; `storage_error`
+    /// (uncertain) if the barrier fails; H14 (uncertain) if `COMMIT` fails. Releases the mutex.
     pub fn commit(mut self) -> Advance {
+        // Uncertain from before COMMIT is issued until COMMIT and the barrier have both
+        // succeeded (final review m2): no early return or unwind between them can leave a
+        // committed, unbarriered row marked certain. A failed COMMIT stays uncertain: it can
+        // fail after the commit point (SQLite reports a failed directory sync after the journal
+        // unlink).
+        self.tx.g.uncertain = true;
         hit("B4");
         let result = match self.tx.execute_batch("COMMIT") {
             Ok(()) if self.tx.g.after_commit(self.dir) => Advance::Committed(self.watermark.clone()),
             Ok(()) => Advance::StorageError,
-            Err(_) => {
-                // An uncertain outcome: COMMIT can fail after the commit point (SQLite reports a
-                // failed directory sync after the journal unlink).
-                self.tx.g.uncertain = true;
-                fail(&self.tx)
-            }
+            Err(_) => fail(&self.tx),
         };
         self.tx.armed = false;
         result
@@ -232,10 +235,13 @@ struct Guarded {
 }
 
 impl Guarded {
-    /// After `COMMIT` returned: the barrier; its failure leaves the store uncertain.
+    /// After `COMMIT` returned (the flag is already set): the barrier; only its success clears
+    /// the flag.
     fn after_commit(&mut self, dir: &Path) -> bool {
         let ok = sync_dir(dir).is_ok();
-        self.uncertain = !ok;
+        if ok {
+            self.uncertain = false;
+        }
         ok
     }
 
@@ -477,5 +483,86 @@ mod tests {
     fn surrogates_are_not_text() {
         assert_eq!(lock_val_text(&PyStr(vec![0x61, 0x1F600])).as_deref(), Some("a\u{1F600}"));
         assert_eq!(lock_val_text(&PyStr(vec![0x61, 0xD800])), None);
+    }
+
+    const D1: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+
+    /// A fresh, unique directory under the system temp directory (removed by the caller).
+    fn scratch(tag: &str) -> PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let d = std::env::temp_dir().join(format!(
+            "woven-witness-unit-{tag}-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).expect("create the scratch dir");
+        d
+    }
+
+    fn fields(seq: i64) -> Fields {
+        Fields { h: 1, seq, mr: 0, lr: -1, lv: PyStr::from_str("v"), digest: D1.to_string() }
+    }
+
+    fn uncertain(store: &Store) -> bool {
+        store.inner.lock().unwrap_or_else(PoisonError::into_inner).uncertain
+    }
+
+    /// The child half of `unwind_before_commit_leaves_the_store_uncertain`: does nothing unless
+    /// that test started this process with `WOVEN_TEST_B4_DB` set (and B4 armed with a barrier
+    /// directory that does not exist, so `hit("B4")` panics).
+    #[cfg(feature = "crash-barriers")]
+    #[test]
+    fn unwind_before_commit_child() {
+        let Ok(db) = std::env::var("WOVEN_TEST_B4_DB") else {
+            return;
+        };
+        let store = Store::open(Path::new(&db)).expect("child open");
+        // QUERY runs the barrier (it does not reach B4): the store is certain.
+        assert_eq!(store.query("k"), Ok(None));
+        assert!(!uncertain(&store), "certain after a successful barrier");
+        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            store.advance("k", &fields(1))
+        }));
+        assert!(unwound.is_err(), "B4 must panic without its dir");
+        assert!(uncertain(&store), "an unwind at B4, after the flag is set, leaves the store uncertain");
+        let g = store.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(g.conn.is_autocommit(), "the unwind rolled the write back");
+        assert_eq!(read_row(&g.conn, "k"), Ok(None));
+    }
+
+    /// Final review m2: the durability-uncertain flag is set before COMMIT is issued (before
+    /// B4, the last point before it) and cleared only once COMMIT and the barrier both
+    /// succeed, so no early return or unwind between them can leave a row marked certain.
+    #[cfg(feature = "crash-barriers")]
+    #[test]
+    fn unwind_before_commit_leaves_the_store_uncertain() {
+        let dir = scratch("b4");
+        let db = dir.join("w.db");
+        drop(Store::open(&db).expect("create the db"));
+        let status = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args(["--exact", "store::tests::unwind_before_commit_child", "--nocapture", "--test-threads=1"])
+            .env("WOVEN_TEST_B4_DB", &db)
+            .env("WOVEN_BARRIER_DIR", dir.join("no-such-dir"))
+            .env("WOVEN_BARRIER_ARM", "B4")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .expect("run the child");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(status.success(), "child: {status}");
+    }
+
+    /// The flag is set by `commit` and cleared by a successful barrier (both builds).
+    #[test]
+    fn commit_and_barrier_leave_the_store_certain() {
+        let dir = scratch("certain");
+        let store = Store::open(&dir.join("w.db")).expect("open");
+        assert!(uncertain(&store), "a store starts uncertain");
+        assert!(matches!(store.advance("k", &fields(1)), Advance::Committed(_)));
+        assert!(!uncertain(&store));
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
