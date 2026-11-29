@@ -726,3 +726,242 @@ refusal is permitted; delivering an authenticated receipt is not.
   and in the offline package only, and the evidence says so. `.github/workflows/witness.yml`
   lowers yama's `ptrace_scope` on the hosted VM and probes `strace -p`; where the attach is still
   refused, the strace cases and the planted faults are skipped with the reason printed.
+
+## 12. M2.1 amendment: acceptance and durability closure (owner ruling, 2026-11-29)
+
+The owner conditionally accepted milestone 2 and authorized M2.1, a bounded pre-merge tranche.
+PR #2 and the branch history are preserved, and merge stays on HOLD until M2.1 passes its final
+acceptance review. This section is binding. Where it conflicts with §1 to §11, it wins.
+
+### 12.1 Recorded statement: H2 transport-segmentation divergence (owner text, verbatim)
+
+> **Transport-segmentation divergence (H2 reset race).**
+> OpenSSL (Python witness) sends its two session tickets as two 703-byte TLS records. Nagle holds
+> the application reply behind the second record; an RST at close while client bytes remain
+> unread discards the reply. rustls coalesces both tickets into one 184-byte record; its API
+> provides no split. Consequently the Rust witness delivers the reply (or alert) that the
+> reference loses to the RST.
+>
+> Observed only when the client sends data the witness never reads:
+> - unregistered certificate via the pinned client (Python: no reply 0/20; Rust:
+>   unauthorized_client_pin 20/20);
+> - request followed by extra data in a later record (F4);
+> - post-handshake alert (F17).
+>
+> The pinned client with a registered certificate never triggers the condition.
+>
+> **Equivalence claim.** Over clients that do not send unread data, the observable outcome is
+> identical. The divergence is counted in the parity totals with the measured cause recorded. No
+> code change is made to force segmentation.
+>
+> **Why not imitate segmentation.** Splitting the single rustls record across two write() calls
+> is legal TCP and can re-create the Nagle hold, but it is a deliberate timing imitation. It
+> re-introduces the reference's delayed-ACK latency, is sensitive to kernel Nagle/ACK behaviour,
+> and is not a stable property of either library. It would also violate the design rule that
+> intentional divergences are recorded rather than papered over with fragile timing.
+>
+> **Why not further settings first.** Ticket count and stateless ticketer do not alter the fact
+> that rustls coalesces the tickets into one record. The API limitation is structural; additional
+> measurements will not restore the two-record behaviour without the artificial split.
+>
+> This is the same recorded-divergence treatment already applied to the alert-name differences.
+> The protocol-visible outcome for conforming clients remains equivalent; the residual is confined
+> to clients that leave data unread.
+
+The §4.4 row "TLS segmentation and unread-data termination" is this statement. R8, the rule of one
+write per TLS record, is accepted on condition that it is never used to manufacture the reference
+reset race.
+
+### 12.2 D1: configuration hardening of `pin_to_key`
+
+The valid domain is the reference's matchable domain. The reference matches
+`hashlib.sha256(peer_der).hexdigest()` by exact dictionary lookup, so a pin that cannot be such
+a digest can never authorize anyone. Rust refuses to start, exiting 1 before it binds, with one
+stderr line `woven-witness: config <path>: invalid pin_to_key entry <n>: <reason>`. `<n>` is the
+entry's 0-based position in the JSON object. The rules:
+
+- **Malformed pin.** The key is not exactly 64 characters, each in `0123456789abcdef`.
+- **Ambiguous mapping.** The same pin key appears more than once in the JSON object. The
+  reference keeps the last value; Rust rejects the object, whether the values agree or not.
+- **Malformed value.** The value is not a key ID that conforms. This rule is unchanged.
+
+Several pins mapping to one key ID (certificate rotation) stays valid, because the reference
+gives it a consistent meaning. An empty `pin_to_key` stays valid as well: the reference starts,
+and a witness that authorizes nobody is a deployment choice, not an ambiguity. This is
+intentional configuration hardening, not a wire-protocol incompatibility. It extends the §4.4 row
+"Invalid configs".
+
+### 12.3 D2 and D3: storage health, and quarantine for the life of the process
+
+**States.** The store's mutex-guarded value holds `health: Health`, which is either
+`Healthy` or `Quarantined(Reason)`. A store opens with a startup barrier: a sync of the
+database's canonical directory, as in §5. Success gives `Healthy`. Failure gives
+`Quarantined(StartupBarrier)`, and the witness then writes a marker (below) and exits 3 before
+it binds. Startup does not clear a known fault: a marker present at start also refuses with exit 3.
+
+**Entering quarantine.** Each of the following observed outcomes sets
+`Quarantined(reason)` under the mutex:
+- a failed durability barrier;
+- a `COMMIT` that returns an error;
+- a `ROLLBACK` that fails;
+- QUERY finding the connection not in autocommit;
+- an error from the synchronous readback.
+
+There is no transition out of `Quarantined` within the process:
+
+  Quarantined(w, t) ⟹ ∀ t′ ≥ t: Quarantined(w, t′).
+
+**Effects.** While quarantined, every request that would yield signed evidence ends in silence,
+the existing H16 behaviour. That covers a fresh ADVANCE on any key, an exact replay, and QUERY.
+No new wire reply is introduced. The process keeps serving TLS and refusals, and it writes one
+stderr line `woven-witness: quarantined: <reason>` at the transition. There is no network health
+endpoint: the owner permitted one but did not require it, so none is added.
+
+**Authorization is serialized.** The sequence is
+CommitSuccess → BarrierSuccess → AuthorizeReceipt → Sign → Emit (§12.5).
+- AuthorizeReceipt checks `health == Healthy` under the store mutex and returns a `SigningPermit`
+  that holds the mutex guard.
+- The Ed25519 signature is computed while the permit is held. The permit is then dropped, and
+  only after that is the receipt written to the socket.
+- So no signature is computed at or after the moment a store becomes quarantined:
+
+  Quarantined(w, t) ⟹ ¬∃ signature by w computed at t′ ≥ t.
+
+A receipt signed before that moment attests a state whose durability was already established, so
+it may still be transmitted afterwards. The governing invariant, "Quarantined(w) ⟹
+¬EmitAuthoritativeEvidence(w)", is read at the authorization and signing point. That point is
+the one serialized against the transition.
+
+**Restart authorization.** On entering quarantine, the witness attempts to create
+`<db_path>.quarantined`, containing the reason and the UTC time. It creates the file, writes it,
+and fsyncs the file and the directory. A failure to write the marker goes to stderr and does not
+change the in-process state. At start, if the marker exists, the witness exits 3 with
+`woven-witness: quarantine marker <path> present: operator recovery required`. Only an operator
+removes the marker, after recovery validation:
+- storage diagnosis;
+- `PRAGMA integrity_check`;
+- reconciling the watermark rows against trusted evidence, under the existing recovery contract.
+
+The witness never removes the marker itself.
+
+**Deployment gate DG-Q, not solved here.** The marker lives on the same storage as the database.
+After a fault, that storage may be unable to persist the marker. If the process then dies, a
+supervisor can restart it without seeing a marker. The marker is therefore not a proof of
+recovery, and no claim is made that a local flag enforces restart authorization. The deployment
+must ensure that a witness which logged `quarantined:` or exited 3 is not restarted
+automatically, for example with systemd `RestartPreventExitStatus=3` plus an alert on the stderr
+line. Ideally it also gets an independently stored authorization. A runtime quarantine never
+exits the process on its own, so an automatic restart happens only after a crash or a kill.
+DG-Q is a deployment gate, alongside physical power-loss qualification (§5).
+
+**§4.4.** This is a new row, "Durability quarantine": Rust is silent for the rest of the process
+after any observed storage fault, and refuses to start with a marker present, where the
+reference continues. It fails closed, and it is bounded by Q1 to Q9. D3 is retained: after a
+failed `ROLLBACK`, QUERY stays silent until authorized recovery. That row is now an instance of
+quarantine, and the owner has ruled that it may not be narrowed.
+
+### 12.4 Required regression coverage
+
+| Row | Scenario | Expected |
+| --- | --- | --- |
+| Q1 | first directory-sync failure | no receipt; quarantined |
+| Q2 | a later sync succeeds | still quarantined; no receipt |
+| Q3 | exact replay after the fault | no receipt |
+| Q4 | ADVANCE for another key after the fault | no receipt |
+| Q5 | QUERY after the fault | no signed answer |
+| Q6 | concurrent request arriving after the fault | no signature computed |
+| Q7 | repeated storage failures | stays quarantined |
+| Q8 | restart after a known fault | exit 3 with the marker; after operator removal, healthy |
+| Q9 | planted quarantine bypass | detected (§12.7) |
+
+Q1 to Q8 are Rust cases in the crash suite, using the §7 strace injections, with the Rust-side
+recordings updated as this ruling requires. Every changed Rust key is listed. Reference recordings
+do not change.
+
+### 12.5 R1: the normative durability sequence and its markers
+
+`guard:commit_then_sign` is retired. Invariant R requires this sequence:
+
+  CommitSuccess → BarrierSuccess → AuthorizeReceipt → Sign → Emit
+
+The markers are:
+- `guard:sqlite_commit` on `COMMIT`;
+- `guard:durability_barrier` on the directory sync;
+- `guard:authorize_receipt` on the health check that creates the `SigningPermit`;
+- `guard:sign_under_permit` on the signature computed while the permit is held.
+
+Maths §5.13 states R over this sequence, not over the `COMMIT` call alone.
+
+### 12.6 R16: an independent admissibility criterion
+
+A concurrency outcome class not seen in the reference's sample is acceptable only if the history
+is linearizable. That means a serial order π exists that satisfies three conditions:
+- replaying `store_rule` over π gives every observed outcome and the final rows;
+- the real-time order of completed operations is respected: if a's reply was received before b's
+  first byte was sent, a precedes b in π;
+- ¬(Accepted(x) ∧ Accepted(y)) holds at one (key, h, seq).
+
+The client records `t_send`, taken before the first request byte, and `t_done`, taken when the
+reply is complete, both from `time.monotonic_ns()`. An operation without a reply imposes no
+order; silence is never explained. A history that some order explains but that violates
+real-time order fails with `VIOLATION:not_linearizable`. A negative control pins this.
+
+### 12.7 Planted faults (gate 10, now 11 of 11)
+
+The 9 faults stay, re-anchored to the §12.5 markers. Two are added:
+- `quarantine_bypass`: a successful later sync clears the quarantine. Caught by Q2 →
+  `VIOLATION:quarantine_bypass`.
+- `signed_after_quarantine`: the signature is computed after the permit is dropped. Caught by Q6
+  using the barrier build's new point BQ, which comes after AuthorizeReceipt and before Sign. One
+  connection is paused at BQ while another drives a barrier failure →
+  `VIOLATION:signed_after_quarantine`.
+
+M1 stays at 7 of 7.
+
+### 12.8 Historical exceptions (one time, owner-granted)
+
+For commits 5d8632d, 7f660bd, 0bdcd88 and 2e32508, the evidence records two facts per commit:
+- failing-first documentation at the time: **missing**;
+- regression verification afterwards: **complete**.
+
+Where practical, the commit's test is run against its parent revision in a temporary worktree,
+and the log is committed. Where that is not practical, the reason is stated, for example a test
+created together with the code it tests. An after-the-fact control is never presented as
+contemporaneous test-first evidence. The exception does not change the rule for future work.
+
+The disclosed read-only `gh api` call is a one-time exception, and the restriction stands.
+
+### 12.9 Acceptance of the implementation rulings (owner)
+
+| Ruling | Decision |
+| --- | --- |
+| R1 | amended by §12.5 |
+| R2 | accepted |
+| R3 | accepted as evidence that the harness was created, not as semantic regression evidence |
+| R4 | accepted. Both paths must inspect the same locked dependency graph. Only the `cargo tree --locked` path exists in `tests/policy.rs`; no fallback was built |
+| R5, R6, R7 | accepted |
+| R8 | accepted on the §12.1 condition |
+| R9, R10, R11, R12, R13 | accepted |
+| R14 | accepted, with the §12.3 amendment |
+| R15 | accepted; the exact protocol checks stay mandatory |
+| R16 | conditional, by §12.6 |
+| 8a F17, the L1 subject correction, S1 local controls | accepted |
+| D1 | §12.2 |
+| D2 | §12.3 |
+| D3 | retained, as §12.3 |
+| D4 | the L1 candidate is research only and is not adopted |
+
+### 12.10 M2.1 gates
+
+| Gate | Evidence |
+| --- | --- |
+| M2.1-01 | §12.2, with a failing-first test per rule |
+| M2.1-02 | §12.3 states, with the marker and exit 3 |
+| M2.1-03 | Q1 to Q8 |
+| M2.1-04 | §12.3 restart authorization and DG-Q |
+| M2.1-05 | §12.6 negative control; §12.7 at 11 of 11 |
+| M2.1-06 | §12.5 markers, spec and maths §5.13 |
+| M2.1-07 | §12.8 record |
+| M2.1-08 | complete M1 and M2 suites on one committed tree |
+| M2.1-09 | a hosted CI run, or an owner-approved substitute; until then, recorded as blocked |
+| M2.1-10 | final independent review; the merge is the owner's decision |
