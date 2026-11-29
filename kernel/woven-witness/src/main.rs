@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -26,7 +27,7 @@ fn main() -> ExitCode {
         }
         ["--witness", cfg] => witness(Path::new(cfg)),
         _ => {
-            eprintln!("{USAGE}");
+            let _ = writeln!(std::io::stderr(), "{USAGE}");
             ExitCode::from(2)
         }
     }
@@ -56,10 +57,12 @@ fn fail(reason: &str) -> ExitCode {
     fail_with(reason, 1)
 }
 
-/// Prints one line on stderr, whatever the reason's text holds, and exits with `code`.
+/// Prints one line on stderr, whatever the reason's text holds, and exits with `code`. The
+/// write ignores its error: a stderr that cannot be written (EPIPE) does not turn an exit 3 or
+/// exit 1 into a panic (the release profile aborts on panic).
 fn fail_with(reason: &str, code: u8) -> ExitCode {
     let one_line: String = reason.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    eprintln!("woven-witness: {one_line}");
+    let _ = writeln!(std::io::stderr(), "woven-witness: {one_line}");
     ExitCode::from(code)
 }
 

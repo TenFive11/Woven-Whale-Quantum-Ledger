@@ -467,7 +467,7 @@ fn commit_busy_is_storage_error() {
     // EXCLUSIVE: COMMIT is busy for 5 s, the transaction is still open, so ROLLBACK, then
     // storage_error. The reference measured the same: storage_error after 5.01 s, in_transaction
     // false afterwards, the row unchanged, the next request stored. Owner ruling D2 (spec §12.3):
-    // a COMMIT error quarantines, so the next request is stored but gets no receipt.
+    // a COMMIT error quarantines, so the next request is silence and nothing is written.
     let dir = TempDir::new("commitbusy");
     let (store, path) = open(&dir);
     let w = wm(1, 1, 0, -1, "v", D1);
@@ -493,7 +493,7 @@ fn commit_busy_is_storage_error() {
     assert_row(&path, "k", &w);
     assert_eq!(store.health(), Health::Quarantined(Reason::Commit));
     assert_eq!(store.advance("k", &fields(1, 2, 0, -1, "v", D1)), Advance::Silence);
-    assert_row(&path, "k", &wm(1, 2, 0, -1, "v", D1));
+    assert_row(&path, "k", &w);
 }
 
 #[test]
@@ -721,7 +721,9 @@ fn panic_child() {
     c.busy_timeout(Duration::ZERO).expect("no busy wait");
     c.execute_batch("BEGIN IMMEDIATE; ROLLBACK;")
         .expect("no transaction left open by the panic");
-    assert_eq!(store.query("k"), Ok(None));
+    // The unwind poisoned the store's mutex, which quarantines (review m3).
+    assert_eq!(store.query("k"), Err(()));
+    assert_eq!(store.health(), Health::Quarantined(Reason::Poisoned));
 }
 
 /// A panic between BEGIN IMMEDIATE and the pending commit (only a barrier can panic there, and
@@ -801,6 +803,9 @@ fn durability_markers_are_unique_and_pinned() {
     let sign = lines("// guard:sign_under_permit");
     assert_eq!(sign.len(), 1, "{sign:?}");
     assert!(sign[0].contains("f()"), "{}", sign[0]);
+    let before_begin = lines("// guard:quarantine_before_begin");
+    assert_eq!(before_begin.len(), 1, "{before_begin:?}");
+    assert!(before_begin[0].contains("Health::Healthy"), "{}", before_begin[0]);
     assert!(lines("// guard:commit_then_sign").is_empty(), "retired by spec §12.5");
 }
 
@@ -831,20 +836,22 @@ fn assert_barrier_fails_closed(dir: &Path) {
     assert_eq!(store.health(), Health::Quarantined(Reason::Barrier));
     // The marker file is created; its directory sync fails here, which does not matter.
     assert!(marker.exists(), "the marker is attempted");
-    // Quarantined: no receipt path is answered.
+    // Quarantined: no receipt path is answered, and the database is not touched, so the
+    // storage-rule refusals are silence too.
     assert_eq!(store.advance("k", &f2), Advance::Silence, "exact replay");
     assert_eq!(store.query("k"), Err(()), "QUERY");
-    // Refusals carry no evidence and are unchanged.
-    assert_eq!(store.advance("k", &f1), Advance::Refused("monotonic_regression"));
+    assert_eq!(store.advance("k", &f1), Advance::Silence, "would be monotonic_regression");
     assert_eq!(
         store.advance("k", &fields(1, 2, 0, -1, "Nil", D3)),
-        Advance::Refused("conflicting_equal_sequence_advance")
+        Advance::Silence,
+        "would be conflicting_equal_sequence_advance"
     );
 
     set_mode(dir, 0o700);
     // The barrier succeeds again: still quarantined.
     assert_eq!(store.advance("k", &f2), Advance::Silence, "replay after a good sync");
     assert_eq!(store.advance("j", &f1), Advance::Silence, "another key after a good sync");
+    assert_eq!(raw_row(&path, "j"), None, "nothing written while quarantined");
     assert_eq!(store.query("k"), Err(()));
     assert_eq!(store.health(), Health::Quarantined(Reason::Barrier));
     drop(store);
