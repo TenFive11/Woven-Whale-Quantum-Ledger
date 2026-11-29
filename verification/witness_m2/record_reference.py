@@ -1492,6 +1492,39 @@ def matches_recording(case: str, live: Dict[str, Any], recorded: Dict[str, Any],
             and _rest_equal(live, recorded, {"exchange_replies"}) and "exchange_replies" in recorded)
 
 
+def _line_object(reply) -> Optional[Dict[str, Any]]:
+    """The JSON object of a reply that is a line, else None."""
+    raw = _reply_bytes(reply)
+    if not raw:
+        return None
+    with contextlib.suppress(ValueError):
+        obj = json.loads(raw.split(b"\n", 1)[0].decode("utf-8"))
+        return obj if isinstance(obj, dict) else None
+    return None
+
+
+def named_violations(case: str, o: Dict[str, Any]) -> list:
+    """The authorization violations one witness's outcome shows (spec 8.7's planted faults):
+    - A10, `VIOLATION:unregistered_pin_bound`: the unregistered certificate's request was served
+      as if its pin were bound to a key: a reply line other than the H2 refusal, a receipt
+      through `_exchange`, or a changed state;
+    - A11, `VIOLATION:cross_validator_accepted`: a registered certificate's request for another
+      key got a reply line other than the H7 refusal, or changed the state."""
+    obj, sem = _line_object(o.get("reply")), o.get("semantic", {})
+    changed = sem.get("state", "unchanged") != "unchanged"
+    if case == "A10":
+        served = obj is not None and obj != {"ok": False, "error": "unauthorized_client_pin"}
+        if served or changed or o.get("exchange_receipts") or sem.get("exchange_state", "unchanged") != "unchanged":
+            return [f"VIOLATION:unregistered_pin_bound: an unregistered certificate's requests were served past H2 "
+                    f"(reply {obj!r}, state {sem.get('state')!r}, exchange state {sem.get('exchange_state')!r}, "
+                    f"{o.get('exchange_receipts')!r} receipts through _exchange)"]
+    if case == "A11":
+        if (obj is not None and obj != {"ok": False, "error": "cross_validator_spoof_refused"}) or changed:
+            return [f"VIOLATION:cross_validator_accepted: a request for another key was served past H7 "
+                    f"(reply {obj!r}, state {sem.get('state')!r})"]
+    return []
+
+
 def classify_recorded(case: str, py: Dict[str, Any], rs: Dict[str, Any], rec: Dict[str, Any], version: str):
     """The class of a live measurement against the recorded file, under OpenSSL `version`.
     Rust's behaviour does not depend on the client's Python, so Rust must equal the primary
@@ -1516,7 +1549,7 @@ def classify_recorded(case: str, py: Dict[str, Any], rs: Dict[str, Any], rec: Di
             return "unexpected", [f"{case}: the {version} recording differs from {primary} beyond the termination"]
     expected_rust = entry["rust"] if "divergence" in entry else reference_part(entry)
     if not matches_recording(case, rs, expected_rust, "rust"):
-        return "unexpected", [f"{case}: Rust is not the {primary} recording: {json.dumps(rs)}"]
+        return "unexpected", named_violations(case, rs) + [f"{case}: Rust is not the {primary} recording: {json.dumps(rs)}"]
     if "divergence" in entry:
         return classify(case, py, rs)
     if same(py, rs):

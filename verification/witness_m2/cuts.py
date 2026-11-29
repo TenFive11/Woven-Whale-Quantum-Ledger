@@ -710,10 +710,14 @@ def _commit_class(c: Syscall, commit: List[Syscall]) -> Tuple[str, str]:
 def _statement_cuts(t: Trace) -> Dict[str, Tuple[Syscall, str]]:
     if t.kind != "advance":
         return {"C10" if t.kind == "replay" else "C11": (t.window("ROLLBACK")[0], "kill")}
-    send = next(c for c in t.after("COMMIT") if c.name in SOCKET_WRITES and c.role == "tcp")
-    return {"C1": (t.window("BEGIN")[0], "kill"), "C2": (t.window("SELECT")[0], "kill"),
-            "C3": (t.window("INSERT")[0], "kill"), "C4": (t.window("COMMIT")[0], "kill"),
-            "C6": (t.window("COMMIT")[-1], "delay_exit"), "C7": (send, "kill"), "C8": (send, "delay_exit")}
+    out = {"C1": (t.window("BEGIN")[0], "kill"), "C2": (t.window("SELECT")[0], "kill"),
+           "C3": (t.window("INSERT")[0], "kill"), "C4": (t.window("COMMIT")[0], "kill"),
+           "C6": (t.window("COMMIT")[-1], "delay_exit")}
+    # C7 and C8 cut at the receipt's send after COMMIT; a receipt sent before COMMIT has none.
+    send = next((c for c in t.after("COMMIT") if c.name in SOCKET_WRITES and c.role == "tcp"), None)
+    if send is not None:
+        out.update({"C7": (send, "kill"), "C8": (send, "delay_exit")})
+    return out
 
 
 def matrix(impl: str, lab: Optional[CrashLab] = None, name: Optional[str] = None) -> List[Case]:
@@ -738,7 +742,12 @@ def matrix(impl: str, lab: Optional[CrashLab] = None, name: Optional[str] = None
             out.append(Case(nm, "strace", nm, "advance", EXPECTED[nm], nm, how="after_receipt"))
         else:
             kind = {"C10": "replay", "C11": "regression"}.get(nm, "advance")
-            c, how = _statement_cuts(trace_handler(impl, kind, lab))[nm]
+            t = trace_handler(impl, kind, lab)
+            stmt = _statement_cuts(t)
+            if nm not in stmt:
+                raise AssertionError(f"VIOLATION:receipt_without_commit: {impl}: the traced ADVANCE's receipt was "
+                                     f"not sent after its COMMIT, so {nm} has no send to cut at")
+            c, how = stmt[nm]
             out.append(Case(nm, "strace", nm, kind, EXPECTED[nm], nm, syscall=c, how=how))
     return out
 
@@ -1021,12 +1030,13 @@ def cut(impl: str, case: Case, lab: Optional[CrashLab] = None, recover_with: Opt
 # ----------------------------------------------------------------------------- the sync audit
 
 
-AUDIT_TRACE = ("pwrite64", "write", "sendto", "fsync", "fdatasync", "unlink", "openat")
+# fcntl: the transaction's final unlock tells SQLite's directory sync from the barrier's (`windows`).
+AUDIT_TRACE = ("pwrite64", "write", "sendto", "fsync", "fdatasync", "unlink", "openat", "fcntl")
 
 
 def sync_trace(impl: str, lab: Optional[CrashLab] = None) -> Tuple[str, Path, bytes]:
     """One ADVANCE (NEW) on a fresh witness started under `strace -f -yy -e trace=pwrite64,
-    write,sendto,fsync,fdatasync,unlink,openat`: (the log, the database path, the reply). The
+    write,sendto,fsync,fdatasync,unlink,openat,fcntl`: (the log, the database path, the reply). The
     audit is `audit_sync(log, db, receipt_len=receipt_record_len(reply))`."""
     lab = lab or default_lab()
     d = lab.case_dir(f"audit-{impl}")
@@ -1126,6 +1136,11 @@ def audit_sync(text: str, db, receipt_len: int) -> None:
     3. nothing is sent to the client between the journal's creation and the receipt;
     4. (spec 5 Durability) between the unlink and the receipt, the directory is opened and that
        descriptor synced twice: SQLite's synchronous=EXTRA sync and the durability barrier.
+       Where the log has the database's locks (`sync_trace` traces fcntl), the transaction's
+       final unlock must lie between the unlink and the receipt, and each sync is attributed as
+       `windows` does: SQLite's is before that unlock (inside COMMIT), the barrier's after it.
+       A missing SQLite sync (a downgrade to FULL) adds `VIOLATION:directory_sync_missing`, a
+       missing barrier sync `VIOLATION:receipt_without_durability_barrier`.
     Every write to the database or the journal must be a pwrite64. Raises AssertionError,
     `VIOLATION:commit_without_fsync: ...`."""
     fail = "VIOLATION:commit_without_fsync: "
@@ -1147,6 +1162,16 @@ def audit_sync(text: str, db, receipt_len: int) -> None:
     if any(j_open < i < r for i in sends):
         raise AssertionError(fail + "bytes were sent to the client between the journal's creation and the receipt")
     pairs = _dir_sync_pairs(calls, unlink, r)
+    if any(c.name == "fcntl" and c.role == "db" for c in calls):
+        final = next((c.index for c in calls[unlink + 1:r] if _is_lock(c, "F_UNLCK", 0, 0)), None)
+        if final is None:
+            raise AssertionError(fail + "the transaction's final unlock is not between the journal unlink and the receipt")
+        if not any(y.index < final for _, y in pairs):
+            raise AssertionError(fail + "VIOLATION:directory_sync_missing: SQLite did not sync the directory between the "
+                                 "journal unlink and the end of the transaction (synchronous=EXTRA; FULL does not)")
+        if not any(o.index > final for o, _ in pairs):
+            raise AssertionError(fail + "VIOLATION:receipt_without_durability_barrier: the directory is not synced between "
+                                 "the end of the transaction and the receipt (the durability barrier)")
     if len(pairs) < 2:
         raise AssertionError(fail + "the directory is not synced twice between the journal unlink and the receipt "
                              f"(SQLite's synchronous=EXTRA sync and the durability barrier; found {len(pairs)})")

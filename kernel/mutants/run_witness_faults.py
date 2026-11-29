@@ -1,0 +1,291 @@
+"""Nine planted faults in the Rust witness (spec 8.7 and the spec 5 "Durability" block), each of
+which must be caught by its intended test at its intended violation.
+
+    python3 -I kernel/mutants/run_witness_faults.py <repo> <workdir>
+
+A fault is a list of `// guard:<marker>` line replacements (M1's `apply_mutant`, one line each),
+an intended test of the repository's verification/ suites and the violation tag that test must
+report. For each fault, and once for the unpatched tree, kernel/ is copied (target/ excluded) to
+a fresh directory under <workdir>, the edits are applied to the copy, and the copy is built twice
+in its OWN target directories, never shared between copies: the release build
+(`cargo build --locked --offline --release`, M1's `build`) and the crash-barriers build
+(`... --release -p woven-witness --features crash-barriers`). No `cargo test` runs in a copy (the
+kernel's composition tests locate vectors relative to the repository). The intended test then
+runs as `python3 -I -W error::ResourceWarning <repo>/verification/<suite> <names>` from a fresh
+temp working directory, with WOVEN_WITNESS_BIN and WOVEN_WITNESS_BARRIER_BIN naming the copy's
+binaries.
+
+A fault counts as caught ONLY if: the patched copy builds (both builds); the run ends
+`FAILED (failures=N)` with exit status 1 and no `errors=` (or anything else) in that summary; its
+output contains the tag; and the same selector passes (`OK`, every named test run) against the
+unpatched copy's binaries (run once per selector). A build failure, an error, a crash, a timeout
+or a missing tag is NOT caught. The repo's own kernel/ and verification/ are never touched.
+Faults run one at a time, cargo with 2 jobs (CARGO_BUILD_JOBS). Stdlib only. Never run with -O.
+"""
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from collections import namedtuple
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run_mutants import MUTANTS, apply_mutant, build, copy_kernel, locate  # noqa: E402
+
+# test_id: (suite file in verification/, (unittest names, Class.test_method,...))
+Fault = namedtuple("Fault", "name edits test_id tag")
+Run = namedtuple("Run", "rc output")
+
+CRASH, WIRE, INTEROP, ACC = ("test_witness_m2_crash.py", "test_witness_m2_wire.py", "test_witness_m2_interop.py",
+                             "test_witness_m2.py")
+_M1 = {m.marker: m.replacement for m in MUTANTS}
+
+FAULTS = [
+    Fault("receipt_before_commit",
+          [("commit_then_sign",
+            "                Decided::Write(pending) => { if let Some(line) = receipt(&cfg, pending.watermark().clone())"
+            ".response_line { let _ = s.send_all(&line, SOCKET_TIMEOUT); } let _ = pending.commit(); return } "
+            "// guard:commit_then_sign")],
+          (CRASH, ("TestCrashCuts.test_c4",)), "VIOLATION:receipt_without_commit"),
+    Fault("pin_unenforced",
+          [("pin",
+            "    let Some(bound) = sh.pin_to_key.get(&pin).or_else(|| sh.pin_to_key.values().next()) else { let _ = "
+            "s.send_all(UNAUTHORIZED_PIN_LINE, SOCKET_TIMEOUT); return }; // guard:pin")],
+          (WIRE, ("TestAuthentication.test_a10",)), "VIOLATION:unregistered_pin_bound"),
+    Fault("cross_validator",
+          [("key_binding", "    let _ = &cfg.bound_key_id; // guard:key_binding")],
+          (WIRE, ("TestAuthentication.test_a11",)), "VIOLATION:cross_validator_accepted"),
+    Fault("equal_seq_accept",
+          [("equal_seq", _M1["equal_seq"])],
+          (INTEROP, ("TestConcurrency.test_conflicting_equal_seq_burst",)), "VIOLATION:two_accepted_at_one_seq"),
+    Fault("sync_off",
+          [("sync_full", 'pub const PRAGMA_SYNC: &str = "PRAGMA synchronous=OFF;"; // guard:sync_full'),
+           ("sync_readback", "        let _ = sync; // guard:sync_readback")],
+          (CRASH, ("TestSyncAudit.test_sync_audit",)), "VIOLATION:commit_without_fsync"),
+    Fault("query_swap",
+          [("query_row",
+            "    let w = row.cloned().map(|mut w| { std::mem::swap(&mut w.max_round, &mut w.lock_round); w })"
+            ".unwrap_or_else(nothing_recorded); // guard:query_row")],
+          (ACC, ("TestAcceptance.test_acc_python_client_rust_witness",)), "VIOLATION:query_mismatch"),
+    Fault("lost_serialization",
+          [("serialize",
+            "        let fresh: &'static Mutex<Guarded> = Box::leak(Box::new(Mutex::new(Guarded { conn: { let c = "
+            "Connection::open(sqlite_path(&self.path)).expect(\"a second connection\"); let _ = "
+            "c.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS)); c }, uncertain: false }))); let mut tx = Tx { g: "
+            "fresh.lock().unwrap_or_else(PoisonError::into_inner), armed: true }; let early = read_row(&tx, kid); "
+            "// guard:serialize"),
+           ("read_in_tx",
+            "        let prior = match early { Ok(p) => p, Err(()) => { let a = fail(&tx); return done(tx, a) } }; "
+            "// guard:read_in_tx")],
+          (INTEROP, ("TestInterleaving.test_interleaving_paused_at_B2",)), "VIOLATION:lost_serialization"),
+    Fault("extra_downgrade",
+          [("sync_full", 'pub const PRAGMA_SYNC: &str = "PRAGMA synchronous=FULL;"; // guard:sync_full'),
+           ("sync_readback", '        if sync != 2 { return Err(OpenError::Pragma("synchronous")); } // guard:sync_readback')],
+          (CRASH, ("TestSyncAudit.test_sync_audit",)), "VIOLATION:directory_sync_missing"),
+    Fault("barrier_removed",
+          [("durability_barrier", "    let _ = dir; Ok(()) // guard:durability_barrier")],
+          (CRASH, ("TestSyncAudit.test_sync_audit", "TestDurability.test_s7")),
+          "VIOLATION:receipt_without_durability_barrier"),
+]
+
+RUN_TIMEOUT_S = 5400
+JOBS = "2"
+
+
+def fault(name):
+    return next(f for f in FAULTS if f.name == name)
+
+
+def kernel_sources(kdir):
+    """{path relative to kdir: text} of every .rs file, target/ excluded."""
+    kdir = Path(kdir)
+    return {str(p.relative_to(kdir)): p.read_text(encoding="utf-8") for p in sorted(kdir.rglob("*.rs"))
+            if p.relative_to(kdir).parts[0] != "target"}
+
+
+def patch_sources(files, edits):
+    """{path: patched text} of the files the edits change; `files` is not modified. Each marker
+    must be located exactly once over all files (MarkerError otherwise)."""
+    out = {}
+    for marker, replacement in edits:
+        path = locate(files, marker)
+        out[path] = apply_mutant(out.get(path, files[path]), marker, replacement)
+    return out
+
+
+_SUMMARY = re.compile(r"^(OK|FAILED)(?: \((.*)\))?$")
+_RAN = re.compile(r"^Ran (\d+) tests? in ")
+
+
+def verdict(rc, output, ran=None):
+    """("passed", n tests), ("failed", n failures) or ("errored", why), from a unittest run's exit
+    status and output: the last summary line after the last `Ran N tests` line. Passed is exactly
+    `OK` with exit status 0; failed is exactly `FAILED (failures=N)` with exit status 1. With
+    `ran`, exactly that many tests must have run."""
+    lines = output.splitlines()
+    idx = [i for i, line in enumerate(lines) if _RAN.match(line)]
+    if rc is None:
+        return "errored", "timeout"
+    if not idx:
+        return "errored", f"no unittest summary (exit status {rc})"
+    n_ran = int(_RAN.match(lines[idx[-1]]).group(1))
+    if ran is not None and n_ran != ran:
+        return "errored", f"ran {n_ran} tests, not {ran}"
+    summ = [m for m in (_SUMMARY.match(line) for line in lines[idx[-1] + 1:]) if m]
+    if not summ:
+        return "errored", f"no OK/FAILED line (exit status {rc})"
+    m = summ[-1]
+    if m.group(1) == "OK" and m.group(2) is None and rc == 0:
+        return "passed", n_ran
+    f = re.fullmatch(r"failures=(\d+)", m.group(2) or "")
+    if m.group(1) == "FAILED" and f and rc == 1:
+        return "failed", int(f.group(1))
+    return "errored", f"{m.group(0)} (exit status {rc})"
+
+
+def has_tag(output, tag):
+    """The tag occurs, not followed by another identifier character."""
+    return re.search(re.escape(tag) + r"(?![A-Za-z0-9_])", output) is not None
+
+
+def caught(build_ok, run, tag, baseline):
+    """(caught?, why). `run` and `baseline` are Runs of the same selector on the patched and the
+    unpatched copy (None if not run)."""
+    if not build_ok:
+        return False, "the patched copy does not build"
+    if baseline is None or verdict(baseline.rc, baseline.output)[0] != "passed":
+        return False, "the selector does not pass on the unpatched tree"
+    if run is None:
+        return False, "not run"
+    v, n = verdict(run.rc, run.output)
+    if v != "failed":
+        return False, f"the run did not end in failures only: {v} ({n})"
+    if not has_tag(run.output, tag):
+        return False, f"the run failed without {tag}"
+    return True, "caught"
+
+
+# ---- the part that needs cargo, strace and the pinned reference ---------------------------
+
+def build_barriers(kdir, target_dir):
+    env = dict(os.environ, CARGO_TARGET_DIR=str(target_dir))
+    r = subprocess.run(["cargo", "build", "--locked", "--offline", "--release", "-p", "woven-witness",
+                        "--features", "crash-barriers"], cwd=kdir, env=env, capture_output=True, text=True, check=False)
+    return r.returncode == 0, (r.stdout + r.stderr)[-2000:]
+
+
+def prepare(repo, work, name, edits):
+    """Copy, patch and build one copy: (binaries {release, barrier} or None, log)."""
+    root = work / name
+    if root.exists():
+        shutil.rmtree(root)
+    kdir = root / "kernel"
+    copy_kernel(repo, kdir)
+    if edits:
+        for path, text in patch_sources(kernel_sources(kdir), edits).items():
+            (kdir / path).write_text(text, encoding="utf-8")
+    t0 = time.time()
+    ok, log = build(kdir, root / "target")
+    if not ok:
+        return None, f"release build failed:\n{log}"
+    ok, log2 = build_barriers(kdir, root / "target-barriers")
+    if not ok:
+        return None, f"barrier build failed:\n{log2}"
+    bins = {"release": root / "target" / "release" / "woven-witness",
+            "barrier": root / "target-barriers" / "release" / "woven-witness"}
+    if not all(p.is_file() for p in bins.values()):
+        return None, f"a binary is missing: {bins}"
+    return bins, f"built in {time.time() - t0:.0f}s"
+
+
+def run_selector(repo, work, label, test_id, bins):
+    """The intended test, from a fresh temp working directory, on `bins`."""
+    suite, names = test_id
+    cwd = Path(tempfile.mkdtemp(prefix=f"run-{label}-", dir=work))
+    env = dict(os.environ, WOVEN_WITNESS_BIN=str(bins["release"]), WOVEN_WITNESS_BARRIER_BIN=str(bins["barrier"]))
+    cmd = [sys.executable, "-I", "-W", "error::ResourceWarning", str(repo / "verification" / suite), *names]
+    t0 = time.time()
+    p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, start_new_session=True)
+    try:
+        out, _ = p.communicate(timeout=RUN_TIMEOUT_S)
+        rc = p.returncode
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        out, _ = p.communicate()
+        rc = None
+    text = out.decode("utf-8", "replace")
+    (work / f"{label}.out").write_text(text, encoding="utf-8")
+    print(f"  {label}: {' '.join(names)} -> {verdict(rc, text, ran=len(names))} in {time.time() - t0:.0f}s"
+          f" (output: {work / (label + '.out')})", flush=True)
+    return Run(rc, text)
+
+
+def _drop_targets(work, name):
+    for t in ("target", "target-barriers"):
+        shutil.rmtree(work / name / t, ignore_errors=True)
+
+
+def _tag_lines(output, tag, limit=2):
+    return [line.strip()[:240] for line in output.splitlines() if has_tag(line, tag)][:limit]
+
+
+def main(argv):
+    if len(argv) != 3:
+        print(__doc__, file=sys.stderr)
+        return 2
+    repo, work = Path(argv[1]).resolve(), Path(argv[2]).resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    os.environ["CARGO_BUILD_JOBS"] = JOBS
+    t0 = time.time()
+
+    print("unpatched copy", flush=True)
+    bins, log = prepare(repo, work, "unpatched", None)
+    if bins is None:
+        print(f"unpatched copy: {log}")
+        return 1
+    print(f"  {log}", flush=True)
+    baseline = {}
+    for f in FAULTS:
+        if f.test_id not in baseline:
+            run = run_selector(repo, work, f"unpatched-{len(baseline)}", f.test_id, bins)
+            ok = verdict(run.rc, run.output, ran=len(f.test_id[1]))[0] == "passed"
+            baseline[f.test_id] = run if ok else None
+            if not ok:
+                print(f"  the unpatched tree does not pass {f.test_id}")
+    _drop_targets(work, "unpatched")
+
+    n, rows = 0, []
+    for f in FAULTS:
+        print(f"\nfault {f.name}", flush=True)
+        for marker, replacement in f.edits:
+            print(f"  guard:{marker} -> {replacement.strip()}")
+        print(f"  intended: {f.test_id[0]} {' '.join(f.test_id[1])}, tag {f.tag}")
+        bins, log = prepare(repo, work, f.name, f.edits)
+        print(f"  {log.splitlines()[0] if bins else log}", flush=True)
+        run = run_selector(repo, work, f.name, f.test_id, bins) if bins else None
+        hit, why = caught(bins is not None, run, f.tag, baseline.get(f.test_id))
+        if run is not None:
+            for line in _tag_lines(run.output, f.tag):
+                print(f"    {line}")
+        print(f"  => {'CAUGHT' if hit else 'NOT CAUGHT'} ({why})", flush=True)
+        b = baseline.get(f.test_id)
+        rows.append((f.name, verdict(b.rc, b.output) if b else "did not pass",
+                     verdict(run.rc, run.output) if run else ("build failed", None), hit))
+        n += hit
+        _drop_targets(work, f.name)
+
+    print("\nfault | unpatched | patched | caught")
+    for name, b, p, hit in rows:
+        print(f"{name} | {b} | {p} | {'yes' if hit else 'no'}")
+    print(f"\n{n} of {len(FAULTS)} caught")
+    print(f"runtime: {time.time() - t0:.0f}s")
+    return 0 if n == len(FAULTS) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

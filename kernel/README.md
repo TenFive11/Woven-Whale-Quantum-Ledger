@@ -150,6 +150,21 @@ touched), builds it with `--locked --offline` and runs the hand-written vectors.
 caught only if the comparison disagrees at its intended (vector, field). Record:
 `docs/research/probes/kernel-m1/rust_mutants.out` (7 of 7).
 
+The witness's planted faults (M2, spec 8.7 and the spec 5 "Durability" block) reuse that
+runner's `locate`, `apply_mutant`, `copy_kernel` and `build`:
+
+```sh
+python3 -I kernel/mutants/test_run_witness_faults.py              # the runner's own tests
+python3 -I kernel/mutants/run_witness_faults.py . "$(mktemp -d)"  # from the repo root
+```
+
+Each fault patches one or two marker lines in its own copy, builds the release and the
+crash-barriers binaries in that copy's own target directories, and runs its intended
+`verification/test_witness_m2*.py` test on them. It counts as caught only if the copy builds, the
+run ends `FAILED (failures=N)` with no errors, its output carries the fault's `VIOLATION:` tag,
+and the same test passes on an unpatched copy. Record:
+`docs/research/probes/witness-m2/witness_faults.out` (9 of 9).
+
 ## Extended run
 
 ```sh
