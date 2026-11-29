@@ -114,6 +114,7 @@ pub enum Advance {
 }
 
 /// What `begin_advance` decided.
+#[must_use = "a dropped Write is rolled back: commit it, or the request was never stored"]
 pub enum Decided<'a> {
     /// The row is written and the transaction is open, under the mutex, until `commit`.
     Write(PendingCommit<'a>),
@@ -121,11 +122,43 @@ pub enum Decided<'a> {
     Done(Advance),
 }
 
-/// A written, uncommitted watermark. It holds the store's mutex and the open transaction.
-pub struct PendingCommit<'a> {
+/// The store's connection under the mutex, from before `BEGIN IMMEDIATE` until the reference's
+/// code would have returned. Dropped while still armed (an unwind from a barrier, possible only
+/// under the test feature, or a `PendingCommit` dropped without `commit`), it rolls back an open
+/// transaction, so the shared connection is never left inside one by a panic. Every normal path
+/// disarms it first, so the reference's outcomes are unchanged, including H14's failed
+/// `ROLLBACK`, which leaves the transaction open in both.
+struct Tx<'a> {
     conn: MutexGuard<'a, Connection>,
+    armed: bool,
+}
+
+impl std::ops::Deref for Tx<'_> {
+    type Target = Connection;
+    fn deref(&self) -> &Connection {
+        &self.conn
+    }
+}
+
+impl Drop for Tx<'_> {
+    fn drop(&mut self) {
+        if self.armed && !self.conn.is_autocommit() {
+            let _ = self.conn.execute_batch("ROLLBACK");
+        }
+    }
+}
+
+/// A normal end of `begin_advance` before a write: the transaction is as the reference leaves it.
+fn done(mut tx: Tx<'_>, a: Advance) -> Decided<'_> {
+    tx.armed = false;
+    Decided::Done(a)
+}
+
+/// A written, uncommitted watermark. It holds the store's mutex and the open transaction.
+#[must_use = "dropped without commit, the write is rolled back"]
+pub struct PendingCommit<'a> {
+    tx: Tx<'a>,
     watermark: Watermark,
-    finished: bool,
 }
 
 impl PendingCommit<'_> {
@@ -137,20 +170,12 @@ impl PendingCommit<'_> {
     /// Barrier B4, then `COMMIT`: `Committed` once it returns, else H14. Releases the mutex.
     pub fn commit(mut self) -> Advance {
         hit("B4");
-        self.finished = true;
-        match self.conn.execute_batch("COMMIT") {
+        let result = match self.tx.execute_batch("COMMIT") {
             Ok(()) => Advance::Committed(self.watermark.clone()),
-            Err(_) => fail(&self.conn),
-        }
-    }
-}
-
-impl Drop for PendingCommit<'_> {
-    /// Dropped without `commit` (a panic between the two): nothing becomes durable.
-    fn drop(&mut self) {
-        if !self.finished && !self.conn.is_autocommit() {
-            let _ = self.conn.execute_batch("ROLLBACK");
-        }
+            Err(_) => fail(&self.tx),
+        };
+        self.tx.armed = false;
+        result
     }
 }
 
@@ -285,41 +310,47 @@ impl Store {
     /// `witness_store_advance` up to the write (H10 to H14), under the mutex. Barriers B0 to B3
     /// and BR; `PendingCommit::commit` hits B4.
     pub fn begin_advance(&self, kid: &str, f: &Fields) -> Decided<'_> {
-        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner); // guard:serialize
+        let tx = Tx { conn: self.conn.lock().unwrap_or_else(PoisonError::into_inner), armed: true }; // guard:serialize
         hit("B0");
-        if conn.execute_batch("BEGIN IMMEDIATE").is_err() {
-            return Decided::Done(Advance::Silence);
+        if tx.execute_batch("BEGIN IMMEDIATE").is_err() {
+            return done(tx, Advance::Silence);
         }
         hit("B1");
-        let prior = match read_row(&conn, kid) { Ok(p) => p, Err(()) => return Decided::Done(fail(&conn)) }; // guard:read_in_tx
+        let prior = match read_row(&tx, kid) { Ok(p) => p, Err(()) => { let a = fail(&tx); return done(tx, a) } }; // guard:read_in_tx
         hit("B2");
         let rule = store_rule(prior.as_ref(), f);
-        let done = match (rule, prior) {
+        let outcome = match (rule, prior) {
             (Err(code), _) => Advance::Refused(code),
             (Ok(Rule::Replay), Some(row)) => Advance::Replay(row),
             // store_rule replays only onto a row; fail closed rather than panic.
-            (Ok(Rule::Replay), None) => return Decided::Done(fail(&conn)),
+            (Ok(Rule::Replay), None) => {
+                let a = fail(&tx);
+                return done(tx, a);
+            }
             (Ok(Rule::Write), _) => {
                 let w = fields_watermark(f);
                 let Some(lv) = lock_val_text(&w.lock_val) else {
-                    return Decided::Done(fail(&conn));
+                    let a = fail(&tx);
+                    return done(tx, a);
                 };
-                let written = conn.execute(
+                let written = tx.execute(
                     INSERT_ROW,
                     params![kid, w.height, w.max_seq, w.max_round, w.lock_round, lv, w.op_digest],
                 );
                 if written.is_err() {
-                    return Decided::Done(fail(&conn));
+                    let a = fail(&tx);
+                    return done(tx, a);
                 }
                 hit("B3");
-                return Decided::Write(PendingCommit { conn, watermark: w, finished: false });
+                return Decided::Write(PendingCommit { tx, watermark: w });
             }
         };
         hit("BR");
-        if conn.execute_batch("ROLLBACK").is_err() {
-            return Decided::Done(fail(&conn));
+        if tx.execute_batch("ROLLBACK").is_err() {
+            let a = fail(&tx);
+            return done(tx, a);
         }
-        Decided::Done(done)
+        done(tx, outcome)
     }
 
     /// `begin_advance`, then `commit` on a write.

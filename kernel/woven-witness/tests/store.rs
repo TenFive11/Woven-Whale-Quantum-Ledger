@@ -64,6 +64,28 @@ fn set_mode(p: &Path, mode: u32) {
     let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode));
 }
 
+/// A child process that is killed and reaped however the test ends, so a failing assertion
+/// never leaves a process behind.
+struct Reaped(std::process::Child);
+
+impl Drop for Reaped {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// This test binary, run again for one `--exact` test with `envs` set.
+fn rerun(test: &str, envs: &[(&str, &Path)]) -> std::process::Command {
+    let mut cmd = std::process::Command::new(std::env::current_exe().expect("test binary"));
+    cmd.args(["--exact", test, "--nocapture", "--test-threads=1"]);
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    cmd.stdout(std::process::Stdio::null());
+    cmd
+}
+
 fn fields(h: i64, seq: i64, mr: i64, lr: i64, lv: &str, digest: &str) -> Fields {
     Fields {
         h,
@@ -256,14 +278,39 @@ fn open_refuses_bad_locations() {
     set_mode(&ro, 0o555);
     let db = ro.join("w.db");
     if ignores_dir_permissions(&ro) {
-        // Root: the mode does not bind, so the witness opens as Python's sqlite3 would.
-        println!("open_refuses_bad_locations: privileged process, read-only dir not enforced");
+        // Privileged (uid 0 here): the refusal is checked in a child that drops to uid/gid
+        // 65534, where the mode binds, as it does for Python's sqlite3 (measured: "unable to
+        // open database file", nothing created).
+        use std::os::unix::process::CommandExt;
+        set_mode(&dir.0, 0o755);
+        let mut cmd = rerun("readonly_dir_child", &[("WOVEN_TEST_RO_DB", &db)]);
+        cmd.uid(65534).gid(65534);
+        let mut child = Reaped(cmd.spawn().expect("spawn the unprivileged child"));
+        let status = child.0.wait().expect("wait");
+        assert!(status.success(), "unprivileged child: {status}");
+        assert!(!db.exists());
+        // In this process the mode does not bind: the witness opens, as Python's sqlite3 does
+        // as uid 0 (measured).
         let store = Store::open(&db).expect("a privileged process opens in a 0555 dir");
         drop(store);
         assert!(db.exists());
     } else {
-        assert!(Store::open(&db).is_err());
-        assert!(!db.exists());
+        assert_readonly_refused(&db);
+    }
+}
+
+fn assert_readonly_refused(db: &Path) {
+    assert!(!ignores_dir_permissions(db.parent().expect("parent")), "unprivileged");
+    assert_eq!(Store::open(db).err(), Some(OpenError::Open));
+    assert!(!db.exists());
+}
+
+/// The child half of `open_refuses_bad_locations` for a privileged run: does nothing unless
+/// that test started this process with `WOVEN_TEST_RO_DB` set.
+#[test]
+fn readonly_dir_child() {
+    if let Ok(db) = std::env::var("WOVEN_TEST_RO_DB") {
+        assert_readonly_refused(Path::new(&db));
     }
 }
 
@@ -408,6 +455,41 @@ fn begin_busy_is_silence() {
 }
 
 #[test]
+fn commit_busy_is_storage_error() {
+    // Another connection keeps SHARED (a read inside its transaction) while COMMIT needs
+    // EXCLUSIVE: COMMIT is busy for 5 s, the transaction is still open, so ROLLBACK, then
+    // storage_error. The reference measured the same: storage_error after 5.01 s, in_transaction
+    // false afterwards, the row unchanged, the next request stored.
+    let dir = TempDir::new("commitbusy");
+    let (store, path) = open(&dir);
+    let w = wm(1, 1, 0, -1, "v", D1);
+    assert_eq!(
+        store.advance("k", &fields(1, 1, 0, -1, "v", D1)),
+        Advance::Committed(w.clone())
+    );
+    let holder = other(&path);
+    holder.execute_batch("BEGIN").expect("begin");
+    let n: i64 = holder
+        .query_row("SELECT count(*) FROM watermarks", [], |r| r.get(0))
+        .expect("take SHARED");
+    assert_eq!(n, 1);
+    let start = Instant::now();
+    let got = store.advance("k", &fields(1, 2, 0, -1, "v", D1));
+    let took = start.elapsed();
+    assert_eq!(got, Advance::StorageError);
+    assert!(
+        took >= Duration::from_millis(4500) && took <= Duration::from_millis(5500),
+        "COMMIT gave up after {took:?}"
+    );
+    holder.execute_batch("COMMIT").expect("release");
+    assert_row(&path, "k", &w);
+    assert_eq!(
+        store.advance("k", &fields(1, 2, 0, -1, "v", D1)),
+        Advance::Committed(wm(1, 2, 0, -1, "v", D1))
+    );
+}
+
+#[test]
 fn write_failure_is_storage_error() {
     // RAISE(ABORT) and RAISE(FAIL) leave the transaction open (ROLLBACK, then storage_error);
     // RAISE(ROLLBACK) ends it, so no ROLLBACK may be issued (in_transaction is false), and the
@@ -444,6 +526,22 @@ fn write_failure_is_storage_error() {
     }
 }
 
+/// Every column of `kid`'s row as `(typeof(c), quote(c))`: the storage class and the exact value.
+fn exact_row(c: &Connection, kid: &str) -> Vec<(String, String)> {
+    let cols = ["key_id", "height", "max_seq", "max_round", "lock_round", "lock_val", "op_digest"];
+    let select: Vec<String> = cols
+        .iter()
+        .map(|col| format!("typeof({col}), quote({col})"))
+        .collect();
+    let sql = format!("SELECT {} FROM watermarks WHERE key_id=?", select.join(", "));
+    c.query_row(&sql, [kid], |r| {
+        (0..cols.len())
+            .map(|i| Ok((r.get(2 * i)?, r.get(2 * i + 1)?)))
+            .collect()
+    })
+    .unwrap_or_else(|e| panic!("read {kid}: {e}"))
+}
+
 #[test]
 fn foreign_row_fails_closed() {
     let dir = TempDir::new("foreign");
@@ -457,7 +555,9 @@ fn foreign_row_fails_closed() {
          INSERT INTO watermarks VALUES ('kd', 1, 1, 0, -1, 'v', X'00');"
     ))
     .expect("write foreign rows");
-    for kid in ["kt", "kr", "kb", "kd"] {
+    let kids = ["kt", "kr", "kb", "kd"];
+    let before: Vec<Vec<(String, String)>> = kids.iter().map(|k| exact_row(&c, k)).collect();
+    for kid in kids {
         assert_eq!(store.query(kid), Err(()), "QUERY {kid}");
         assert_eq!(
             store.advance(kid, &fields(2, 2, 0, -1, "v", D1)),
@@ -465,14 +565,18 @@ fn foreign_row_fails_closed() {
             "ADVANCE {kid}"
         );
     }
-    let typeof_height: String = c
-        .query_row(
-            "SELECT typeof(height) FROM watermarks WHERE key_id='kt'",
-            [],
-            |r| r.get(0),
-        )
-        .expect("read back");
-    assert_eq!(typeof_height, "text", "the foreign row is unchanged");
+    // Every foreign row is unchanged, column by column: storage class and exact value.
+    for (kid, row) in kids.iter().zip(&before) {
+        assert_eq!(&exact_row(&c, kid), row, "the foreign row {kid} is unchanged");
+    }
+    assert_eq!(
+        before[0][1],
+        ("text".to_string(), "'x'".to_string()),
+        "kt's height is TEXT"
+    );
+    assert_eq!(before[1][3], ("real".to_string(), "1.5".to_string()));
+    assert_eq!(before[2][5], ("blob".to_string(), "X'00'".to_string()));
+    assert_eq!(before[3][6], ("blob".to_string(), "X'00'".to_string()));
     assert_eq!(count_rows(&path), 4);
     // Well-formed keys are still served.
     assert_eq!(
@@ -502,29 +606,32 @@ fn barrier_b2_child() {
 #[cfg(feature = "crash-barriers")]
 #[test]
 fn barrier_b2_blocks_until_go() {
-    use std::process::{Command, Stdio};
     let dir = TempDir::new("barrier");
     let bdir = dir.path("barriers");
     std::fs::create_dir(&bdir).expect("mkdir");
     let db = dir.path("w.db");
     drop(Store::open(&db).expect("create the db"));
-    let mut child = Command::new(std::env::current_exe().expect("test binary"))
-        .args(["--exact", "barrier_b2_child", "--nocapture", "--test-threads=1"])
-        .env("WOVEN_TEST_STORE_DB", &db)
-        .env("WOVEN_BARRIER_DIR", &bdir)
-        .env("WOVEN_BARRIER_ARM", "B2")
-        .stdout(Stdio::null())
+    let mut child = Reaped(
+        rerun(
+            "barrier_b2_child",
+            &[
+                ("WOVEN_TEST_STORE_DB", &db),
+                ("WOVEN_BARRIER_DIR", &bdir),
+                ("WOVEN_BARRIER_ARM", Path::new("B2")),
+            ],
+        )
         .spawn()
-        .expect("spawn the child");
+        .expect("spawn the child"),
+    );
     let hit = bdir.join("0.B2.hit");
     let deadline = Instant::now() + Duration::from_secs(30);
     while !hit.exists() {
         assert!(Instant::now() < deadline, "no B2 hit");
-        assert!(child.try_wait().expect("poll").is_none(), "child ended before B2");
+        assert!(child.0.try_wait().expect("poll").is_none(), "child ended before B2");
         std::thread::sleep(Duration::from_millis(5));
     }
     std::thread::sleep(Duration::from_millis(200));
-    assert!(child.try_wait().expect("poll").is_none(), "B2 did not block");
+    assert!(child.0.try_wait().expect("poll").is_none(), "B2 did not block");
     assert_eq!(raw_row(&db, "k"), None, "nothing written at B2");
     let names: Vec<String> = std::fs::read_dir(&bdir)
         .expect("list")
@@ -532,7 +639,56 @@ fn barrier_b2_blocks_until_go() {
         .collect();
     assert_eq!(names, ["0.B2.hit"], "only the armed barrier is hit");
     std::fs::write(bdir.join("0.B2.go"), b"").expect("release B2");
-    let status = child.wait().expect("wait");
+    let status = child.0.wait().expect("wait");
     assert!(status.success(), "child: {status}");
     assert_row(&db, "k", &wm(1, 1, 0, -1, "v", D1));
+}
+
+/// The child half of `panic_inside_the_transaction_rolls_back`: B2 is armed with a barrier dir
+/// that does not exist, so `hit` panics after BEGIN IMMEDIATE and the row read.
+#[cfg(feature = "crash-barriers")]
+#[test]
+fn panic_child() {
+    let Ok(db) = std::env::var("WOVEN_TEST_PANIC_DB") else {
+        return;
+    };
+    let db = Path::new(&db);
+    let store = Store::open(db).expect("child open");
+    let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        store.advance("k", &fields(1, 1, 0, -1, "v", D1))
+    }));
+    assert!(unwound.is_err(), "B2 must panic without its dir");
+    // The store's transaction was rolled back: another connection takes RESERVED at once.
+    let c = other(db);
+    c.busy_timeout(Duration::ZERO).expect("no busy wait");
+    c.execute_batch("BEGIN IMMEDIATE; ROLLBACK;")
+        .expect("no transaction left open by the panic");
+    assert_eq!(store.query("k"), Ok(None));
+}
+
+/// A panic between BEGIN IMMEDIATE and the pending commit (only a barrier can panic there, and
+/// only under this feature) leaves no transaction open on the shared connection.
+#[cfg(feature = "crash-barriers")]
+#[test]
+fn panic_inside_the_transaction_rolls_back() {
+    let dir = TempDir::new("panic");
+    let db = dir.path("w.db");
+    drop(Store::open(&db).expect("create the db"));
+    let missing = dir.path("no-such-dir");
+    let mut child = Reaped(
+        rerun(
+            "panic_child",
+            &[
+                ("WOVEN_TEST_PANIC_DB", &db),
+                ("WOVEN_BARRIER_DIR", &missing),
+                ("WOVEN_BARRIER_ARM", Path::new("B2")),
+            ],
+        )
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn the child"),
+    );
+    let status = child.0.wait().expect("wait");
+    assert!(status.success(), "child: {status}");
+    assert_eq!(raw_row(&db, "k"), None);
 }
