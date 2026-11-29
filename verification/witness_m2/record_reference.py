@@ -72,6 +72,21 @@ for `A_GRACE_S`; only if nothing arrives does it send its request.
 Certificate variants are made with the openssl CLI in the lab's temp dir: the runner's `MeshPKI`
 CA signs them (`openssl ca`, so validity dates can be set), except the self-signed one and the
 one from another CA. Stdlib only. Run with `python3 -I`, never `-O`, from a temp dir.
+
+Crash cuts and storage faults (Task 9, spec 7). `--write-storage` measures every C case (the
+strace cuts, `cuts.matrix("python")`) and every S case (`cuts.storage_cases`) on the reference,
+checks each as `verification/test_witness_m2_crash.py` does, measures Rust against it, and adds
+the file's `storage` block:
+
+    {"primary": <env key>, "limit": <the physical-durability limit>,
+     "environments": {<env key>: {"env": {...}, "cases": {...}, "accounting": {...}}}}
+
+The environment key is the reference's Python and SQLite build (`cuts.env_key()`): its sqlite3
+decides the syscalls a cut lands on. Rust (bundled SQLite) is held to the primary environment for
+S, and to the reference's cut of the same label (or class) for C. `--add-storage-env` adds this
+interpreter's environment. Both refuse to replace a recording that exists (re-recording needs it
+removed in a commit that says why), refuse on a busy machine, and write nothing if any check
+fails or any case is unexpected.
 """
 import argparse
 import base64
@@ -1800,15 +1815,59 @@ def add_environment(lab: Lab, rec: Dict[str, Any]) -> Dict[str, Any]:
     return rec
 
 
+def record_storage(add: bool) -> int:
+    """`--write-storage` (add=False) or `--add-storage-env` (add=True); see the module doc."""
+    if __package__ in (None, ""):
+        from witness_m2 import cuts  # noqa: E402
+    else:
+        from . import cuts
+    load = load_figures()
+    if load["loadavg_1_5_15"][0] > (load["cpus"] or 1) / 2:
+        print(f"the machine is busy ({load}): record timings on a quiet machine", file=sys.stderr)
+        return 3
+    rec = json.loads(RECORDED.read_text(encoding="utf-8"))
+    key = cuts.env_key()
+    st = rec.get("storage")
+    if not add and st is not None:
+        print(f"{RECORDED} has a storage block: re-recording needs it removed in a commit that says why", file=sys.stderr)
+        return 2
+    if add and st is None:
+        print("no storage block yet: record the primary environment with --write-storage", file=sys.stderr)
+        return 2
+    if add and key in st["environments"]:
+        print(f"{key} is already recorded", file=sys.stderr)
+        return 2
+    root = Path(tempfile.mkdtemp(prefix="woven-m2-t9-"))
+    lab = cuts.open_lab(root / "crash")
+    try:
+        data = cuts.measure_reference(lab)
+    finally:
+        lab.close()
+        shutil.rmtree(root, ignore_errors=True)
+    if add:
+        rec["storage"]["environments"][key] = data
+    else:
+        rec["storage"] = {"primary": key, "limit": cuts.LIMIT, "environments": {key: data}}
+    RECORDED.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+    print(f"recorded {key} in {RECORDED}", file=sys.stderr)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--write", action="store_true", help=f"measure every case and write {RECORDED.name}")
     ap.add_argument("--add-env", action="store_true",
                     help=f"record the reference under this interpreter's OpenSSL into the existing {RECORDED.name}")
+    ap.add_argument("--write-storage", action="store_true",
+                    help=f"measure the C and S cases (Task 9) and add the storage block to {RECORDED.name}")
+    ap.add_argument("--add-storage-env", action="store_true",
+                    help=f"add this interpreter's C and S reference outcomes to the storage block of {RECORDED.name}")
     ap.add_argument("--case", action="append", help="measure these cases only and print them")
     ap.add_argument("--impl", choices=rig.IMPLS, action="append")
     ap.add_argument("--repeat", type=int, default=1)
     args = ap.parse_args(argv)
+    if args.write_storage or args.add_storage_env:
+        return record_storage(add=args.add_storage_env)
     root = Path(tempfile.mkdtemp(prefix="woven-m2-t8-"))
     lab = None
     try:
