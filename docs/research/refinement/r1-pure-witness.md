@@ -1,7 +1,8 @@
 # R1: the pure witness transition, an abstract specification and two refinements
 
 Research work package R1 (owner-authorised 2026-11-29). Written 2026-11-29. No code, test or
-kernel file is changed by this work.
+kernel file is changed by this work. R1b (2026-11-29, §8) adds an executable `S_A` and a test in
+`verification/refinement/`; it changes no implementation file.
 
 **Pins.**
 - Python reference: `verification/run_p5_multiheight_testnet.py`, sha256
@@ -54,13 +55,13 @@ argument, tested, but neither proved in full nor model-checked) and **Open**.
 | # | Obligation | Status | Evidence |
 |---|---|---|---|
 | R1.1 | Initial state | **Proved** for an empty database. **Argued** for an existing one: it rests on assumption D3, that only the witness has written the rows | §3.1. Python `open_witness_db` 1325–1337 and schema 1266–1278. Rust `Store::open` store.rs 274–292. M1: `prior = None` |
-| R1.2 | Input decoding and domain (framing, UTF-8, `json.loads` quirks, the D2 depth band) | **Argued, by reading only.** Rust is read against `Dec`; Python, against CPython's documented behaviour. **No measurement compares either implementation with `S_A`.** Separately, **Measured (P⇄R agreement, R-M1 only):** 228,734 compared steps, 0 disagreements. That supports the corollary (`β_P = β_R`), not refinement. Each implementation's read loop meets §1.3 by reading. That the two see the same chunk sequence under TLS is an assumption (D2, E6), needed only for the corollary, with evidence from the M2 F-series | §3.2. `probes/kernel-m1/`. M2 design §4.2 and §8.2 |
+| R1.2 | Input decoding and domain (framing, UTF-8, `json.loads` quirks, the D2 depth band) | **Argued and Measured against `S_A` (8,209 vectors, R-M1 only; §8).** 32,354 steps; S_A decodes every frame with its own reader; 32,352 in the domain and 0 disagreements, 2 out of the domain (D1), where Rust's exclusion equals `S_A`'s `deep` on every step. Rust is read against `Dec`; Python, against CPython's documented behaviour. The measurement covers R-M1 with fixed 4096-byte chunks, not R-M2's TLS framing (R1.2a under TLS stays Argued), and only the inputs these vectors reach. Separately, **Measured (P⇄R agreement, R-M1 only):** 228,734 compared steps, 0 disagreements. That supports the corollary (`β_P = β_R`), not refinement. Each implementation's read loop meets §1.3 by reading. That the two see the same chunk sequence under TLS is an assumption (D2, E6), needed only for the corollary, with evidence from the M2 F-series | §3.2. `probes/kernel-m1/`. M2 design §4.2 and §8.2 |
 | R1.3 | Authorisation (the pin guard, the key binding, D1) | **Argued.** The key-binding guard is **Proved** given C1 (the D1 lemma); that `str(key_id)` raises nothing is **Measured**. The pin guard is Argued and rests on C3, C6 and A-SHA | §3.3 |
 | R1.4 | Transition correspondence (protocol check, `storable`, the store rule) | **Argued.** The store-rule lemma is **Proved** on abstract values. The step through SQLite rests on assumption S-SQL | §3.4 |
 | R1.5 | A rejection preserves state | **Proved**, under E1 and S-SQL | §3.5 |
 | R1.6a | An exact replay leaves state unchanged and, within one implementation, repeats the identical bytes | **Proved**, under E1, S-SQL, S-TX, A-Ed's determinism and the exact-type premise of G5.2 | §3.6 |
 | R1.6b | The repeated receipt equals `S_A`'s `receipt(k, v)` | **Argued.** It rests on R1.7's encoder lemma | §3.6 |
-| R1.7 | Observation correspondence over `O_semantic` (signed evidence: canonical JSON, `ensure_ascii`, Ed25519; and the decision lines) | **Argued, by reading only.** Signatures rest on assumption A-Ed. Separately, **Measured (P⇄R agreement, R-M1 only):** byte-equal on every compared receipt, and three Ed25519 backends identical. `O_transport` differences are permitted only as M2 §4.4 rows (§1.9) | §3.7 |
+| R1.7 | Observation correspondence over `O_semantic` (signed evidence: canonical JSON, `ensure_ascii`, Ed25519; and the decision lines) | **Argued and Measured against `S_A` (8,209 vectors; §8).** Python and R-M1 equal `S_A`'s decision, post-state, `B`, `σ` and `L` on 23,560 steps; Python alone equals it on 8,792 PING and QUERY steps, which R-M1 does not project (§2.2). `S_A`'s `E`, `B`, `L` and RFC 8032 signer are its own, and every receipt signature (36,848 checks) verifies on `S_A`'s `B` under the witness key. A-Ed stays an assumption beyond these inputs. Separately, **Measured (P⇄R agreement, R-M1 only):** byte-equal on every compared receipt, and three Ed25519 backends identical. `O_transport` differences are permitted only as M2 §4.4 rows (§1.9) | §3.7 |
 | R1.8 | Integer domain and overflow (the storable bound `< 2^63` against `i64`) | **Proved** | §3.8 |
 | R1.9 | Durable transaction (invariant R at the storage level) | **Open**, deferred to R2 | M2 store tests and barriers (§3.9) |
 | R1.10 | Crash and restart, including cross-language restart | **Open**, deferred to R2 | M2 §7, §8.4, §8.5 (gates 7, 8) |
@@ -68,10 +69,11 @@ argument, tested, but neither proved in full nor model-checked) and **Open**.
 | R1.12 | Fence composition (`S_A` under the 3-of-4 argument and `WitnessFence.tla`) | **Open**, deferred to R3 | §5.3, §5.9; open item O1 |
 | I1–I5, I2″ | Invariants at the level of `S_A`. I2″ is one signed tuple per `(k, h, s)` over **all** receipts with a body in `V`, QUERY receipts included | **Proved** from `T_A` (§4). They carry to the implementations through R1.1–R1.8, so **Argued** there | §4 |
 | H2 | An unauthorised connection changes nothing and gets no receipt | **Proved** at `S_A`. **Argued** for both implementations | §1.9 |
-| Theorem R1 | Conjunction of R1.1–R1.8, over `O_semantic` | **Argued.** The weakest links are R1.2 (the decoder) and R1.7 (encoders and signature), both argued by reading only | §2.4 |
+| Theorem R1 | Conjunction of R1.1–R1.8, over `O_semantic` | **Argued.** The weakest links are R1.2 (the decoder) and R1.7 (encoders and signature): argued by reading, and since R1b Measured against `S_A` on R-M1 and the reference (§8), not proved | §2.4 |
 
-**Findings** (an implementation that disagrees with `S_A` inside the domain): **none.** No
-measurement compares either implementation with `S_A` directly, so this rests on reading. §7
+**Findings** (an implementation that disagrees with `S_A` inside the domain): **none.** Before
+R1b this rested on reading alone. R1b's measurement against an executable `S_A` (§8) found none on
+32,352 in-domain steps, and `S_A` was not adjusted to fit either implementation. §7
 states the client invariant CI-0 and two notes; §1.7 lists the corrections to the existing text.
 
 ---
@@ -582,8 +584,8 @@ the pinned runner. Rust citations are per file under `kernel/`.
 - Parity over four sources: 73 hand-written vectors, 136 captured, 8,000 seeded mutations and
   the 74,000-vector extended run. That is 228,734 compared steps between the pinned Python
   handler and R-M1, with 0 disagreements (§5.12).
-- It cannot detect a divergence from `S_A` that both implementations share, and no executable
-  `S_A` exists to measure against (§6, Route 2).
+- It cannot detect a divergence from `S_A` that both implementations share. R1b's executable
+  `S_A` (§8) supplies that measurement for R-M1 and the reference.
 - It covers R-M1 with fixed 4096-byte chunks, not R-M2's store or TLS framing. The M2 parity
   suite (`verification/test_witness_m2.py` `TestParity`) is not yet recorded as evidence.
 - Seventeen mutation operators include byte flips, inserts and deletes, duplicate keys, number
@@ -791,6 +793,8 @@ strings, both writers compute `E`.
   - It does not show that either computes `E`: a shared deviation from `E` would pass.
   - The golden values in the M1 plan were produced by the reference, so they are not independent
     either.
+  - R1b (§8) measures both writers against `S_A`'s own `E`, `B` and `L`, and its own RFC 8032
+    signer.
 - **The layer.** R1.7 is an obligation over `O_semantic`: the decision class and code, and for
   receipts the signed evidence `(B, σ)`. The byte equality of the emitted line `L` is argued too
   (§1.9). Delivery, alerts and termination are `O_transport`, and may differ only as M2 §4.4
@@ -1091,7 +1095,8 @@ alone cannot supply this (review I1).
 ## 7. Findings and notes
 
 **Findings: none.** No input class inside `dom(T_A)` was found on which `S_P` or `S_R` disagrees
-with `S_A`. The candidates examined:
+with `S_A`, by reading, nor by R1b's measurement (§8: 0 disagreements on 32,352 in-domain steps).
+The candidates examined:
 - `str()` raising on a nested `key_id` (R1.3);
 - the order of `ROLLBACK` and comparison on a replay (Py 1384–1385, which does not matter in the
   pure step);
@@ -1104,8 +1109,8 @@ with `S_A`. The candidates examined:
 Outside the domain, the known differences stay as the M2 design records them (§4.4): the depth
 band, foreign rows, invalid configurations and leaf policy. The `O_transport` rows (the
 ragged-EOF alert, alert descriptions, and TLS segmentation and unread-data termination) are
-permitted differences under §1.9, not findings. "None" here rests on reading: no measurement
-compares either implementation with `S_A` directly (review I1).
+permitted differences under §1.9, not findings. Before R1b, "none" rested on reading only
+(review I1); §8 adds the measurement against `S_A`, within its stated scope.
 
 **CI-0, the client invariant for empty digests (from the (0, 0) note).** A receipt whose digest
 is `""` is never counted as backing an operation or a registration, and it is never a repair
@@ -1149,3 +1154,96 @@ behaviour, not on a re-reading of `Modules/_json.c` in this work. The parity mea
 not test it against `S_A` (I1). An executable `S_A` (§6, Route 2) and a grammar-directed vector
 set would give the first measurement against `S_A`. The vector set would cover every `Dec` rule
 at its boundary, with golden outputs derived from `Dec`, not from either implementation.
+
+---
+
+## 8. R1b: an executable `S_A`, and both implementations measured against it
+
+**What was built.** `verification/refinement/s_a.py` (stdlib) is `S_A` written from §1.1 to §1.5
+and §1.9 of this document, not from either implementation:
+- the frame of §1.3 (M1's consecutive 4096-byte chunks);
+- `Dec`: a strict UTF-8 decoder written from RFC 3629, and an iterative JSON reader written from
+  RFC 8259 with §1.3's refinements (four whitespace characters, BOM is `err`, `NaN`/`Infinity`/
+  `-Infinity`, the number shape, more than 4,300 digits is `err`, the escapes and surrogate
+  pairing, lone surrogates kept, last name wins, trailing data `err`, scan depth > 1,000 `deep`
+  before any later error). Floats keep their exact decimal; Proto2 decides
+  `binary64(x) = 2.0` exactly from 2.0's rounding interval `[2 − 2^-53, 2 + 2^-52]`;
+- the domain check of §1.4 and §5 (D1, C1, C2, D3) over the decoded request;
+- `T_A` (G0 to G7, the store rule W1/N1/P1/N2/W2);
+- the writers `E`, `B` (keys sorted by code point, compact) and `L`, and the ping, refusal and
+  unauthorised lines;
+- Ed25519 sign and verify written from RFC 8032 §5.1 (cofactorless check, `S < L`), with
+  `hashlib.sha512` for SHA-512 (A-SHA);
+- the projection `β` onto `O_semantic`: authorisation, decision class and code, the post-state
+  `α(X')(k)`, and for a receipt `(B, σ)`, plus the emitted line `L`.
+
+It imports only `hashlib` and `fractions`; a test checks this and that it uses no JSON library,
+no codec decoding and no built-in number or string conversion. Ed25519 choice: `S_A` signs with
+its own RFC 8032 code, so its `σ` is computed, not copied, and each implementation's signature is
+also verified on `S_A`'s `B` under the witness public key with `S_A`'s own verifier. That code
+reproduces RFC 8032 §7.1 tests 1 to 3 (key, signature, verification, rejection of `S + L`). The
+`openssl pkeyutl -verify` CLI agrees with `S_A`'s verifier on three receipt bodies and their
+tampered copies.
+
+**How it is compared.** `verification/refinement/test_s_a.py`. Each implementation runs through
+its own decoder: Python through M1's reference adapter (the pinned runner's `Handler`), Rust
+through M1's `woven-diff` (`kernel/target/release/woven-diff`, built with
+`cargo build --locked --release`). `S_A` decodes the same frame itself. For every step,
+`β(obs_P) = β(obs_R) = O_semantic(T_A)` and the abstract post-states must be equal, with values
+compared with their types (`True`, `1` and `1.0` differ). `S_A` follows its own trajectory from
+the vector's `initial`. Out-of-domain steps are classified by reason, not compared, but Rust's
+`Excluded(depth_cap)` must coincide with `S_A`'s `deep` (K1). For PING and QUERY, R-M1 is
+`OutOfScope` (§2.2): Python is compared with `S_A`, and R-M1's reported state must still equal
+`S_A`'s.
+
+**Vectors.** M1's 73 hand-written vectors; the 136 captured C1 to C4 vectors; and M1's seeded
+mutations, generated by `gen_mutations.generate` with mutator seeds 20261128 + b, b = 0 to 3,
+2,000 vectors each. These are the batches `run_extended.run_steps` makes at
+`ParityMutatedTest`'s default seed 20261128.
+
+**Result (Measured, 2026-11-29, CPython 3.13.18 and 3.12.3, identical counts).**
+
+| Source | Vectors | Steps | Agree, P = R = `S_A` | Agree, P = `S_A` (R-M1 not projected: PING, QUERY) | Out of domain | Disagree |
+|---|---|---|---|---|---|---|
+| Hand-written | 73 | 76 | 72 | 2 | 2 (D1: scan depth > 1,000) | 0 |
+| Captured C1–C4 | 136 | 1,660 | 1,368 | 292 | 0 | 0 |
+| Mutated (seed 20261128) | 8,000 | 30,618 | 22,120 | 8,498 | 0 | 0 |
+| **All** | **8,209** | **32,354** | **23,560** | **8,792** | **2** | **0** |
+
+- Guards reached (in-domain steps): G1 35, G2 2,854, G3 654, G4 2,074, G5.1 340, G5.2 1,993,
+  W1 4,961, N1 315, P1 225, N2 215, W2 9,169, G6 8,138, G7 1,379. G0 needs an unknown pin and is
+  reachable only through R-M2, which this measurement does not drive.
+- Signature checks: 36,848, each an implementation's `σ` verified on `S_A`'s `B` under the
+  witness key, besides the byte equality of `σ` with `S_A`'s own signature.
+- The two out-of-domain steps are `hw-depth-1001` and `hw-recursion-12000`. On the second the
+  reference raises `RecursionError` (silence); both are outside `dom(T_A)` by D2.
+- **Findings: none.** `S_A` was not adjusted to fit either implementation: the first full run was
+  clean.
+
+**Planted faults** (monkeypatched into `S_A` inside the test; the file is not edited). Each makes
+the measurement fail over the hand-written and captured sources:
+- dropping the regression check (N1 → W2): 3 disagreements, first `hw-reg-height`;
+- accepting an equal-sequence conflict (N2 → W2): 5, first `hw-conflict-max_round`;
+- swapping `lr` and `mr` in `B`: 492, first `hw-adv-fresh`, all in the evidence and the line.
+
+**What this measures, and what it does not.**
+- It is the first measurement of either implementation against `S_A`, not against each other, so
+  a shared divergence from `S_A` on these inputs would now be seen (review I1).
+- R-M1 only, with fixed 4096-byte chunks. R-M2's TLS framing, store and the G0 pin guard are not
+  driven. For PING and QUERY only the reference is compared.
+- Finitely many inputs. The vectors are M1's, not the grammar-directed boundary set of §6 and
+  Note 3, although the hand-written set targets many `Dec` rules at their boundaries. `S_A`'s
+  `Dec` could share a misreading of §1.3 with both implementations; a reading of §1.3 is the only
+  check on that.
+- Ed25519: `S_A`'s RFC 8032 code is checked against three RFC vectors and the openssl CLI. A-Ed
+  remains an assumption beyond the inputs measured. `S_A` relies on A-SHA for SHA-512.
+
+**Status change.** R1.2 and R1.7 become **Argued and Measured against `S_A`** (table, §0). Neither
+is **Proved**, and the Theorem stays **Argued**.
+
+**Reproduce** (about 90 s on one core):
+
+```
+cd kernel && cargo build --locked --release && cd ..
+cd "$(mktemp -d)" && python3 -I <repo>/verification/refinement/test_s_a.py
+```
