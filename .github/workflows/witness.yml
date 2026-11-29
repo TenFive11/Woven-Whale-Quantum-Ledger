@@ -90,6 +90,7 @@ jobs:
           python3 -c 'import ssl, sqlite3; print(ssl.OPENSSL_VERSION, "sqlite", sqlite3.sqlite_version)'
           v="$GITHUB_WORKSPACE/verification"
           suite() { python3 -I -W error::ResourceWarning "$@"; }
+          suite "$v/test_witness_m2_frozen.py"
           suite "$v/witness_m2/test_history.py"
           suite "$v/test_witness_m2.py"
           suite "$v/test_witness_m2_wire.py"
