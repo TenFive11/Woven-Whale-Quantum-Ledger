@@ -10,7 +10,7 @@ import path from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { entropy, mask, scanText } from "../secret-scan.mjs";
+import { entropy, mask, parseBatch, scanText } from "../secret-scan.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCAN = path.join(ROOT, "scripts", "secret-scan.mjs");
@@ -261,6 +261,31 @@ describe("secret scan: repository", () => {
 
     const treeOnly = scan(dir, "--no-history");
     assert.equal(treeOnly.status, 0, treeOnly.all);
+  });
+
+  it("finds an env-style or key-file name in history even when its content equals a tree file's", () => {
+    const dir = repo();
+    put(dir, "notes.txt", "harmless\n");
+    commitAll(dir, "notes");
+    const envName = "." + "env";
+    const keyName = "server." + "key";
+    put(dir, envName, "harmless\n");
+    put(dir, `certs/${keyName}`, "# a clean repository\n");
+    commitAll(dir, "same contents under secret-style names");
+    rmSync(path.join(dir, envName));
+    rmSync(path.join(dir, "certs"), { recursive: true });
+    commitAll(dir, "removed");
+    const r = scan(dir);
+    assert.equal(r.status, 1, r.all);
+    assert.match(r.out, new RegExp(`^history\\s+[0-9a-f]{7}:\\${envName}:1 \\(blob [0-9a-f]{7}\\)\\s+env-file\\s`, "m"));
+    assert.match(r.out, /^history\s+[0-9a-f]{7}:certs\/server\.key:1 \(blob [0-9a-f]{7}\)\s+key-file\s/m);
+  });
+
+  it("fails closed on a missing object in a batch reply", () => {
+    const good = Buffer.from("aaaa blob 3\nabc\n");
+    assert.deepEqual([...parseBatch(good)].map(([o, b]) => [o, b.toString()]), [["aaaa", "abc"]]);
+    assert.throws(() => [...parseBatch(Buffer.from("bbbb missing\naaaa blob 3\nabc\n"))], /missing/);
+    assert.throws(() => [...parseBatch(Buffer.from("aaaa blob 9\nabc\n"))], /truncated/);
   });
 
   it("reports a blob once, in the tree, when the tree still holds it", () => {
