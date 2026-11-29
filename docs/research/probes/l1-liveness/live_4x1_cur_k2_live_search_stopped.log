@@ -34,4 +34,4 @@ Progress(34) at 2026-11-29 09:33:02: 1,555,112 states generated (226,107 s/min),
 real	7m28.218s
 user	14m44.262s
 sys	0m3.985s
-[stopped by hand at 09:33 after 7 min: about 60,000 distinct states per minute in liveness mode, so the run could not finish within 60 min; replaced by the _adv config]
+[stopped by hand at 09:33 after 7 min: about 60,000 distinct states per minute in liveness mode, so the run could not finish within 60 min; replaced by an _adv variant (ADV_LIMIT without LOCKSTEP; not kept), then by the _lock config]

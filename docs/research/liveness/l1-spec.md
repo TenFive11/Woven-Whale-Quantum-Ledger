@@ -1,8 +1,10 @@
 # L1 (open item O2): a liveness specification for the woven P2 protocol
 
 Research work package L1, owner-authorised on 2026-11-29 as research, in parallel with milestone 2.
-**This is a specification only.** No TLC, Apalache or TLAPS run was made for it, no `.tla` file was
-added, and the module skeleton in §2 has not been parsed by SANY. Every item is **Open** (§5).
+**This was written as a specification only.** When written, no TLC, Apalache or TLAPS run had
+been made, no `.tla` file added, and the skeleton in §2 not parsed. The follow-up of 2026-11-29
+(`docs/research/probes/l1-liveness/README.md`) made the module and ran TLC; §5 gives the current
+status of each item.
 
 Sources: `formal/formal_p2_corrected/WovenP2_Core.tla` (the canonical spec, "Core" below),
 `formal/tlc/README.md` ("TLC README"), `docs/research/woven-maths-current.md` ("maths"),
@@ -42,7 +44,7 @@ The owner's direction, which this document follows:
    late-lock gap gives a fair, eventually stable behaviour in which one Byzantine validator per
    axis makes every round fail. Each such round has one late lock, alternating between two values.
    It needs no pre-GST state: any post-GST height whose round-0 proposer is Byzantine is enough.
-   This is Derived, not model-checked.
+   This is Derived (for the bounded window, now model-checked; see §5, L1.7).
 5. The O2 acceptance criterion as written ("checked for MaxRound ≤ 2 at 4 × 4") cannot answer the
    question. Three rounds hold no stabilisation round followed by a 3-round window, and they cannot
    tell the current rules from the fixed ones (§2.7). The configs in §4 need
@@ -184,8 +186,9 @@ Timing obligations, all Open:
 
 ### 2.4 The module
 
-The module also needs `Max(S) == CHOOSE x \in S : \A y \in S : y <= x`. The skeleton below is not
-yet a `.tla` file and has not been parsed.
+The module also needs `Max(S) == CHOOSE x \in S : \A y \in S : y <= x`. The skeleton below was
+written before any parse; the parsed and fixed module is
+`formal/formal_p2_corrected/WovenP2_Live.tla` (§5, L1.2).
 
 ```tla
 ------------------------------ MODULE WovenP2_Live ------------------------------
@@ -684,7 +687,7 @@ both hold at every round. That shift argument is the part to write out in full (
 
 ## 4. Checking plan
 
-No run is made in this package. All runs below are for later, smallest first, each with a time cap
+No run was made in this package (the follow-up runs are in §5 and the probe README). All runs below are for later, smallest first, each with a time cap
 and its log written to a file (CLAUDE.md; TLC README first).
 
 ### 4.1 TLC
@@ -833,17 +836,17 @@ Nothing is claimed as Proved or Measured.
 | Item | Status | Basis | What would change it |
 |---|---|---|---|
 | L1.1 What Core lacks for liveness (§1) | Open | Reading, with line references | Review |
-| L1.2 `WovenP2_Live` skeleton (§2.4) | **Parsed and run** (2026-11-29) | `WovenP2_Live.tla`: SANY parse, TLC runs. Two guards of the skeleton deadlocked for every rule set and were fixed in the model: S4 and `CertsFlushed` now excuse a validator that holds a QC its lock refuses (P5 has no timeout branch there; M1, M2). Reductions R1–R5 are Argued, not checked | Review of M1, M2 and R1–R5 |
+| L1.2 `WovenP2_Live` skeleton (§2.4) | **Parsed and run** (2026-11-29) | `WovenP2_Live.tla`: SANY parse, TLC runs. Two guards of the skeleton deadlocked for every rule set and were fixed in the model: S4 and `CertsFlushed` now excuse a validator that holds a QC its lock refuses (P5 has no timeout branch there; M1), and S2 excuses an honest proposer stuck below the round (M2). Reductions R1–R5 are Argued, not checked | Review of M1, M2 and R1–R5 |
 | L1.3 `Stable` (S1–S6) and its timing obligations (T1–T3) | Open | Written | An argument for T1 (skew under round skips), T2 and T3 |
 | L1.4 `Fair_H` per honest action, WF/SF choice (§2.5) | Open | Argued per action | Review; TLAPS lemma P |
 | L1.5 Rotation bounds 3, 4, 6, 8 at 4 × 4 (§2.7) | Open | Block argument plus enumeration (Appendix A); not used for any claim yet | Committing the enumeration as a test, if adopted |
 | L1.6 Soundness of the bounded form and the sentinel (§2.6) | Open | Argued | A written lemma; TLAPS |
-| L1.7 Late-lock chain: `Live` and `LiveAll` **expected to fail** under the current rules (§3) | **Model-checked: violated (counterexample)** for the bounded window at 4 + 1, `{w4}`, `HEIGHT = 2`, `MaxRound = 3` (L9's constants); the infinite chain is still Derived | TLC found a fair behaviour with alternating late locks after GST (`w2` locks `(v2, 1)`, `e1` locks `(v1, 2)`, each from one Byzantine prevote shown to one validator, each certificate arriving after the next proposal) and no commit. `PROPERTY Live` violated by TLC's liveness checker from that trace's round-2 state (177,542 distinct states, complete, with EAGER), and the lasso's last state has every fair action disabled with the search flags off. Exhaustive runs from `Init` did not finish | L2, L3, L11; the shift argument written out |
+| L1.7 Late-lock chain: `Live` and `LiveAll` **expected to fail** under the current rules (§3) | **Model-checked: violated (counterexample)** for the bounded window at 4 + 1, `{w4}`, `HEIGHT = 2`, `MaxRound = 3` (L9's constants); the infinite chain is still Derived | Within the window one late lock after GST defeats the only honest-led round: in round 1 (Byzantine-led) `w2` locks `(v2, 1)` from one Byzantine prevote shown only to it; `e1` proposes in round 2 before `w2`'s certificate arrives, `w2` refuses, and no commit forms before the sentinel. TLC's liveness checker reports `PROPERTY Live` violated from that trace's round-2 state (`trace_r2_cur_live_eager`, 177,542 distinct states, complete, eager delivery). In its lasso `w1` and `e1` both lock `(v1, 2)`; `w1` is `Proposer(3)`, so that round is not an instance of §3.1 step 4, which the window does not need. That the lasso's end is a fair stop of the unreduced spec is checked by `trace_r2end_check_noreduce` (REDUCE off, after the 9 certificate deliveries the reduction hid). A simulation trace with a second late lock on the other value (`_sim_alt`: `e1` locks `(v1, 2)`) is also reachable, but its effect lies beyond the sentinel. Exhaustive runs from `Init` did not finish | L2, L3, L11; the shift argument written out |
 | L1.8 Wait plus re-send: expected to hold with `K = 3`; wait alone with `K = 8` | Open (Argued); TLC **bounded / no result** | Argued from RoF Claims 5.2 and 5.4, both Derived. L8 (4 + 1, `MaxRound = GSR_MAX + K_any = 3`, `PROPERTY Live`) stopped at its 60-minute cap with 3,102,421 distinct states and 2,043,369 queued. From the counterexample's round-2 state, with eager delivery, no violation (155,098 states, complete), which is a subset of behaviours and not evidence. The fix is a proposal for the owner | L7, L8, L10 complete; L12 by Apalache A2 or TLAPS |
 | L1.9 Re-send alone does not close the gap (refines O10's "or") | Open | Derived | L3 violated |
 | L1.10 O2's criterion "MaxRound ≤ 2 at 4 × 4" cannot answer O2 (§2.7) | Open | Derived | Owner's decision on a replacement criterion |
 | L1.11 Heights: M1–M4 composition (§2.8) | Open | Plan | TLAPS, or a written argument |
-| L1.12 Runtime estimates (§4.1) | **Measured** for 4 + 1, `Rounds = 0..3` (2 workers) | Liveness mode ran at 40,000 to 60,000 distinct states per minute and no run from `Init` finished within its cap, even with eager delivery and a quiet round 0; one round from a trace state takes about 155,000 to 180,000 distinct states with eager delivery and more than 390,000 without | — |
+| L1.12 Runtime estimates (§4.1) | **Observed** for 4 + 1, `Rounds = 0..3` (2 workers) | Liveness mode ran at about 40,000 to 64,000 distinct states per minute and no run from `Init` finished within its cap, even with eager delivery and a quiet round 0; one round from a trace state takes about 155,000 to 180,000 distinct states with eager delivery and more than 390,000 without | — |
 
 ---
 
