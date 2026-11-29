@@ -987,7 +987,8 @@ AUDIT_TRACE = ("pwrite64", "write", "sendto", "fsync", "fdatasync", "unlink", "o
 
 def sync_trace(impl: str, lab: Optional[CrashLab] = None) -> Tuple[str, Path, bytes]:
     """One ADVANCE (NEW) on a fresh witness started under `strace -f -yy -e trace=pwrite64,
-    write,sendto,fsync,fdatasync,unlink,openat`: (the log, the database path, the reply)."""
+    write,sendto,fsync,fdatasync,unlink,openat`: (the log, the database path, the reply). The
+    audit is `audit_sync(log, db, receipt_len=receipt_record_len(reply))`."""
     lab = lab or default_lab()
     d = lab.case_dir(f"audit-{impl}")
     cfg, db = lab.fresh(d)
@@ -1003,13 +1004,28 @@ def sync_trace(impl: str, lab: Optional[CrashLab] = None) -> Tuple[str, Path, by
     return out.read_text(encoding="utf-8", errors="replace"), db, cl.raw
 
 
-def audit_sync(text: str, db) -> None:
-    """Spec 7's order, in the thread that commits (the one that writes the database):
+def receipt_record_len(line: bytes) -> int:
+    """The bytes on the wire of a reply line sent as one TLS 1.3 record: the 5-byte header, the
+    line, the inner content type and the 16-byte AEAD tag (both suites both witnesses use). Both
+    release builds send a receipt as one record."""
+    return len(line) + 22
+
+
+def _ret(c: Syscall) -> Optional[int]:
+    m = re.search(r"\) = (\d+)(?: \(|$)", c.text)
+    return int(m.group(1)) if m else None
+
+
+def audit_sync(text: str, db, receipt_len: int) -> None:
+    """Spec 7's order, bound to the transaction the receipt belongs to (review M2). In the thread
+    that commits:
+    - the receipt is the one socket send of `receipt_len` bytes (`receipt_record_len`);
+    - its transaction is the last journal create before it, ended by that journal's unlink, and
+      the unlink precedes the receipt;
     1. the journal is synced (fsync or fdatasync) after its last write and before the database
        is first written;
     2. the database is synced after its last write and before the journal is unlinked;
-    3. the receipt reaches the socket after the unlink, and nothing is sent between the journal's
-       creation and the unlink.
+    3. nothing is sent to the client between the journal's creation and the receipt.
     Every write to the database or the journal must be a pwrite64. Raises AssertionError,
     `VIOLATION:commit_without_fsync: ...`."""
     db = Path(db)
@@ -1023,11 +1039,18 @@ def audit_sync(text: str, db) -> None:
     calls = found[0]
     if any(c.name == "write" and c.role in ("db", "journal") for c in calls):
         raise AssertionError(fail + "a write() to the database or journal (the audit sees only pwrite64)")
-    try:
-        j_open = next(c.index for c in calls if c.name == "openat" and c.role == "journal")
-        unlink = next(c.index for c in calls if c.name == "unlink" and c.role == "journal" and c.index > j_open)
-    except StopIteration:
-        raise AssertionError(fail + "no journal created and unlinked: no commit in the trace") from None
+    sends = [c.index for c in calls if c.name in SOCKET_WRITES and c.role == "tcp"]
+    receipts = [i for i in sends if _ret(calls[i]) == receipt_len]
+    if len(receipts) != 1:
+        raise AssertionError(fail + f"expected one send of the receipt's {receipt_len} bytes, found {len(receipts)}")
+    r = receipts[0]
+    opens = [c.index for c in calls if c.name == "openat" and c.role == "journal" and c.index < r]
+    if not opens:
+        raise AssertionError(fail + "the receipt was sent before any transaction created its journal")
+    j_open = opens[-1]
+    unlink = next((c.index for c in calls if c.name == "unlink" and c.role == "journal" and c.index > j_open), None)
+    if unlink is None or unlink > r:
+        raise AssertionError(fail + "the receipt was sent before its transaction's journal was unlinked")
     dbw = [c.index for c in calls if c.name == "pwrite64" and c.role == "db" and j_open < c.index < unlink]
     if not dbw:
         raise AssertionError(fail + "the database was not written between the journal's creation and its unlink")
@@ -1037,11 +1060,32 @@ def audit_sync(text: str, db) -> None:
         raise AssertionError(fail + "the journal is not synced after its last write and before the database is written")
     if not any(c.name in SYNCS and c.role == "db" and dbw[-1] < c.index < unlink for c in calls):
         raise AssertionError(fail + "the database is not synced after its last write and before the journal is unlinked")
-    sends = [c.index for c in calls if c.name in SOCKET_WRITES and c.role == "tcp" and c.index > j_open]
-    if any(i < unlink for i in sends):
-        raise AssertionError(fail + "bytes were sent to the client before the journal was unlinked")
-    if not sends:
-        raise AssertionError(fail + "no receipt was written to the socket after the unlink")
+    if any(j_open < i < r for i in sends):
+        raise AssertionError(fail + "bytes were sent to the client between the journal's creation and the receipt")
+
+
+def db_labels(calls: Iterable[Syscall]) -> List[str]:
+    """The labels of the calls on the database, its journal or its directory, in order."""
+    return _db_labels(calls)
+
+
+def sequence_drift(want: List[str], got: List[str]) -> List[str]:
+    """Why `got` is not exactly `want` (review M4): calls missing, calls added, or the same calls
+    in another order. Empty if equal."""
+    if list(want) == list(got):
+        return []
+    from collections import Counter
+    w, g = Counter(want), Counter(got)
+    out = [f"missing: {sorted((w - g).elements())}"] if w - g else []
+    out += [f"added: {sorted((g - w).elements())}"] if g - w else []
+    return out or [f"the same calls in another order: {list(got)}"]
+
+
+def recorded_labels(env: Dict[str, Any], name: str) -> List[str]:
+    """The cut labels recorded for case `name` ("C3.n", "C5.n" or "S4"), in recorded order."""
+    if name == "S4":
+        return [k.split(".", 1)[1] for k in env["cases"] if k.startswith("S4.")]
+    return [k.split(":", 2)[2] for k in env["cases"] if k.split(":")[0] == name]
 
 
 # ----------------------------------------------------------------------------- storage faults

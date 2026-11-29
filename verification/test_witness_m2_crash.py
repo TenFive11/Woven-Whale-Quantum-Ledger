@@ -232,7 +232,7 @@ class TestSyncAuditControls(unittest.TestCase):
     D = "/r/case"
 
     def audit(self, text):
-        cuts.audit_sync(text.format(d=self.D), Path(self.D) / "witness.db")
+        cuts.audit_sync(text.format(d=self.D), Path(self.D) / "witness.db", receipt_len=383)
 
     def fires(self, text):
         with self.assertRaises(AssertionError) as cm:
@@ -267,6 +267,32 @@ class TestSyncAuditControls(unittest.TestCase):
 
     def test_no_commit_fires(self):
         self.fires("101   write(5<TCP:[127.0.0.1:1->127.0.0.1:2]>, \"x\", 1) = 1\n")
+
+    def test_receipt_before_the_transaction_fires(self):
+        # Review M2: the receipt sent before the journal exists, and a 24-byte write (an alert's
+        # size) after the unlink, must not pass as "a send after the unlink".
+        lines = GOOD_TRACE.splitlines(keepends=True)
+        i = next(k for k, line in enumerate(lines) if "write(5<" in line)
+        receipt = lines.pop(i)
+        lines.insert(0, receipt)
+        lines.insert(len(lines) - 1, '101   write(5<TCP:[127.0.0.1:1->127.0.0.1:2]>, "\\25\\3\\3"..., 24) = 24\n')
+        self.fires("".join(lines))
+
+    def test_receipt_must_follow_its_own_transaction(self):
+        # A second transaction after the receipt: the receipt is bound to the journal
+        # create/unlink pair before it, so it is checked against the first one.
+        lines = GOOD_TRACE.splitlines(keepends=True)
+        body = [line for line in lines if "+++" not in line and "write(5<" not in line]
+        receipt = next(line for line in lines if "write(5<" in line)
+        self.audit("".join(body + [receipt] + body + ["101   +++ exited with 0 +++\n"]))
+        unsynced = [line for line in body if "fsync(3<" not in line]
+        self.fires("".join(unsynced + [receipt] + body + ["101   +++ exited with 0 +++\n"]))
+
+    def test_no_send_of_the_receipt_length_fires(self):
+        self.fires(GOOD_TRACE.replace("383) = 383", "100) = 100"))
+
+    def test_record_length(self):
+        self.assertEqual(cuts.receipt_record_len(b"x" * 361), 383)
 
 
 class TestClassifyControls(unittest.TestCase):
@@ -332,6 +358,54 @@ class TestTrace(unittest.TestCase):
     def test_rust_markers_confirm_the_signatures(self):
         cuts.marker_check(LAB)   # raises if a barrier marker is not where the signature puts it
 
+    def test_call_sequences_match_both_ways(self):
+        """Review M4: a call that disappears (or appears) fails here instead of shrinking C3.n,
+        C5.n, S4 and N_total. The reference's INSERT and COMMIT labels must be exactly the ones
+        recorded for this environment; Rust's (bundled SQLite) exactly the primary recording's;
+        and the database calls (db, journal, directory) of the two are equal window by window."""
+        rec = cuts.recorded()
+        mine = cuts.recorded_env(rec)
+        primary = rec["storage"]["environments"][rec["storage"]["primary"]]
+        for impl, want in (("python", mine), ("rust", primary)):
+            for name, window in (("C3.n", "INSERT"), ("C5.n", "COMMIT")):
+                with self.subTest(impl=impl, window=window):
+                    got = [c.label for c in cuts.trace_handler(impl, "advance", LAB).window(window)]
+                    self.assertEqual(cuts.sequence_drift(cuts.recorded_labels(want, name), got), [])
+            with self.subTest(impl=impl, case="S4"):
+                self.assertEqual(cuts.sequence_drift(cuts.recorded_labels(want, "S4"),
+                                                     [n.split(".", 1)[1] for n in cuts.storage_cases(impl, LAB)
+                                                      if n.startswith("S4.")]), [])
+        for kind in ("advance", "replay", "regression"):
+            py, rs = cuts.trace_handler("python", kind, LAB), cuts.trace_handler("rust", kind, LAB)
+            for w in py.wins:
+                with self.subTest(kind=kind, window=w):
+                    self.assertEqual(cuts.sequence_drift(cuts.db_labels(py.window(w)), cuts.db_labels(rs.window(w))),
+                                     [])
+
+
+class TestDriftControls(unittest.TestCase):
+    """sequence_drift reports a call missing, added or moved, in either direction."""
+
+    WANT = ["stat(db)#1", "openat(journal)#1", "pwrite64(journal 512@0)#1"]
+
+    def test_equal(self):
+        self.assertEqual(cuts.sequence_drift(self.WANT, list(self.WANT)), [])
+
+    def test_missing_call(self):
+        self.assertTrue(cuts.sequence_drift(self.WANT, self.WANT[:2]))
+
+    def test_extra_call(self):
+        self.assertTrue(cuts.sequence_drift(self.WANT, self.WANT + ["sync(journal)#1"]))
+
+    def test_moved_call(self):
+        self.assertTrue(cuts.sequence_drift(self.WANT, [self.WANT[1], self.WANT[0], self.WANT[2]]))
+
+    def test_recorded_labels(self):
+        env = {"cases": {"C3.n:strace:a#1": {}, "C3.n:strace:b#1": {}, "C5.n:strace:c#1": {}, "S4.sync(db)#1": {},
+                         "C3:strace:C3": {}}}
+        self.assertEqual(cuts.recorded_labels(env, "C3.n"), ["a#1", "b#1"])
+        self.assertEqual(cuts.recorded_labels(env, "S4"), ["sync(db)#1"])
+
 
 # ----------------------------------------------------------------------------- crash cuts
 
@@ -368,6 +442,8 @@ class _CutTest(unittest.TestCase):
         rs_cases = cuts.matrix("rust", LAB, name)
         self.assertTrue(py_cases and rs_cases, f"{name}: no cuts")
         rec_env = cuts.recorded_env(cuts.recorded())
+        self.assertEqual(cuts.sequence_drift([k for k in rec_env["cases"] if k.split(":")[0] == name],
+                                             [c.key for c in py_cases]), [], f"{name}: the reference's cuts drifted")
         py_by = {}
         for case in py_cases:
             with self.subTest(impl="python", mechanism=case.mechanism, label=case.label):
@@ -444,6 +520,10 @@ class TestStorage(unittest.TestCase):
         primary = rec["storage"]["environments"][rec["storage"]["primary"]]
         names = [n for n in cuts.storage_cases("python", LAB) if n.split(".")[0] == prefix]
         self.assertTrue(names, prefix)
+        self.assertEqual(cuts.sequence_drift([n for n in mine["cases"] if n.split(".")[0] == prefix], names), [])
+        self.assertEqual(cuts.sequence_drift([n for n in primary["cases"] if n.split(".")[0] == prefix],
+                                             [n for n in cuts.storage_cases("rust", LAB) if n.split(".")[0] == prefix]),
+                         [], f"{prefix}: Rust's cases drifted from the primary recording")
         for name in names:
             with self.subTest(case=name):
                 py = cuts.storage_case("python", name, LAB)
@@ -488,7 +568,7 @@ class TestSyncAudit(unittest.TestCase):
             with self.subTest(impl=impl):
                 text, db, reply = cuts.sync_trace(impl, LAB)
                 self.assertEqual(reply, cuts.receipt_bytes("A1", cuts.STATE_NEW))
-                cuts.audit_sync(text, db)
+                cuts.audit_sync(text, db, receipt_len=cuts.receipt_record_len(reply))
 
 
 class TestKill(unittest.TestCase):
@@ -574,7 +654,7 @@ class TestProcesses(unittest.TestCase):
 def load_tests(loader, tests, pattern):
     suite = unittest.TestSuite()
     for case in (TestRControls, TestRecoveredControls, TestCutVerifyControls, TestSyncAuditControls,
-                 TestClassifyControls, TestRecorded, TestTrace, TestCrashCuts, TestStorage, TestSyncAudit, TestKill,
+                 TestClassifyControls, TestDriftControls, TestRecorded, TestTrace, TestCrashCuts, TestStorage, TestSyncAudit, TestKill,
                  TestAccounting, TestProcesses):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
