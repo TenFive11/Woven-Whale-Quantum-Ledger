@@ -12,10 +12,14 @@ The configs are `formal/formal_p2_corrected/ind_*.cfg`, beside the modules as
 `run_core.sh` requires. Every log is in this directory under the config's name
 (`<config>.log`; the JVM's proxy-option banner lines were removed). Every run
 used `formal/tlc/run_core.sh` (tla2tools v1.7.4, which reports TLC2 2.19 of
-08 Aug 2024) with `WORKERS=2` and a 60-minute cap (`timeout 3600`):
+08 Aug 2024) with a 60-minute cap (`timeout 3600`; 15 minutes for the local
+mutant control). The first commit's runs used `WORKERS=2`; the review
+revisions' runs used `WORKERS=1`. Each log's own header line says which ("with
+N workers"), and the log index at the end (section 11) lists every log with
+its config, worker count and the config's sha256:
 
 ```sh
-WORKERS=2 formal/tlc/run_core.sh WovenP2_InductiveLocal.tla ind_local_nodec_J2_r3_v2.cfg
+WORKERS=1 formal/tlc/run_core.sh WovenP2_InductiveLocal.tla ind_local_nodec_J2_r3_v2.cfg
 ```
 
 Names: `r<k>` is the number of rounds, `Rounds = {0, ..., k-1}`, so `r2` is
@@ -191,21 +195,19 @@ is not used here.
 
 | J | Config | TLC result | Distinct states | Time | CTI and how it was resolved |
 |---|---|---|---|---|---|
-| J0 (message-level: what the proof of (3) uses) | `ind_local_J0_r2_v2.cfg` | `Invariant J0 is violated` | 7,469,570 (initial states, then the CTI) | 7 min 35 s | Lock `(Nil, -1)` with an own precommit for `v1` in round 0 (J0 does not tie the lock to the precommits); the validator prevotes `v2` in round 1 as an unlocked validator, with no certificate for `v2`. Fixed by `Inv_LockProvenance` and `Inv_LockMaxPrecommit` (J1). |
+| J0 (message-level: what the proof of (3) uses) | `ind_local_J0_r2_v2.cfg` | `Invariant J0 is violated` | 7,469,569 (initial states, then the CTI) | 6 min 19 s | Lock `(Nil, -1)` with an own precommit for `v1` in round 0 (J0 does not tie the lock to the precommits); the validator prevotes `v2` in round 1 as an unlocked validator, with no certificate for `v2`. Fixed by `Inv_LockProvenance` and `Inv_LockMaxPrecommit` (J1). |
 | J1 = J0 + lock evidence | `ind_local_J1_r2_v2.cfg` | `Invariant J1 is violated` | 2,492,930 | 2 min 37 s | In round 0 at step PREVOTE, the validator already has a prevote for `v2` in round 1 (J1 allows a vote above the current round). It precommits `v1` in round 0, and the round-1 prevote then departs from it with no certificate for `v2`. Fixed by `Inv_RoundDiscipline` (J2). |
-| J2 = J1 + round discipline | `ind_local_J2_r2_v2.cfg` | `No error has been found`, depth 1, queue 0 | 407,016 | 35 s | none |
+| J2 = J1 + round discipline | `ind_local_J2_r2_v2.cfg` | `No error has been found`, depth 1, queue 0 | 407,016 | 38 s | none |
 | J3 = J2 + decision provenance | `ind_local_J3_r2_v2.cfg` | `No error has been found`, depth 1, queue 0 | 339,368 | 33 s | none |
 
 The J0 to J3 runs first used an earlier ordering of the generator. All four were
 re-run against the committed modules with the same result. J1 and J3 were
 re-run at the first commit, with the same counts. J0 and J2 were re-run in the
-review revision with 1 worker. J2 gave the same count, 407,016, in 40 s. J0
-gave the same violation, with 7,469,569 distinct states at the stop (6 min
-20 s) against 7,469,570. A violating run stops at the first CTI a worker
-reaches, so its count at the stop is not exact. The times in the table are those
-of the first runs.
-
-### 5.2 Obligation (2), local (every roster and Byzantine set by the Argued decomposition of section 3)
+review revision with 1 worker. The table gives the numbers
+of the committed logs, which are these re-runs. The first runs gave J0
+7,469,570 distinct states at the stop in 7 min 35 s, and J2 407,016 in 35 s.
+A violating run stops at the first CTI a worker reaches, so its count at the
+stop is not exact. ### 5.2 Obligation (2), local (every roster and Byzantine set by the Argued decomposition of section 3)
 
 One honest validator, certificates free (`qcPV`, `qcPC`), crash and resume on,
 `UNLOCK_ENABLED = TRUE`, `UNSAFE_UNLOCK = FALSE`, value symmetry. "Distinct" is
@@ -258,6 +260,15 @@ empty queue, unless marked otherwise.
 | `ind_global_2x1e_r2_J3.cfg` | 2 + 1, {e1}, full | Warp within | 2 | full-Byzantine J-states only | `No error has been found` | 75,653 | 1 min 37 s |
 | `ind_global_4x1ctl_r2_J3.cfg` | 4 + 1, {w3, w4, e1}, full | both over | 2 | full-Byzantine J-states only | `No error has been found` | 1,029,933 | 20 min 7 s |
 | `ind_global_2x1e_r3_J3.cfg` | 2 + 1, {e1}, full | Warp within | 3 | full-Byzantine J-states only | **No result**: stopped by hand after about 11 minutes, still computing initial states (1,048,576 computed); log `ind_global_2x1e_r3_J3_stopped.log` | — | — |
+
+**Only one honest validator in the multi-round literal runs.** Every
+every-subset run with more than one round is on 1 + 1 `{e1}`: `Warp = {w1}`,
+`Weft = {e1}`, `Byzantine = {e1}`. That is the local model's roster, with real
+certificates instead of free ones, so its certificate sets are among the local
+model's. These runs therefore do not exercise the step from one validator to
+many (the decomposition of section 3, Argued). The only literal run with two
+honest validators is 2 + 1 `{e1}` at MaxRound 0, which has no cross-round
+content. 2 + 1 at MaxRound 1 has no result.
 
 Not attempted with every subset: 4 + 1 `{w3, w4, e1}`. Its three Byzantine
 validators give `2^12` subsets per message kind at two rounds, which does not
@@ -315,7 +326,7 @@ monotonicity argument of section 4, which is **Argued**. So these results are
 At 4 × 4 only one round is in reach (Regime 2 has five honest validators: two
 rounds give `4^10` single-slot prevote sets before precommits). One round is
 the one-round product rule, already Proved (§2.2 of the maths document); the
-cross-round content of (3) at 4 × 4 rests on the written proof (section 6.2).
+cross-round content of (3) at 4 × 4 rests on the written argument of section 6.2 (Argued, not machine-checked).
 
 ### 5.6 Negative controls
 
@@ -330,10 +341,13 @@ cross-round content of (3) at 4 × 4 rests on the written proof (section 6.2).
 | `ind_local_nodec_J2_r3_v2_unsafe.cfg` (M6) | decision-erased local model, three rounds, `UNSAFE_UNLOCK = TRUE`, `UNLOCK_ENABLED = FALSE` | CTI | `Invariant J2 is violated`, 1 min 7 s: locked on `(v1, 0)` in round 1, the validator prevotes `v2` with no certificate |
 | `ind_global_1x1e_r2_J3_anybyz_mutant.cfg` (I1, **must fail**) | `HonestPrecommitAndLock <- MutPrecommitAndLock` (Warp count only); every Byzantine subset | CTI | `Invariant J3 is violated`, 15 s: `w1` prevoted `v1` in round 0 and no Byzantine record is present; it precommits `v1` with no prevote QC |
 | `ind_global_2x1e_r1_J3_anybyz_mutant.cfg` (I1, **must fail**) | same mutant, the reviewer's roster | CTI | `Invariant J3 is violated`, 9 s |
+| `ind_local_J3_r2_v2_mutant.cfg` (re-review N5, **must fail**) | local model (Rounds = {0, 1}, 2 values) with `HonestPrecommitAndLock <- MutPrecommitAndLock` | CTI | `Invariant J3 is violated`, 339,369 distinct at the stop, 32 s (1 worker): `w1` prevoted `v1` in round 0, `qcPV = {}`, and it precommits `v1`. The mutant's guard counts real prevote signers, not the free certificates, so with `Warp = {w1}` `w1`'s own prevote passes it, and J3 catches the precommit without a certificate. |
 | `ind_global_2x1e_r1_J3_maxbyz_mutant.cfg` (I1, the blind spot) | same mutant, full Byzantine sets | passes, which is why the full-Byzantine runs are not (2) | `No error has been found`, 863 states: the same count as the protocol's own run |
 
-The two `*_mutant` configs with every subset are permanent controls. They
-must fail; if one passes, the every-subset method has lost its sensitivity.
+The three must-fail `*_mutant` configs (two every-subset global, one local)
+are kept as controls to re-run on any change to the core or to J. They must
+fail; if one passes, the method has lost its sensitivity. Nothing runs them
+automatically yet.
 The other half of the over-the-bound control, "J stays inductive while (3)
 fails", now rests on the local model (Argued decomposition) only (5.3).
 Inductiveness does not use the fault bound; only obligation (3) does.
@@ -450,7 +464,8 @@ or for 4 × 4 across rounds. Against §2.4 of the maths document, two things
 are new. First, a candidate whose inductiveness check is not bounded by
 reachable depth. It is complete for one validator at the constants above,
 with every roster covered only through the Argued decomposition. Second, a
-written proof of all three obligations for unbounded rounds, which a TLAPS
+written argument (Argued, not machine-checked) for all three obligations at
+unbounded rounds, which a TLAPS
 run could check.
 
 ## 8. What a TLAPS proof of the same obligations needs
@@ -503,8 +518,8 @@ messages in the failing instance, the highest own value precommit (for
 `Inv_PrevoteRespectsPriorPrecommit` constrains. That suggests a cutoff. But
 the bound has not been derived: the witness rounds that kept pairs need could
 add rounds, and it is not established whether three rounds reach it.
-Without that lemma the TLC results stay bounded results: "Model-checked
-(complete) for Rounds ≤ {0, 1, 2}". The written proof (6.1) needs no cutoff.
+Without that lemma each TLC result holds for the constants listed in §7 only.
+The written argument of 6.1 (Argued) needs no cutoff.
 
 ## 10. Review of 2026-11-29: dispositions
 
@@ -541,3 +556,69 @@ The review is in `.superpowers/sdd/2026-11-29-rust-witness-m2/s1-review.md`:
 
 The reviewer counted 8 Minor findings in its summary line and listed 9 (M1 to
 M9). All nine are addressed above.
+
+**Re-review of 2026-11-29** (`s1-rereview.md`, APPROVE, 8 Minor findings):
+
+- N1: the one-honest-validator limit of the literal runs is stated in 5.3.
+- N2: the worker counts are stated in the header, with the log index in
+  section 11.
+- N3: §9 is reworded.
+- N4: the 5.1 numbers are now those of the committed logs.
+- N5: a local mutant control was added (5.6).
+- N7: "written argument (Argued, not machine-checked)" replaces "written
+  proof".
+- N6 (automatic runner for the controls) and N8 (`.claude/state.json`) are
+  handled outside this work package.
+
+## 11. Log index
+
+`run_core.sh` copies the config to `run.cfg`, so no log names its config. The
+link is by file name, recorded here with the sha256 (first 16 hex digits) of
+each config as committed. The logs are not rewritten.
+
+| Log | Config | Module | Workers | Config sha256 |
+|---|---|---|---|---|
+| `ind_global_1x1_r2_J3.log` | `ind_global_1x1_r2_J3.cfg` | `WovenP2_Inductive.tla` | 2 | `8092fde08751713f` |
+| `ind_global_1x1_r2_J3_safety.log` | `ind_global_1x1_r2_J3_safety.cfg` | `WovenP2_Inductive.tla` | 2 | `f5a53f1926cea7ae` |
+| `ind_global_1x1e_r2_J3_anybyz.log` | `ind_global_1x1e_r2_J3_anybyz.cfg` | `WovenP2_Inductive.tla` | 1 | `a8a56e30e1c6f5d1` |
+| `ind_global_1x1e_r2_J3_anybyz_mutant.log` | `ind_global_1x1e_r2_J3_anybyz_mutant.cfg` | `WovenP2_Inductive.tla` | 1 | `d279baee0a8924e6` |
+| `ind_global_1x1e_r3_J3_anybyz.log` | `ind_global_1x1e_r3_J3_anybyz.cfg` | `WovenP2_Inductive.tla` | 1 | `5965ac7901a90f9f` |
+| `ind_global_2x1e_r1_J3_anybyz.log` | `ind_global_2x1e_r1_J3_anybyz.cfg` | `WovenP2_Inductive.tla` | 2 | `837c6570d8943bb4` |
+| `ind_global_2x1e_r1_J3_anybyz_mutant.log` | `ind_global_2x1e_r1_J3_anybyz_mutant.cfg` | `WovenP2_Inductive.tla` | 1 | `2388ce76ed810704` |
+| `ind_global_2x1e_r1_J3_maxbyz.log` | `ind_global_2x1e_r1_J3_maxbyz.cfg` | `WovenP2_Inductive.tla` | 2 | `d9e99204e2876eca` |
+| `ind_global_2x1e_r1_J3_maxbyz_mutant.log` | `ind_global_2x1e_r1_J3_maxbyz_mutant.cfg` | `WovenP2_Inductive.tla` | 1 | `c2b0169ec920ca83` |
+| `ind_global_2x1e_r2_J3.log` | `ind_global_2x1e_r2_J3.cfg` | `WovenP2_Inductive.tla` | 2 | `0cab47d53c7894fa` |
+| `ind_global_2x1e_r2_J3_anybyz_timeout.log` | `ind_global_2x1e_r2_J3_anybyz.cfg` | `WovenP2_Inductive.tla` | 1 | `d2e43ef488ef4a80` |
+| `ind_global_2x1e_r2_J3_safety.log` | `ind_global_2x1e_r2_J3_safety.cfg` | `WovenP2_Inductive.tla` | 2 | `b1614e3d048bb4e5` |
+| `ind_global_2x1e_r3_J3_stopped.log` | `ind_global_2x1e_r3_J3.cfg` | `WovenP2_Inductive.tla` | 2 | `3c36ab8b5d830e05` |
+| `ind_global_4x1ctl_r2_J3.log` | `ind_global_4x1ctl_r2_J3.cfg` | `WovenP2_Inductive.tla` | 2 | `096ed0f8999b5bf2` |
+| `ind_global_4x1ctl_r2_J3_noconflict.log` | `ind_global_4x1ctl_r2_J3_noconflict.cfg` | `WovenP2_Inductive.tla` | 1 | `e330464cf7598eab` |
+| `ind_global_4x1ctl_r2_J3_safety.log` | `ind_global_4x1ctl_r2_J3_safety.cfg` | `WovenP2_Inductive.tla` | 2 | `5a2dd76c0de9110b` |
+| `ind_init_4x4_reg1_r3_Init.log` | `ind_init_4x4_reg1_r3_Init.cfg` | `WovenP2_Inductive.tla` | 2 | `e494e72549066dec` |
+| `ind_init_4x4_reg1_r3_InitMaxByz.log` | `ind_init_4x4_reg1_r3_InitMaxByz.cfg` | `WovenP2_Inductive.tla` | 2 | `dcda69f56795f4c4` |
+| `ind_init_4x4_reg2_r3_Init.log` | `ind_init_4x4_reg2_r3_Init.cfg` | `WovenP2_Inductive.tla` | 2 | `f4a81f805ddf4e12` |
+| `ind_init_4x4_reg2_r3_InitMaxByz.log` | `ind_init_4x4_reg2_r3_InitMaxByz.cfg` | `WovenP2_Inductive.tla` | 2 | `a03eb535ed2a0f54` |
+| `ind_init_4x4_reg3_r3_Init.log` | `ind_init_4x4_reg3_r3_Init.cfg` | `WovenP2_Inductive.tla` | 2 | `7a7434281fcf3a40` |
+| `ind_init_4x4_reg3_r3_InitMaxByz.log` | `ind_init_4x4_reg3_r3_InitMaxByz.cfg` | `WovenP2_Inductive.tla` | 2 | `09ff69d92517bb2f` |
+| `ind_local_J0_r2_v2.log` | `ind_local_J0_r2_v2.cfg` | `WovenP2_InductiveLocal.tla` | 1 | `740e72534ef32e3e` |
+| `ind_local_J1_r2_v2.log` | `ind_local_J1_r2_v2.cfg` | `WovenP2_InductiveLocal.tla` | 2 | `c56f49bde71293cd` |
+| `ind_local_J2_r2_v2.log` | `ind_local_J2_r2_v2.cfg` | `WovenP2_InductiveLocal.tla` | 1 | `3dd3d53c25f2f2a3` |
+| `ind_local_J3_r2_v2.log` | `ind_local_J3_r2_v2.cfg` | `WovenP2_InductiveLocal.tla` | 2 | `7fbf0abe1896136c` |
+| `ind_local_J3_r2_v2_mutant.log` | `ind_local_J3_r2_v2_mutant.cfg` | `WovenP2_InductiveLocal.tla` | 1 | `322fbf398e3746b1` |
+| `ind_local_J3_r2_v2_override.log` | `ind_local_J3_r2_v2_override.cfg` | `WovenP2_InductiveLocal.tla` | 2 | `d7c50ff4e8ae3a4a` |
+| `ind_local_J3_r2_v2_unsafe.log` | `ind_local_J3_r2_v2_unsafe.cfg` | `WovenP2_InductiveLocal.tla` | 2 | `3cf538115ae75168` |
+| `ind_local_init_r3_v3.log` | `ind_local_init_r3_v3.cfg` | `WovenP2_InductiveLocal.tla` | 2 | `e6ecd64bd59f727c` |
+| `ind_local_nodec_J2_r3_v2.log` | `ind_local_nodec_J2_r3_v2.cfg` | `WovenP2_InductiveLocal.tla` | 2 | `f1d64a9f0e71d9b1` |
+| `ind_local_nodec_J2_r3_v2_unsafe.log` | `ind_local_nodec_J2_r3_v2_unsafe.cfg` | `WovenP2_InductiveLocal.tla` | 1 | `11c18922d38c5d1f` |
+| `ind_local_nodec_J2_r3_v3.log` | `ind_local_nodec_J2_r3_v3.cfg` | `WovenP2_InductiveLocal.tla` | 2 | `a2a23d6ae05e7b18` |
+| `ind_local_nodec_J2_r4_v2_timeout_gen1.log` | `ind_local_nodec_J2_r4_v2.cfg` | `WovenP2_InductiveLocal.tla` | 2 | `5cf3dd9050e4f553` |
+| `ind_msg_1x4_r1.log` | `ind_msg_1x4_r1.cfg` | `WovenP2_Inductive.tla` | 2 | `c1057fb21755582e` |
+| `ind_msg_1x4_r2.log` | `ind_msg_1x4_r2.cfg` | `WovenP2_Inductive.tla` | 2 | `6f48e6d301536010` |
+| `ind_msg_1x4ctl_r1.log` | `ind_msg_1x4ctl_r1.cfg` | `WovenP2_Inductive.tla` | 2 | `eeb516d6e15e26d8` |
+| `ind_msg_1x4ctl_r2.log` | `ind_msg_1x4ctl_r2.cfg` | `WovenP2_Inductive.tla` | 2 | `ce16732ce5507ffe` |
+| `ind_msg_1x4ctl_r2_noconflict.log` | `ind_msg_1x4ctl_r2_noconflict.cfg` | `WovenP2_Inductive.tla` | 1 | `ea0102e28263ed05` |
+| `ind_msg_4x1_r1.log` | `ind_msg_4x1_r1.cfg` | `WovenP2_Inductive.tla` | 2 | `4aedf184f9a393d3` |
+| `ind_msg_4x1_r2.log` | `ind_msg_4x1_r2.cfg` | `WovenP2_Inductive.tla` | 2 | `5c3205e981023dd3` |
+| `ind_msg_4x4reg1_r1.log` | `ind_msg_4x4reg1_r1.cfg` | `WovenP2_Inductive.tla` | 2 | `1684712a62453c27` |
+| `ind_msg_4x4reg2_r1.log` | `ind_msg_4x4reg2_r1.cfg` | `WovenP2_Inductive.tla` | 2 | `6990112410efb28a` |
+| `ind_msg_4x4reg3_r1.log` | `ind_msg_4x4reg3_r1.cfg` | `WovenP2_Inductive.tla` | 2 | `e43f93a7f01c5bca` |
