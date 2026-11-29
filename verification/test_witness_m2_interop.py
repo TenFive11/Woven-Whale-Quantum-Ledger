@@ -28,8 +28,12 @@ Concurrency. Bursts of 2 to 8 simultaneous connections through the pinned client
 in threads, 20 repetitions per size, on BOTH witnesses (the reference first: it is the oracle for
 admissible behaviour). Each burst's outcomes and final rows must have a serial explanation
 (`history.check`: exact, every order; and no two receipts for different states at one
-(key, h, seq)). Accounting per witness: bursts, admissible, unexpected (not admissible), reruns
-for a listen-queue overflow (a harness condition, spec 4.4 backlog row); N_unexpected = 0. The
+(key, h, seq)). Spec 9 accounting of Rust against the reference (ruling R16): N_total = N_exact +
+N_accepted + N_unexpected. A sound burst (admitted, no two receipts at one (h, seq), every receipt
+naming a committed state) is exact if the reference showed its outcome class in the same run and
+accepted under the spec 4.4 row "Scheduling nondeterminism" if not; anything else is unexpected,
+and N_unexpected = 0. Reruns for a listen-queue overflow are a harness condition (spec 4.4 backlog
+row) and are counted separately. The
 interleaving test holds request 1 at B2 with the barrier build and checks that request 2 does
 not get the store's mutex (does not reach B0) within 1 s.
 
@@ -87,6 +91,7 @@ RESULTS = {"interop": [], "interrupted": [], "bursts": {}, "burst32": {}, "inter
 _N = itertools.count()
 ROW_DURABILITY = "Durability (spec 4.4): Rust synchronous=EXTRA plus the directory-sync barrier, the reference FULL"
 ROW_BACKLOG = "Listen backlog 128 against 5 (spec 4.4)"
+ROW_SCHEDULING = "Scheduling nondeterminism (spec 4.4, ruling R16)"
 # Spec 9 for interop: every compared hand-over, cross-recovery and policy observation.
 INTEROP = {"exact": [], "accepted": [], "unexpected": []}
 
@@ -692,6 +697,30 @@ def _jsonable(x):
     return json.loads(json.dumps(x))
 
 
+def classify_burst(ex, reference_classes):
+    """Spec 9 for one Rust burst against the reference's run (ruling R16), from its stored
+    (JSON) form: ("exact", None) if the history is sound and the reference showed its outcome
+    class; ("accepted", ROW_SCHEDULING) if it is sound and the reference did not; else
+    ("unexpected", why). Sound: `history.admissible` accepts it, no two receipts name different
+    states at one (key, h, seq), and every receipt names a state committed in that order (or
+    the prior row)."""
+    reqs, outs = ex["requests"], ex["outcomes"]
+    two = history.two_accepted(reqs, outs)
+    if two:
+        return "unexpected", f"VIOLATION:two_accepted_at_one_seq: {two}"
+    order = history.admissible(reqs, outs, ex["final"], ex["prior"])
+    if order is None:
+        return "unexpected", f"VIOLATION:not_serializable: {ex.get('where', '')} class {ex['class']}"
+    prior = {k: None if v is None else tuple(v) for k, v in ex["prior"].items()}
+    committed = committed_by(order, reqs, prior)
+    for o in outs:
+        if o[0] == "receipt" and (o[1], tuple(o[2])) not in committed:
+            return "unexpected", f"VIOLATION:receipt_without_commit: {o}"
+    if tuple(ex["class"]) in reference_classes:
+        return "exact", None
+    return "accepted", ROW_SCHEDULING
+
+
 class Accounting:
     def __init__(self):
         self.bursts = 0
@@ -700,6 +729,7 @@ class Accounting:
         self.overflow_reruns = 0
         self.classes = collections.Counter()
         self.examples = {}      # class -> the first burst that showed it, as stored in the evidence
+        self.records = []       # every admissible burst, as stored (JSON form), for the classifier
         self.overlap = []       # (n, max in flight) per burst
         self.silence = 0
 
@@ -745,8 +775,10 @@ def run_bursts(case, kind: str, impl: str, *, reps: int = REPS, on_burst=None) -
             acc.overlap.append((n, max_in_flight(bw.intervals)))
             cls = burst_class(reqs, outs, prior)
             acc.classes[cls] += 1
-            acc.examples.setdefault(cls, _jsonable({"requests": reqs, "outcomes": outs, "prior": prior,
-                                                    "final": final, "order": order, "where": where}))
+            ex = _jsonable({"class": list(cls), "requests": reqs, "outcomes": outs, "prior": prior, "final": final,
+                            "order": order, "where": where})
+            acc.examples.setdefault(cls, ex)
+            acc.records.append(ex)
             if on_burst is not None:
                 on_burst(reqs, replies, outs, order, prior, acc)
             # nothing outside the burst's keys changed
@@ -767,23 +799,30 @@ class TestConcurrency(unittest.TestCase):
             accs[impl] = run_bursts(self, kind, impl, on_burst=on_burst)
         ref, rs = accs["python"], accs["rust"]
         RESULTS["bursts"][kind] = {impl: a.as_dict() for impl, a in accs.items()}
-        only_rust = self.only(rs, ref, "Rust")
-        only_ref = self.only(ref, rs, "the reference")
-        n_unseen = sum(e["count"] for e in only_rust)
-        t = three_way(rs.admissible - n_unseen, 0, len(rs.unexpected), N_admissible_not_seen_on_reference=n_unseen)
+        verdicts = collections.Counter()
+        bad = list(rs.unexpected)          # bursts history.check already rejected
+        for ex in rs.records:
+            v, why = classify_burst(ex, set(ref.classes))
+            verdicts[v] += 1
+            if v == "unexpected":
+                bad.append(why)
+        t = three_way(verdicts["exact"], verdicts["accepted"], verdicts["unexpected"] + len(rs.unexpected))
         self.assertEqual(t["N_total"], rs.bursts)
+        only_rust = self.only(rs, ref, "Rust")
+        self.assertEqual(sum(e["count"] for e in only_rust), t["N_accepted"])
+        only_ref = self.only(ref, rs, "the reference")
         RESULTS["accounting"].setdefault("concurrency", {})[kind] = {
             "three_way": t, "reference_bursts_admissible": f"{ref.admissible} of {ref.bursts}",
-            "note": "exact: a Rust burst whose outcome class the reference also showed in this run; "
-                    "admissible_not_seen_on_reference: a Rust burst whose class the reference did not show, each "
-                    "class listed below with one example history that the checker admits (no spec 4.4 row is "
-                    "involved, so none is counted as accepted or as exact)",
+            "note": "exact: a sound Rust burst (admitted by the checker, no two receipts at one (h, seq), every "
+                    "receipt names a committed state) whose outcome class the reference also showed in this run; "
+                    f"accepted under '{ROW_SCHEDULING}': a sound Rust burst whose class the reference did not show "
+                    "(each listed with one example history); unexpected: any other",
             "classes_only_on_rust": only_rust, "classes_only_on_reference": only_ref}
         # The reference is the oracle: a reference history the checker cannot explain is a stop.
         self.assertEqual(ref.unexpected, [], "STOP: the reference produced a history the checker does not admit: "
                          + (ref.unexpected[0] if ref.unexpected else ""))
-        if rs.unexpected:
-            self.fail(rs.unexpected[0])     # the first violation, VIOLATION:<what>: ...
+        if bad:
+            self.fail(bad[0])               # the first violation, VIOLATION:<what>: ...
         for impl, a in accs.items():
             self.assertEqual(a.bursts, len(SIZES) * REPS, impl)
             self.assertEqual(a.admissible, a.bursts, impl)
@@ -800,8 +839,9 @@ class TestConcurrency(unittest.TestCase):
             ex = a.examples[cls]
             order = history.admissible(ex["requests"], ex["outcomes"], ex["final"], ex["prior"])
             self.assertIsNotNone(order, f"a class only {who} showed is not admissible from its stored example: {cls}")
+            verdict = classify_burst(ex, set(b.classes))
             out.append({"class": list(cls), "count": a.classes[cls], "checker": "admissible", "checker_order": order,
-                        "example": ex})
+                        "classified": verdict[0], "row": verdict[1], "example": ex})
         return out
 
     def test_identical_burst(self):
@@ -888,9 +928,52 @@ class TestBurstControls(unittest.TestCase):
         self.assertEqual(overlap_problem([(4, 4), (4, 3), (8, 8)]), "")
 
     def test_three_way(self):
-        t = three_way(5, 2, 0, N_admissible_not_seen_on_reference=3)
-        self.assertEqual(t["N_total"], 10)
-        self.assertIn("N_unexpected=0", account_line("x", t))
+        t = three_way(5, 2, 0)
+        self.assertEqual(t["N_total"], 7)
+        self.assertEqual(account_line("x", t), "T10 x: N_total=7 N_exact=5 N_accepted=2 N_unexpected=0")
+
+    # Ruling R16: a burst whose outcome class the reference did not show is accepted under the
+    # spec 4.4 row "Scheduling nondeterminism" only if the checker admits it, no two receipts
+    # name different states at one (h, seq), and every receipt names a committed state.
+
+    PRIOR = (1, 1, 0, -1, "Nil", "%064x" % 1)
+
+    def burst(self, outs_of, final):
+        reqs = [_adv("A1", (1, 2, 0, -1, "Nil", "%064x" % 2)), _adv("A1", (1, 3, 0, -1, "Nil", "%064x" % 3))]
+        outs = outs_of(reqs)
+        prior = {"A1": self.PRIOR}
+        return _jsonable({"class": list(burst_class(reqs, outs, prior)), "requests": reqs, "outcomes": outs,
+                          "prior": prior, "final": {"A1": final(reqs)}})
+
+    def test_seen_admissible_class_is_exact(self):
+        ex = self.burst(lambda r: [("receipt", "A1", _state(r[0])), ("receipt", "A1", _state(r[1]))],
+                        lambda r: _state(r[1]))
+        self.assertEqual(classify_burst(ex, {tuple(ex["class"])}), ("exact", None))
+
+    def test_unseen_admissible_class_is_accepted_under_the_row(self):
+        # seq 3 first, then seq 2 regresses: admissible, but the reference never showed it
+        ex = self.burst(lambda r: [("error", "monotonic_regression"), ("receipt", "A1", _state(r[1]))],
+                        lambda r: _state(r[1]))
+        self.assertEqual(classify_burst(ex, {("s+1:R", "s+2:R")}), ("accepted", ROW_SCHEDULING))
+
+    def test_unseen_not_admissible_class_is_unexpected(self):
+        # both refused as regressions: no order explains it
+        ex = self.burst(lambda r: [("error", "monotonic_regression")] * 2, lambda r: self.PRIOR)
+        verdict, why = classify_burst(ex, set())
+        self.assertEqual(verdict, "unexpected")
+        self.assertTrue(why.startswith("VIOLATION:not_serializable"), why)
+        # a seen class does not excuse a history the checker rejects
+        self.assertEqual(classify_burst(ex, {tuple(ex["class"])})[0], "unexpected")
+
+    def test_two_receipts_at_one_seq_is_unexpected(self):
+        reqs = [_adv("A1", (1, 2, 0, -1, "Nil", "%064x" % 2)), _adv("A1", (1, 2, 0, -1, "Nil", "%064x" % 9))]
+        outs = [("receipt", "A1", _state(reqs[0])), ("receipt", "A1", _state(reqs[1]))]
+        prior = {"A1": self.PRIOR}
+        ex = _jsonable({"class": list(burst_class(reqs, outs, prior)), "requests": reqs, "outcomes": outs,
+                        "prior": prior, "final": {"A1": _state(reqs[1])}})
+        verdict, why = classify_burst(ex, set())
+        self.assertEqual(verdict, "unexpected")
+        self.assertTrue(why.startswith("VIOLATION:two_accepted_at_one_seq"), why)
 
 
 class _Hold:
