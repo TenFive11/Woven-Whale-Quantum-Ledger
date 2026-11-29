@@ -147,8 +147,9 @@ class Syscall:
     - `window`: the statement it belongs to (WINDOWS), once `windows()` has run."""
 
     def __init__(self, tid: int, index: int, name: str, text: str, role: str, path: Optional[str],
-                 killed: bool = False):
+                 killed: bool = False, line: int = -1):
         self.tid, self.index, self.name, self.text, self.role, self.path = tid, index, name, text, role, path
+        self.line = line   # its line in the log
         self.killed = killed
         self.n = 0     # the ordinal on its file (a call with no file: among every call of its name)
         self.nn = 0    # the ordinal among every call of its name
@@ -210,7 +211,7 @@ def parse_strace(text: str, db: Path, bar: Optional[Path] = None) -> Dict[int, L
     """Per thread, its syscall entries in order (a call that was `<unfinished ...>` counts once;
     a call still unfinished when its thread was killed has `killed` set), numbered (`n`)."""
     threads: Dict[int, List[Syscall]] = {}
-    for raw in text.splitlines():
+    for lineno, raw in enumerate(text.splitlines()):
         m = _LINE.match(raw)
         tid, rest = (int(m.group(1)), m.group(2)) if m else (0, raw)
         calls = threads.setdefault(tid, [])
@@ -224,7 +225,7 @@ def parse_strace(text: str, db: Path, bar: Optional[Path] = None) -> Dict[int, L
         if not cm:
             continue
         role, path = role_of(rest, db, bar)
-        calls.append(Syscall(tid, len(calls), cm.group(1), rest, role, path))
+        calls.append(Syscall(tid, len(calls), cm.group(1), rest, role, path, line=lineno))
     for calls in threads.values():
         count: Dict[Any, int] = {}
         for c in calls:
@@ -251,12 +252,14 @@ def _is_lock(c: Syscall, ltype: str, start: int, length: Optional[int] = None) -
 
 
 RESERVED, PENDING = 1073741825, 1073741824
+# What the durability barrier does, and what synchronous=EXTRA adds after the journal unlink.
+DIR_SYNC = ("openat(dir O_RDONLY|O_CLOEXEC)", "sync(dir)", "close(dir)")
 
 
 def _noise(c: Syscall) -> bool:
     """A call of a barrier (its files, its 5 ms sleeps), never of SQLite."""
     return c.role == "marker" or (c.role == "" and c.name in ("clock_nanosleep", "nanosleep", "futex"))
-WINDOWS = ("BEGIN", "SELECT", "INSERT", "COMMIT", "ROLLBACK")
+WINDOWS = ("BEGIN", "SELECT", "INSERT", "COMMIT", "ROLLBACK", "BARRIER")
 
 
 def windows(calls: List[Syscall], kind: str) -> Dict[str, Tuple[int, int]]:
@@ -301,12 +304,21 @@ def windows(calls: List[Syscall], kind: str) -> Dict[str, Tuple[int, int]]:
             raise RuntimeError("a rollback window touches a journal")
     else:
         raise ValueError(kind)
+    # The durability barrier (Rust, spec 5 Durability): the directory's open, sync and close right
+    # after the transaction's final unlock. The reference has none.
+    end = out["COMMIT" if kind == "advance" else "ROLLBACK"][1]
+    b = end + 1
+    while b < len(calls) and calls[b].role == "dir":
+        b += 1
+    if b > end + 1:
+        out["BARRIER"] = (end + 1, b - 1)
     for w, (a, b) in out.items():
         seen: Dict[str, int] = {}
+        prefix = "barrier:" if w == "BARRIER" else ""   # its calls look like COMMIT's directory sync
         for c in calls[a:b + 1]:
             c.window = w
             seen[c.base] = seen.get(c.base, 0) + 1
-            c.label = f"{c.base}#{seen[c.base]}"
+            c.label = f"{prefix}{c.base}#{seen[c.base]}"
     return out
 
 
@@ -621,7 +633,9 @@ def marker_check(lab: Optional[CrashLab] = None) -> Dict[str, Any]:
         want = {"B0": (w["BEGIN"][0], "before"), "B1": (w["BEGIN"][1], "after"), "B2": (w["SELECT"][1], "after")}
         if kind == "advance":
             want.update({"B3": (w["INSERT"][1], "after"), "B4": (w["COMMIT"][0], "before"),
-                         "B5": (w["COMMIT"][1], "after")})
+                         "B5": (w.get("BARRIER", w["COMMIT"])[1], "after")})
+            if "BARRIER" not in w:
+                problems.append("advance: no durability barrier after COMMIT in the barrier build")
         else:
             want["BR"] = (w["ROLLBACK"][0], "before")
         for b, (edge, side) in want.items():
@@ -678,6 +692,14 @@ EXPECTED = {"C1": ("previous",), "C2": ("previous",), "C3": ("previous",), "C4":
 CASE_NAMES = ("C1", "C2", "C3", "C3.n", "C4", "C5.n", "C6", "C7", "C8", "C9", "C10", "C11")
 
 
+def c_n_calls(t: "Trace", name: str) -> List[Syscall]:
+    """The calls cut one by one: C3.n the INSERT; C5.n COMMIT and, on Rust, the durability
+    barrier after it."""
+    if name == "C3.n":
+        return t.window("INSERT")
+    return t.window("COMMIT") + (t.window("BARRIER") if "BARRIER" in t.wins else [])
+
+
 def _commit_class(c: Syscall, commit: List[Syscall]) -> Tuple[str, str]:
     """(class, expected) of a COMMIT call: a kill before the journal unlink has run leaves a
     hot journal (previous); after it, the commit is durable (new)."""
@@ -708,7 +730,7 @@ def matrix(impl: str, lab: Optional[CrashLab] = None, name: Optional[str] = None
             for c in trace_handler(impl, "advance", lab).window("INSERT"):
                 out.append(Case(nm, "strace", c.label, "advance", ("previous",), "C3.n", syscall=c))
         elif nm == "C5.n":
-            commit = trace_handler(impl, "advance", lab).window("COMMIT")
+            commit = c_n_calls(trace_handler(impl, "advance", lab), "C5.n")
             for c in commit:
                 klass, exp = _commit_class(c, commit)
                 out.append(Case(nm, "strace", c.label, "advance", (exp,), klass, syscall=c))
@@ -1062,6 +1084,34 @@ def audit_sync(text: str, db, receipt_len: int) -> None:
         raise AssertionError(fail + "the database is not synced after its last write and before the journal is unlinked")
     if any(j_open < i < r for i in sends):
         raise AssertionError(fail + "bytes were sent to the client between the journal's creation and the receipt")
+    pairs = _dir_sync_pairs(calls, unlink, r)
+    if len(pairs) < 2:
+        raise AssertionError(fail + "the directory is not synced twice between the journal unlink and the receipt "
+                             f"(SQLite's synchronous=EXTRA sync and the durability barrier; found {len(pairs)})")
+
+
+def _dir_sync_pairs(calls: List[Syscall], after: int, before: int) -> List[Tuple[Syscall, Syscall]]:
+    """The directory opens each followed by a sync of the directory, strictly between two calls."""
+    out, opened = [], None
+    for c in calls[after + 1:before]:
+        if c.name == "openat" and c.role == "dir":
+            opened = c
+        elif c.name in SYNCS and c.role == "dir" and opened is not None:
+            out.append((opened, c))
+            opened = None
+    return out
+
+
+def post_unlink_dir_syncs(text: str, db) -> List[List[int]]:
+    """The log line numbers of each (directory open, directory sync) between the last journal
+    unlink of the committing thread and its next socket send."""
+    threads = parse_strace(text, Path(db))
+    calls = next((cs for cs in threads.values() if any(c.name == "unlink" and c.role == "journal" for c in cs)), [])
+    if not calls:
+        return []
+    unlink = [c.index for c in calls if c.name == "unlink" and c.role == "journal"][-1]
+    send = next((c.index for c in calls[unlink:] if c.name in SOCKET_WRITES and c.role == "tcp"), len(calls))
+    return [[o.line, y.line] for o, y in _dir_sync_pairs(calls, unlink, send)]
 
 
 def db_labels(calls: Iterable[Syscall]) -> List[str]:
@@ -1109,7 +1159,10 @@ class StorageResult:
 
 
 def _sync_calls(commit: List[Syscall]) -> List[Syscall]:
-    return [c for c in commit if c.name in SYNCS]
+    """COMMIT's syncs before the journal unlink (S4). The directory sync that synchronous=EXTRA
+    adds after the unlink, and the barrier's, are S7."""
+    unlink = next(c.index for c in commit if c.name == "unlink" and c.role == "journal")
+    return [c for c in commit if c.name in SYNCS and c.index < unlink]
 
 
 def storage_cases(impl: str, lab: Optional[CrashLab] = None) -> List[str]:
@@ -1225,6 +1278,150 @@ def storage_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> Storag
         "retry": _b64(res.raw["retry"]), "final_rows": _jrows(res.final_rows),
     }
     return res
+
+
+# ----------------------------------------------------------------------------- S7: the durability barrier
+
+
+S7_NAMES = ("S7.sqlite.once", "S7.sqlite.persist", "S7.barrier.once", "S7.barrier.persist")
+_REFUSED = {"warmup_query": "receipt:prev", "reply": "storage_error", "replay": "storage_error", "query": "silence",
+            "fresh_replay": "receipt", "fresh_query": "receipt"}
+_ANSWERED = {"warmup_query": "receipt:prev", "reply": "receipt", "replay": "receipt", "query": "receipt", "fresh_replay": "receipt",
+             "fresh_query": "receipt"}
+S7_EXPECTED = {
+    # SQLite reports a failed directory sync after the unlink (unixDelete checks it, unlike the
+    # sync at the journal's creation): COMMIT fails after the commit point. No receipt; the store
+    # must be uncertain, so the replay re-runs the barrier, which then succeeds (measured).
+    "S7.sqlite.once": {**_ANSWERED, "reply": "storage_error"},
+    "S7.sqlite.persist": _REFUSED,
+    # The barrier fails once: no receipt, uncertain; the replay re-runs it, it succeeds.
+    "S7.barrier.once": {**_ANSWERED, "reply": "storage_error"},
+    "S7.barrier.persist": _REFUSED,
+}
+
+
+def s7_expected(name: str) -> Dict[str, str]:
+    return dict(S7_EXPECTED[name])
+
+
+def s7_cases(impl: str, lab: Optional[CrashLab] = None) -> List[str]:
+    """S7 needs the directory sync after the unlink and the barrier: Rust only."""
+    t = trace_handler(impl, "advance", lab)
+    return list(S7_NAMES) if "BARRIER" in t.wins else []
+
+
+def _s7_target(t: Trace, name: str) -> Syscall:
+    if ".sqlite." in name:
+        commit = t.window("COMMIT")
+        unlink = next(c.index for c in commit if c.name == "unlink" and c.role == "journal")
+        return next(c for c in commit if c.name in SYNCS and c.role == "dir" and c.index > unlink)
+    return next(c for c in t.window("BARRIER") if c.name in SYNCS)
+
+
+def _describe(raw: Optional[bytes]) -> str:
+    if not raw:
+        return "silence"
+    if raw == receipt_bytes(KID, STATE_NEW):
+        return "receipt"
+    if raw == receipt_bytes(KID, STATE_PREV):
+        return "receipt:prev"
+    if raw == b'{"ok": false, "error": "storage_error"}\n':
+        return "storage_error"
+    return "other:" + base64.b64encode(raw).decode("ascii")
+
+
+def _injected(text: str, db: Path) -> List[Syscall]:
+    return [c for calls in parse_strace(text, db).values() for c in calls if "(INJECTED)" in c.text]
+
+
+class S7Result:
+    def __init__(self, name: str, impl: str):
+        self.name, self.impl = name, impl
+        self.raw: Dict[str, Optional[bytes]] = {}
+        self.outcome: Dict[str, Any] = {}
+        self.injected_ok = False
+        self.injected_at = ""
+        self.recovered_rows: Dict[str, tuple] = {}
+
+    def check_R(self) -> None:
+        check_R(list(self.raw.values()), {(KID, STATE_PREV)} | set(self.recovered_rows.items()))
+
+
+def s7_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> S7Result:
+    """One S7 case on a fresh witness: NEW with EIO on the target directory sync (once, or on it
+    and every later directory sync of that thread); then, on the same process, the exact replay
+    and QUERY (for a persistent fault, with EIO on every directory sync of the process); then a
+    fresh process without injection: the replay and QUERY again, and the recovered rows."""
+    lab = lab or default_lab()
+    res = S7Result(name, impl)
+    t = trace_handler(impl, "advance", lab)
+    target = _s7_target(t, name)
+    persist = name.endswith(".persist")
+    d = lab.case_dir(f"{name}-{impl}")
+    cfg, db = lab.fresh(d)
+    w = lab.start(impl, cfg)
+    tr = tr2 = None
+    try:
+        # Established first: a QUERY runs the barrier and clears the start-up uncertainty, so
+        # what follows shows the fault's own effect on the flag.
+        res.raw["warmup_query"] = lab.exchange(w, {"op": "QUERY", "key_id": KID})
+        opts = inject_opts(target, "error=EIO", db)
+        if persist:
+            opts[-1] += "+"
+        tr = lab.track(Tracer(w, d / "s7.strace", opts))
+        cl = ClientThread(lab.pki, "A1", w.endpoint().port, NEW)
+        cl.start()
+        cl.join(CLIENT_TIMEOUT_S + 5)
+        res.raw["reply"] = cl.raw or None
+        tr.close()
+        lab.untrack(tr)
+        hit = _injected(tr.text(), db)
+        res.injected_ok = bool(hit) and (hit[0].name, hit[0].role, hit[0].n) == (target.name, target.role, target.n)
+        res.injected_at = f"first injected: {hit[0].name}#{hit[0].n} {hit[0].role}" if hit else "nothing injected"
+        if persist:   # every directory sync of the process from now on (each request has its own thread)
+            tr2 = lab.track(Tracer(w, d / "s7-after.strace", ["-e", f"trace={target.name}", "-P", str(d), "-e",
+                                                              f"inject={target.name}:error=EIO"]))
+        res.raw["replay"] = lab.exchange(w, NEW)
+        res.raw["query"] = lab.exchange(w, {"op": "QUERY", "key_id": KID})
+        if tr2 is not None:
+            tr2.close()
+            lab.untrack(tr2)
+            if not _injected(tr2.text(), db):
+                res.injected_ok = False
+                res.injected_at += "; the later directory syncs were not injected"
+    finally:
+        _stop(lab, w, kill=True)
+        for x in (tr, tr2):
+            if x is not None:
+                x.close()
+                lab.untrack(x)
+    w2 = lab.start(impl, cfg)
+    try:
+        res.raw["fresh_replay"] = lab.exchange(w2, NEW)
+        res.raw["fresh_query"] = lab.exchange(w2, {"op": "QUERY", "key_id": KID})
+        l1, l2 = dbview.logical(db), dbview.logical(db)
+    finally:
+        _stop(lab, w2)
+    res.recovered_rows = rows_of(l1)
+    res.outcome = {"replies": {k: _describe(v) for k, v in res.raw.items()},
+                   "state": {k: state_label(res.recovered_rows.get(k)) for k in ("A1", "A2")},
+                   "integrity": l1["integrity_check"] if l1 == l2 else "second open differs"}
+    return res
+
+
+def rust_sequence(lab: CrashLab) -> Dict[str, Any]:
+    """Rust's traced call labels per kind and window, its S4 and S7 cases, for the recording
+    (`record_reference.py --write-rust-sequence`)."""
+    windows_ = {}
+    for kind in KINDS:
+        t = trace_handler("rust", kind, lab)
+        windows_[kind] = {w: [c.label for c in t.window(w)] for w in t.wins}
+    return {"impl": "rust", "sqlite": env_block()["rust_sqlite"], "synchronous": "EXTRA",
+            "why": ("owner ruling 2026-11-29 (spec 5 Durability): Rust uses synchronous=EXTRA and an independent "
+                    "directory-sync barrier, so its COMMIT has a directory sync after the journal unlink and a "
+                    "BARRIER window that the reference's FULL does not; recorded so a missing or added call fails"),
+            "windows": windows_, "S4": [n.split(".", 1)[1] for n in storage_cases("rust", lab) if n.startswith("S4.")],
+            "S7": s7_cases("rust", lab), "env": env_block()}
 
 
 # ----------------------------------------------------------------------------- Review Focus 5

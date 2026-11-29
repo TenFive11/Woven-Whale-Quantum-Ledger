@@ -1853,6 +1853,35 @@ def record_storage(add: bool) -> int:
     return 0
 
 
+def record_rust_sequence() -> int:
+    """`--write-rust-sequence`: adds `storage.rust_sequence`, Rust's traced call labels per kind
+    and window and its S4 and S7 cases (spec 5 Durability: EXTRA adds calls the reference's
+    FULL does not make). Refuses if it exists: re-recording needs it removed in a commit that says
+    why."""
+    if __package__ in (None, ""):
+        from witness_m2 import cuts  # noqa: E402
+    else:
+        from . import cuts
+    rec = json.loads(RECORDED.read_text(encoding="utf-8"))
+    if "storage" not in rec:
+        print("no storage block yet: record it with --write-storage", file=sys.stderr)
+        return 2
+    if "rust_sequence" in rec["storage"]:
+        print(f"{RECORDED} has storage.rust_sequence: re-recording needs it removed in a commit that says why",
+              file=sys.stderr)
+        return 2
+    root = Path(tempfile.mkdtemp(prefix="woven-m2-t9-"))
+    lab = cuts.open_lab(root / "crash")
+    try:
+        rec["storage"]["rust_sequence"] = cuts.rust_sequence(lab)
+    finally:
+        lab.close()
+        shutil.rmtree(root, ignore_errors=True)
+    RECORDED.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+    print(f"recorded storage.rust_sequence in {RECORDED}", file=sys.stderr)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--write", action="store_true", help=f"measure every case and write {RECORDED.name}")
@@ -1862,12 +1891,16 @@ def main(argv=None) -> int:
                     help=f"measure the C and S cases (Task 9) and add the storage block to {RECORDED.name}")
     ap.add_argument("--add-storage-env", action="store_true",
                     help=f"add this interpreter's C and S reference outcomes to the storage block of {RECORDED.name}")
+    ap.add_argument("--write-rust-sequence", action="store_true",
+                    help=f"record Rust's traced call sequence (synchronous=EXTRA and the barrier) in {RECORDED.name}")
     ap.add_argument("--case", action="append", help="measure these cases only and print them")
     ap.add_argument("--impl", choices=rig.IMPLS, action="append")
     ap.add_argument("--repeat", type=int, default=1)
     args = ap.parse_args(argv)
     if args.write_storage or args.add_storage_env:
         return record_storage(add=args.add_storage_env)
+    if args.write_rust_sequence:
+        return record_rust_sequence()
     root = Path(tempfile.mkdtemp(prefix="woven-m2-t8-"))
     lab = None
     try:
