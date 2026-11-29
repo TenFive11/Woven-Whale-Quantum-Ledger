@@ -401,9 +401,9 @@ fn frame_cap() {
     assert_eq!(srv.join().expect("server thread"), Ok((69_631, false)));
 }
 
-#[test]
-fn newline_at_chunk_boundary() {
-    let (_pki, cfg, cli) = setup("nl4095");
+/// The frame `read_frame` makes of one 9,000-byte record with newlines at `newlines`.
+fn frame_of_record(tag: &str, newlines: &[usize]) -> (Vec<u8>, Vec<u8>) {
+    let (_pki, cfg, cli) = setup(tag);
     let (addr, srv) = server(move |l| {
         let mut s = accept_one(&l, cfg);
         read_frame(&mut s).map_err(|e| e.kind())
@@ -411,10 +411,63 @@ fn newline_at_chunk_boundary() {
     let mut c = Client::connect(addr, cli);
     c.handshake(None).expect("handshake");
     let mut rec = vec![b'q'; 9000];
-    rec[4095] = b'\n';
+    for &i in newlines {
+        rec[i] = b'\n';
+    }
     c.send(&rec);
     let (frame, ragged) = srv.join().expect("server thread").expect("frame");
+    assert!(!ragged);
+    (frame, rec)
+}
+
+#[test]
+fn newline_at_chunk_boundary() {
+    // A newline at offset 100 is not a chunk end, so it does not end the frame (a loop that
+    // stops at the first newline would give 101 bytes); the one at 4095 ends the first chunk.
+    let (frame, rec) = frame_of_record("nl4095", &[100, 4095]);
     assert_eq!(frame.len(), 4096);
     assert_eq!(frame, rec[..4096].to_vec());
-    assert!(!ragged);
+    // With the second newline at 8191, the first chunk holds a newline but does not end in one,
+    // so reading goes on to the end of the second chunk (a loop that stops once the buffer
+    // contains a newline would give 4,096 bytes).
+    let (frame, rec) = frame_of_record("nl8191", &[100, 8191]);
+    assert_eq!(frame.len(), 8192);
+    assert_eq!(frame, rec[..8192].to_vec());
+}
+
+#[test]
+fn non_tls_header_fails_at_once() {
+    let (_pki, cfg, _cli) = setup("nontls");
+    let (addr, srv) = server(move |l| {
+        let (sock, _) = l.accept().expect("tcp accept");
+        let t = Instant::now();
+        let r = RecordStream::accept(cfg, sock, TWO_S);
+        let elapsed = t.elapsed();
+        (r.map(|_| ()).map_err(|e| e.kind()), elapsed)
+    });
+    // "GET /" claims a record of 0x202f = 8,239 bytes; only 21 more bytes ever come.
+    let mut raw = TcpStream::connect(addr).expect("connect");
+    raw.set_read_timeout(Some(Duration::from_secs(3)))
+        .expect("read timeout");
+    raw.write_all(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+        .expect("write");
+    let (r, elapsed) = srv.join().expect("server thread");
+    assert_eq!(r, Err(io::ErrorKind::InvalidData));
+    assert!(
+        elapsed < Duration::from_millis(500),
+        "the header alone must fail the handshake, took {elapsed:?}"
+    );
+    // The socket stays open on our side; the server's close reaches us (FIN or RST).
+    let mut b = [0u8; 256];
+    let closed = loop {
+        match raw.read(&mut b) {
+            Ok(0) => break Ok(()),
+            Ok(_) => continue,
+            Err(e) => break Err(e.kind()),
+        }
+    };
+    assert!(
+        matches!(closed, Ok(()) | Err(io::ErrorKind::ConnectionReset)),
+        "expected the connection closed, got {closed:?}"
+    );
 }
