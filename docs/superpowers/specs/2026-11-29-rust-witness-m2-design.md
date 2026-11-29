@@ -288,6 +288,7 @@ both libraries accept and the binding is identical; A1 to A12 check this.
 | Ragged EOF: the reference sends a `decode_error` alert, even when no request was sent (F12); `rustls` cannot send an arbitrary alert after the handshake | API | the client gets no reply from either; a request is committed in both (F2, F14); F12 commits nothing in either |
 | Key-exchange group: OpenSSL 3.5 prefers X25519MLKEM768; the `ring` provider has no ML-KEM | provider ruling | measured and recorded on both; not visible to `_exchange` |
 | Session tickets: both send 2 TLS 1.3 tickets, `rustls`'s stateful (`ServerSessionMemoryCache(256)`) | not used by the client | recorded |
+| **Durability (owner, 2026-11-29): Rust `synchronous=EXTRA` plus an independent directory-sync barrier, against the reference's `FULL`.** Accepted durability-strengthening divergence (§5 Durability). | the reference's FULL+DELETE can lose an acknowledged commit on power loss (no directory sync after the journal unlink) | wire and logical state unchanged in every crash-matrix case; the sync audit requires the directory sync before the receipt; a downgrade to FULL is detected |
 | Invalid configs (§3.1): Rust refuses to start where the reference starts degraded | fail closed | tested per field |
 | Foreign rows (§4.1): Rust fails closed where the reference signs what it reads | fail closed | tested and recorded on both |
 | Leaf policy (§4.3): `CA:TRUE`, `keyUsage` | standard verifier ruled | A7, A8 record both outcomes |
@@ -302,8 +303,9 @@ both libraries accept and the binding is identical; A1 to A12 check this.
   (`key_id TEXT PRIMARY KEY`, `height`, `max_seq`, `max_round`, `lock_round` as `INTEGER NOT NULL`,
   `lock_val TEXT NOT NULL`, `op_digest TEXT NOT NULL`).
   - A table without `op_digest` makes the witness refuse to start: no migration.
-  - Then the witness reads back `PRAGMA journal_mode` (`delete`) and `PRAGMA synchronous` (`2`),
-    and refuses to start otherwise.
+  - Then the witness reads back `PRAGMA journal_mode` (`delete`) and `PRAGMA synchronous`. It
+    refuses to start otherwise. Since the owner's ruling of 2026-11-29 the required value is `3`
+    (`EXTRA`); see "Durability" below.
   - The busy timeout is 5,000 ms, Python's `sqlite3.connect` default, and it is set
     explicitly.
   - The database is opened with `SQLITE_OPEN_READ_WRITE | SQLITE_OPEN_CREATE` and without
@@ -330,6 +332,58 @@ both libraries accept and the binding is identical; A1 to A12 check this.
   - the rustc version.
 
   The evidence package keeps this output.
+
+- **Durability: accepted durability-strengthening divergence (owner ruling, 2026-11-29;
+  supersedes the requirement to reproduce the reference's `FULL` setting).** The approved text:
+
+  > The pinned Python witness uses SQLite rollback journaling with journal_mode=DELETE and
+  > synchronous=FULL. This configuration does not guarantee preservation of every acknowledged
+  > transaction across abrupt power loss. The Rust witness shall retain the reference database
+  > schema and transaction semantics but shall use synchronous=EXTRA. This change is an intentional
+  > security-strengthening divergence from the pinned reference. The reference remains unchanged
+  > and shall be identified as having a conditional power-loss durability limitation. The Rust
+  > witness shall emit signed evidence only after successful completion of the required durable
+  > storage operations. Every database connection shall verify its effective durability
+  > configuration. Synchronization failures and uncertain commit outcomes shall fail closed until
+  > durability is established. Invariant R shall distinguish application-process crashes from power
+  > loss and shall explicitly enumerate the storage, filesystem and VFS assumptions under which
+  > acknowledged state is preserved. The synchronization audit shall verify database
+  > synchronization, journal deletion and subsequent directory synchronization before receipt
+  > emission. A planted downgrade from EXTRA to FULL shall be detected. Bidirectional database
+  > interoperability remains mandatory. Interoperability does not imply equality of durability
+  > guarantees. Physical power-loss qualification remains an outstanding deployment acceptance
+  > obligation. Hardware anchoring and protection against malicious storage rollback remain within
+  > milestone 5. This amendment supersedes the milestone 2 requirement to reproduce the
+  > reference's FULL synchronization setting.
+
+  Implementation rules (controller, from the ruling's requirements):
+  - **Per connection.** Run `PRAGMA journal_mode=DELETE; PRAGMA synchronous=EXTRA;`, then read
+    back `delete` and `3`. Fail closed otherwise.
+  - **Independent barrier.** The pinned SQLite build ignores a failed directory `fsync`
+    (measured in Task 9). Rust therefore adds an independently checked durability barrier: after
+    `COMMIT` returns, it opens the database directory and syncs it, and checks the result. Only
+    then is the receipt signed.
+  - **Barrier failure.**
+    - A failed barrier gives no receipt (`storage_error`, H14).
+    - It marks the store *durability-uncertain*.
+    - While uncertain, every receipt path re-runs the barrier first: a fresh commit, an exact
+      replay and QUERY. The barrier must succeed, or the request is refused (`storage_error` for
+      ADVANCE, silence for QUERY, H16).
+    - Visibility is not durability.
+  - **Invariant R, two forms.**
+    - R_crash (process crash) is measured by the SIGKILL matrix.
+    - R_power, ReceiptEmitted(k,x) ⟹ DurableCommit(k,x), holds only under these storage
+      assumptions: an honest `fsync` on file and directory, a POSIX-conforming filesystem (ext4
+      or xfs with default journaling) and SQLite's unix VFS. It is not demonstrated by SIGKILL.
+      Physical power-loss qualification is a deployment gate.
+  - **Fault model.** B_eff = B_Byzantine ∪ B_forgetful. The fence's intersection argument needs
+    |B_eff| ≤ 1 for four witnesses at threshold three. Correlated power loss is a source of
+    forgetful witnesses, and the O13 model treats loss of acknowledged state as a separate event
+    from downtime.
+  - **Interop.** The durability policy does not travel with the database file. A database reopened
+    by the Python witness reverts to FULL for its later transactions.
+- **Latency.** Commit latency (p50, p95, p99, max) is measured for FULL, EXTRA and EXTRA with the
+  barrier, and recorded in the evidence.
 
 ## 6. Dependencies and the trusted computing base
 
