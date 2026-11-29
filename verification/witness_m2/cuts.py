@@ -897,7 +897,7 @@ def _recover(lab: CrashLab, impl: str, cfg: Path, db: Path, rec: Recovered, late
         rec.journal_after_recovery = Path(str(db) + "-journal").exists()
         rec.recovered_rows = rows_of(rec.logical)
         for name, payload in later(rec.state):
-            rec.later[name] = lab.exchange(w, payload)
+            rec.later[name] = lab.exchange(w, payload, str(payload.get("key_id", KID)))
     finally:
         _stop(lab, w)
     rec.final_rows = rows_of(dbview.logical(db))
@@ -935,15 +935,20 @@ def _verify_exit(text: str, db: Path, c: Syscall) -> Tuple[bool, str]:
     return False, f"{c.name}#{c.n} on {c.role} is not held in the log"
 
 
-def cut(impl: str, case: Case, lab: Optional[CrashLab] = None, recover_with: Optional[str] = None) -> Recovered:
+def cut(impl: str, case: Case, lab: Optional[CrashLab] = None, recover_with: Optional[str] = None,
+        rows: Optional[Dict[str, tuple]] = None, later=None) -> Recovered:
     """Runs `case` on a fresh `impl` witness and recovers (see the module doc). `recover_with`
     names the implementation that is restarted on the database (default `impl`; spec 8.5's
-    interrupted transaction recovered by the other one); it is in `rec.recovered_by`."""
+    interrupted transaction recovered by the other one); it is in `rec.recovered_by`. `rows`
+    replaces the seeded rows (default PREV for A1); `later(state)` replaces the requests sent
+    after recovery (default `_later_for`), each from the identity of its key."""
     lab = lab or default_lab()
     rec = Recovered(case, impl)
     rec.recovered_by = recover_with or impl
+    if rows is not None:
+        rec.seeded = dict(rows)
     d = lab.case_dir(f"{case.name}-{impl}-{case.mechanism}-{case.label}")
-    cfg, db = lab.fresh(d)
+    cfg, db = lab.fresh(d, rows)
     bar = d / "bar"
     kw: Dict[str, Any] = {}
     if case.mechanism == "barrier":
@@ -1009,7 +1014,7 @@ def cut(impl: str, case: Case, lab: Optional[CrashLab] = None, recover_with: Opt
         if tr is not None:
             tr.close()
             lab.untrack(tr)
-    _recover(lab, rec.recovered_by, cfg, db, rec, lambda state: _later_for(case.kind, state))
+    _recover(lab, rec.recovered_by, cfg, db, rec, later or (lambda state: _later_for(case.kind, state)))
     return rec
 
 
