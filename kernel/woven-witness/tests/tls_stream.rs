@@ -6,6 +6,7 @@ mod common;
 
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -14,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use rustls::{ClientConfig, ClientConnection, ServerConfig};
 use woven_witness::framing::read_frame;
-use woven_witness::tls::{RecordStream, Recv, server_config};
+use woven_witness::tls::{RecordStream, Recv, server_config, split_records};
 
 use common::{Pki, server_name};
 
@@ -435,39 +436,329 @@ fn newline_at_chunk_boundary() {
     assert_eq!(frame, rec[..8192].to_vec());
 }
 
-#[test]
-fn non_tls_header_fails_at_once() {
-    let (_pki, cfg, _cli) = setup("nontls");
+/// What one raw connection that sends `data` as its first bytes (and then nothing, keeping its
+/// socket open) gets: the server's `accept` result and its duration, then every byte the client
+/// received and how its stream ended (`Ok` for a FIN).
+struct RawFirst {
+    accept: Result<(), io::ErrorKind>,
+    elapsed: Duration,
+    got: Vec<u8>,
+    end: Result<(), io::ErrorKind>,
+}
+
+fn raw_first(tag: &str, data: &[u8], deadline: Duration) -> RawFirst {
+    let (_pki, cfg, _cli) = setup(tag);
     let (addr, srv) = server(move |l| {
         let (sock, _) = l.accept().expect("tcp accept");
         let t = Instant::now();
-        let r = RecordStream::accept(cfg, sock, TWO_S);
+        let r = RecordStream::accept(cfg, sock, deadline);
         let elapsed = t.elapsed();
         (r.map(|_| ()).map_err(|e| e.kind()), elapsed)
     });
-    // "GET /" claims a record of 0x202f = 8,239 bytes; only 21 more bytes ever come.
     let mut raw = TcpStream::connect(addr).expect("connect");
     raw.set_read_timeout(Some(Duration::from_secs(3)))
         .expect("read timeout");
-    raw.write_all(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
-        .expect("write");
-    let (r, elapsed) = srv.join().expect("server thread");
-    assert_eq!(r, Err(io::ErrorKind::InvalidData));
-    assert!(
-        elapsed < Duration::from_millis(500),
-        "the header alone must fail the handshake, took {elapsed:?}"
-    );
-    // The socket stays open on our side; the server's close reaches us (FIN or RST).
-    let mut b = [0u8; 256];
-    let closed = loop {
+    raw.write_all(data).expect("write");
+    let (accept, elapsed) = srv.join().expect("server thread");
+    let mut got = Vec::new();
+    let mut b = [0u8; 4096];
+    let end = loop {
         match raw.read(&mut b) {
             Ok(0) => break Ok(()),
-            Ok(_) => continue,
+            Ok(n) => got.extend_from_slice(&b[..n]),
             Err(e) => break Err(e.kind()),
         }
     };
+    RawFirst {
+        accept,
+        elapsed,
+        got,
+        end,
+    }
+}
+
+/// A plaintext handshake record header (TLS 1.0 record version, as a ClientHello carries) with
+/// body length `len`, followed by `body` bytes of its body.
+fn hs_header(version_major: u8, len: u16, body: usize) -> Vec<u8> {
+    let mut v = vec![22, version_major, 1];
+    v.extend_from_slice(&len.to_be_bytes());
+    v.extend(std::iter::repeat_n(0u8, body));
+    v
+}
+
+#[test]
+fn non_tls_header_fails_at_once() {
+    // "GET /" claims a record of 0x202f = 8,239 bytes; only 21 more bytes ever come. Its
+    // version byte is "E", so on the first record nothing is sent (measured on the reference:
+    // read of the 5-byte header, then close).
+    let r = raw_first("nontls", b"GET / HTTP/1.1\r\nHost: x\r\n\r\n", TWO_S);
+    assert_eq!(r.accept, Err(io::ErrorKind::InvalidData));
     assert!(
-        matches!(closed, Ok(()) | Err(io::ErrorKind::ConnectionReset)),
-        "expected the connection closed, got {closed:?}"
+        r.elapsed < Duration::from_millis(500),
+        "the header alone must fail the handshake, took {:?}",
+        r.elapsed
+    );
+    assert_eq!(
+        r.got, b"",
+        "nothing is sent on a first record that is not TLS"
+    );
+    assert!(
+        matches!(r.end, Ok(()) | Err(io::ErrorKind::ConnectionReset)),
+        "expected the connection closed, got {:?}",
+        r.end
+    );
+}
+
+#[test]
+fn bad_version_first_record_sends_nothing() {
+    // The reference's F17-on-the-first-record probe: record version 0x0401, a 2,000-byte body.
+    let r = raw_first("ver04", &hs_header(4, 2000, 2000), TWO_S);
+    assert_eq!(r.accept, Err(io::ErrorKind::InvalidData));
+    assert!(
+        r.elapsed < Duration::from_millis(500),
+        "took {:?}",
+        r.elapsed
+    );
+    assert_eq!(r.got, b"", "no alert on a first record with a bad version");
+    // The body was never read, so the close is an RST.
+    assert_eq!(r.end, Err(io::ErrorKind::ConnectionReset));
+}
+
+#[test]
+fn oversize_plaintext_first_record_gets_record_overflow() {
+    const RECORD_OVERFLOW: &[u8] = &[0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x16];
+    for len in [16_385u16, 16_641] {
+        let r = raw_first("overflow", &hs_header(3, len, 100), TWO_S);
+        assert_eq!(r.accept, Err(io::ErrorKind::InvalidData), "len {len}");
+        assert!(
+            r.elapsed < Duration::from_millis(500),
+            "len {len}: took {:?}",
+            r.elapsed
+        );
+        assert_eq!(
+            r.got, RECORD_OVERFLOW,
+            "len {len}: a plaintext record_overflow alert"
+        );
+        assert_eq!(
+            r.end,
+            Err(io::ErrorKind::ConnectionReset),
+            "len {len}: body unread"
+        );
+    }
+    // 16,384 is within the plaintext limit: the witness waits for the body.
+    let r = raw_first(
+        "plainmax",
+        &hs_header(3, 16_384, 0),
+        Duration::from_millis(500),
+    );
+    assert_eq!(r.accept, Err(io::ErrorKind::TimedOut));
+    assert_eq!(r.got, b"");
+}
+
+#[test]
+fn encrypted_record_limit_is_16640() {
+    for (len, expect) in [
+        (16_640u16, io::ErrorKind::TimedOut),
+        (16_641, io::ErrorKind::InvalidData),
+    ] {
+        let (_pki, cfg, cli) = setup("enclimit");
+        let (addr, srv) = server(move |l| {
+            let mut s = accept_one(&l, cfg);
+            s.recv(4096, Duration::from_millis(500))
+                .map(|_| ())
+                .map_err(|e| e.kind())
+        });
+        let mut c = Client::connect(addr, cli);
+        c.handshake(None).expect("handshake");
+        let mut hdr = vec![23, 3, 3];
+        hdr.extend_from_slice(&len.to_be_bytes());
+        c.sock.write_all(&hdr).expect("header");
+        assert_eq!(srv.join().expect("server thread"), Err(expect), "len {len}");
+    }
+}
+
+#[test]
+fn split_records_cuts_at_record_boundaries() {
+    let rec = |typ: u8, n: usize| {
+        let mut v = vec![typ, 3, 3];
+        v.extend_from_slice(&u16::try_from(n).expect("len").to_be_bytes());
+        v.extend(std::iter::repeat_n(0xab, n));
+        v
+    };
+    let (a, b, c) = (rec(23, 87), rec(23, 87), rec(23, 68));
+    let all = [a.clone(), b.clone(), c.clone()].concat();
+    assert_eq!(split_records(&all), vec![&a[..], &b[..], &c[..]]);
+    assert_eq!(split_records(&a), vec![&a[..]]);
+    assert_eq!(split_records(&rec(21, 0)), vec![&rec(21, 0)[..]]);
+    assert!(split_records(&[]).is_empty());
+    // A tail that is not a whole record is written as it is, never dropped.
+    let partial = [&a[..], &b[..10]].concat();
+    assert_eq!(split_records(&partial), vec![&a[..], &b[..10]]);
+}
+
+/// The child half of `post_handshake_records_leave_in_separate_writes`, run under strace by
+/// it. Without its environment it does nothing.
+#[test]
+#[ignore = "run by post_handshake_records_leave_in_separate_writes"]
+fn strace_child_server() {
+    let (Ok(port_file), Ok(ca), Ok(crt), Ok(key)) = (
+        std::env::var("WOVEN_T8A_PORT_FILE"),
+        std::env::var("WOVEN_T8A_CA"),
+        std::env::var("WOVEN_T8A_CRT"),
+        std::env::var("WOVEN_T8A_KEY"),
+    ) else {
+        return;
+    };
+    let cfg = server_config(ca.as_ref(), crt.as_ref(), key.as_ref()).expect("server config");
+    let l = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = l.local_addr().expect("addr").port();
+    std::fs::write(&port_file, port.to_string()).expect("port file");
+    let mut s = accept_one(&l, cfg);
+    s.send_all(&long_line(), TWO_S).expect("send");
+}
+
+/// A 20,000-byte reply line: two records (TLS caps a record at 2^14 plaintext bytes).
+fn long_line() -> Vec<u8> {
+    let mut v = b"{\"ok\": true, \"pad\": \"".to_vec();
+    v.resize(20_000 - 3, b'x');
+    v.extend_from_slice(b"\"}\n");
+    v
+}
+
+/// The record sizes (header included) in a raw TLS byte stream, parsed here independently of
+/// the code under test.
+fn record_sizes(raw: &[u8]) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 5 <= raw.len() {
+        let n = 5 + usize::from(u16::from_be_bytes([raw[i + 3], raw[i + 4]]));
+        out.push(n);
+        i += n;
+    }
+    assert_eq!(i, raw.len(), "the stream is whole records");
+    out
+}
+
+/// The byte counts of the write-family syscalls on sockets (fd > 2) in an strace log.
+fn socket_writes(log: &str) -> Vec<usize> {
+    log.lines()
+        .filter_map(|l| {
+            // "PID  name(fd, ...) = ret" (strace -f pads the pid).
+            let call = l.split_once(' ').map_or(l, |(_, rest)| rest).trim_start();
+            let (name, args) = call.split_once('(')?;
+            if !["write", "writev", "sendto", "sendmsg"].contains(&name) {
+                return None;
+            }
+            let fd: u32 = args.split(',').next()?.trim().parse().ok()?;
+            let ret: usize = l.rsplit_once(" = ")?.1.trim().parse().ok()?;
+            // Only writes that start with a TLS 1.2-format record header (types 20 to 23,
+            // version 0x0303), as strace escapes them: not the child's port file.
+            let data = &args[args.find('"')? + 1..];
+            let tls = ["\\24\\3\\3", "\\25\\3\\3", "\\26\\3\\3", "\\27\\3\\3"]
+                .iter()
+                .any(|h| data.starts_with(h));
+            (fd > 2 && tls).then_some(ret)
+        })
+        .collect()
+}
+
+#[test]
+fn post_handshake_records_leave_in_separate_writes() {
+    // OpenSSL (the reference, measured with strace) writes the handshake flight in one write
+    // and then each record in its own: ticket, ticket, then each record of the reply. Run the
+    // witness's stream in a child process under strace and compare its socket writes with the
+    // records received. (rustls puts both tickets in one record, so there is one ticket write.)
+    if Command::new("strace").arg("-V").output().is_err() {
+        eprintln!("SKIP post_handshake_records_leave_in_separate_writes: strace is not installed");
+        return;
+    }
+    let pki = Pki::new("strace");
+    let port_file = pki.dir.join("port");
+    let trace = pki.dir.join("trace");
+    let mut child = Command::new("strace")
+        .args(["-f", "-qq", "-e", "trace=write,writev,sendto,sendmsg", "-o"])
+        .arg(&trace)
+        .arg("--")
+        .arg(std::env::current_exe().expect("test binary"))
+        .args([
+            "--exact",
+            "strace_child_server",
+            "--ignored",
+            "--test-threads=1",
+        ])
+        .env("WOVEN_T8A_PORT_FILE", &port_file)
+        .env("WOVEN_T8A_CA", &pki.ca_crt)
+        .env("WOVEN_T8A_CRT", &pki.server.crt)
+        .env("WOVEN_T8A_KEY", &pki.server.key)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn strace");
+    let end = Instant::now() + Duration::from_secs(20);
+    let port: u16 = loop {
+        if let Some(p) = std::fs::read_to_string(&port_file)
+            .ok()
+            .and_then(|t| t.trim().parse().ok())
+        {
+            break p;
+        }
+        assert!(Instant::now() < end, "the child server never started");
+        thread::sleep(Duration::from_millis(20));
+    };
+    // The client reads everything raw (to see the records) and feeds rustls from that copy.
+    let sock = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    sock.set_read_timeout(Some(Duration::from_secs(10)))
+        .expect("read timeout");
+    let mut c = Client {
+        conn: ClientConnection::new(pki.client_config(&pki.client), server_name())
+            .expect("client connection"),
+        sock,
+    };
+    let mut raw = Vec::new();
+    let mut line = Vec::new();
+    let mut b = [0u8; 65536];
+    loop {
+        c.flush().expect("flush");
+        let n = match c.sock.read(&mut b) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => n,
+        };
+        raw.extend_from_slice(&b[..n]);
+        let mut slice = &b[..n];
+        while !slice.is_empty() {
+            c.conn.read_tls(&mut slice).expect("read_tls");
+            c.conn.process_new_packets().expect("client tls");
+            let mut p = [0u8; 4096];
+            while let Ok(k @ 1..) = c.conn.reader().read(&mut p) {
+                line.extend_from_slice(&p[..k]);
+            }
+        }
+    }
+    assert_eq!(line, long_line());
+    assert!(
+        child.wait().expect("strace").success(),
+        "the child server failed"
+    );
+    let writes = socket_writes(&std::fs::read_to_string(&trace).expect("trace"));
+    let records = record_sizes(&raw);
+    // The first write is the whole flight: some prefix of the records.
+    let flight = writes.first().copied().expect("no socket writes traced");
+    let mut sum = 0;
+    let k = records
+        .iter()
+        .position(|&r| {
+            sum += r;
+            sum == flight
+        })
+        .expect("the first write is not a whole number of records")
+        + 1;
+    assert_eq!(
+        &writes[1..],
+        &records[k..],
+        "after the flight, one write per record (writes {writes:?}, records {records:?})"
+    );
+    assert!(
+        records.len() - k >= 3,
+        "the tickets and the line's two records: {records:?}"
     );
 }
