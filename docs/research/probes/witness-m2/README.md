@@ -26,11 +26,13 @@ count and the kernel; it ends with the exit status and the wall time. Paths are 
 - Interpreters (the reference's environments): CPython 3.13.18 with OpenSSL 3.5.9 (29 Sep 2026)
   and SQLite 3.53.1; CPython 3.12.3 with OpenSSL 3.0.13 (30 Jan 2024) and SQLite 3.45.1.
 - Rust 1.97.0; bundled SQLite 3.54.1; rustls 0.23.46; ring 0.17.14 (`build_info.out`).
-- **Every run here was as root** (uid 0), and the reference outcomes in
-  `verification/witness_m2/reference_outcomes.json` were recorded as root too. The suites assume
-  it: S2 starts the witness under `setpriv --inh-caps=-all --bounding-set=-all`, which needs
+- **The runs here were as root (uid 0), by indirect evidence: the logs do not record the uid.**
+  S2 starts the witness under `setpriv --inh-caps=-all --bounding-set=-all`, which needs
   CAP_SETPCAP and, as a non-root user, fails with `setpriv: apply bounding set: Operation not
-  permitted` (exit 127). So `.github/workflows/witness.yml` runs the Python suites and the
+  permitted` (exit 127). `test_s2` passes in every `t12_suite_test_witness_m2_crash.*.out`, and
+  the S2 outcomes in `verification/witness_m2/reference_outcomes.json` were recorded through the
+  same wrapper, so those runs had the capability. Only `t12_crash_account_keys.out` records "as
+  root" in its header. The suites assume root for S2. So `.github/workflows/witness.yml` runs the Python suites and the
   planted-fault runner as root (`sudo --preserve-env=…` with the variables they read, and PATH
   passed through `env`), and keeps `cargo test` as the runner user (as root, three store tests
   re-run their test binary as uid 65534, which would then have to traverse the checkout; as
@@ -272,13 +274,15 @@ it, then one command after another from a fresh temp directory each, with
 ## 11. Test-first record
 
 The contract requires tests first in every task, with RED recorded in the commit message. Four
-commits since the base do not record RED in their messages. History is not rewritten.
+commits since the base do not record RED in their messages. History is not rewritten. **The
+constraint 'RED recorded in the commit message' is not met for these four commits; this is a
+recorded deviation for the owner.**
 
-| Commit | Task | What it is | RED in its message | Where RED is recorded instead |
+| Commit | Task | What it is | RED in its message | RED of the same task (not of this commit's change) |
 |---|---|---|---|---|
-| `7f660bd` | Task 8 (ruling R15) | A10 delivery count compared as bounds, with new controls | no | Task 8's own commits: `2bc9bc8` (`RED: test_witness_m2_wire.py failed at import (ImportError: cannot import name …`) and the fix rounds `2def36c` (`RED: the new controls gave 3 failures and 1 error …`), `eb4f4c1`, `1996d86` |
-| `0bdcd88` | Task 9 (durability) | commit latency measurement (an ignored test) and the risk register entry | no | Task 9's durability commits: `644d9c3` (`RED: 4 failures in tests/store.rs (schema_text_equals_reference, pragmas_read_back, …`), `974913c` (`RED: 5 failures and 5 errors in TestSyncAuditControls, …`), `a2df434` |
-| `2e32508` | Task 9 | the barrier build moved under `kernel/target/barriers` | no | `16b1adf` (`RED: test_witness_m2_crash.py failed at import, ImportError: cannot import name 'cuts' from 'witness_m2', before cuts.py existed`) |
+| `7f660bd` | Task 8 (ruling R15) | A10 delivery count compared as bounds, with new controls | no | Task 8's own commits: `2bc9bc8` (`RED: test_witness_m2_wire.py failed at import (ImportError: cannot import name …`) and the fix rounds `2def36c` (`RED: the new controls gave 3 failures and 1 error …`), `eb4f4c1`, `1996d86`. These all come before `7f660bd` and test other code: the new control `test_a10_delivery_bounds` and the changed `exchange_replies` assertion (3 → 6) of `7f660bd` have **no recorded RED anywhere** |
+| `0bdcd88` | Task 9 (durability) | commit latency measurement (an ignored test) and the risk register entry | no | Task 9's durability commits: `644d9c3` (`RED: 4 failures in tests/store.rs (schema_text_equals_reference, pragmas_read_back, …`), `974913c` (`RED: 5 failures and 5 errors in TestSyncAuditControls, …`), `a2df434`. That RED belongs to the task, not to this commit's change (the latency test and the risk entry) |
+| `2e32508` | Task 9 | the barrier build moved under `kernel/target/barriers` | no | `16b1adf` (`RED: test_witness_m2_crash.py failed at import, ImportError: cannot import name 'cuts' from 'witness_m2', before cuts.py existed`). That RED belongs to the task, not to this commit's change (the barrier build path) |
 | `5d8632d` | research R1b | the executable `S_A` oracle (`verification/refinement/s_a.py`) and `test_s_a.py` | no (its message has no body) | **none.** No RED was recorded for R1b, and nothing here claims it was test-first |
 
 **R1b: an after-the-fact mutation control, not TDD RED.** To show that `test_s_a.py` can fail
