@@ -217,6 +217,34 @@ class TestCutVerifyControls(unittest.TestCase):
         self.assertEqual(after["C7"][0].name, "write")
         self.assertEqual(set(after) - set(cuts._statement_cuts(trace(3))), {"C7", "C8"})
 
+    def test_matrix_fails_c7_c8_when_no_receipt_send_follows_commit(self):
+        # Task 11 review, Minor 1: `matrix` itself raises the tagged violation for C7 and C8 when
+        # the traced ADVANCE has no socket write after COMMIT. Stubbed trace, no witness: the
+        # lab's trace cache holds it, so `trace_handler` returns it without tracing.
+        def trace(send_at):
+            names = ["fcntl", "pread64", "pwrite64", "fsync", "fcntl"]
+            calls = [cuts.Syscall(7, i, n, f"{n}(3</r/case/witness.db>) = 0", "db", str(self.DB))
+                     for i, n in enumerate(names)]
+            calls.insert(send_at, cuts.Syscall(7, send_at, "write", "write(5<TCP:[1->2]>) = 383", "tcp", None))
+            for i, c in enumerate(calls):
+                c.index = i
+            k = 1 if send_at <= 3 else 0
+            wins = {"BEGIN": (0, 0), "SELECT": (1, 1), "INSERT": (2, 2 + k), "COMMIT": (3 + k, 4 + k)}
+            return cuts.Trace("rust", "advance", calls, wins, b"", "")
+
+        class StubLab:
+            def __init__(self, t):
+                self.traces = {("rust", "advance"): t}
+
+        for nm in ("C7", "C8"):
+            with self.subTest(case=nm):
+                with self.assertRaisesRegex(AssertionError, r"^VIOLATION:receipt_without_commit: rust: .* so "
+                                            + nm + r" has no send to cut at$"):
+                    cuts.matrix("rust", StubLab(trace(3)), nm)
+                # The same case with the send after COMMIT: one strace cut, at that send.
+                cut = [c for c in cuts.matrix("rust", StubLab(trace(5)), nm) if c.mechanism == "strace"]
+                self.assertEqual([(c.name, c.syscall.name, c.syscall.index) for c in cut], [(nm, "write", 5)])
+
     def test_windows_need_every_signature(self):
         text = ("7  fcntl(3</r/case/witness.db>, F_SETLK, {l_type=F_RDLCK, l_whence=SEEK_SET, l_start=1073741824, "
                 "l_len=1}) = 0\n7  pread64(3</r/case/witness.db>, \"\"..., 4096, 4096) = 4096\n")

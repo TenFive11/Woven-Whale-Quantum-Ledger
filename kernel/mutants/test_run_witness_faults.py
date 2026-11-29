@@ -151,35 +151,51 @@ class TheCaughtPredicate(unittest.TestCase):
     HIT = wf.Run(1, _failed("FAILED (failures=1)", f"AssertionError: {TAG}: a receipt for A1 ..."))
 
     def test_caught(self):
-        self.assertEqual(wf.caught(True, self.HIT, TAG, self.BASE), (True, "caught"))
+        self.assertEqual(wf.caught(True, self.HIT, TAG, self.BASE, ran=1), (True, "caught"))
 
     def test_rejects_an_errors_run(self):
         run = wf.Run(1, _failed("FAILED (failures=1, errors=1)", f"AssertionError: {TAG}: ..."))
-        self.assertFalse(wf.caught(True, run, TAG, self.BASE)[0])
+        self.assertFalse(wf.caught(True, run, TAG, self.BASE, ran=1)[0])
 
     def test_rejects_a_run_without_the_tag(self):
         run = wf.Run(1, _failed("FAILED (failures=1)", "AssertionError: VIOLATION:commit_without_fsync: ..."))
-        self.assertFalse(wf.caught(True, run, TAG, self.BASE)[0])
+        self.assertFalse(wf.caught(True, run, TAG, self.BASE, ran=1)[0])
 
     def test_rejects_a_longer_tag(self):
         run = wf.Run(1, _failed("FAILED (failures=1)", f"AssertionError: {TAG}_elsewhere: ..."))
-        self.assertFalse(wf.caught(True, run, TAG, self.BASE)[0])
+        self.assertFalse(wf.caught(True, run, TAG, self.BASE, ran=1)[0])
 
     def test_rejects_a_run_that_passes(self):
-        self.assertFalse(wf.caught(True, wf.Run(0, OK_RUN + TAG), TAG, self.BASE)[0])
+        self.assertFalse(wf.caught(True, wf.Run(0, OK_RUN + TAG), TAG, self.BASE, ran=1)[0])
 
     def test_rejects_a_build_failure(self):
-        ok, why = wf.caught(False, None, TAG, self.BASE)
+        ok, why = wf.caught(False, None, TAG, self.BASE, ran=1)
         self.assertFalse(ok)
         self.assertIn("build", why)
 
     def test_rejects_a_crash_or_timeout(self):
-        self.assertFalse(wf.caught(True, wf.Run(-9, TAG + "\n"), TAG, self.BASE)[0])
-        self.assertFalse(wf.caught(True, wf.Run(None, TAG + "\ntimeout"), TAG, self.BASE)[0])
+        self.assertFalse(wf.caught(True, wf.Run(-9, TAG + "\n"), TAG, self.BASE, ran=1)[0])
+        self.assertFalse(wf.caught(True, wf.Run(None, TAG + "\ntimeout"), TAG, self.BASE, ran=1)[0])
 
     def test_rejects_when_the_unpatched_tree_does_not_pass(self):
-        self.assertFalse(wf.caught(True, self.HIT, TAG, self.HIT)[0])
-        self.assertFalse(wf.caught(True, self.HIT, TAG, None)[0])
+        self.assertFalse(wf.caught(True, self.HIT, TAG, self.HIT, ran=1)[0])
+        self.assertFalse(wf.caught(True, self.HIT, TAG, None, ran=1)[0])
+
+    # Task 11 review, Minor 2: caught() itself enforces the number of tests the selector names.
+    def test_the_ran_count_is_required(self):
+        with self.assertRaises(TypeError):
+            wf.caught(True, self.HIT, TAG, self.BASE)   # no ran=
+
+    def test_rejects_a_baseline_that_ran_another_count(self):
+        ok, why = wf.caught(True, self.HIT, TAG, self.BASE, ran=2)
+        self.assertFalse(ok)
+        self.assertIn("unpatched", why)
+
+    def test_rejects_a_patched_run_that_ran_another_count(self):
+        base2 = wf.Run(0, OK_RUN.replace("Ran 1 test in", "Ran 2 tests in"))
+        ok, why = wf.caught(True, self.HIT, TAG, base2, ran=2)
+        self.assertFalse(ok)
+        self.assertIn("ran 1 tests, not 2", why)
 
 
 if __name__ == "__main__":
