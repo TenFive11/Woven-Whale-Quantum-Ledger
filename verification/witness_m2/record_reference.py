@@ -9,6 +9,13 @@ the reference and on Rust once and writes `reference_outcomes.json`:
      "cases": {"F1": {"reply": ..., "committed": ..., "t_s": ...}, ...},
      "tls": {"python": {...}, "rust": {...}}}
 
+Reference outcomes that depend on the environment are recorded per OpenSSL version (spec 11):
+`environments`, `accounting_by_openssl` and `tls_by_openssl` are keyed by `ssl.OPENSSL_VERSION`;
+`env` is the primary recording's environment, which Rust is held to. A case whose reference
+outcome differs under another version carries `by_openssl: {version: outcome}`
+(`reference_for`). `--add-env` records the reference under this interpreter's OpenSSL into the
+existing file.
+
 `--write` refuses on a busy machine (1-minute load average over half the CPUs), and records the
 load before and after in the env block, since the cases include timings.
 
@@ -206,7 +213,29 @@ def same(a, b) -> bool:
 def reference_part(rec: Dict[str, Any]) -> Dict[str, Any]:
     """A recorded case without its divergence mark, Rust outcome and policy evidence: the
     reference's outcome."""
-    return {k: v for k, v in rec.items() if k not in ("divergence", "rust", "policy")}
+    return {k: v for k, v in rec.items() if k not in ("divergence", "rust", "policy", "by_openssl")}
+
+
+class UnknownOpenSSL(LookupError):
+    """The recorded file holds no reference outcomes for this OpenSSL version."""
+
+
+def reference_for(rec: Dict[str, Any], case: str, version: str) -> Dict[str, Any]:
+    """The reference's recorded outcome of `case` under OpenSSL `version` (spec 11: outcomes that
+    depend on the environment are recorded per environment). A case whose outcome is the same
+    under every recorded version is stored once; one that differs carries `by_openssl`. Raises
+    UnknownOpenSSL, naming `version`, if nothing is recorded for it: there is no fallback."""
+    if version not in rec.get("environments", {}):
+        raise UnknownOpenSSL(f"no reference outcomes are recorded for {version!r} (recorded: "
+                             f"{sorted(rec.get('environments', {}))}); record them with --add-env in a commit "
+                             f"that says why")
+    entry = rec["cases"][case]
+    return entry.get("by_openssl", {}).get(version, reference_part(entry))
+
+
+def alert_bytes(reply):
+    """A malformed-record reply without how the stream ended (the part after the last `/`)."""
+    return reply.rsplit("/", 1)[0] if isinstance(reply, str) and "/" in reply else reply
 
 
 def load_figures() -> Dict[str, Any]:
@@ -938,6 +967,14 @@ MALFORMED = [
     (f"post-handshake type 23 record, length {n:,}", "post", n) for n in (16641, 17000, 18431, 18432)]
 MALFORMED_FIRST = 21
 MALFORMED_CASES = {f"F{MALFORMED_FIRST + i}": m for i, m in enumerate(MALFORMED)}
+# Oversize first records with a body within OpenSSL's buffer: OpenSSL 3.0.13 reads the body before
+# its record_overflow alert (the close is a FIN), 3.5.9 alerts after the header (the close is an
+# RST). Rust matches 3.5.9. Their reference outcomes are recorded per OpenSSL version.
+ENV_TERMINATION_CASES = {c for c, m in MALFORMED_CASES.items() if m[0] in (
+    "first record type 24, length 16,385", "first record type 24, length 16,641",
+    "SSLv2-shaped first record, length 16,385", "first record type 23, length 16,385",
+    "first record type 23, length 16,641", "first record type 21, length 16,385")}
+assert ENV_TERMINATION_CASES == {"F26", "F27", "F35", "F60", "F61", "F63"}, ENV_TERMINATION_CASES
 # Task 8a round 3 classes: these differ from the reference, under "Malformed-record alerts".
 MALFORMED_ACCEPTED = {
     "first record ff 03 01 (SSLv2-shaped, length 32,515)", "SSLv2-shaped first record, length 3",
@@ -1356,6 +1393,30 @@ def semantic_problems(case: str, py: Dict[str, Any], rs: Dict[str, Any]) -> list
     return out
 
 
+def classify_recorded(case: str, py: Dict[str, Any], rs: Dict[str, Any], rec: Dict[str, Any], version: str):
+    """The class of a live measurement against the recorded file, under OpenSSL `version`.
+    Rust's behaviour does not depend on the client's Python, so Rust must equal the primary
+    recording exactly (the reference outcome, or the recorded `rust` of an accepted case). Under
+    another OpenSSL, an ENV_TERMINATION_CASES case whose reference outcome is recorded for that
+    version may differ from Rust in how the stream ended only: it is accepted under
+    "Malformed-record alerts" if the alert bytes are equal and O_semantic holds."""
+    entry = rec["cases"][case]
+    primary = rec["env"]["openssl"]
+    expected_rust = entry["rust"] if "divergence" in entry else reference_part(entry)
+    if not same(rs, expected_rust):
+        return "unexpected", [f"{case}: Rust is not the {primary} recording: {json.dumps(rs)}"]
+    if "divergence" in entry:
+        return classify(case, py, rs)
+    if same(py, rs):
+        return "exact", None
+    if (version != primary and case in ENV_TERMINATION_CASES and version in entry.get("by_openssl", {})
+            and alert_bytes(py["reply"]) == alert_bytes(rs["reply"])
+            and same({k: v for k, v in py.items() if k != "reply"}, {k: v for k, v in rs.items() if k != "reply"})):
+        problems = semantic_problems(case, py, rs)
+        return ("accepted", ROW_MALFORMED) if not problems else ("unexpected", problems)
+    return "unexpected", [f"{case}: differs under {version}, and no ruling covers it"]
+
+
 def classify(case: str, py: Dict[str, Any], rs: Dict[str, Any]):
     """("exact", None), ("accepted", row) or ("unexpected", reasons)."""
     if same(py, rs):
@@ -1448,13 +1509,60 @@ def record(lab: Lab) -> Dict[str, Any]:
     if problems:
         raise RuntimeError("unexpected cases:\n" + "\n".join(problems))
     tls = {impl: group_and_tickets(impl, lab) for impl in rig.IMPLS}
-    return {"env": {**env(), "load_before": load_before, "load_after": load_figures()},
-            "accounting": counts, "cases": cases, "tls": tls}
+    env_block = {**env(), "load_before": load_before, "load_after": load_figures()}
+    version = env_block["openssl"]
+    return {"env": env_block, "environments": {version: env_block}, "accounting": counts,
+            "accounting_by_openssl": {version: counts}, "cases": cases, "tls": tls, "tls_by_openssl": {version: tls}}
+
+
+def add_environment(lab: Lab, rec: Dict[str, Any]) -> Dict[str, Any]:
+    """Records the reference under this interpreter's OpenSSL, beside the primary recording.
+    A case whose reference outcome differs from the primary one is stored under its
+    `by_openssl`, and only an ENV_TERMINATION_CASES case may differ. Rust is classified against
+    the primary recording (`classify_recorded`). Raises, changing nothing, on any other
+    difference or any unexpected case."""
+    rec = json.loads(json.dumps(rec))
+    version = ssl.OPENSSL_VERSION
+    primary = rec["env"]["openssl"]
+    rec.setdefault("environments", {primary: rec["env"]})
+    rec.setdefault("accounting_by_openssl", {primary: rec["accounting"]})
+    rec.setdefault("tls_by_openssl", {primary: rec["tls"]})
+    if version in rec["environments"]:
+        raise RuntimeError(f"{version} is already recorded")
+    counts = {"exact": 0, "accepted": 0, "unexpected": 0, "total": len(CASES)}
+    problems = []
+    load_before = load_figures()
+    for case in CASES:
+        entry = rec["cases"][case]
+        py = outcome(case, "python", lab)
+        rs = outcome(case, "rust", lab)
+        if not same(py, reference_part(entry)):
+            if case in ENV_TERMINATION_CASES:
+                entry.setdefault("by_openssl", {})[version] = py
+            else:
+                problems.append(f"{case}: the reference differs under {version} and no ruling covers it\n"
+                                f"  {primary}: {json.dumps(reference_part(entry))}\n  {version}: {json.dumps(py)}")
+        cls, why = classify_recorded(case, py, rs, {**rec, "environments": {**rec["environments"], version: {}}},
+                                     version)
+        counts[cls] += 1
+        if cls == "unexpected":
+            problems += why
+        print(f"{case} [{cls}{': ' + why if cls == 'accepted' else ''}]", file=sys.stderr, flush=True)
+    print(f"{version}: N_total={counts['total']} N_exact={counts['exact']} N_accepted={counts['accepted']} "
+          f"N_unexpected={counts['unexpected']}", file=sys.stderr)
+    if problems:
+        raise RuntimeError("not recorded:\n" + "\n".join(problems))
+    rec["tls_by_openssl"][version] = {impl: group_and_tickets(impl, lab) for impl in rig.IMPLS}
+    rec["environments"][version] = {**env(), "load_before": load_before, "load_after": load_figures()}
+    rec["accounting_by_openssl"][version] = counts
+    return rec
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--write", action="store_true", help=f"measure every case and write {RECORDED.name}")
+    ap.add_argument("--add-env", action="store_true",
+                    help=f"record the reference under this interpreter's OpenSSL into the existing {RECORDED.name}")
     ap.add_argument("--case", action="append", help="measure these cases only and print them")
     ap.add_argument("--impl", choices=rig.IMPLS, action="append")
     ap.add_argument("--repeat", type=int, default=1)
@@ -1463,6 +1571,15 @@ def main(argv=None) -> int:
     lab = None
     try:
         lab = Lab(root / "lab")
+        if args.add_env:
+            load = load_figures()
+            if load["loadavg_1_5_15"][0] > (load["cpus"] or 1) / 2:
+                print(f"the machine is busy ({load}): record timings on a quiet machine", file=sys.stderr)
+                return 3
+            data = add_environment(lab, json.loads(RECORDED.read_text(encoding="utf-8")))
+            RECORDED.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+            print(f"added {ssl.OPENSSL_VERSION} to {RECORDED}", file=sys.stderr)
+            return 0
         if args.write:
             load = load_figures()
             if load["loadavg_1_5_15"][0] > (load["cpus"] or 1) / 2:
