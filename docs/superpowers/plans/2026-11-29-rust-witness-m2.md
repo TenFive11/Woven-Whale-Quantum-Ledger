@@ -584,7 +584,7 @@ before touching the handler or the store.
 **Interfaces:**
 - Consumes:
   - env `WOVEN_WITNESS_BARRIER_BIN`, a build with `--features crash-barriers` in target dir
-    `target-barriers`;
+    `target/barriers` (under the ignored `kernel/target/`);
   - `start(..., env={"WOVEN_BARRIER_DIR", "WOVEN_BARRIER_ARM"}, strace=[…])`.
 - Produces, in `cuts.py`:
   - `trace_advance(impl) -> list[Syscall]`: the INSERT and COMMIT syscalls, numbered per
