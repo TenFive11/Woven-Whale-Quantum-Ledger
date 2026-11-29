@@ -1,6 +1,7 @@
 {
   "updated": "2026-11-29",
   "decisions": [
+    "M2 final review m1 (2026-11-29): QUERY is silent while a transaction is open or after any failed ROLLBACK (until restart), an accepted fail-closed divergence listed in spec 4.4; controller ruling under the owner principle of 2026-11-29, and the owner may narrow the failed-ROLLBACK case to !is_autocommit().",
     "Canonical P2 spec is formal/formal_p2_corrected/WovenP2_Core.tla; formal/woven_p2_corrected/WovenP2_Corrected.tla is a looser cross-check (an honest node may precommit a value it did not prevote).",
     "TLC regime checks use the reductions in formal/tlc (MaxAdversary exact; NoDecide and Lean prove-only over-approximations), each validated against the original spec; see formal/tlc/README.md.",
     "Grok scaffolding (auth, preview bridge, .grok tests) is excluded from the import; the source hardcodes a third-party OAuth client secret in src/lib/auth/preview.ts that must never be committed.",
