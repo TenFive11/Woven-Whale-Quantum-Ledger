@@ -750,6 +750,141 @@ unsafe_product(B) ⟺ |B ∩ W| ≥ 2 ∧ |B ∩ E| ≥ 2             unsafe_fla
   - region shock: equal.
 - The product rule pays only if each axis is an independent trust domain.
 
+**6.5 Repair-aware availability (O13, research A1; `verification/availability_ctmc.py`,
+tests `verification/test_availability_ctmc.py`).** This is **structural** availability: crash
+and repair only. A crashed validator is silent, not a double-signer, so nothing below is a
+probability of Byzantine behaviour or of a conflicting commit, and crash rates are not
+compromise rates. Three witnesses *up* is also not three witnesses *backing the same
+authenticated target*: the exact-target waits of §5.5 are outside this model.
+
+*Components and predicate.* Twelve components in three groups of four: Warp `W`, Weft `E`, and
+the witnesses `F`, shared by all validators. `D` is the set of failed components. The fence is
+live for a validator when at least 3 of the 4 shared witnesses are up; since they are shared,
+that is one condition for the whole system:
+
+```
+live(D) ⟺ |W ∖ D| ≥ 3 ∧ |E ∖ D| ≥ 3 ∧ |F ∖ D| ≥ 3        (live_product(D) and the fence term)
+```
+
+*Generator.* A continuous-time Markov chain on the 2¹² = 4,096 sets `D`. A component `i` in
+group `a` has failure rate `λ_a` and repair rate `μ_a`, and each named shock set `G` has rate
+`γ_G`:
+
+```
+Q[D, D ∪ {i}] = λ_a   (i ∉ D)        Q[D, D ∖ {i}] = μ_a   (i ∈ D)
+Q[D, D ∪ G]  += γ_G   (G ⊄ D; a shock inside D is a self-loop and adds nothing)
+Q[D, D]       = −Σ_{D' ≠ D} Q[D, D']            solve π Q = 0, π · 1 = 1
+```
+
+The shock sets supplied are a whole axis, the whole witness set, all twelve, symmetric families
+(every Warp + Weft pair, every Warp + Weft + witness triple), and parameterised lists of
+asymmetric sites: Warp + Weft pairs `(w_i, e_i)` and validator + witness sites
+`(w_i, e_i, f_i)` (the common cause between validators and witnesses that O13 asks for). With
+all `μ_a > 0` the chain is irreducible (every state repairs to `∅`), so `π` is unique.
+
+*Lemma 6.5.1 (strong lumpability; Proved).* Let every shock be a *symmetric family*
+`S(c_W, c_E, c_F; γ)`: every set with exactly `c_a` members of group `a`, each at rate `γ` (a
+whole group or a union of whole groups is the family with each `c_a ∈ {0, 4}`). Then the
+partition of the 4,096 states by `k(D) = (|D ∩ W|, |D ∩ E|, |D ∩ F|)` (125 blocks) is strongly
+lumpable, `live` depends only on `k`, and the lumped stationary law is `π̂(k) = Σ_{k(D) = k} π(D)`.
+*Proof.* Let `Σ = S₄ × S₄ × S₄` permute components within each group. Rates are equal within a
+group and each family is mapped onto itself by every `σ ∈ Σ`, so `Q[σD, σD'] = Q[D, D']`. The
+`Σ`-orbits of subsets are exactly the blocks `k`. If `k(D₂) = k(D₁)`, then `D₂ = σD₁` for some
+`σ`, and for any block `K'` (which `σ` maps onto itself)
+`Σ_{D' ∈ K'} Q[D₂, D'] = Σ_{D' ∈ K'} Q[σD₁, σ(σ⁻¹D')] = Σ_{D'' ∈ K'} Q[D₁, D'']`. That is
+Dynkin's condition for strong lumpability, so `k(X_t)` is a Markov chain with these block rates;
+it is irreducible, so its unique stationary law is the image of `π`. ∎ The block rates are
+`(4 − k_a)λ_a` to `k + e_a`, `k_a μ_a` to `k − e_a`, and for a family
+`γ ∏_a C(k_a, j_a) C(4 − k_a, c_a − j_a)` to `(k_a + c_a − j_a)_a` (`j_a` of the `c_a` chosen
+already failed), the target `k` itself excluded. `check_lumpable` verifies the condition exactly
+on the 4,096-state generator; the site lists `(w_i, e_i)` fail it (from `{w1, e1}` and from
+`{w1, e2}`, both in block (1, 1, 0), the pair shocks lead to different blocks), so they are
+solved on the full chain.
+
+*Lemma 6.5.2 (independent closed form; Proved).* Without shocks `Q` is the Kronecker sum of
+twelve two-state generators, so `π(D) = ∏_{i ∈ D} (1 − u_i) ∏_{i ∉ D} u_i` with
+`u_a = μ_a/(λ_a + μ_a)`, and
+
+```
+A_a = u_a⁴ + 4u_a³(1 − u_a) = 4u_a³ − 3u_a⁴          A_system = A_W · A_E · A_F
+```
+
+This is the static fence term of §9 with `p = 1 − u`: for independent components the static
+model is exactly the steady state, so repair times add nothing to `A` there. They add the
+outage frequency `Σ_{live k, not live k'} π̂(k) Q̂[k, k']` and the mean outage duration
+`(1 − A)/frequency`, and they are needed as soon as failures are correlated.
+
+*Lemma 6.5.3 (monotone in γ; Proved).* For `γ ≤ γ'` on the same shock set, `A(γ') ≤ A(γ)`.
+*Proof (coupling).* Drive both chains with the same Poisson clocks for each failure, repair and
+shock, plus an extra clock of rate `γ' − γ` for the shock seen only by the second chain. Each
+event maps `D ⊆ D'` to sets still ordered (`D ∪ {i} ⊆ D' ∪ {i}`, `D ∖ {i} ⊆ D' ∖ {i}`,
+`D ∪ G ⊆ D' ∪ G`, `D ⊆ D' ∪ G`), so from `D₀ = D₀'` the second chain's failed set always
+contains the first's. `live` is decreasing in `D`, so `P(live)` at every time, and hence in
+steady state, is no larger in the second chain. ∎ The tests show strict decrease (Measured).
+
+*Lemma 6.5.4 (one group with a whole-group shock; Proved).* For one group with rates `λ, μ` and
+a shock failing all four at rate `γ`, the cut between `{0..k}` and `{k+1..4}` failed gives
+`π_k (4 − k)λ + γ(π_0 + … + π_k) = π_{k+1}(k + 1)μ`, `k = 0..3`. The test compares
+`π_0 + π_1` from this recursion with the 125-state exact solution (equal as rationals), and checks
+that a witness-set shock leaves `A_W · A_E` unchanged.
+
+*Solvers.*
+- Exact: Grassmann–Taksar–Heyman state reduction in `fractions.Fraction` on the 125-state lumped
+  chain (no subtractions, so every intermediate is non-negative and the result is exact; about
+  1 s per solve).
+- Numerical: Gauss–Seidel on the 4,096-state chain in floats from a uniform start, normalised
+  each sweep. A solution is returned only when `‖πQ‖∞ ≤ 10⁻¹⁴ · q_max` (`q_max` the largest exit
+  rate); otherwise `ResidualError` (tested with too few sweeps and with a threshold below float
+  precision). About 0.5 s per solve, 20 to 40 sweeps.
+
+*Checks (Measured, `test_availability_ctmc.py`, 22 tests).*
+- At `u = 0.99` the exact lumped solution reproduces, as rationals equal to the closed form:
+  `A_axis = 0.99940797` (= 99940797/10⁸), `A² = 0.9988162904995209`,
+  `A³ = 0.9982249612910564`, and `(1 − A³) · 8760 h = 15.549339090345335 h`.
+- With different rates per group, the exact lumped `A_system` equals `A_W A_E A_F` exactly, and
+  `π̂` equals the product of binomials exactly (product form); the full numerical chain
+  factorises per component to 10⁻¹²; a shock on all twelve breaks the factorisation.
+- Full chain against closed form, independent, MTTF 990 h, MTTR 10 h: `|Δ A| = 1.0e-15`,
+  residual `3.9e-15` (`q_max = 1.2 h⁻¹`, 20 sweeps).
+- Full chain against the exact lumped chain with symmetric shocks (Warp axis 1/5000 h⁻¹,
+  witness set 1/3000 h⁻¹, every Warp + Weft pair 1/40000 h⁻¹): largest block difference
+  `1.6e-15`, residual `1.1e-16`, `A = 0.9921424233019283` exact.
+- Every generator row sums to 0 (exact); off-diagonal rates are positive.
+
+*Results (Measured). Illustrative parameters, not an SLA:* every component MTTF 990 h and MTTR
+10 h (`u = 0.99`); `γ` per shock set, per hour. Each family member has rate `γ`, so "every
+Warp + Weft pair" has total rate `16γ`, the site lists `4γ`.
+
+| Shock (rate γ per set) | γ (h⁻¹) | Method | A_system | Down h/yr | Outages/yr | Mean outage |
+|---|---|---|---|---|---|---|
+| none | — | exact | 0.998224961291 | 15.549 | 3.087 | 5.04 h |
+| whole Warp axis | 10⁻⁴ | exact | 0.997126421382 | 25.17 | 3.982 | 6.32 h |
+| whole Warp axis | 10⁻³ | exact | 0.987314668019 | 111.1 | 11.94 | 9.31 h |
+| whole witness set | 10⁻⁴ / 10⁻³ | exact | same as Warp axis (equal rates per group) | | | |
+| all twelve | 10⁻⁴ | exact | 0.996545807601 | 30.26 | 4.003 | 7.56 h |
+| all twelve | 10⁻³ | exact | 0.981583677996 | 161.3 | 12.11 | 13.3 h |
+| every Warp + Weft pair (16) | 10⁻⁴ | exact | 0.997160216888 | 24.88 | 4.881 | 5.10 h |
+| every Warp + Weft pair (16) | 10⁻³ | exact | 0.976009982716 | 210.2 | 37.14 | 5.66 h |
+| sites `(w_i, e_i)` (4) | 10⁻⁴ | numerical, residual 1.7e-18 | 0.997987208334 | 17.63 | | |
+| sites `(w_i, e_i)` (4) | 10⁻³ | numerical, residual 2.9e-15 | 0.995054870482 | 43.32 | | |
+| sites `(w_i, e_i, f_i)` (4) | 10⁻⁴ | numerical, residual 7.5e-17 | 0.997872548667 | 18.64 | | |
+| sites `(w_i, e_i, f_i)` (4) | 10⁻³ | numerical, residual 5.7e-16 | 0.993666642080 | 55.48 | | |
+
+At the same total pair-shock rate (4 site pairs at `γ` against all 16 pairs at `γ/4`), the site
+placement is slightly *better*: 0.9950548705 against 0.9950212212 at `γ = 10⁻³` (repeated hits
+on the same pair add nothing). Concentrating a fixed shock rate on fewer sets is therefore not
+assumed to hurt; it is measured case by case. `python3 -I verification/availability_ctmc.py`
+prints the table.
+
+*The three-state component model (interface only; not solved).* `three_state_interface()`
+describes components in {HonestUp, Down, Compromised}: 3¹² = 531,441 states, or, lumped as in
+Lemma 6.5.1 when compromise rates are also symmetric within groups, the composition
+`(h, d, c)` with `h + d + c = 4` per group, 15 per group and 15³ = 3,375 in all.
+`solve_three_state` raises `NotImplementedError`. If it is solved, `P(|B_W| ≥ 2 ∧ |B_E| ≥ 2)`
+is the probability of exceeding the one-round product threshold (§2.2) under the modelled
+distribution, not the probability of a conflicting commit; the compromise rates need their own
+evidence.
+
 ---
 
 ## 7. Cryptography
@@ -843,7 +978,7 @@ in this repository.
 | O10 | Late-lock gap (RoF §5.1, end) | A failing timing check first; then a wait before proposing or leaving a round, or a re-send of the lock certificate | engineering |
 | O11 | **Done (change 33, 2026-11-25).** One pinned TLS connection per peer: C1 p50 607–673 ms before, 325–392 ms after. The A/B re-run with a k = 4 arm (90 runs): no adaptive arm significantly different from fixed (smallest p = 0.3095) | Remaining: a multi-host measurement (O7) | — |
 | O12 | The two Ed25519 backends accept different inputs (§7.1): OpenSSL accepts non-canonical encodings of the identity key that the Python code rejects | One strict, versioned policy for both, applied to validator, witness, certificate and roster paths: exact lengths; canonical `y < p` for `A` and `R`; `x = 0` only with sign bit 0; `S < L`; `A` and `R` in the prime-order subgroup and not the identity; duplicate roster keys refused; full admission for any uncached key. The pinned provider fails closed when absent or not the approved build. Negative controls for all 8 torsion points, mixed-order points, non-canonical and negative-zero encodings, lengths and `S ≥ L`; RFC 8032 vectors and the 200 derived keys still pass on both. Not a claim of constant time or key custody (PR #3 Track B, queued behind PR #2) | engineering |
-| O13 | Availability omits repair times; the fence's own term is static only (§9) | A continuous-time Markov model with failure and repair rates per axis, the fence term (3 of 4) included, and common-cause faults between validators and witnesses; exact steady state | engineering |
+| O13 | **Done in part (research A1, 2026-11-29; §6.5).** `availability_ctmc.py`: a CTMC over the 4,096 failed-sets of 4 Warp, 4 Weft and 4 shared witnesses, with failure and repair rates per group, the fence term (3 of 4) and common-cause shocks (whole groups, symmetric families, and site lists `(w_i, e_i)` and `(w_i, e_i, f_i)` between validators and witnesses). Exact steady state (Fraction) on the 125-state lumped chain whenever the shocks are symmetric (lumpability Proved, Lemma 6.5.1, and checked exactly); the full chain solved numerically for asymmetric shocks with residual `‖πQ‖∞ ≤ 10⁻¹⁴ q_max` enforced and cross-checked against the exact solution to 1.6e-15. Independent closed form `A_W A_E A_F` Proved and reproduced exactly (15.549339090345335 h/yr at `u = 0.99`); monotonicity in `γ` Proved; outage frequency and mean duration exact. Structural (crash/repair) availability only. Remaining: correlated parameters estimated from real failure data (all rates in §6.5 are illustrative, not an SLA); compromise transitions (the three-state {HonestUp, Down, Compromised} model is an interface only, 531,441 states or 3,375 lumped); an exact solution for the asymmetric site shocks (a lumping by site); witness availability is not witness agreement on one target (§5.5). Original entry: availability omits repair times; the fence's own term is static only (§9) | A continuous-time Markov model with failure and repair rates per axis, the fence term (3 of 4) included, and common-cause faults between validators and witnesses; exact steady state | engineering |
 | O14 | Witness ADVANCE requests are authenticated by TLS pin only (D5) | Requests signed with the validator key as in rev 3; a negative control | engineering |
 | O15 | Per-axis threshold signatures (from the CPC review); optional | If adopted: a commit certificate carries one aggregate signature per axis from a vetted library; a verifier accepts it iff the signer set holds at least Q_A of axis A, and refuses forged, duplicate and short sets (negative controls); the certificate byte size and latency are measured against the current 6+ Ed25519 signatures. It needs a dependency outside the stdlib-only suites | owner (decision) |
 | O16 | Deployment rule from §6 | Written deployment requirement: axes as independent trust domains (no shared administrators, custody, update roots or crash domains), each axis spread over crash domains | owner |
