@@ -103,11 +103,11 @@ PING_LINE = (json.dumps({"ok": True, "witness_id": WITNESS_ID, "tls": "TLSv1.3"}
 
 def barrier_binary() -> Path:
     """$WOVEN_WITNESS_BARRIER_BIN: `cargo build --locked --release -p woven-witness --features
-    crash-barriers --target-dir target-barriers`. Checked to be a barrier build (the release build
+    crash-barriers --target-dir target/barriers`. Checked to be a barrier build (the release build
     names no barrier variable; Task 6's test greps for that)."""
     b = os.environ.get(BARRIER_ENV)
     if not b:
-        raise RuntimeError(f"{BARRIER_ENV} is not set (kernel/target-barriers/release/woven-witness)")
+        raise RuntimeError(f"{BARRIER_ENV} is not set (kernel/target/barriers/release/woven-witness)")
     p = Path(b).resolve()
     if not (p.is_file() and os.access(p, os.X_OK)):
         raise RuntimeError(f"{BARRIER_ENV}={b} is not an executable file")
