@@ -714,10 +714,11 @@ def _reply_bytes(reply) -> Optional[bytes]:
     return None
 
 
-def semantic(w, seen_reply, server_handshake: bool) -> Dict[str, Any]:
-    """O_semantic of one case: the durable state, whether signed evidence was delivered, and
-    whether the witness completed the handshake (sent its session tickets)."""
-    return {"state": state_change(w), "receipt": is_receipt(_reply_bytes(seen_reply)),
+def semantic(w, seen_reply, server_handshake: bool, raw: Optional[bytes] = None) -> Dict[str, Any]:
+    """O_semantic of one case: the durable state, whether signed evidence was delivered (in the
+    reply, or in `raw`, the application bytes a raw case decrypted), and whether the witness
+    completed the handshake (sent its session tickets)."""
+    return {"state": state_change(w), "receipt": is_receipt(raw if raw is not None else _reply_bytes(seen_reply)),
             "server_handshake": server_handshake}
 
 
@@ -1022,10 +1023,11 @@ def _wait_idle(s: socket.socket, idle: float = 0.3, total: float = 3.0) -> bytes
     return buf
 
 
-def _records_view(buf: bytes, obj=None, inc=None) -> list:
-    """Each record received: a plaintext alert as hex, an encrypted record as what the client
-    decrypts it to (`enc:<class>`), anything else by type and length."""
-    out, i = [], 0
+def _records_view(buf: bytes, obj=None, inc=None):
+    """(view, data). `view` is each record received: a plaintext alert as hex, an encrypted
+    record as what the client decrypts it to (`enc:<class>`), anything else by type and length.
+    `data` is every application byte the client decrypted, so a receipt among them is seen."""
+    out, i, data = [], 0, b""
     while i + 5 <= len(buf):
         n = struct.unpack(">H", buf[i + 3:i + 5])[0]
         rec = buf[i:i + 5 + n]
@@ -1036,6 +1038,7 @@ def _records_view(buf: bytes, obj=None, inc=None) -> list:
             inc.write(rec)
             try:
                 d = obj.read(65536)
+                data += d
                 out.append("enc:data" if d else "enc:close_notify")
             except ssl.SSLWantReadError:
                 out.append("enc:handshake")
@@ -1045,7 +1048,7 @@ def _records_view(buf: bytes, obj=None, inc=None) -> list:
             out.append(f"{rec[0]}/{len(rec)}")
     if i != len(buf):
         out.append(f"partial/{len(buf) - i}")
-    return out
+    return out, data
 
 
 def malformed(lab: Lab, impl: str, case: str) -> Dict[str, Any]:
@@ -1100,9 +1103,9 @@ def malformed(lab: Lab, impl: str, case: str) -> Dict[str, Any]:
             last = time.monotonic()
             buf, end = _drain(s)
             t_s = round(time.monotonic() - last, 2)
-    view = _records_view(buf, obj, inc)
+    view, data = _records_view(buf, obj, inc)
     return {"reply": " ".join(view) + "/" + end, "committed": None, "t_s": t_s,
-            "semantic": semantic(w, None, tickets[0] > 0)}
+            "semantic": semantic(w, None, tickets[0] > 0, raw=data)}
 
 
 # ----------------------------------------------------------------------------- A-series
@@ -1410,21 +1413,102 @@ def classify_recorded(case: str, py: Dict[str, Any], rs: Dict[str, Any], rec: Di
     if same(py, rs):
         return "exact", None
     if (version != primary and case in ENV_TERMINATION_CASES and version in entry.get("by_openssl", {})
-            and alert_bytes(py["reply"]) == alert_bytes(rs["reply"])
+            and alert_bytes(py["reply"]) == alert_bytes(rs["reply"]) and _shape_malformed(case, py, rs)
             and same({k: v for k, v in py.items() if k != "reply"}, {k: v for k, v in rs.items() if k != "reply"})):
         problems = semantic_problems(case, py, rs)
         return ("accepted", ROW_MALFORMED) if not problems else ("unexpected", problems)
     return "unexpected", [f"{case}: differs under {version}, and no ruling covers it"]
 
 
+def _alert_name(reply) -> Optional[str]:
+    """The TLS alert a reply consists of (`alert:<x>` or `handshake_failed:<x>`), if it is one."""
+    if isinstance(reply, str):
+        for prefix in ("alert:", "handshake_failed:"):
+            if reply.startswith(prefix) and reply[len(prefix):] in ALERTS.values():
+                return reply[len(prefix):]
+    return None
+
+
+_MALFORMED_TOKEN = re.compile(r"15[0-9a-f]{12}|enc:alert:[a-z_]+")
+
+
+def _only_alerts_and_termination(reply) -> bool:
+    """A malformed-record reply made of plaintext alert records and decrypted alerts only, then
+    how the stream ended: never application data, a handshake record or a reply line."""
+    if not isinstance(reply, str) or "/" not in reply:
+        return False
+    recs, end = reply.rsplit("/", 1)
+    return end in ("eof", "reset", "timeout") and all(_MALFORMED_TOKEN.fullmatch(t) for t in recs.split())
+
+
+def _rest_equal(py, rs, keys) -> bool:
+    return same({k: v for k, v in py.items() if k not in keys}, {k: v for k, v in rs.items() if k not in keys})
+
+
+def _shape_ragged(case, py, rs):
+    # The reference's decode_error alert on the ragged EOF; Rust sends nothing; the same commit.
+    return py["reply"] == "alert:decode_error" and rs["reply"] is None and _rest_equal(py, rs, {"reply"})
+
+
+def _shape_segmentation(case, py, rs):
+    if case == "A10":
+        # The read-first client gets the same H2 line from both; through _exchange the reference's
+        # line is lost to its RST and Rust's arrives; no receipt either way.
+        return (py["reply"] == rs["reply"] and py["exchange_replies"] == 0
+                and 0 <= rs["exchange_replies"] <= A10_EXCHANGES
+                and py["exchange_receipts"] == rs["exchange_receipts"] == 0
+                and _rest_equal(py, rs, {"exchange_replies"}))
+    # The reference's reply or alert is lost to its RST; Rust delivers a line or an alert.
+    delivered = _reply_bytes(rs["reply"]) is not None or (isinstance(rs["reply"], str) and rs["reply"].startswith("alert:"))
+    return py["reply"] == "reset" and delivered and py["committed"] == rs["committed"]
+
+
+def _shape_alerts(case, py, rs):
+    # Both reject in the handshake with an alert; OpenSSL's name against rustls's.
+    return (_alert_name(py["reply"]) == "bad_certificate"
+            and _alert_name(rs["reply"]) in ("certificate_expired", "decrypt_error")
+            and py["reply"].split(":", 1)[0] == rs["reply"].split(":", 1)[0])
+
+
+def _shape_leaf(case, py, rs):
+    # A7: OpenSSL accepts the CA:TRUE leaf, webpki refuses it; A8: the reverse for keyUsage.
+    if case == "A7":
+        return _reply_bytes(py["reply"]) is not None and rs["reply"] == "alert:certificate_unknown"
+    if case == "A8":
+        return py["reply"] == "alert:unsupported_certificate" and _reply_bytes(rs["reply"]) is not None
+    return False
+
+
+def _shape_configs(case, py, rs):
+    # Start-up refusal: the same configs; Rust refuses each (the rest is semantic_problems).
+    return case == "A13" and set(py.get("configs", {})) == set(rs.get("configs", {})) and all(
+        c["rc"] == 1 and not c["serves"] for c in rs["configs"].values())
+
+
+def _shape_malformed(case, py, rs):
+    return (_only_alerts_and_termination(py["reply"]) and _only_alerts_and_termination(rs["reply"])
+            and _rest_equal(py, rs, {"reply", "t_s"}))
+
+
+# Each spec 4.4 row's predicate over O_transport: a case is accepted only if its difference has
+# the shape its row documents (review I2).
+ROW_SHAPES = {ROW_RAGGED: _shape_ragged, ROW_SEGMENTATION: _shape_segmentation, ROW_ALERTS: _shape_alerts,
+              ROW_LEAF: _shape_leaf, ROW_INVALID: _shape_configs, ROW_MALFORMED: _shape_malformed}
+
+
 def classify(case: str, py: Dict[str, Any], rs: Dict[str, Any]):
-    """("exact", None), ("accepted", row) or ("unexpected", reasons)."""
+    """("exact", None), ("accepted", row) or ("unexpected", reasons). A case is accepted only if
+    its row covers it, the difference has the row's shape (ROW_SHAPES) and O_semantic holds."""
     if same(py, rs):
         return "exact", None
     if case not in ACCEPTED:
         return "unexpected", [f"{case}: differs, and no spec 4.4 row covers it"]
+    row = ACCEPTED[case]
+    if not ROW_SHAPES[row](case, py, rs):
+        return "unexpected", [f"{case}: the difference is not the shape {row} documents: python "
+                              f"{json.dumps(py)[:300]} rust {json.dumps(rs)[:300]}"]
     problems = semantic_problems(case, py, rs)
-    return ("accepted", ACCEPTED[case]) if not problems else ("unexpected", problems)
+    return ("accepted", row) if not problems else ("unexpected", problems)
 
 
 def outcome(case_id: str, impl: str, lab: Optional[Lab] = None) -> Dict[str, Any]:

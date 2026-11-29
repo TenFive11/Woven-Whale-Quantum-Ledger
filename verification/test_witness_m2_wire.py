@@ -24,6 +24,7 @@ Run from a temp dir, never with -O:
         python3 -I -W error::ResourceWarning <repo>/verification/test_witness_m2_wire.py
 Stdlib only. Certificates and keys are generated at test time in a temp dir.
 """
+import base64
 import json
 import shutil
 import ssl
@@ -99,6 +100,127 @@ class TestPerOpenSSL(unittest.TestCase):
                 self.assertNotEqual(version, primary)
                 self.assertIn(case, rr.ENV_TERMINATION_CASES, f"{case}: an environment difference no ruling covers")
                 self.assertEqual(rr.alert_bytes(r["by_openssl"][version]["reply"]), rr.alert_bytes(r["reply"]))
+
+
+H2_LINE = "eyJvayI6ZmFsc2UsImVycm9yIjoidW5hdXRob3JpemVkX2NsaWVudF9waW4ifQo="   # the exact H2 bytes
+RECEIPT = "eyJvayI6IHRydWUsICJrZXlfaWQiOiAiQTEiLCAiaGVpZ2h0IjogMSwgIm1heF9zZXEiOiAxLCAic2lnX2hleCI6ICIwMCJ9Cg=="
+
+
+def _sem(state="unchanged", receipt=False, hs=False, **extra):
+    return {"state": state, "receipt": receipt, "server_handshake": hs, **extra}
+
+
+def _o(reply, sem, committed=None, t_s=0.0, **extra):
+    return {"reply": reply, "committed": committed, "t_s": t_s, "semantic": sem, **extra}
+
+
+class TestClassificationControls(unittest.TestCase):
+    """Permanent controls for the accounting itself (review I1 to I3): fabricated outcomes, no
+    witness. Each first checks that the documented difference is accepted, then that a variant
+    outside the row's shape or its semantic invariants is unexpected."""
+
+    def cls(self, case, py, rs):
+        return rr.classify(case, py, rs)[0]
+
+    def test_documented_differences_are_accepted(self):
+        self.assertEqual(rr.classify("A5", _o("alert:bad_certificate", _sem()), _o("alert:certificate_expired", _sem())),
+                         ("accepted", rr.ROW_ALERTS))
+        self.assertEqual(rr.classify("A14", _o("alert:bad_certificate", _sem()), _o("alert:decrypt_error", _sem())),
+                         ("accepted", rr.ROW_ALERTS))
+        self.assertEqual(self.cls("F2", _o("alert:decode_error", _sem(["A1:1,1"], hs=True), True),
+                                  _o(None, _sem(["A1:1,1"], hs=True), True)), "accepted")
+        self.assertEqual(self.cls("F17", _o("reset", _sem(hs=True), False), _o("alert:decode_error", _sem(hs=True), False)),
+                         "accepted")
+        self.assertEqual(self.cls("F4", _o("reset", _sem(["A1:1,1"], hs=True), True),
+                                  _o(RECEIPT, _sem(["A1:1,1"], receipt=True, hs=True), True)), "accepted")
+        a10 = dict(exchange_replies=0, exchange_receipts=0)
+        self.assertEqual(self.cls("A10", _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"), **a10),
+                                  _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"),
+                                     **{**a10, "exchange_replies": 20})), "accepted")
+        self.assertEqual(self.cls("F71", _o("enc:alert:record_overflow/reset", _sem(hs=True)),
+                                  _o("/reset", _sem(hs=True))), "accepted")
+
+    def test_receipt_on_a_rejecting_side_is_unexpected(self):
+        self.assertEqual(self.cls("A5", _o("alert:bad_certificate", _sem()),
+                                  _o("alert:certificate_expired", _sem(receipt=True))), "unexpected")
+        self.assertEqual(self.cls("F31", _o("15030300020232/eof", _sem()), _o("/reset", _sem(receipt=True))),
+                         "unexpected")
+
+    def test_changed_state_outside_commits_is_unexpected(self):
+        self.assertEqual(self.cls("F17", _o("reset", _sem(["A1:1,1"], hs=True), False),
+                                  _o("alert:decode_error", _sem(["A1:1,1"], hs=True), False)), "unexpected")
+
+    def test_completed_handshake_on_a_rejection_is_unexpected(self):
+        self.assertEqual(self.cls("A5", _o("alert:bad_certificate", _sem(hs=True)),
+                                  _o("alert:certificate_expired", _sem(hs=True))), "unexpected")
+
+    def test_a10_unauthorized_execution_is_unexpected(self):
+        a10 = dict(exchange_replies=0, exchange_receipts=0)
+        self.assertEqual(self.cls("A10", _o(H2_LINE, _sem(hs=True, exchange_state=["A4:1,1"]), **a10),
+                                  _o(H2_LINE, _sem(hs=True, exchange_state=["A4:1,1"]),
+                                     **{**a10, "exchange_replies": 20})), "unexpected")
+        self.assertEqual(self.cls("A10", _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"), **a10),
+                                  _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"),
+                                     **{**a10, "exchange_replies": 20, "exchange_receipts": 1})), "unexpected")
+
+    def test_difference_outside_accepted_is_unexpected(self):
+        self.assertEqual(self.cls("A1", _o("alert:certificate_required", _sem()), _o("alert:unknown_ca", _sem())),
+                         "unexpected")
+
+    def test_env_case_with_other_alert_bytes_is_unexpected(self):
+        rec = {"env": {"openssl": "A"}, "environments": {"A": {}, "B": {}},
+               "cases": {"F26": {**_o("1503030002020a/reset", _sem()),
+                                 "by_openssl": {"B": _o("15030300020216/eof", _sem())}}}}
+        rs = _o("1503030002020a/reset", _sem())
+        self.assertEqual(rr.classify_recorded("F26", _o("15030300020216/eof", _sem()), rs, rec, "B")[0], "unexpected")
+        rec["cases"]["F26"]["by_openssl"]["B"] = py = _o("1503030002020a/eof", _sem())
+        self.assertEqual(rr.classify_recorded("F26", py, rs, rec, "B"), ("accepted", rr.ROW_MALFORMED))
+
+    def test_i2_probe_a5_without_an_alert_is_unexpected(self):
+        self.assertEqual(self.cls("A5", _o("alert:bad_certificate", _sem()), _o("handshake_failed:eof", _sem())),
+                         "unexpected")
+
+    def test_ragged_and_segmentation_shapes(self):
+        self.assertEqual(self.cls("F2", _o("alert:decode_error", _sem(["A1:1,1"], hs=True), True),
+                                  _o("reset", _sem(["A1:1,1"], hs=True), True)), "unexpected")
+        self.assertEqual(self.cls("F17", _o(None, _sem(hs=True), False), _o("alert:decode_error", _sem(hs=True), False)),
+                         "unexpected")
+        self.assertEqual(self.cls("A7", _o(RECEIPT, _sem(receipt=True, hs=True)), _o("timeout", _sem())), "unexpected")
+
+    def test_i3_probe_f71_application_data_is_unexpected(self):
+        self.assertEqual(self.cls("F71", _o("enc:alert:record_overflow/reset", _sem(hs=True)),
+                                  _o("enc:data/reset", _sem(hs=True))), "unexpected")
+
+    def test_records_view_returns_decrypted_bytes(self):
+        # A real TLS 1.3 session in memory: what the server sends after the handshake reaches
+        # _records_view as application data, so a receipt in it is signed evidence.
+        key, crt, _ = LAB.pki.witness(rr.WITNESS_ID)
+        sctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        sctx.minimum_version = ssl.TLSVersion.TLSv1_3
+        sctx.load_cert_chain(certfile=str(crt), keyfile=str(key))
+        sctx.load_verify_locations(cafile=str(LAB.pki.ca_crt))
+        sctx.verify_mode = ssl.CERT_REQUIRED
+        c_in, c_out, s_in, s_out = (ssl.MemoryBIO() for _ in range(4))
+        cli = LAB.ctx(vid="A1").wrap_bio(c_in, c_out, server_side=False, server_hostname="127.0.0.1")
+        srv = sctx.wrap_bio(s_in, s_out, server_side=True)
+        done = set()
+        for _ in range(10):
+            for name, obj in (("c", cli), ("s", srv)):
+                if name not in done:
+                    try:
+                        obj.do_handshake()
+                        done.add(name)
+                    except ssl.SSLWantReadError:
+                        pass
+            s_in.write(c_out.read())
+            c_in.write(s_out.read())
+        self.assertEqual(done, {"c", "s"})
+        with self.assertRaises(ssl.SSLWantReadError):
+            cli.read(65536)                       # the session tickets
+        srv.write(base64.b64decode(RECEIPT))
+        view, data = rr._records_view(s_out.read(), cli, c_in)
+        self.assertEqual(view, ["enc:data"])
+        self.assertTrue(rr.is_receipt(data))
 
 
 class TestRecordedFile(unittest.TestCase):
@@ -245,7 +367,7 @@ class TestProcesses(unittest.TestCase):
 
 def load_tests(loader, tests, pattern):
     suite = unittest.TestSuite()
-    for case in (TestPerOpenSSL, TestRecordedFile, TestFraming, TestAuthentication, TestAccounting, TestTls, TestProcesses):
+    for case in (TestPerOpenSSL, TestClassificationControls, TestRecordedFile, TestFraming, TestAuthentication, TestAccounting, TestTls, TestProcesses):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
 
