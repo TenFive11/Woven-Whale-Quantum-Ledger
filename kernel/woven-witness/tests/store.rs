@@ -773,9 +773,23 @@ fn assert_barrier_fails_closed(dir: &Path) {
     assert_eq!(store.advance("k", &f2), Advance::Replay(w2.clone()));
     set_mode(dir, 0o300);
     assert_eq!(store.query("k"), Ok(Some(w2.clone())), "established: no barrier until the next commit");
+
+    // A failed COMMIT is an uncertain outcome (it can fail after the commit point, e.g. at the
+    // directory sync after the unlink): the store becomes uncertain whatever the flag was.
+    set_mode(dir, 0o700);
+    let holder = other(&path);
+    holder.execute_batch("BEGIN; SELECT count(*) FROM watermarks;").expect("hold SHARED");
+    assert_eq!(store.advance("k", &fields(1, 3, 0, -1, "Nil", D3)), Advance::StorageError, "COMMIT busy");
+    holder.execute_batch("COMMIT").expect("release");
+    drop(holder);
+    set_mode(dir, 0o300);
+    assert_eq!(store.query("k"), Err(()), "uncertain after a failed COMMIT");
+    set_mode(dir, 0o700);
+    assert_eq!(store.query("k"), Ok(Some(w2.clone())));
     drop(store);
 
     // A fresh store starts uncertain: its first receipt path runs the barrier.
+    set_mode(dir, 0o300);
     let store = Store::open(&path).expect("reopen");
     assert_eq!(store.query("k"), Err(()));
     assert_eq!(store.advance("k", &f2), Advance::StorageError);
