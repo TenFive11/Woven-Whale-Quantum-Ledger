@@ -949,27 +949,43 @@ class TestQuarantine(unittest.TestCase):
         self.violated("q5_query_after_fault", problems)
         q.check_R()
 
-    def test_q6_concurrent_after_fault(self):
-        r = cuts.concurrent_after_fault(LAB)
+    # Q6 (spec 12.4: a concurrent request arriving after the fault computes no signature), on
+    # the crash-barriers build, in four cases (controller ruling 1 and the Task 4 review, I2 and
+    # I3). Connection A is paused, and B (A2's first ADVANCE, with EIO on its durability-barrier
+    # directory sync) is sent while A waits:
+    # - Q6a: A a fresh ADVANCE, paused at BQ (inside AuthorizeReceipt, after its health check);
+    # - Q6b: A a fresh ADVANCE, paused at BS (immediately before its signature);
+    # - Q6c: A an exact replay, paused at BS (the replay arm's signature);
+    # - Q6d: A a QUERY, paused at BS (the QUERY arm's signature).
+    # Correct code holds the permit, and with it the store's mutex, at both points, so B waits.
+    # A fault that releases the mutex anywhere before the pause lets B run and quarantine first.
+    # Residual limit, recorded: a release and re-lock with no barrier inside the window (both on
+    # the same side of BQ, or both between BQ and BS) has no deterministic test here; it rests
+    # on SigningPermit holding the one guard from the health check to the end of Sign.
+
+    def q6(self, pause, a_payload, a_state, what):
+        r = cuts.concurrent_after_fault(LAB, pause=pause, a_payload=a_payload)
         self.assertTrue(r.injected_ok, f"Q6: the fault was not injected where intended: {r.injected_at}")
+        at = f"{pause} ({'inside AuthorizeReceipt' if pause == 'BQ' else 'about to sign'})"
         problems = []
         if r.line_while_paused:
-            problems.append("the quarantine line appeared while A was at BS, about to sign")
+            problems.append(f"the quarantine line appeared while A ({what}) was at {at}")
         if r.b_hits_while_paused:
-            problems.append(f"B reached {r.b_hits_while_paused} while A was at BS, about to sign (A must hold "
-                            f"its signing permit, the mutex)")
+            problems.append(f"B reached {r.b_hits_while_paused} while A ({what}) was at {at} (A must hold its "
+                            f"signing permit, the mutex)")
         if r.a_reply_while_paused:
-            problems.append(f"A's reply arrived while A was paused at BS: {r.a_reply_while_paused[:120]!r}")
+            problems.append(f"A's reply arrived while A was paused at {pause}: {r.a_reply_while_paused[:120]!r}")
         if r.line_at_a_receipt:
             problems.append("A's receipt arrived after the quarantine line appeared")
-        if r.a_reply != _receipt(cuts.STATE_NEW):
+        if r.a_reply != _receipt(a_state):
             problems.append(f"A's reply is not its receipt: {r.a_reply[:200]!r}")
         if r.b_conn is None:
             problems.append("B never reached B0 after A's permit was dropped")
         if r.b_reply not in (None, cuts.STORAGE_ERROR):
             problems.append(f"B's reply: {r.b_reply!r}")
-        if any(h.endswith((".BQ.hit", ".BS.hit")) for h in r.b_hits):
-            problems.append(f"B reached AuthorizeReceipt's BQ or the signature's BS after its fault: {r.b_hits}")
+        if r.others_signing:
+            problems.append(f"a connection other than A reached AuthorizeReceipt's BQ or the signature's BS after "
+                            f"the fault: {r.others_signing}")
         if r.query is not None:
             problems.append(f"QUERY after the fault: {r.query!r}")
         if r.stderr != self.ONE_LINE or r.marker != "barrier":
@@ -979,6 +995,18 @@ class TestQuarantine(unittest.TestCase):
         except AssertionError as e:
             problems.append(str(e))
         self.violated("signed_after_quarantine", problems)
+
+    def test_q6a_concurrent_at_authorize(self):
+        self.q6("BQ", cuts.NEW, cuts.STATE_NEW, "a fresh ADVANCE")
+
+    def test_q6b_concurrent_at_sign(self):
+        self.q6("BS", cuts.NEW, cuts.STATE_NEW, "a fresh ADVANCE")
+
+    def test_q6c_replay_concurrent_at_sign(self):
+        self.q6("BS", cuts.PREV, cuts.STATE_PREV, "an exact replay")
+
+    def test_q6d_query_concurrent_at_sign(self):
+        self.q6("BS", QUERY_A1, cuts.STATE_PREV, "a QUERY")
 
     def test_q7_repeated_failures(self):
         # Every directory sync fails from the fault on: the marker's own directory sync too, so

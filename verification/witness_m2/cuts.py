@@ -1882,6 +1882,7 @@ class Q6Result:
         self.b_conn: Optional[str] = None
         self.b_reply: Optional[bytes] = None
         self.b_hits: List[str] = []
+        self.others_signing: List[str] = []   # BQ/BS hits of connections other than A
         self.query: Optional[bytes] = None
         self.stderr: Optional[List[str]] = None
         self.marker: Optional[str] = None
@@ -1897,27 +1898,40 @@ def _hits(bar: Path) -> List[str]:
     return sorted(h.name for h in bar.glob("*.hit"))
 
 
-def concurrent_after_fault(lab: Optional[CrashLab] = None, rust_bin=None) -> Q6Result:
-    """Q6 (spec 12.4, review focus 2) on the crash-barriers build, B0, BQ and BS armed:
-    1. connection A (NEW, A1, a fresh ADVANCE) is paused at BS, immediately before its signature
-       is computed (controller ruling, M2.1 Task 4: BS is in the signing function, so it is
-       wherever a fault puts the signature): correct code holds the permit there, and with it
-       the store's mutex. B0 (before BEGIN, after the mutex is taken) is released for every
-       connection meanwhile, so a B0 hit shows who held the mutex; BQ (inside AuthorizeReceipt)
-       is always released, and only recorded;
+Q6_PAUSES = ("BQ", "BS")
+
+
+def concurrent_after_fault(lab: Optional[CrashLab] = None, rust_bin=None, *, pause: str = "BS",
+                           a_payload=None) -> Q6Result:
+    """Q6 (spec 12.4, review focus 2; controller ruling 1 and the Task 4 review, I2 and I3) on the
+    crash-barriers build, B0, BQ and BS armed. `pause` is A's pause point: BQ (inside
+    AuthorizeReceipt, after its health check) or BS (immediately before the signature; BS is in
+    the server's signing function, so it is wherever a fault puts the signature). `a_payload` is
+    A's request on A1 (at PREV): NEW (a fresh ADVANCE, the default), PREV (an exact replay) or a
+    QUERY, so each signing arm is raced.
+    1. connection A sends `a_payload` and is paused at `pause`: correct code holds the permit
+       there, and with it the store's mutex. B0 (before BEGIN, after the mutex is taken) is
+       released for every connection meanwhile, so a B0 hit shows who held the mutex; the other
+       of BQ and BS is always released and recorded; `pause` itself is released for every
+       connection but A (so a connection that authorizes or signs after the fault is not left
+       waiting, and is seen);
     2. strace makes the next durability-barrier directory sync of a new handler thread fail
        (the S7.barrier.once injection), and connection B (A2's first ADVANCE) is sent;
     3. for Q6_PAUSE_S: whether B's quarantine line appears, or B reaches any barrier, while A
-       is at BS; then B0 is no longer released, and A is;
-    4. once A's client has read its whole receipt: whether the quarantine line was already
-       there (B, which gets the mutex after A's permit is dropped, waits at B0 meanwhile);
-    5. B is released: its reply, its barrier hits (BQ or BS would be an authorization or a
-       signature after the fault), the stderr lines, the marker, a QUERY after it, and the
-       rows."""
+       is paused; then B0 is no longer released, and A is;
+    4. once A's client has read its whole reply: whether the quarantine line was already there
+       (B, which gets the mutex after A's permit is dropped, waits at B0 meanwhile);
+    5. B is released: its reply, every BQ or BS hit of a connection other than A
+       (`others_signing`: an authorization or a signature after the fault), the stderr lines,
+       the marker, a QUERY after it, and the rows."""
+    if pause not in Q6_PAUSES:
+        raise ValueError(f"Q6 pauses at one of {Q6_PAUSES}, not {pause!r}")
+    other = "BS" if pause == "BQ" else "BQ"
+    a_payload = NEW if a_payload is None else a_payload
     lab = lab or default_lab()
     res = Q6Result()
     target = _s7_target(trace_handler("rust", "advance", lab), "S7.barrier.once")
-    d = lab.case_dir("Q6-rust")
+    d = lab.case_dir(f"Q6-{pause}-{a_payload.get('op', 'x').lower()}-rust")
     cfg, db = lab.fresh(d)
     marker = marker_of(db)
     bar = d / "bar"
@@ -1926,13 +1940,15 @@ def concurrent_after_fault(lab: Optional[CrashLab] = None, rust_bin=None) -> Q6R
     release_b0 = threading.Event()
     release_b0.set()
     stop = threading.Event()
+    held = {"a": None}      # A's connection, once it is at `pause`
 
     def gofer():
         while not stop.is_set():
             with gate:
-                names = ("B0", "BQ") if release_b0.is_set() else ("BQ",)
-                for name in names:
-                    for h in bar.glob(f"*.{name}.hit"):
+                for h in bar.glob("*.hit"):
+                    conn, name = h.name.split(".")[:2]
+                    if (name == other or (name == "B0" and release_b0.is_set())
+                            or (name == pause and held["a"] is not None and conn != held["a"])):
                         (bar / (h.name[:-4] + ".go")).touch()
             time.sleep(0.005)
 
@@ -1942,15 +1958,17 @@ def concurrent_after_fault(lab: Optional[CrashLab] = None, rust_bin=None) -> Q6R
     tr = None
     try:
         port = w.endpoint().port
-        a = ClientThread(lab.pki, "A1", port, NEW)
+        a = ClientThread(lab.pki, "A1", port, a_payload)
         a.start()
         end = time.monotonic() + HIT_TIMEOUT_S
-        while not list(bar.glob("*.BS.hit")):
+        while not list(bar.glob(f"*.{pause}.hit")):
             if time.monotonic() > end or not w.alive() or not a.is_alive():
-                raise RuntimeError(f"Q6: connection A did not reach barrier BS (before its signature): reply "
+                raise RuntimeError(f"Q6: connection A did not reach barrier {pause}: reply "
                                    f"{a.raw[:120]!r}, hits {_hits(bar)}, {w.stderr()[-300:]}")
             time.sleep(0.005)
-        res.a_conn = next(bar.glob("*.BS.hit")).name.split(".")[0]
+        res.a_conn = next(bar.glob(f"*.{pause}.hit")).name.split(".")[0]
+        with gate:
+            held["a"] = res.a_conn
         tr = lab.track(Tracer(w, d / "q6.strace", inject_opts(target, "error=EIO", db)))
         b = ClientThread(lab.pki, "A2", port, rr.adv(1, "A2"))
         b.start()
@@ -1961,11 +1979,10 @@ def concurrent_after_fault(lab: Optional[CrashLab] = None, rust_bin=None) -> Q6R
             time.sleep(0.01)
         with gate:
             release_b0.clear()
-        mine = {f"{res.a_conn}.B0.hit", f"{res.a_conn}.BQ.hit", f"{res.a_conn}.BS.hit"}
-        res.b_hits_while_paused = [h for h in _hits(bar) if h not in mine]
+        res.b_hits_while_paused = [h for h in _hits(bar) if h.split(".")[0] != res.a_conn]
         res.line_while_paused = res.line_while_paused or _has_quarantine_line(w.stderr())
         res.a_reply_while_paused = a.raw
-        (bar / f"{res.a_conn}.BS.go").touch()
+        (bar / f"{res.a_conn}.{pause}.go").touch()
         a.join(CLIENT_TIMEOUT_S)
         res.line_at_a_receipt = _has_quarantine_line(w.stderr())
         res.a_reply = a.raw
@@ -1983,8 +2000,10 @@ def concurrent_after_fault(lab: Optional[CrashLab] = None, rust_bin=None) -> Q6R
         hit = _injected(tr.text(), db)
         res.injected_ok = bool(hit) and (hit[0].name, hit[0].role, hit[0].n) == (target.name, target.role, target.n)
         res.injected_at = f"first injected: {hit[0].name}#{hit[0].n} {hit[0].role}" if hit else "nothing injected"
-        res.b_hits = [h for h in _hits(bar) if res.b_conn is not None and h.startswith(f"{res.b_conn}.")]
         res.query = lab.exchange(w, {"op": "QUERY", "key_id": KID})
+        res.b_hits = [h for h in _hits(bar) if res.b_conn is not None and h.startswith(f"{res.b_conn}.")]
+        res.others_signing = [h for h in _hits(bar) if h.split(".")[0] != res.a_conn
+                              and h.split(".")[1] in Q6_PAUSES]
         res.stderr = witness_lines(w.stderr(), marker)
         res.marker = marker_reason(marker)
     finally:

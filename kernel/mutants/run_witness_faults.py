@@ -1,11 +1,24 @@
-"""Twelve planted faults in the Rust witness, each of which must be caught by its intended test at
-its intended violation: the nine of spec 8.7 and the spec 5 "Durability" block, re-anchored to the
-spec 12.5 markers (M2.1 Task 4); `quarantine_bypass` (spec 12.7, Q2); and the two forms of
-`signed_after_quarantine` (spec 12.7, Q6; controller ruling, M2.1 Task 4): the mutex released
-once AuthorizeReceipt's permit is given, the receipt signed, then the mutex re-locked to check
-health before Emit (`signed_after_quarantine`), and the signature moved after the permit is
-dropped (`signed_outside_permit`). Q6 pauses connection A at barrier BS, immediately before the
-signature, which the server computes in one function (`signed`), so BS moves with it.
+"""Sixteen planted faults in the Rust witness, each of which must be caught by its intended test
+at its intended violation (M2.1 Task 4 and its review):
+- the nine of spec 8.7 and the spec 5 "Durability" block. `barrier_removed` is on the spec 12.5
+  marker `guard:durability_barrier`; `receipt_before_commit` is on the server marker
+  `guard:commit_call` (spec 12.5's `guard:sqlite_commit` line has neither the key nor the socket);
+- `quarantine_bypass` (spec 12.7, Q2);
+- the signing race (spec 12.7, Q6; controller ruling 1; review I1 to I3), all tagged
+  `VIOLATION:signed_after_quarantine`:
+  - `released_at_authorize`: AuthorizeReceipt checks health, releases the store's mutex, and
+    returns a permit on a leaked decoy mutex (ruling 1's form 1), Q6b;
+  - `relocked_without_recheck`: AuthorizeReceipt checks health, releases, passes BQ, re-locks
+    the store's mutex and signs with no second check, Q6a;
+  - `checked_at_emit`: the committed receipt is signed after its permit is dropped, and health
+    is re-checked only before Emit (a form of "sign after drop"), Q6b;
+  - `signed_outside_permit`: the receipt path signs after the permit is dropped (ruling 1's
+    form 2; the write and replay arms), Q6b;
+  - `replay_signed_outside_permit` and `query_signed_outside_permit`: the same on the exact-
+    replay arm only, Q6c, and on the QUERY arm, Q6d.
+Q6a pauses connection A at BQ, Q6b to Q6d at BS, immediately before the signature, which the
+server computes in one function (`signed`), so BS moves with it. A release and re-lock with no
+barrier inside the window has no deterministic test (the residual limit, see TestQuarantine).
 
     python3 -I kernel/mutants/run_witness_faults.py <repo> <workdir>
 
@@ -109,20 +122,47 @@ FAULTS = [
            ("quarantine_before_begin", "        let _ = tx.g.health; // guard:quarantine_before_begin"),
            ("quarantine_before_read", "        let _ = tx.g.health; // guard:quarantine_before_read")],
           (CRASH, ("TestQuarantine.test_q2_later_sync_succeeds",)), "VIOLATION:quarantine_bypass"),
-    # Spec 12.7, controller ruling form 1: the committed receipt's permit is released as soon as
-    # AuthorizeReceipt gives it, the receipt is signed without it, and the mutex is re-locked
-    # (`Store::health`) to check health before Emit. No receipt is sent after quarantine, but a
-    # signature is computed after it.
-    Fault("signed_after_quarantine",
+    # Controller ruling 1, form 1 (review I1): AuthorizeReceipt checks health, releases the store's
+    # mutex, and returns a permit on a leaked decoy mutex (the lost_serialization technique).
+    Fault("released_at_authorize",
+          [("authorize_receipt",
+            "        if tx.g.health != Health::Healthy { return None; } drop(tx); let decoy: &'static Mutex<Guarded> = "
+            "Box::leak(Box::new(Mutex::new(Guarded { conn: Connection::open_in_memory().expect(\"decoy\"), health: "
+            "Health::Healthy, marker: PathBuf::new() }))); hit(\"BQ\"); return Some(SigningPermit { held: Tx { g: "
+            "decoy.lock().unwrap_or_else(PoisonError::into_inner), armed: false }, row }); // guard:authorize_receipt")],
+          (CRASH, ("TestQuarantine.test_q6b_concurrent_at_sign",)), "VIOLATION:signed_after_quarantine"),
+    # Review I2: release, BQ inside the window, re-lock the store's mutex, no second health check.
+    Fault("relocked_without_recheck",
+          [("authorize_receipt",
+            "        if tx.g.health != Health::Healthy { return None; } drop(tx); hit(\"BQ\"); return Some(SigningPermit "
+            "{ held: Tx { g: self.lock(), armed: false }, row }); // guard:authorize_receipt")],
+          (CRASH, ("TestQuarantine.test_q6a_concurrent_at_authorize",)), "VIOLATION:signed_after_quarantine"),
+    # A form of "sign after drop" (was signed_after_quarantine in 8bf39b8): the committed
+    # receipt's permit is released as soon as AuthorizeReceipt gives it, the receipt is signed
+    # without it, and the mutex is re-locked (`Store::health`) to check health only before Emit.
+    # No receipt is sent after quarantine, but a signature is computed after it.
+    Fault("checked_at_emit",
           [("sign_committed",
             "                let line = { let w = permit.row().cloned(); drop(permit); let line = w.and_then(|w| "
             "signed(|| receipt(&cfg, w))); line.filter(|_| sh.store.health() == crate::store::Health::Healthy) }; "
             "// guard:sign_committed")],
-          (CRASH, ("TestQuarantine.test_q6_concurrent_after_fault",)), "VIOLATION:signed_after_quarantine"),
-    # Spec 12.7, controller ruling form 2: the signature is computed after the permit is dropped.
+          (CRASH, ("TestQuarantine.test_q6b_concurrent_at_sign",)), "VIOLATION:signed_after_quarantine"),
+    # Controller ruling 1, form 2: the signature is computed after the permit is dropped (the
+    # receipt path, shared by the write and replay arms).
     Fault("signed_outside_permit",
           [("sign_receipt", "    drop(permit); signed(|| receipt(cfg, w)) // guard:sign_receipt")],
-          (CRASH, ("TestQuarantine.test_q6_concurrent_after_fault",)), "VIOLATION:signed_after_quarantine"),
+          (CRASH, ("TestQuarantine.test_q6b_concurrent_at_sign",)), "VIOLATION:signed_after_quarantine"),
+    # Review I3: the same on the exact-replay arm only, and on the QUERY arm.
+    Fault("replay_signed_outside_permit",
+          [("sign_replay",
+            "            Decided::Replay(permit) => { let w = permit.row().cloned(); drop(permit); "
+            "w.and_then(|w| signed(|| receipt(&cfg, w))) } // guard:sign_replay")],
+          (CRASH, ("TestQuarantine.test_q6c_replay_concurrent_at_sign",)), "VIOLATION:signed_after_quarantine"),
+    Fault("query_signed_outside_permit",
+          [("sign_query",
+            "    let row = permit.row().cloned(); drop(permit); signed(|| query_receipt(cfg, row.as_ref())) "
+            "// guard:sign_query")],
+          (CRASH, ("TestQuarantine.test_q6d_query_concurrent_at_sign",)), "VIOLATION:signed_after_quarantine"),
 ]
 
 RUN_TIMEOUT_S = 5400
