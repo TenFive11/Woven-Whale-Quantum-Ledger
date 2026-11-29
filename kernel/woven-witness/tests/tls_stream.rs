@@ -822,13 +822,45 @@ fn first_record_type_other_than_handshake_gets_unexpected_message() {
     }
 }
 
+/// The ordinary header rule's answer to a refused first record, from its 5-byte header alone
+/// (no SSLv2 or other legacy parsing): a version byte other than 0x03 gets nothing; a length
+/// over 16,384 gets `record_overflow`; a content type other than handshake gets
+/// `unexpected_message` with the record's version, after its body. `None`: a handshake header
+/// within bounds, which goes to rustls.
+fn header_rule_answer(h: &[u8]) -> Option<Vec<u8>> {
+    if h[1] != 3 {
+        return Some(Vec::new());
+    }
+    if u16::from_be_bytes([h[3], h[4]]) > 16_384 {
+        return Some(alert([3, 3], 22));
+    }
+    if h[0] != 22 {
+        return Some(alert([h[1], h[2]], 10));
+    }
+    None
+}
+
+/// Refused and never served: `accept` failed, no handshake record reached the client, and the
+/// connection was closed (FIN or RST).
+fn assert_refused(name: &str, r: &RawFirst) {
+    assert_eq!(r.accept, Err(io::ErrorKind::InvalidData), "{name}");
+    assert!(
+        r.got.is_empty() || (r.got[0] == 21 && r.got.len() == 7),
+        "{name}: more than one alert record was sent: {:02x?}",
+        r.got
+    );
+    assert!(
+        matches!(r.end, Ok(()) | Err(io::ErrorKind::ConnectionReset)),
+        "{name}: not closed: {:?}",
+        r.end
+    );
+}
+
 #[test]
-fn first_record_empty_handshake_sends_nothing() {
-    // Measured on the reference: the 5-byte header is read, then a close with nothing sent.
+fn first_record_empty_handshake_is_refused() {
+    // Left to rustls (owner principle, 2026-11-29): refused, nothing served.
     let r = raw_first("hs0", &first_record(22, [3, 1], 0), TWO_S);
-    assert_eq!(r.accept, Err(io::ErrorKind::InvalidData));
-    assert_eq!(r.got, b"");
-    assert_eq!(r.end, Ok(()));
+    assert_refused("empty handshake record", &r);
 }
 
 /// An SSLv2-format ClientHello record (2-byte header with the high bit set; msg_type 1).
@@ -846,105 +878,53 @@ fn v2(ver: u16, cs: &[u8], sid: &[u8], chal: &[u8], extra: &[u8]) -> Vec<u8> {
     out
 }
 
-/// (name, record, alert description, how the stream ends).
-type Sslv2Case = (&'static str, Vec<u8>, u8, Result<(), io::ErrorKind>);
-
 #[test]
-fn sslv2_first_record_answers() {
-    // OpenSSL takes a first record with the high bit set and a third byte of 1 as an SSLv2
-    // ClientHello. Every answer is a plaintext alert with record version 0x0303 (measured).
+fn sslv2_shaped_first_record_is_refused_by_the_header_rule() {
+    // No SSLv2 parsing (owner principle, 2026-11-29): an SSLv2-shaped first record is read as a
+    // TLS header and refused by the same rule as any other record.
     let suite: &[u8] = &[0, 0, 0x2f];
     let zeros = |head: &[u8], n: usize| [head, &vec![0u8; n][..]].concat();
-    let cases: Vec<Sslv2Case> = vec![
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        ("well formed", v2(0x0303, suite, &[], &[7; 16], &[])),
+        ("all lengths 0", zeros(&[0x80, 0x09, 0x01], 8)),
+        ("session id 33", v2(0x0303, suite, &[0; 33], &[7; 16], &[])),
+        ("trailing byte", v2(0x0303, suite, &[], &[7; 16], &[0])),
+        ("record of 8", zeros(&[0x80, 0x08, 0x01], 7)),
+        ("record of 16,385", zeros(&[0xc0, 0x01, 0x01], 16_384)),
+        ("80 03 01, TLS length 0", vec![0x80, 0x03, 0x01, 0x00, 0x00]),
         (
-            "well formed",
-            v2(0x0303, suite, &[], &[7; 16], &[]),
-            0x46,
-            Ok(()),
-        ),
-        ("all lengths 0", zeros(&[0x80, 0x09, 0x01], 8), 0x46, Ok(())),
-        (
-            "no challenge",
-            v2(0x0303, suite, &[], &[], &[]),
-            0x46,
-            Ok(()),
-        ),
-        (
-            "version 0x0002",
-            v2(0x0002, suite, &[], &[7; 16], &[]),
-            0x46,
-            Ok(()),
-        ),
-        (
-            "session id 33",
-            v2(0x0303, suite, &[0; 33], &[7; 16], &[]),
-            0x2f,
-            Ok(()),
-        ),
-        (
-            "session id 32",
-            v2(0x0303, suite, &[0; 32], &[7; 16], &[]),
-            0x46,
-            Ok(()),
-        ),
-        (
-            "trailing byte",
-            v2(0x0303, suite, &[], &[7; 16], &[0]),
-            0x32,
-            Ok(()),
-        ),
-        (
-            "lengths short",
-            zeros(&[0x80, 0x2e, 0x01], 45),
-            0x32,
-            Ok(()),
-        ),
-        (
-            "record of 16,384",
-            zeros(&[0xc0, 0x00, 0x01], 16_383),
-            0x32,
-            Ok(()),
-        ),
-        // Under 9 or over 16,384 bytes: the alert comes from the header, the rest is unread.
-        (
-            "record of 8",
-            zeros(&[0x80, 0x08, 0x01], 7),
-            0x32,
-            Err(io::ErrorKind::ConnectionReset),
-        ),
-        (
-            "record of 16,385",
-            zeros(&[0xc0, 0x01, 0x01], 16_384),
-            0x16,
-            Err(io::ErrorKind::ConnectionReset),
-        ),
-        (
-            "ff 03 01",
+            "ff 03 01, TLS length 2000",
             zeros(&[0xff, 0x03, 0x01, 0x07, 0xd0], 2000),
-            0x16,
-            Err(io::ErrorKind::ConnectionReset),
         ),
     ];
-    for (name, data, desc, end) in cases {
+    for (name, data) in cases {
         let r = raw_first("sslv2", &data, TWO_S);
-        assert_eq!(r.accept, Err(io::ErrorKind::InvalidData), "{name}");
-        assert_eq!(r.got, alert([3, 3], desc), "{name}");
-        assert_eq!(r.end, end, "{name}");
+        assert_refused(name, &r);
+        assert_eq!(Some(r.got.clone()), header_rule_answer(&data), "{name}");
     }
 }
 
 #[test]
-fn plaintext_handshake_record_after_the_server_flight_gets_unexpected_message() {
-    // Measured on the reference: once the server has sent its encrypted flight, a plaintext
-    // handshake record (any length, 1 to 17,000 measured) is refused on its header with an
-    // encrypted unexpected_message alert, and its body is never read.
-    for len in [100u16, 16_385, 17_000] {
+fn plaintext_handshake_record_after_the_server_flight_is_refused() {
+    // No synthetic records (owner principle, 2026-11-29): the record goes to rustls, or is
+    // refused by the header bounds, and the connection fails closed. Within bounds rustls
+    // refuses it with its own alert (it cannot decrypt it); out of bounds nothing is sent and
+    // the unread body makes the close an RST.
+    let cases = [
+        (
+            100u16,
+            End::Tls("received fatal alert: BadRecordMac".into()),
+        ),
+        (16_385, End::Io(io::ErrorKind::ConnectionReset)),
+        (17_000, End::Io(io::ErrorKind::ConnectionReset)),
+    ];
+    for (len, expect) in cases {
         let (_pki, cfg, cli) = setup("second");
         let (addr, srv) = server(move |l| {
             let (sock, _) = l.accept().expect("tcp accept");
-            let t = Instant::now();
-            let r = RecordStream::accept(cfg, sock, TWO_S);
-            (r.map(|_| ()).map_err(|e| e.kind()), t.elapsed())
+            RecordStream::accept(cfg, sock, TWO_S)
+                .map(|_| ())
+                .map_err(|e| e.kind())
         });
         let mut c = Client::connect(addr, cli);
         // The ClientHello out, the server's flight in; the client's own flight is never sent.
@@ -957,18 +937,14 @@ fn plaintext_handshake_record_after_the_server_flight_gets_unexpected_message() 
         rec.extend_from_slice(&len.to_be_bytes());
         rec.extend(std::iter::repeat_n(0u8, usize::from(len)));
         c.sock.write_all(&rec).expect("plaintext record");
-        let (r, elapsed) = srv.join().expect("server thread");
-        assert_eq!(r, Err(io::ErrorKind::InvalidData), "len {len}");
-        assert!(
-            elapsed < Duration::from_millis(500),
-            "len {len}: {elapsed:?}"
-        );
-        let (_got, end) = c.read_to_end();
         assert_eq!(
-            end,
-            End::Tls("received fatal alert: UnexpectedMessage".into()),
+            srv.join().expect("server thread"),
+            Err(io::ErrorKind::InvalidData),
             "len {len}"
         );
+        let (got, end) = c.read_to_end();
+        assert!(got.is_empty(), "len {len}: nothing is served");
+        assert_eq!(end, expect, "len {len}");
     }
 }
 
