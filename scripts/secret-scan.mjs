@@ -179,21 +179,31 @@ function git(repo, args, input, encoding = "utf8") {
   return r.stdout;
 }
 
-/** Contents of many blobs, from one `git cat-file --batch` call per chunk: Map<oid, Buffer>. */
+/** Parse one `git cat-file --batch` reply: yields [oid, Buffer] per blob. A `missing` object or a
+ * truncated body is an error, so the scan fails closed instead of dropping the rest of the reply. */
+export function* parseBatch(buf) {
+  let pos = 0;
+  while (pos < buf.length) {
+    const nl = buf.indexOf(10, pos);
+    if (nl < 0) throw new GitError("cat-file --batch: truncated header");
+    const header = buf.subarray(pos, nl).toString("utf8");
+    const [oid, type, size] = header.split(" ");
+    if (type === "missing" || size === undefined) throw new GitError(`cat-file --batch: ${header}`);
+    const n = Number(size);
+    if (!Number.isSafeInteger(n) || n < 0) throw new GitError(`cat-file --batch: bad header ${header}`);
+    if (nl + 1 + n + 1 > buf.length) throw new GitError(`cat-file --batch: truncated body of ${oid}`);
+    const body = buf.subarray(nl + 1, nl + 1 + n);
+    pos = nl + 1 + n + 1;
+    if (type === "blob") yield [oid, body];
+  }
+}
+
+/** Contents of many blobs, from one `git cat-file --batch` call per chunk. */
 function* blobs(repo, oids) {
   const CHUNK = 500;
   for (let i = 0; i < oids.length; i += CHUNK) {
     const part = oids.slice(i, i + CHUNK);
-    const buf = git(repo, ["cat-file", "--batch"], part.join("\n") + "\n", "buffer");
-    let pos = 0;
-    while (pos < buf.length) {
-      const nl = buf.indexOf(10, pos);
-      const [oid, type, size] = buf.subarray(pos, nl).toString("utf8").split(" ");
-      const n = Number(size);
-      const body = buf.subarray(nl + 1, nl + 1 + n);
-      pos = nl + 1 + n + 1;
-      if (type === "blob") yield [oid, body];
-    }
+    yield* parseBatch(git(repo, ["cat-file", "--batch"], part.join("\n") + "\n", "buffer"));
   }
 }
 
@@ -203,6 +213,7 @@ export function scanRepo(repo, { tree = true, history = true } = {}) {
   const findings = [];
   const stats = { files: 0, blobs: 0, binary: 0, skipped: [] };
   const treeOids = new Set();
+  const treePaths = new Set();
 
   if (tree) {
     const files = git(top, ["ls-files", "-z"]).split("\0").filter(Boolean);
@@ -217,6 +228,7 @@ export function scanRepo(repo, { tree = true, history = true } = {}) {
         .forEach((oid) => treeOids.add(oid));
     }
     for (const rel of present) {
+      treePaths.add(rel);
       const abs = path.join(top, rel);
       if (statSync(abs).size > MAX_BYTES) {
         stats.skipped.push(rel);
@@ -230,31 +242,61 @@ export function scanRepo(repo, { tree = true, history = true } = {}) {
   }
 
   if (history) {
+    // Every path each object was seen under, on every ref: a name rule (env-style or key file)
+    // applies to each of them, even when the content is also held under another name.
     const paths = new Map();
     for (const line of git(top, ["rev-list", "--all", "--objects"]).split("\n")) {
       const sp = line.indexOf(" ");
-      if (sp > 0 && !paths.has(line.slice(0, sp))) paths.set(line.slice(0, sp), line.slice(sp + 1));
+      if (sp <= 0) continue;
+      const oid = line.slice(0, sp);
+      if (!paths.has(oid)) paths.set(oid, new Set());
+      paths.get(oid).add(line.slice(sp + 1));
+    }
+    // rev-list names an object once, under the first path it meets; every other path a blob was
+    // committed under comes from the raw diff of every commit (merges against each parent).
+    const raw = git(top, ["log", "--all", "-m", "--raw", "--no-abbrev", "--no-renames", "-z", "--format="]);
+    const parts = raw.split("\0");
+    for (let i = 0; i + 1 < parts.length; i++) {
+      const m = /^\s*:(\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])\d*$/.exec(parts[i]);
+      if (!m) continue;
+      const rel = parts[++i];
+      if (/^0+$/.test(m[4]) || m[2] === "160000") continue;   // a deletion, or a submodule link
+      if (!paths.has(m[4])) paths.set(m[4], new Set());
+      paths.get(m[4]).add(rel);
     }
     const candidates = [...paths.keys()];
     const checks = candidates.length
       ? git(top, ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"], candidates.join("\n") + "\n")
       : "";
+    const commitOf = (oid) => {
+      const commits = git(top, ["log", "--all", "--format=%H", `--find-object=${oid}`]).trim().split("\n");
+      return (commits.at(-1) || "unknown").slice(0, 7);
+    };
     const wanted = [];
     for (const line of checks.split("\n").filter(Boolean)) {
       const [oid, type, size] = line.split(" ");
-      if (type !== "blob" || treeOids.has(oid)) continue;
-      if (Number(size) > MAX_BYTES) stats.skipped.push(`${paths.get(oid)} (blob ${oid.slice(0, 7)})`);
+      if (type === "missing") throw new GitError(`cat-file --batch-check: ${line}`);
+      if (type !== "blob") continue;
+      for (const rel of paths.get(oid)) {
+        if (treePaths.has(rel)) continue;              // already reported by the tree scan
+        for (const f of nameFindings(rel)) findings.push({ where: "history", path: rel, blob: oid, commit: commitOf(oid), ...f });
+      }
+      if (treeOids.has(oid)) continue;                 // its content was scanned in the tree
+      const first = [...paths.get(oid)][0];
+      if (Number(size) > MAX_BYTES) stats.skipped.push(`${first} (blob ${oid.slice(0, 7)})`);
       else wanted.push(oid);
     }
     for (const [oid, body] of blobs(top, wanted)) {
       stats.blobs++;
-      const rel = paths.get(oid);
-      const r = scanBuffer(rel, body);
-      if (r.binary) stats.binary++;
-      if (!r.findings.length) continue;
-      const commits = git(top, ["log", "--all", "--format=%H", `--find-object=${oid}`]).trim().split("\n");
-      const commit = (commits.at(-1) || "unknown").slice(0, 7);
-      for (const f of r.findings) findings.push({ where: "history", path: rel, blob: oid, commit, ...f });
+      if (isBinary(body)) {
+        stats.binary++;
+        continue;
+      }
+      const hits = scanText(body.toString("utf8"));
+      if (!hits.length) continue;
+      const commit = commitOf(oid);
+      const rel = [...paths.get(oid)][0];
+      for (const f of hits) findings.push({ where: "history", path: rel, blob: oid, commit, ...f });
     }
   }
   return { findings, stats };
