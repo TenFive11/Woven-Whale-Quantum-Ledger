@@ -9,6 +9,9 @@
 //!   bytes sent right after it stay unread in the kernel, and the close becomes an RST (H2 race).
 //! - There is one deadline for the whole handshake, one per `recv` and one per `send_all`; the
 //!   socket timeout is set to what is left of it before every raw read and write.
+//! - A record header that is not TLS (content type outside 20..=23, a first version byte other
+//!   than 0x03, or a length over 2^14 + 256) fails at once, before any body byte is read, as
+//!   OpenSSL fails it on the header alone.
 //! - Nothing here sends `close_notify`. Dropping a `RecordStream` closes the socket as it is.
 //! - A TCP EOF without `close_notify` (ragged) reads as EOF, and every later `send_all` fails
 //!   without writing, as CPython's `sendall` raises after a suppressed ragged EOF (§4.2 quirk 1).
@@ -29,9 +32,16 @@ use rustls::{RootCertStore, ServerConfig, ServerConnection};
 pub const SOCKET_TIMEOUT: Duration = Duration::from_secs(2);
 
 const HEADER: usize = 5;
-/// The largest record body `rustls` accepts (its `MAX_PAYLOAD`, 16384 + 2048, is exclusive). A
-/// longer header is given to `rustls` alone, which refuses it without the body being read.
-const MAX_BODY: usize = 16_384 + 2_048 - 1;
+/// The largest record body OpenSSL accepts in TLS 1.3 (`SSL3_RT_MAX_TLS13_ENCRYPTED_LENGTH`).
+const MAX_BODY: usize = 16_384 + 256;
+
+/// OpenSSL's checks on a 5-byte record header: a known content type (change_cipher_spec,
+/// alert, handshake, application_data), a `0x03XX` version, and a length within `MAX_BODY`.
+/// Returns the body length, or `None` for a header that is not TLS.
+fn header_body_len(h: &[u8]) -> Option<usize> {
+    let len = usize::from(u16::from_be_bytes([h[3], h[4]]));
+    ((20..=23).contains(&h[0]) && h[1] == 0x03 && len <= MAX_BODY).then_some(len)
+}
 
 #[derive(Debug)]
 pub enum TlsSetupError {
@@ -238,27 +248,34 @@ impl RecordStream {
         let deadline = Instant::now() + deadline_per_send;
         let mut off = 0;
         while off < data.len() {
+            // The previous flush emptied the send buffer, so `rustls` takes at least one byte.
             let n = io::Write::write(&mut self.conn.writer(), &data[off..])?;
-            self.flush(deadline)?;
             if n == 0 {
                 return Err(io::ErrorKind::WriteZero.into());
             }
             off += n;
+            self.flush(deadline)?;
         }
         self.flush(deadline)
     }
 
     /// Reads one whole record from the socket, and nothing after it. `None` is EOF, at a record
-    /// boundary or inside a record.
+    /// boundary or inside a record. A header that is not TLS fails here, before the body is
+    /// read: the header goes to `rustls` alone, so it can queue its alert, which is sent if the
+    /// deadline allows, and the result is `InvalidData` whatever `rustls` made of it.
     fn read_record(&mut self, deadline: Instant) -> io::Result<Option<Vec<u8>>> {
         let mut rec = vec![0u8; HEADER];
         if !fill(&mut self.sock, &mut rec, deadline)? {
             return Ok(None);
         }
-        let len = usize::from(u16::from_be_bytes([rec[3], rec[4]]));
-        if len > MAX_BODY {
-            return Ok(Some(rec));
-        }
+        let Some(len) = header_body_len(&rec) else {
+            let _ = self.feed(&rec, deadline);
+            let _ = self.flush(deadline);
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "not a TLS record header",
+            ));
+        };
         rec.resize(HEADER + len, 0);
         if !fill(&mut self.sock, &mut rec[HEADER..], deadline)? {
             return Ok(None);
@@ -276,13 +293,6 @@ impl RecordStream {
             }
         }
         match self.conn.process_new_packets() {
-            Ok(_) if rec.len() < HEADER + usize::from(u16::from_be_bytes([rec[3], rec[4]])) => {
-                // An oversize header that `rustls` did not refuse; never resynchronise inside it.
-                Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "record too large",
-                ))
-            }
             Ok(_) => Ok(()),
             Err(e) => {
                 let _ = self.flush(deadline);
