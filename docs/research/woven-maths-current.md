@@ -176,15 +176,24 @@ bound, Lemma 1 applies to that axis.
 `(h, seq, mr, lr, lv, digest)`:
 - height;
 - sequence number of signing operations;
-- highest round;
+- round (the field is named `max_round`, but the witness stores the accepted request's round,
+  not a maximum);
 - lock round and lock value;
 - SHA-256 of the exact operation, under a versioned prefix. A vote's digest covers its signed
   bytes; an advance's covers (height left, value committed, next epoch).
 
-**5.2 Witness storage rule (changes 20, 24).** A request is stored iff:
+**(corrected in R1, 2026-11-29)** The stored `max_round`, `lock_round` and `lock_val` can
+decrease: an accepted write stores the request's values without comparing them. Only `h` and
+`seq` are monotone, componentwise. No argument here depends on round or lock monotonicity at a
+witness (R1 review §4). See `refinement/r1-pure-witness.md`, K5 and I1.
+
+**5.2 Witness storage rule (changes 20, 24).** A request is accepted (answered with a receipt)
+iff **(corrected in R1, 2026-11-29: "stored" read "accepted")**:
 - `h ≥ h_held` and `seq ≥ seq_held`, and
-- if `(h, seq) = (h_held, seq_held)`, the whole tuple is equal. An equal tuple is a replay and
-  is answered; anything else is refused.
+- if `(h, seq) = (h_held, seq_held)`, the whole tuple is equal. An equal tuple is a replay. It is
+  answered and nothing is written: the transaction is rolled back. Anything else is refused.
+
+An accepted request with a different `(h, seq)` is stored.
 
 **5.3 One operation per sequence number (Argued, tested).**
 - Two sets of 3 witnesses out of 4 share 2. With at most one faulty witness, one of those 2 is
@@ -631,6 +640,14 @@ Design: `docs/superpowers/specs/2026-11-28-rust-kernel-design.md`. Evidence:
   `b₀ = ε; bᵢ₊₁ = x[0 : min(|x|, 4096·(i+1))]`, stop at the first `i` with `bᵢ` ending in
   `\n`, `|bᵢ| ≥ 65,536` or `bᵢ = x`. With fixed 4,096-byte reads the cap is exactly 65,536 bytes
   (milestone 2 covers variable TCP segmentation).
+
+  **(corrected in R1, 2026-11-29)** This is the fixed-chunk case. For any chunk split
+  `c₁, c₂, …`, each chunk at most 4,096 bytes (under TLS, at most the rest of one record), the
+  frame is the first prefix `c₁ ⋯ cᵢ` that ends in `\n`, or holds at least 65,536 bytes, or is
+  followed by EOF.
+  - A newline ends the frame only at a chunk end.
+  - A frame can reach 65,535 + 4,096 bytes.
+  - See `refinement/r1-pure-witness.md` §1.3.
 - **Parse.** `J = loads(utf8⁻¹(R(x)))` with CPython's `json.loads` semantics: duplicate keys keep
   the last value; integers are unbounded but more than 4,300 digits (sign not counted) raise
   `ValueError`; `NaN`, `Infinity` and `-Infinity` are floats; `\uD800`-style lone surrogates are
@@ -641,6 +658,11 @@ Design: `docs/superpowers/specs/2026-11-28-rust-kernel-design.md`. Evidence:
   reference parses up to about 10,000 levels and beyond that raises an uncaught `RecursionError`,
   so the boundary differs between CPython 3.12.3 (9,998 fails) and 3.13.18 (10,000 fails) and
   with stack depth; this is the one intended divergence and is excluded from parity.
+
+  **(corrected in R1, 2026-11-29)** The cap acts on the left-to-right **scan**, not on `J`. The
+  result is `excluded` when the scan opens a 1,001st nested container before any syntax error,
+  whether or not the rest would parse. `[]` at depth 1,001 counts too. The scan depth equals
+  `δ(J)` whenever the input parses.
 - **Dispatch (in this order).**
   1. `R(x) = ε`, invalid UTF-8, a parse error or a top-level value that is not an object →
      **silence** (nothing sent).
@@ -663,6 +685,16 @@ Design: `docs/superpowers/specs/2026-11-28-rust-kernel-design.md`. Evidence:
   5. `J.op = "QUERY"` (with the bound key) → **out_of_scope**.
   6. Otherwise (including `SEED` and `SEED_CHALLENGE` on an unanchored witness, a non-string or
      missing `op`) → **refusal** `unknown_op`.
+
+  **(corrected in R1, 2026-11-29)** `out_of_scope` above describes M1's comparison only. The
+  specification (`refinement/r1-pure-witness.md` §1.4) defines all three cases that M1 left
+  open, and milestone 2 implements them (`woven-witness/src/server.rs` 146, 153, 156–159):
+  - **The pin**, before any read. An unknown pin gets
+    `{"ok":false,"error":"unauthorized_client_pin"}\n`, and nothing is read, executed or
+    stored.
+  - **PING** gets `{"ok": true, "witness_id": …, "tls": "TLSv1.3"}\n`.
+  - **QUERY** gets a receipt of the stored state, or of `(0, 0, −1, −1, "Nil", "")` for a key with
+    nothing stored, and changes nothing.
 - **Receipt (protocol 2).** For the watermark `u` that a write or replay leaves:
   `B = C({"v":2,"w":W,"k":K,"h":u.h,"seq":u.q,"mr":u.mr,"lr":u.lr,"lv":u.lv,"d":u.d})`, where `C`
   is `json.dumps(·, sort_keys=True, separators=(",",":"))` with `ensure_ascii` (key order
@@ -986,4 +1018,4 @@ in this repository.
 | O18 | CPC/Mu four-state gate (application layer only; reference) | The four-state rule of §9 with typed states from O17; the 1,024-assignment counts reproduced (c068); no fresh draw after a withheld result within an epoch | engineering |
 | O19 | Dark Flow as a read-only observer (research) | Direct per-axis counts of authenticated votes and witness answers alongside any dipole; the rank and null-space audit of the layout; calibration and false-alarm measurement. No path from its output to quorum, lock, witness or signer decisions | engineering |
 | O20 | Merkle audit proofs for applications (research) | Versioned leaf encoding, domain-separated hashes, root, index and size bound to a finalised block; negative controls for tampering, order, index and replay. Inclusion is not validity or finality | engineering |
-| R1 | **Pure witness refinement: specified and Argued (2026-11-29).** See `docs/research/refinement/r1-pure-witness.md`. It defines an abstract transition `S_A` on JSON values and code-point strings, with its own decoder, encoders and RFC 8032 signing; Python is not the authority. The unanchored Python handler and the Rust kernel/witness each refine `S_A`. Obligations: R1.5, R1.6 and R1.8 are Proved under the stated assumptions; R1.1, R1.3 and R1.4 are Argued, each with a Proved core; R1.2 (decoder, framing) and R1.7 (encoders, Ed25519) are Argued and Measured. Invariants I1 to I5 are Proved at the level of `S_A`: I1 is the componentwise monotonic watermark, not `⪰_lex`; I2′ is one accepted tuple per `(k, h, s)`. No implementation disagrees with `S_A` inside the domain. The document also corrects §5.1 (the stored `mr` is not a highest round), §5.2 (an equal tuple is accepted, not stored) and §5.12 (depth on the scan, the frame for any chunk sequence, PING, QUERY and the pin guard) | Remaining: R1.9 (durable transaction) and R1.10 (crash and cross-language restart), with the M2 store, barrier and crash-cut tests (R2); R1.11 (concurrency, M2 gate 9) and R1.12 (a refinement mapping from `S_A` to `WitnessFence.tla`'s witness action, part of O1), in R3; mechanising the guard-structure refinement (TLA+/Apalache or Kani), as in the document's §6 | engineering |
+| R1 | **Pure witness refinement: specified and Argued (2026-11-29).** See `docs/research/refinement/r1-pure-witness.md`. It defines an abstract transition `S_A` on JSON values and code-point strings, with its own decoder, encoders and RFC 8032 signing; Python is not the authority. The unanchored Python handler and the Rust kernel/witness each refine `S_A`. **Revised after an adversarial review (2026-11-29).** Obligations: **Proved:** R1.5 (under E1, S-SQL and S-TX), R1.6a (replay: the state is unchanged and the bytes are identical within one implementation) and R1.8. **Argued:** R1.6b (the replay receipt equals `S_A`'s; it rests on R1.7's encoder lemma). R1.1, R1.3 and R1.4 are Argued, each with a Proved core. **Argued by reading only:** R1.2 (decoder) and R1.7 (encoders, Ed25519 under assumption A-Ed). The 228,734-step parity is **Python⇄Rust agreement on R-M1 only**. It supports the corollary, not refinement to `S_A`, and cannot detect a divergence both implementations share. **Assumptions for the corollary only:** D2 (the same chunk sequence) and E6 (the same timing). Observations are layered (owner ruling, 2026-11-29). The obligations are over `O_semantic` = (authorisation, decision, durable state, signed evidence). `O_transport` differences (delivered bytes, alerts, termination) are permitted only as rows of the M2 design's §4.4. The H2 property is stated and Argued: an unauthorised connection leaves the state unchanged, gets no receipt and executes no request. Invariants I1 to I5 and I2″ are Proved at the level of `S_A`. I1 is the componentwise monotonic watermark, not `⪰_lex`. I2″ gives one signed tuple per `(k, h, s)` over all receipts, QUERY included; the empty-digest `N₀` is the exception. Client invariant CI-0 (an empty-digest receipt never counts as backing) is Argued from the runner's client; a regression test is wanted. No implementation disagrees with `S_A` inside the domain, by reading. §5.1, §5.2 and §5.12 are corrected in place, each marked "(corrected in R1, 2026-11-29)" | Remaining: R1.9 (durable transaction) and R1.10 (crash and cross-language restart), with the M2 store, barrier and crash-cut tests (R2); R1.11 (concurrency, M2 gate 9) and R1.12 (a refinement mapping from `S_A` to `WitnessFence.tla`'s witness action, part of O1), in R3; mechanising the guard-structure refinement (TLA+/Apalache or Kani), as in the document's §6 | engineering |
