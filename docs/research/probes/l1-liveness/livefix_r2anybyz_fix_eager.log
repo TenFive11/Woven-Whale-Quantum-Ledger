@@ -1,0 +1,50 @@
+# 2026-11-29T21:43:49Z commit 2e1d361a3e4261a40f4caca5e9f4c4c4e41c899c; config sha256 ff755fb60ce2c2d9e4ad34f667a6b1c65684a775c53966c271ef4cbb78dadff4; module sha256 6ab8d8f33f62f04b7296fcd4cbaa517a71dde15dee9ec54962b214c8951d61db
+# WORKERS=1 nice -n 19 timeout 3600 formal/tlc/run_core.sh WovenP2_LiveFixTrace.tla livefix_r2anybyz_fix_eager.cfg 
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 125 and seed -4186538361443753185 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 1701] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.h8G20RpGfs/WovenP2_LiveFixTrace.tla
+Parsing file /tmp/tmp.h8G20RpGfs/WovenP2_LiveFlush.tla
+Parsing file /tmp/tmp.h8G20RpGfs/WovenP2_LiveFix.tla
+Parsing file /tmp/tmp.h8G20RpGfs/WovenP2_LiveTrace.tla
+Parsing file /tmp/tmp.h8G20RpGfs/WovenP2_LiveMC.tla
+Parsing file /tmp/tmp.h8G20RpGfs/WovenP2_Live.tla
+Parsing file /tmp/tmp.h8G20RpGfs/WovenP2_Core.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/tmp.h8G20RpGfs/WovenP2_Inductive.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Live
+Semantic processing of module WovenP2_LiveMC
+Semantic processing of module WovenP2_LiveTrace
+Semantic processing of module WovenP2_LiveFlush
+Semantic processing of module WovenP2_Inductive
+Semantic processing of module WovenP2_LiveFix
+Semantic processing of module WovenP2_LiveFixTrace
+Starting... (2026-11-29 21:43:50)
+Computing initial states...
+Computed 2 initial states...
+Computed 4 initial states...
+Computed 8 initial states...
+Finished computing initial states: 16 distinct states generated at 2026-11-29 21:44:00.
+Progress(3) at 2026-11-29 21:44:03: 2,271 states generated (2,271 s/min), 1,374 distinct states found (1,374 ds/min), 1,320 states left on queue.
+Progress(4) at 2026-11-29 21:45:03: 137,222 states generated (134,951 s/min), 48,097 distinct states found (46,723 ds/min), 44,882 states left on queue.
+Progress(4) at 2026-11-29 21:46:03: 277,469 states generated (140,247 s/min), 87,876 distinct states found (39,779 ds/min), 81,584 states left on queue.
+Progress(4) at 2026-11-29 21:47:03: 415,409 states generated (137,940 s/min), 129,329 distinct states found (41,453 ds/min), 120,114 states left on queue.
+Progress(4) at 2026-11-29 21:48:03: 568,833 states generated (153,424 s/min), 174,263 distinct states found (44,934 ds/min), 161,979 states left on queue.
+Progress(4) at 2026-11-29 21:49:03: 733,648 states generated (164,815 s/min), 211,604 distinct states found (37,341 ds/min), 196,954 states left on queue.
+Progress(5) at 2026-11-29 21:50:03: 926,982 states generated (193,334 s/min), 251,551 distinct states found (39,947 ds/min), 232,942 states left on queue.
+Progress(5) at 2026-11-29 21:51:03: 1,103,732 states generated (176,750 s/min), 290,593 distinct states found (39,042 ds/min), 267,214 states left on queue.
+Progress(5) at 2026-11-29 21:52:03: 1,278,509 states generated (174,777 s/min), 335,393 distinct states found (44,800 ds/min), 307,546 states left on queue.
+Progress(5) at 2026-11-29 21:53:03: 1,465,046 states generated (186,537 s/min), 374,543 distinct states found (39,150 ds/min), 341,927 states left on queue.
+Progress(5) at 2026-11-29 21:54:03: 1,642,277 states generated (177,231 s/min), 419,664 distinct states found (45,121 ds/min), 382,516 states left on queue.
+Progress(5) at 2026-11-29 21:55:03: 1,828,733 states generated (186,456 s/min), 459,838 distinct states found (40,174 ds/min), 418,032 states left on queue.
+# exit 143 after 692 s
+# stopped by hand (kill of the TLC process) after about 11 minutes: BFS at depth 5 with the queue growing; REDUCE off cannot reach round 2's end within the cap. No result. Replaced by livefix_r2anybyz_fix_eager_r2r5.
