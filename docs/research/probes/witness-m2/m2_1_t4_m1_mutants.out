@@ -1,0 +1,96 @@
+# python3 -I kernel/mutants/run_mutants.py <repo> <workdir>  (unchanged, from a temp dir)
+# commit 8bf39b8d14925a05d78ec9cf87bbc41bfbc2c749
+# git status: DIRTY
+#    M docs/research/liveness/l1-spec.md
+#    M docs/research/probes/l1-liveness/README.md
+# started 2026-11-29T23:29:41Z on 4 CPUs, 6.18.44-fc-v880, uid 0
+python observations: 76 steps over 73 hand-written vectors
+unmutated: 72 compared, 0 disagreements
+
+mutant guard:monotonic (drops the regression check)
+  replacement: let _ = (h, seq); // guard:monotonic
+  intended: vector hw-reg-seq field outcome
+  intended comparison disagreed: yes
+  other disagreements (not counted): 17
+    hw-reg-height step 0 outcome
+    hw-reg-height step 0 error
+    hw-reg-height step 0 watermark_after
+    hw-reg-height step 0 signed_body_b64
+    hw-reg-height step 0 sig_hex
+  => CAUGHT
+
+mutant guard:equal_seq (treats an equal (height, seq) as an advance)
+  replacement: if (h, seq) == (p.height, p.max_seq) { return Ok(Store::Write); } // guard:equal_seq
+  intended: vector hw-conflict-lock_val field outcome
+  intended comparison disagreed: yes
+  other disagreements (not counted): 29
+    hw-conflict-max_round step 0 outcome
+    hw-conflict-max_round step 0 error
+    hw-conflict-max_round step 0 watermark_after
+    hw-conflict-max_round step 0 signed_body_b64
+    hw-conflict-max_round step 0 sig_hex
+  => CAUGHT
+
+mutant guard:last_key_wins (keeps the first value of a duplicate key)
+  replacement: Some(_) => {} // guard:last_key_wins
+  intended: vector hw-dup-seq field watermark_after
+  intended comparison disagreed: yes
+  other disagreements (not counted): 4
+    hw-dup-seq step 0 watermark_after
+    hw-dup-seq step 0 signed_body_b64
+    hw-dup-seq step 0 sig_hex
+    hw-dup-seq step 0 response_line_b64
+    hw-dup-op step 0 outcome
+  => CAUGHT
+
+mutant guard:ensure_ascii (writes DEL and non-ASCII as raw UTF-8 (only controls below 0x20 stay escaped))
+  replacement: if cp > 0x7e { let mut b = [0u8; 4]; out.extend_from_slice(char::from_u32(cp).unwrap_or('?').encode_utf8(&mut b).as_bytes()); continue; } if !(0x20..=0x7e).contains(&cp) { push_unicode_escape(out, cp); continue; } // guard:ensure_ascii
+  intended: vector hw-lv-astral-del-solidus field signed_body_b64
+  intended comparison disagreed: yes
+  other disagreements (not counted): 10
+    hw-ok-lv-2048-eacute step 0 signed_body_b64
+    hw-ok-lv-2048-eacute step 0 sig_hex
+    hw-ok-lv-2048-eacute step 0 response_line_b64
+    hw-nfc-nfd-conflict step 0 signed_body_b64
+    hw-nfc-nfd-conflict step 0 sig_hex
+  => CAUGHT
+
+mutant guard:sort_keys (keeps insertion order)
+  replacement: let sorted: Vec<&(&str, Field)> = fields.iter().collect(); // guard:sort_keys
+  intended: vector hw-adv-fresh field signed_body_b64
+  intended comparison disagreed: yes
+  other disagreements (not counted): 62
+    hw-adv-fresh step 0 signed_body_b64
+    hw-adv-fresh step 0 sig_hex
+    hw-adv-fresh step 0 response_line_b64
+    hw-adv-over-prior step 0 signed_body_b64
+    hw-adv-over-prior step 0 sig_hex
+  => CAUGHT
+
+mutant guard:bool_not_int (accepts a bool as an integer)
+  replacement: let v = match v { Some(Value::Bool(b)) => return Some(i64::from(*b)), other => other }; // guard:bool_not_int
+  intended: vector hw-bad-height-bool field outcome
+  intended comparison disagreed: yes
+  other disagreements (not counted): 5
+    hw-bad-height-bool step 0 outcome
+    hw-bad-height-bool step 0 error
+    hw-bad-height-bool step 0 watermark_after
+    hw-bad-height-bool step 0 signed_body_b64
+    hw-bad-height-bool step 0 sig_hex
+  => CAUGHT
+
+mutant guard:silence (returns Refusal("bad_request") instead of silence)
+  replacement: fn silent(prior: Option<&Watermark>) -> Step { refuse("bad_request", prior) } // guard:silence
+  intended: vector hw-sil-invalid-utf8 field outcome
+  intended comparison disagreed: yes
+  other disagreements (not counted): 38
+    hw-int-neg4301 step 0 outcome
+    hw-int-neg4301 step 0 error
+    hw-int-neg4301 step 0 response_line_b64
+    hw-int-4301 step 0 outcome
+    hw-int-4301 step 0 error
+  => CAUGHT
+
+7 of 7 mutants caught at their intended comparison
+runtime: 86s
+# exit status 0 after 86 s

@@ -1,0 +1,46 @@
+# cargo build --locked --release -p woven-witness; same with --features crash-barriers --target-dir target/barriers; cargo test --locked -p woven-witness (both builds); cargo clippy --locked -p woven-witness --all-targets -- -D warnings (both builds)  (in kernel/, as root)
+# commit 8bf39b8d14925a05d78ec9cf87bbc41bfbc2c749
+# git status: DIRTY
+#    M docs/research/liveness/l1-spec.md
+#    M docs/research/probes/l1-liveness/README.md
+# started 2026-11-29T23:33:37Z on 4 CPUs, 6.18.44-fc-v880, uid 0
+    Finished `release` profile [optimized] target(s) in 0.04s
+    Finished `release` profile [optimized] target(s) in 0.03s
+     Running unittests src/lib.rs (target/debug/deps/woven_witness-b4b95a84a5b4286c)
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+     Running unittests src/main.rs (target/debug/deps/woven_witness-d019ccf821a2e813)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/durability_latency.rs (target/debug/deps/durability_latency-32249819d9456760)
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/policy.rs (target/debug/deps/policy-67984c797b41eed9)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+     Running tests/server.rs (target/debug/deps/server-a9c47b9356781ef3)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+     Running tests/server_threads.rs (target/debug/deps/server_threads-aedfd5746ce115b3)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.10s
+     Running tests/store.rs (target/debug/deps/store-d8e3a04b5bbb5527)
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.02s
+     Running tests/tls_stream.rs (target/debug/deps/tls_stream-8b6770f81e5b713b)
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.39s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/barriers/debug/deps/woven_witness-dc2b215575e0188e)
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+     Running unittests src/main.rs (target/barriers/debug/deps/woven_witness-6a30ec3a1b398fae)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/durability_latency.rs (target/barriers/debug/deps/durability_latency-0245b11c86a54760)
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/policy.rs (target/barriers/debug/deps/policy-51fa13c0a6c31981)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+     Running tests/server.rs (target/barriers/debug/deps/server-1f4d3e6e86382df1)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+     Running tests/server_threads.rs (target/barriers/debug/deps/server_threads-243ab23617713823)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.15s
+     Running tests/store.rs (target/barriers/debug/deps/store-9c8b6e02709681da)
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.03s
+     Running tests/tls_stream.rs (target/barriers/debug/deps/tls_stream-1db4f856dcb96b96)
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.62s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+Cargo.lock unchanged since 122b5fb
+# exit status 0 after 32 s

@@ -1,0 +1,42 @@
+# python3 -I kernel/mutants/test_run_witness_faults.py -v  (from a temp dir)
+# commit 8bf39b8d14925a05d78ec9cf87bbc41bfbc2c749
+# git status --porcelain --untracked-files=no: clean (untracked: only the L1 research files under docs/research/probes/l1-liveness/ and formal/, outside kernel/ and verification/)
+# started 2026-11-29T22:40:22Z on 4 CPUs, 6.18.44-fc-v880, uid 0
+test_caught (__main__.TheCaughtPredicate.test_caught) ... ok
+test_rejects_a_baseline_that_ran_another_count (__main__.TheCaughtPredicate.test_rejects_a_baseline_that_ran_another_count) ... ok
+test_rejects_a_build_failure (__main__.TheCaughtPredicate.test_rejects_a_build_failure) ... ok
+test_rejects_a_crash_or_timeout (__main__.TheCaughtPredicate.test_rejects_a_crash_or_timeout) ... ok
+test_rejects_a_longer_tag (__main__.TheCaughtPredicate.test_rejects_a_longer_tag) ... ok
+test_rejects_a_patched_run_that_ran_another_count (__main__.TheCaughtPredicate.test_rejects_a_patched_run_that_ran_another_count) ... ok
+test_rejects_a_run_that_passes (__main__.TheCaughtPredicate.test_rejects_a_run_that_passes) ... ok
+test_rejects_a_run_without_the_tag (__main__.TheCaughtPredicate.test_rejects_a_run_without_the_tag) ... ok
+test_rejects_an_errors_run (__main__.TheCaughtPredicate.test_rejects_an_errors_run) ... ok
+test_rejects_when_the_unpatched_tree_does_not_pass (__main__.TheCaughtPredicate.test_rejects_when_the_unpatched_tree_does_not_pass) ... ok
+test_the_ran_count_is_required (__main__.TheCaughtPredicate.test_the_ran_count_is_required) ... ok
+test_each_marker_is_located_exactly_once (__main__.TheFaults.test_each_marker_is_located_exactly_once) ... ok
+test_each_patch_changes_exactly_its_marker_lines (__main__.TheFaults.test_each_patch_changes_exactly_its_marker_lines) ... ok
+test_equal_seq_is_m1s_replacement (__main__.TheFaults.test_equal_seq_is_m1s_replacement) ... ok
+test_no_fault_edits_an_m1_marker_but_equal_seq (__main__.TheFaults.test_no_fault_edits_an_m1_marker_but_equal_seq) ... ok
+test_patching_leaves_the_input_unchanged (__main__.TheFaults.test_patching_leaves_the_input_unchanged) ... ok
+test_sources_exclude_target (__main__.TheFaults.test_sources_exclude_target) ... ok
+test_tags_are_distinct_but_for_the_two_signing_forms (__main__.TheFaults.test_tags_are_distinct_but_for_the_two_signing_forms) ... ok
+test_the_new_faults_are_caught_where_spec_12_says (__main__.TheFaults.test_the_new_faults_are_caught_where_spec_12_says) ... ok
+test_the_signing_faults_sign_through_bs (__main__.TheFaults.test_the_signing_faults_sign_through_bs)
+Both forms still compute the signature with the server's `signed`, the function that ... ok
+test_the_spec_12_markers_anchor_the_faults (__main__.TheFaults.test_the_spec_12_markers_anchor_the_faults) ... ok
+test_twelve_faults_with_distinct_names (__main__.TheFaults.test_twelve_faults_with_distinct_names) ... ok
+test_selectors_name_existing_tests (__main__.TheSelectors.test_selectors_name_existing_tests) ... ok
+test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) ... ok
+test_errors_are_not_failures (__main__.TheVerdict.test_errors_are_not_failures) ... ok
+test_failures_only (__main__.TheVerdict.test_failures_only) ... ok
+test_no_summary_or_wrong_exit (__main__.TheVerdict.test_no_summary_or_wrong_exit) ... ok
+test_pass (__main__.TheVerdict.test_pass) ... ok
+test_ran_count_must_match_when_given (__main__.TheVerdict.test_ran_count_must_match_when_given) ... ok
+test_skips_are_neither (__main__.TheVerdict.test_skips_are_neither) ... ok
+test_the_last_summary_counts (__main__.TheVerdict.test_the_last_summary_counts) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 0.309s
+
+OK
+# exit status 0 after 0 s

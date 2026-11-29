@@ -1,0 +1,22 @@
+# ABORTED first attempt, kept for provenance (M2.1 Task 4). The unpatched tree's A10 baseline failed: the reference delivered
+# 6 of 20 _exchange replies (ruling R15 bound: at most 5), a load-sensitive transport artifact of the reference. The run was stopped
+# after it; A/B at idle and under synthetic load showed the same rate with verification/ at 122b5fb (see the task-4 report). Rerun: m2_1_witness_faults.out.
+# python3 -I kernel/mutants/run_witness_faults.py <repo> <workdir>  (as root, from a temp dir)
+# commit 8bf39b8d14925a05d78ec9cf87bbc41bfbc2c749
+# git status --porcelain --untracked-files=no: clean (untracked: only the L1 research files under docs/research/probes/l1-liveness/ and formal/, outside kernel/ and verification/)
+# started 2026-11-29T22:43:23Z on 4 CPUs, 6.18.44-fc-v880, uid 0
+unpatched copy
+  built in 138s
+  unpatched-0: TestCrashCuts.test_c4 -> ('passed', 1) in 2s (output: /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/faults-work/unpatched-0.out)
+  unpatched-1: TestAuthentication.test_a10 -> ('failed', 1) in 1s (output: /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/faults-work/unpatched-1.out)
+  the unpatched tree does not pass ('test_witness_m2_wire.py', ('TestAuthentication.test_a10',))
+  unpatched-2: TestAuthentication.test_a11 -> ('passed', 1) in 2s (output: /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/faults-work/unpatched-2.out)
+  unpatched-3: TestConcurrency.test_conflicting_equal_seq_burst -> ('passed', 1) in 18s (output: /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/faults-work/unpatched-3.out)
+  unpatched-4: TestSyncAudit.test_sync_audit -> ('passed', 1) in 1s (output: /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/faults-work/unpatched-4.out)
+  unpatched-5: TestAcceptance.test_acc_python_client_rust_witness -> ('passed', 1) in 2s (output: /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/faults-work/unpatched-5.out)
+  unpatched-6: TestInterleaving.test_interleaving_paused_at_B2 -> ('passed', 1) in 4s (output: /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/faults-work/unpatched-6.out)
+  unpatched-7: TestSyncAudit.test_sync_audit TestDurability.test_s7 -> ('passed', 2) in 2s (output: /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/faults-work/unpatched-7.out)
+  unpatched-8: TestQuarantine.test_q2_later_sync_succeeds -> ('passed', 1) in 1s (output: /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/faults-work/unpatched-8.out)
+  unpatched-9: TestQuarantine.test_q6_concurrent_after_fault -> ('passed', 1) in 3s (output: /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/faults-work/unpatched-9.out)
+
+fault receipt_before_commit
