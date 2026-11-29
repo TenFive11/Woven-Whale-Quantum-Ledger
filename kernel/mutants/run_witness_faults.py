@@ -1,5 +1,11 @@
-"""Nine planted faults in the Rust witness (spec 8.7 and the spec 5 "Durability" block), each of
-which must be caught by its intended test at its intended violation.
+"""Twelve planted faults in the Rust witness, each of which must be caught by its intended test at
+its intended violation: the nine of spec 8.7 and the spec 5 "Durability" block, re-anchored to the
+spec 12.5 markers (M2.1 Task 4); `quarantine_bypass` (spec 12.7, Q2); and the two forms of
+`signed_after_quarantine` (spec 12.7, Q6; controller ruling, M2.1 Task 4): the mutex released
+once AuthorizeReceipt's permit is given, the receipt signed, then the mutex re-locked to check
+health before Emit (`signed_after_quarantine`), and the signature moved after the permit is
+dropped (`signed_outside_permit`). Q6 pauses connection A at barrier BS, immediately before the
+signature, which the server computes in one function (`signed`), so BS moves with it.
 
     python3 -I kernel/mutants/run_witness_faults.py <repo> <workdir>
 
@@ -45,11 +51,13 @@ CRASH, WIRE, INTEROP, ACC = ("test_witness_m2_crash.py", "test_witness_m2_wire.p
 _M1 = {m.marker: m.replacement for m in MUTANTS}
 
 FAULTS = [
+    # The sign and the send move before COMMIT: the server's call of `commit()` (spec 12.5's
+    # `guard:sqlite_commit` line has neither the signing key nor the socket).
     Fault("receipt_before_commit",
-          [("commit_then_sign",
-            "                Decided::Write(pending) => { if let Some(line) = receipt(&cfg, pending.watermark().clone())"
-            ".response_line { let _ = s.send_all(&line, SOCKET_TIMEOUT); } let _ = pending.commit(); return } "
-            "// guard:commit_then_sign")],
+          [("commit_call",
+            "                let permit = { if let Some(line) = receipt(&cfg, pending.watermark().clone()).response_line "
+            "{ let _ = s.send_all(&line, SOCKET_TIMEOUT); } let _ = pending.commit(); return }; "
+            "// guard:commit_call")],
           (CRASH, ("TestCrashCuts.test_c4",)), "VIOLATION:receipt_without_commit"),
     Fault("pin_unenforced",
           [("pin",
@@ -75,7 +83,8 @@ FAULTS = [
           [("serialize",
             "        let fresh: &'static Mutex<Guarded> = Box::leak(Box::new(Mutex::new(Guarded { conn: { let c = "
             "Connection::open(sqlite_path(&self.path)).expect(\"a second connection\"); let _ = "
-            "c.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS)); c }, uncertain: false }))); let mut tx = Tx { g: "
+            "c.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS)); c }, health: Health::Healthy, marker: "
+            "marker_path(&self.path) }))); let mut tx = Tx { g: "
             "fresh.lock().unwrap_or_else(PoisonError::into_inner), armed: true }; let early = read_row(&tx, kid); "
             "// guard:serialize"),
            ("read_in_tx",
@@ -90,6 +99,30 @@ FAULTS = [
           [("durability_barrier", "    let _ = dir; Ok(()) // guard:durability_barrier")],
           (CRASH, ("TestSyncAudit.test_sync_audit", "TestDurability.test_s7")),
           "VIOLATION:receipt_without_durability_barrier"),
+    # Spec 12.7: AuthorizeReceipt re-runs the barrier on a quarantined store and treats success
+    # as Healthy. The early silences (before BEGIN, before QUERY's read) go too, or they would
+    # hide it.
+    Fault("quarantine_bypass",
+          [("authorize_receipt",
+            "        if tx.g.health != Health::Healthy { if sync_dir(&self.dir).is_err() { return None; } "
+            "tx.g.health = Health::Healthy; } // guard:authorize_receipt"),
+           ("quarantine_before_begin", "        let _ = tx.g.health; // guard:quarantine_before_begin"),
+           ("quarantine_before_read", "        let _ = tx.g.health; // guard:quarantine_before_read")],
+          (CRASH, ("TestQuarantine.test_q2_later_sync_succeeds",)), "VIOLATION:quarantine_bypass"),
+    # Spec 12.7, controller ruling form 1: the committed receipt's permit is released as soon as
+    # AuthorizeReceipt gives it, the receipt is signed without it, and the mutex is re-locked
+    # (`Store::health`) to check health before Emit. No receipt is sent after quarantine, but a
+    # signature is computed after it.
+    Fault("signed_after_quarantine",
+          [("sign_committed",
+            "                let line = { let w = permit.row().cloned(); drop(permit); let line = w.and_then(|w| "
+            "signed(|| receipt(&cfg, w))); line.filter(|_| sh.store.health() == crate::store::Health::Healthy) }; "
+            "// guard:sign_committed")],
+          (CRASH, ("TestQuarantine.test_q6_concurrent_after_fault",)), "VIOLATION:signed_after_quarantine"),
+    # Spec 12.7, controller ruling form 2: the signature is computed after the permit is dropped.
+    Fault("signed_outside_permit",
+          [("sign_receipt", "    drop(permit); signed(|| receipt(cfg, w)) // guard:sign_receipt")],
+          (CRASH, ("TestQuarantine.test_q6_concurrent_after_fault",)), "VIOLATION:signed_after_quarantine"),
 ]
 
 RUN_TIMEOUT_S = 5400

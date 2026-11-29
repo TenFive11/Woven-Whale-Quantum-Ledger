@@ -16,7 +16,8 @@
 //!   watermark the permit carries: CommitSuccess → BarrierSuccess → AuthorizeReceipt → Sign →
 //!   Emit (spec §12.5, invariant R). The permit holds the store's mutex and is dropped before
 //!   anything is written to the socket. No permit (the store is quarantined, spec §12.3) is
-//!   silence.
+//!   silence. Every signed line is computed by `signed`, which hits barrier BS (test builds
+//!   only) immediately before the signature, so BS is wherever the signature is.
 //! - After a ragged EOF the request is processed as any other (an ADVANCE commits), and the
 //!   reply is withheld because `send_all` fails (spec §4.2 quirk 1, H18).
 
@@ -31,7 +32,7 @@ use std::thread;
 use rustls::ServerConfig;
 use rustls::crypto::hash::HashAlgorithm;
 use woven_kernel::pyjson::PyStr;
-use woven_kernel::witness::advance::WitnessConfig;
+use woven_kernel::witness::advance::{Step, WitnessConfig};
 use woven_kernel::witness::handler::{
     Request, UNAUTHORIZED_PIN_LINE, classify, ping_line, query_receipt, receipt, refusal_line,
 };
@@ -165,18 +166,15 @@ fn handle(sh: &Shared, sock: TcpStream) {
         Request::SeedOp => Some(refusal_line("unknown_op")),
         Request::Query => {
             let Some(permit) = sh.store.query_permit(bound) else { return };
-            let line = permit.sign(|| query_receipt(&cfg, permit.row()).response_line);
+            let line = permit.sign(|| signed(|| query_receipt(&cfg, permit.row())));
             drop(permit);
             line
         }
         Request::Advance(fields) => match sh.store.begin_advance(bound, &fields) {
             Decided::Write(pending) => {
-                let permit = match pending.commit() {
-                    Ok(permit) => permit,
-                    Err(a) => return send_unsigned(&mut s, a),
-                };
+                let permit = match pending.commit() { Ok(permit) => permit, Err(a) => return send_unsigned(&mut s, a) }; // guard:commit_call
                 hit("B5");
-                let line = sign_receipt(&cfg, permit);
+                let line = sign_receipt(&cfg, permit); // guard:sign_committed
                 hit("B6");
                 let Some(line) = line else { return };
                 let _ = send_receipt(&mut s, &line);
@@ -195,7 +193,16 @@ fn handle(sh: &Shared, sock: TcpStream) {
 /// is consumed, so it (and the store's mutex) is released before the caller sends the line.
 fn sign_receipt(cfg: &WitnessConfig, permit: SigningPermit<'_>) -> Option<Vec<u8>> {
     let w = permit.row().cloned()?;
-    permit.sign(|| receipt(cfg, w).response_line)
+    permit.sign(|| signed(|| receipt(cfg, w))) // guard:sign_receipt
+}
+
+/// The signed line of `step` (a receipt or a QUERY answer, which computes the Ed25519
+/// signature). Barrier BS (test builds only) is hit first, immediately before the signature:
+/// it is in the one function that computes signed lines, so it moves with the signature
+/// wherever the signature is computed (controller ruling, M2.1 Task 4; Q6 pauses there).
+fn signed(step: impl FnOnce() -> Step) -> Option<Vec<u8>> {
+    hit("BS");
+    step().response_line
 }
 
 /// An outcome without a permit: a refusal line, or silence. Nothing here is signed.

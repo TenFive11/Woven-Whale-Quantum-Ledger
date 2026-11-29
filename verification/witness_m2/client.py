@@ -2,6 +2,10 @@
 
 - `exchange`: one request through the pinned runner's own `PinnedMTLSWitnessClient._exchange`,
   unmodified. Its result is the raw reply line, or None for silence.
+- `exchange_timed`: `exchange`, with the times ruling R16 (spec 12.6) needs, from
+  `time.monotonic_ns()`: `t_send`, taken immediately before the request's first byte is written
+  (in the TLS socket's `sendall`, after the handshake), and `t_done`, taken once the reply is
+  complete (`_exchange` has returned it), or None for silence.
 - `RawTls`: a TLS 1.3 client on `ssl.SSLObject` and two `MemoryBIO`s, so a test decides what goes
   on the wire and when: the ClientHello in pieces, one application-data record per call, raw
   bytes, `close_notify`, a bare FIN, and a read that reports how it ended.
@@ -14,8 +18,9 @@ import hashlib
 import hmac
 import socket
 import ssl
+import threading
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 MAX_RECORD = 16384
 _CLIENTS: Dict[Any, Any] = {}
@@ -26,12 +31,26 @@ class HarnessError(RuntimeError):
     server pin other than the endpoint's. Never a witness's silence, which is None."""
 
 
+_SENT = threading.local()   # this thread's t_send of its last exchange
+
+
+class _TimedSSLSocket(ssl.SSLSocket):
+    """The pinned client's TLS socket, unchanged except that `sendall` notes the time before it
+    writes: the pinned `_exchange` writes its request with one `sendall` once the handshake is
+    done, so this is the time before the request's first byte."""
+
+    def sendall(self, data, flags=0):
+        _SENT.t_send = time.monotonic_ns()
+        return super().sendall(data, flags)
+
+
 def _client(runner, pki, vid, ep):
     key = (id(runner), id(pki), vid, ep)
     cli = _CLIENTS.get(key)
     if cli is None:
         vkey, vcrt, _ = pki.validator(vid)
         cli = runner.PinnedMTLSWitnessClient((ep,), pki.ca_crt, vcrt, vkey, threshold=1, production_mode=False)
+        cli._ctx.sslsocket_class = _TimedSSLSocket
         _CLIENTS[key] = cli
     return cli
 
@@ -40,6 +59,23 @@ def exchange(runner, pki, vid: str, ep, payload) -> Optional[bytes]:
     """One request from validator `vid`'s identity to the witness at `ep` (a runner
     `WitnessEndpoint`) through the pinned client's `_exchange`: the raw reply, or None."""
     return _client(runner, pki, vid, ep)._exchange(ep, payload)
+
+
+def exchange_timed(runner, pki, vid: str, ep, payload) -> Tuple[Optional[bytes], int, Optional[int]]:
+    """`exchange`, and (t_send, t_done) in `time.monotonic_ns()` (spec 12.6): (reply, t_send,
+    t_done), t_done None for silence. If the request was never written (no connection or no
+    handshake), t_send is the time `exchange` began; that reply is None and orders nothing."""
+    cli = _client(runner, pki, vid, ep)
+    _SENT.t_send = None
+    t_begin = time.monotonic_ns()
+    reply = cli._exchange(ep, payload)
+    t_done = time.monotonic_ns() if reply is not None else None
+    t_send = _SENT.t_send
+    if t_send is None:
+        if reply is not None:
+            raise HarnessError("a reply to a request whose send was not timed")
+        t_send = t_begin
+    return reply, t_send, t_done
 
 
 def client_context(pki, vid: str) -> ssl.SSLContext:
@@ -235,4 +271,4 @@ def exchange_bytes(pki, vid: str, ep, data: bytes, timeout: float = 5.0) -> Opti
         return buf or None
 
 
-__all__ = ["exchange", "exchange_bytes", "client_context", "RawTls", "HarnessError", "MAX_RECORD"]
+__all__ = ["exchange", "exchange_timed", "exchange_bytes", "client_context", "RawTls", "HarnessError", "MAX_RECORD"]

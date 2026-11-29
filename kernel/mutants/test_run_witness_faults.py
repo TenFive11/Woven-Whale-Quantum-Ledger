@@ -23,14 +23,57 @@ def _marker_lines(text, marker):
 
 
 class TheFaults(unittest.TestCase):
-    def test_nine_faults_with_distinct_names_and_tags(self):
-        self.assertEqual(len(wf.FAULTS), 9)
-        self.assertEqual(len({f.name for f in wf.FAULTS}), 9)
-        self.assertEqual(len({f.tag for f in wf.FAULTS}), 9)
+    # M2.1 Task 4: the 9 of spec 8.7, re-anchored to the spec 12.5 markers, quarantine_bypass
+    # (spec 12.7), and the two forms of signed_after_quarantine (controller ruling): 12.
+    NAMES = ["receipt_before_commit", "pin_unenforced", "cross_validator", "equal_seq_accept", "sync_off",
+             "query_swap", "lost_serialization", "extra_downgrade", "barrier_removed", "quarantine_bypass",
+             "signed_after_quarantine", "signed_outside_permit"]
+
+    def test_twelve_faults_with_distinct_names(self):
+        self.assertEqual([f.name for f in wf.FAULTS], self.NAMES)
         for f in wf.FAULTS:
             self.assertTrue(f.tag.startswith("VIOLATION:"), f.name)
             self.assertTrue(f.edits, f.name)
             self.assertEqual(len({m for m, _ in f.edits}), len(f.edits), f"{f.name}: a marker edited twice")
+
+    def test_tags_are_distinct_but_for_the_two_signing_forms(self):
+        by_tag = {}
+        for f in wf.FAULTS:
+            by_tag.setdefault(f.tag, []).append(f.name)
+        shared = {t: n for t, n in by_tag.items() if len(n) > 1}
+        self.assertEqual(shared, {"VIOLATION:signed_after_quarantine": ["signed_after_quarantine",
+                                                                       "signed_outside_permit"]})
+        self.assertEqual(len(by_tag), 11)
+
+    def test_the_spec_12_markers_anchor_the_faults(self):
+        markers = {f.name: [m for m, _ in f.edits] for f in wf.FAULTS}
+        self.assertEqual(markers["receipt_before_commit"], ["commit_call"])
+        self.assertEqual(markers["barrier_removed"], ["durability_barrier"])
+        self.assertEqual(markers["quarantine_bypass"],
+                         ["authorize_receipt", "quarantine_before_begin", "quarantine_before_read"])
+        self.assertEqual(markers["signed_after_quarantine"], ["sign_committed"])
+        self.assertEqual(markers["signed_outside_permit"], ["sign_receipt"])
+        self.assertFalse(any("commit_then_sign" in m for ms in markers.values() for m in ms), "retired (spec 12.5)")
+
+    def test_the_new_faults_are_caught_where_spec_12_says(self):
+        q2 = (wf.CRASH, ("TestQuarantine.test_q2_later_sync_succeeds",))
+        q6 = (wf.CRASH, ("TestQuarantine.test_q6_concurrent_after_fault",))
+        self.assertEqual((wf.fault("quarantine_bypass").test_id, wf.fault("quarantine_bypass").tag),
+                         (q2, "VIOLATION:quarantine_bypass"))
+        for name in ("signed_after_quarantine", "signed_outside_permit"):
+            self.assertEqual((wf.fault(name).test_id, wf.fault(name).tag), (q6, "VIOLATION:signed_after_quarantine"))
+        self.assertEqual(wf.fault("receipt_before_commit").test_id, (wf.CRASH, ("TestCrashCuts.test_c4",)))
+
+    def test_the_signing_faults_sign_through_bs(self):
+        """Both forms still compute the signature with the server's `signed`, the function that
+        hits BS, so Q6 pauses A at its signature wherever the fault puts it; and neither keeps
+        the signature inside `SigningPermit::sign`."""
+        for name in ("signed_after_quarantine", "signed_outside_permit"):
+            for _, replacement in wf.fault(name).edits:
+                with self.subTest(fault=name):
+                    self.assertIn("signed(||", replacement)
+                    self.assertNotIn(".sign(", replacement)
+                    self.assertIn("drop(permit)", replacement)
 
     def test_each_marker_is_located_exactly_once(self):
         files = _sources()
@@ -102,7 +145,10 @@ class TheSelectors(unittest.TestCase):
         text += "".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "verification" / "witness_m2").glob("*.py")))
         for f in wf.FAULTS:
             with self.subTest(fault=f.name):
-                self.assertTrue(f.tag in text, f"{f.tag} is not written in verification/")
+                # TestQuarantine (crash suite) writes its tags as `self.violated("<row>", ...)`,
+                # which fails with `VIOLATION:<row>: ...`.
+                built = f'self.violated("{f.tag[len("VIOLATION:"):]}", ' in text
+                self.assertTrue(f.tag in text or built, f"{f.tag} is not written in verification/")
 
 
 OK_RUN = "...\n----------------------------------------------------------------------\nRan 1 test in 3.2s\n\nOK\n"

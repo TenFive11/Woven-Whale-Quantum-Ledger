@@ -26,8 +26,10 @@ integrity_check is ok.
 
 Concurrency. Bursts of 2 to 8 simultaneous connections through the pinned client's `_exchange`,
 in threads, 20 repetitions per size, on BOTH witnesses (the reference first: it is the oracle for
-admissible behaviour). Each burst's outcomes and final rows must have a serial explanation
-(`history.check`: exact, every order; and no two receipts for different states at one
+admissible behaviour). Each burst's outcomes and final rows must have a linearizable explanation
+(`history.check` with each request's `t_send` and `t_done` from `client.exchange_timed`: exact,
+every order; an order that explains the history must also respect the real-time order of
+completed requests, spec 12.6, ruling R16; and no two receipts for different states at one
 (key, h, seq)). Spec 9 accounting of Rust against the reference (ruling R16): N_total = N_exact +
 N_accepted + N_unexpected. A sound burst (admitted, no two receipts at one (h, seq), every receipt
 naming a committed state) is exact if the reference showed its outcome class in the same run and
@@ -587,12 +589,15 @@ class BurstWitness:
         go = threading.Barrier(n)
         replies = [None] * n
         self.intervals = [None] * n     # (start, end) of each exchange, for the overlap check
+        self.times = [None] * n         # (t_send, t_done) in ns, for the real-time order (spec 12.6)
 
         def one(i):
             go.wait()
             t0 = time.monotonic()
-            replies[i] = client.exchange(self.runner, PKI, requests[i]["key_id"], self.ep, requests[i])
+            replies[i], t_send, t_done = client.exchange_timed(self.runner, PKI, requests[i]["key_id"], self.ep,
+                                                               requests[i])
             self.intervals[i] = (t0, time.monotonic())
+            self.times[i] = (t_send, t_done)
 
         ts = [threading.Thread(target=one, args=(i,), daemon=True) for i in range(n)]
         for t in ts:
@@ -703,7 +708,7 @@ def classify_burst(ex, reference_classes):
     class; ("accepted", ROW_SCHEDULING) if it is sound and the reference did not; else
     ("unexpected", why). Sound: `history.admissible` accepts it, no two receipts name different
     states at one (key, h, seq), and every receipt names a state committed in that order (or
-    the prior row)."""
+    the prior row). With the burst's `times` (spec 12.6), the order must also be linearizable."""
     reqs, outs = ex["requests"], ex["outcomes"]
     two = history.two_accepted(reqs, outs)
     if two:
@@ -711,6 +716,10 @@ def classify_burst(ex, reference_classes):
     order = history.admissible(reqs, outs, ex["final"], ex["prior"])
     if order is None:
         return "unexpected", f"VIOLATION:not_serializable: {ex.get('where', '')} class {ex['class']}"
+    if ex.get("times") is not None:
+        order = history.admissible(reqs, outs, ex["final"], ex["prior"], times=ex["times"])
+        if order is None:
+            return "unexpected", f"VIOLATION:not_linearizable: {ex.get('where', '')} class {ex['class']}"
     prior = {k: None if v is None else tuple(v) for k, v in ex["prior"].items()}
     committed = committed_by(order, reqs, prior)
     for o in outs:
@@ -732,12 +741,15 @@ class Accounting:
         self.records = []       # every admissible burst, as stored (JSON form), for the classifier
         self.overlap = []       # (n, max in flight) per burst
         self.silence = 0
+        self.rt_pairs = 0       # pairs of requests the real-time order fixed (spec 12.6)
+        self.rt_bursts = 0      # bursts with at least one such pair
 
     def as_dict(self):
         full = sum(1 for n, m in self.overlap if m == n)
         return {"bursts": self.bursts, "admissible": self.admissible, "unexpected": len(self.unexpected),
                 "overflow_reruns": self.overflow_reruns, "silent_replies": self.silence,
                 "classes": len(self.classes), "bursts_all_in_flight": full,
+                "real_time_pairs": self.rt_pairs, "bursts_with_real_time_pairs": self.rt_bursts,
                 "min_in_flight": min((m for _, m in self.overlap), default=0)}
 
 
@@ -767,16 +779,19 @@ def run_bursts(case, kind: str, impl: str, *, reps: int = REPS, on_burst=None) -
             acc.bursts += 1
             where = f"{impl} {kind} n={n} rep={rep}:"
             try:
-                order = history.check(reqs, outs, final, prior, where)
+                order = history.check(reqs, outs, final, prior, where, times=bw.times)
             except AssertionError as e:
                 acc.unexpected.append(str(e))
                 continue
             acc.admissible += 1
             acc.overlap.append((n, max_in_flight(bw.intervals)))
+            pairs = len(history.real_time_pairs(bw.times))
+            acc.rt_pairs += pairs
+            acc.rt_bursts += pairs > 0
             cls = burst_class(reqs, outs, prior)
             acc.classes[cls] += 1
             ex = _jsonable({"class": list(cls), "requests": reqs, "outcomes": outs, "prior": prior, "final": final,
-                            "order": order, "where": where})
+                            "times": bw.times, "order": order, "where": where})
             acc.examples.setdefault(cls, ex)
             acc.records.append(ex)
             if on_burst is not None:
@@ -817,7 +832,8 @@ class TestConcurrency(unittest.TestCase):
                     "receipt names a committed state) whose outcome class the reference also showed in this run; "
                     f"accepted under '{ROW_SCHEDULING}': a sound Rust burst whose class the reference did not show "
                     "(each listed with one example history); unexpected: any other",
-            "classes_only_on_rust": only_rust, "classes_only_on_reference": only_ref}
+            "classes_only_on_rust": only_rust, "classes_only_on_reference": only_ref,
+            "classes_seen": {impl: sorted(list(c) for c in a.classes) for impl, a in accs.items()}}
         # The reference is the oracle: a reference history the checker cannot explain is a stop.
         self.assertEqual(ref.unexpected, [], "STOP: the reference produced a history the checker does not admit: "
                          + (ref.unexpected[0] if ref.unexpected else ""))
@@ -837,8 +853,8 @@ class TestConcurrency(unittest.TestCase):
         out = []
         for cls in sorted(set(a.classes) - set(b.classes)):
             ex = a.examples[cls]
-            order = history.admissible(ex["requests"], ex["outcomes"], ex["final"], ex["prior"])
-            self.assertIsNotNone(order, f"a class only {who} showed is not admissible from its stored example: {cls}")
+            order = history.admissible(ex["requests"], ex["outcomes"], ex["final"], ex["prior"], times=ex["times"])
+            self.assertIsNotNone(order, f"a class only {who} showed is not linearizable from its stored example: {cls}")
             verdict = classify_burst(ex, set(b.classes))
             out.append({"class": list(cls), "count": a.classes[cls], "checker": "admissible", "checker_order": order,
                         "classified": verdict[0], "row": verdict[1], "example": ex})
@@ -974,6 +990,20 @@ class TestBurstControls(unittest.TestCase):
         verdict, why = classify_burst(ex, set())
         self.assertEqual(verdict, "unexpected")
         self.assertTrue(why.startswith("VIOLATION:two_accepted_at_one_seq"), why)
+
+    def test_real_time_violation_is_unexpected(self):
+        """Spec 12.6, the negative control in the accounting: seq 2 then seq 3, both stored, is
+        explained only by [0, 1]; with request 1 complete before request 0 was sent, no
+        linearizable order exists, so the burst is unexpected even with its class seen."""
+        ex = self.burst(lambda r: [("receipt", "A1", _state(r[0])), ("receipt", "A1", _state(r[1]))],
+                        lambda r: _state(r[1]))
+        self.assertEqual(classify_burst(dict(ex, times=[[100, 200], [300, 400]]), {tuple(ex["class"])}),
+                         ("exact", None))
+        self.assertEqual(classify_burst(dict(ex, times=[[300, 400], [100, 350]]), {tuple(ex["class"])}),
+                         ("exact", None))   # overlapping: unconstrained
+        verdict, why = classify_burst(dict(ex, times=[[300, 400], [100, 200]]), {tuple(ex["class"])})
+        self.assertEqual(verdict, "unexpected")
+        self.assertTrue(why.startswith("VIOLATION:not_linearizable"), why)
 
 
 class _Hold:

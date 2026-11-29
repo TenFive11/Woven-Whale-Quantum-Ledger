@@ -11,17 +11,23 @@ rows, must give every observed outcome and the final rows.
   row is the stored tuple or None. A request outside the burst domain (another op, `v` other than
   2, not storable) raises ValueError: the bursts send none, and the checker makes no claim there.
   `test_history.py` checks it against the reference's own function on a real database.
-- `admissible(requests, outcomes, final_row, prior)`: the first serial order (a list of request
-  indexes) that `store_rule` replays to exactly `outcomes` and `final_row`, or None. Exact: it
-  tries every order (`itertools.permutations`, at most 8! = 40,320), abandoning an order at its
-  first step whose outcome differs. Silence and every outcome the rule cannot give are never
-  explained.
+- `admissible(requests, outcomes, final_row, prior, times=None)`: the first serial order (a list
+  of request indexes) that `store_rule` replays to exactly `outcomes` and `final_row`, or None.
+  Exact: it tries every order (`itertools.permutations`, at most 8! = 40,320), abandoning an
+  order at its first step whose outcome differs. Silence and every outcome the rule cannot give
+  are never explained. With `times`, a list of `(t_send_ns, t_done_ns or None)` per request
+  (ruling R16, spec 12.6), only linearizable orders count: an order that places b before a is
+  abandoned when a has a reply and t_done(a) < t_send(b) (a's reply was complete before b's
+  first byte was sent). A request without a reply time (None) imposes no order.
+- `real_time_pairs(times)`: the pairs (a, b) that the real-time order fixes, a before b.
 - `two_accepted(requests, outcomes)`: the local invariant not(Accepted(x) and Accepted(y)) for
   x != y at one (key, h, seq), over every receipt with a non-empty digest (the QUERY answer of
   an empty key, the nothing-state, has digest "" and backs nothing; CI-0). Local to one witness;
   it is not end-to-end safety.
-- `check(...)`: both, raising AssertionError `VIOLATION:two_accepted_at_one_seq: ...` or
-  `VIOLATION:not_serializable: ...`.
+- `check(..., times=None)`: both, raising AssertionError `VIOLATION:two_accepted_at_one_seq: ...`,
+  `VIOLATION:not_serializable: ...` (no order of the requests explains the history) or, with
+  `times`, `VIOLATION:not_linearizable: ...` (some order explains it, and every such order
+  violates the real-time order).
 
 `prior` and `final_row` are a row (a 6-tuple or None) when every request names one key, else a
 dict {key: row or None}; a key missing from the dict has no row. Stdlib only.
@@ -102,8 +108,29 @@ def _norm(o) -> Outcome:
     return o
 
 
-def admissible_orders(requests, outcomes, final_row, prior) -> Iterator[List[int]]:
-    """Every serial order that replays to `outcomes` and `final_row` (see the module doc)."""
+def _must_follow(times, n: int) -> List[int]:
+    """[bitmask of the requests that must precede b, for each b]: a precedes b when a has a
+    reply time and t_done(a) < t_send(b) (spec 12.6). `times` is validated here."""
+    times = list(times)
+    if len(times) != n:
+        raise ValueError(f"{n} requests and {len(times)} times")
+    for t in times:
+        if not (isinstance(t, (tuple, list)) and len(t) == 2 and _is_int(t[0])
+                and (t[1] is None or (_is_int(t[1]) and t[1] >= t[0]))):
+            raise ValueError(f"a time is (t_send_ns, t_done_ns >= t_send_ns or None): {t!r}")
+    return [sum(1 << a for a in range(n) if a != b and times[a][1] is not None and times[a][1] < times[b][0])
+            for b in range(n)]
+
+
+def real_time_pairs(times) -> List[Tuple[int, int]]:
+    """[(a, b)]: every pair the real-time order fixes, a before b (spec 12.6)."""
+    before = _must_follow(times, len(list(times)))
+    return [(a, b) for b, m in enumerate(before) for a in range(len(before)) if m >> a & 1]
+
+
+def admissible_orders(requests, outcomes, final_row, prior, times=None) -> Iterator[List[int]]:
+    """Every serial order that replays to `outcomes` and `final_row`, and, with `times`,
+    respects the real-time order (see the module doc)."""
     requests = list(requests)
     outcomes = [_norm(o) for o in outcomes]
     n = len(requests)
@@ -111,6 +138,7 @@ def admissible_orders(requests, outcomes, final_row, prior) -> Iterator[List[int
         raise ValueError(f"{n} requests and {len(outcomes)} outcomes")
     if n > MAX_REQUESTS:
         raise ValueError(f"at most {MAX_REQUESTS} requests ({n} given)")
+    before = [0] * n if times is None else _must_follow(times, n)
     keys = _keys(requests)
     start = _rows(prior, keys, "prior")
     final = _rows(final_row, keys, "final_row")
@@ -120,7 +148,11 @@ def admissible_orders(requests, outcomes, final_row, prior) -> Iterator[List[int
     for perm in itertools.permutations(range(n)):
         LAST_STATS["orders"] += 1
         rows = dict(start)
+        placed = 0
         for i in perm:
+            if before[i] & ~placed:     # a request that must precede i is not yet placed
+                break
+            placed |= 1 << i
             p = requests[i]
             out, rows[p["key_id"]] = store_rule(rows[p["key_id"]], p)
             if out != outcomes[i]:
@@ -130,10 +162,10 @@ def admissible_orders(requests, outcomes, final_row, prior) -> Iterator[List[int
                 yield list(perm)
 
 
-def admissible(requests, outcomes, final_row, prior) -> Optional[List[int]]:
+def admissible(requests, outcomes, final_row, prior, times=None) -> Optional[List[int]]:
     """The first admissible serial order, or None if no order of the requests explains the
-    history."""
-    for order in admissible_orders(requests, outcomes, final_row, prior):
+    history (with `times`: no linearizable order)."""
+    for order in admissible_orders(requests, outcomes, final_row, prior, times):
         return order
     return None
 
@@ -150,9 +182,9 @@ def two_accepted(requests, outcomes) -> List[Tuple[str, Any, Any, List[tuple]]]:
     return [(k, h, s, sorted(v, key=repr)) for (k, h, s), v in sorted(seen.items(), key=repr) if len(v) > 1]
 
 
-def check(requests, outcomes, final_row, prior, where: str = "") -> List[int]:
-    """`two_accepted` and `admissible`; the admissible order, or AssertionError with a
-    VIOLATION prefix."""
+def check(requests, outcomes, final_row, prior, where: str = "", times=None) -> List[int]:
+    """`two_accepted` and `admissible` (with `times`, also linearizable); the admissible order,
+    or AssertionError with a VIOLATION prefix."""
     two = two_accepted(requests, outcomes)
     if two:
         raise AssertionError(f"VIOLATION:two_accepted_at_one_seq: {where} receipts for different states at one "
@@ -162,4 +194,12 @@ def check(requests, outcomes, final_row, prior, where: str = "") -> List[int]:
         raise AssertionError(f"VIOLATION:not_serializable: {where} no serial order of {len(requests)} requests explains "
                              f"the outcomes and the final row; requests {list(requests)}; outcomes {list(outcomes)}; "
                              f"prior {prior!r}; final {final_row!r}")
-    return order
+    if times is None:
+        return order
+    linear = admissible(requests, outcomes, final_row, prior, times)
+    if linear is None:
+        raise AssertionError(f"VIOLATION:not_linearizable: {where} every serial order of {len(requests)} requests "
+                             f"that explains the outcomes (e.g. {order}) violates the real-time order "
+                             f"(t_done(a) < t_send(b) requires a before b); times {list(times)}; "
+                             f"requests {list(requests)}; outcomes {list(outcomes)}")
+    return linear

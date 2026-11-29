@@ -1242,7 +1242,11 @@ REASONS = ("startup_barrier", "barrier", "commit", "rollback", "query_in_transac
 _MARKER_TEXT = re.compile(r"reason=([a-z_]+)\ntime=(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\n")
 NOT_PERSISTED_EIO = "woven-witness: quarantine marker not persisted: Input/output error (os error 5)"
 ROW_QUARANTINE = ("spec 4.4 'Durability quarantine' (owner ruling D2, spec 12.3): Rust is silent for the rest of "
-                  "the process after an observed storage fault and refuses to start while the marker is present")
+                  "the process after an observed storage fault and refuses to start while the marker is present; "
+                  "a hot journal left by the faulting COMMIT (S5.once, journal_left false -> true) is not recovered "
+                  "by the quarantined process, which touches no storage (R1c review I4), and stays on disk until "
+                  "the operator-authorized restart, whose open recovers it; the logical state after that recovery "
+                  "equals the reference's and is checked (rows, logical_sha256, integrity_check, the retry)")
 
 
 def marker_of(db_path) -> Path:
@@ -1894,18 +1898,22 @@ def _hits(bar: Path) -> List[str]:
 
 
 def concurrent_after_fault(lab: Optional[CrashLab] = None, rust_bin=None) -> Q6Result:
-    """Q6 (spec 12.4, review focus 2) on the crash-barriers build, B0 and BQ armed:
-    1. connection A (NEW, A1, a fresh ADVANCE) is paused at BQ, inside AuthorizeReceipt: it
-       holds the permit, and with it the store's mutex (B0, before BEGIN, is released for every
-       connection meanwhile, so a B0 hit shows who held the mutex);
+    """Q6 (spec 12.4, review focus 2) on the crash-barriers build, B0, BQ and BS armed:
+    1. connection A (NEW, A1, a fresh ADVANCE) is paused at BS, immediately before its signature
+       is computed (controller ruling, M2.1 Task 4: BS is in the signing function, so it is
+       wherever a fault puts the signature): correct code holds the permit there, and with it
+       the store's mutex. B0 (before BEGIN, after the mutex is taken) is released for every
+       connection meanwhile, so a B0 hit shows who held the mutex; BQ (inside AuthorizeReceipt)
+       is always released, and only recorded;
     2. strace makes the next durability-barrier directory sync of a new handler thread fail
        (the S7.barrier.once injection), and connection B (A2's first ADVANCE) is sent;
     3. for Q6_PAUSE_S: whether B's quarantine line appears, or B reaches any barrier, while A
-       holds its permit; then B0 is no longer released, and A is;
+       is at BS; then B0 is no longer released, and A is;
     4. once A's client has read its whole receipt: whether the quarantine line was already
        there (B, which gets the mutex after A's permit is dropped, waits at B0 meanwhile);
-    5. B is released: its reply, its barrier hits (BQ would be an authorization after the
-       fault), the stderr lines, the marker, a QUERY after it, and the rows."""
+    5. B is released: its reply, its barrier hits (BQ or BS would be an authorization or a
+       signature after the fault), the stderr lines, the marker, a QUERY after it, and the
+       rows."""
     lab = lab or default_lab()
     res = Q6Result()
     target = _s7_target(trace_handler("rust", "advance", lab), "S7.barrier.once")
@@ -1922,26 +1930,27 @@ def concurrent_after_fault(lab: Optional[CrashLab] = None, rust_bin=None) -> Q6R
     def gofer():
         while not stop.is_set():
             with gate:
-                if release_b0.is_set():
-                    for h in bar.glob("*.B0.hit"):
+                names = ("B0", "BQ") if release_b0.is_set() else ("BQ",)
+                for name in names:
+                    for h in bar.glob(f"*.{name}.hit"):
                         (bar / (h.name[:-4] + ".go")).touch()
             time.sleep(0.005)
 
     threading.Thread(target=gofer, daemon=True).start()
     w = lab.start("rust", cfg, rust_bin=rust_bin or barrier_binary(),
-                  env={"WOVEN_BARRIER_DIR": str(bar), "WOVEN_BARRIER_ARM": "B0,BQ"})
+                  env={"WOVEN_BARRIER_DIR": str(bar), "WOVEN_BARRIER_ARM": "B0,BQ,BS"})
     tr = None
     try:
         port = w.endpoint().port
         a = ClientThread(lab.pki, "A1", port, NEW)
         a.start()
         end = time.monotonic() + HIT_TIMEOUT_S
-        while not list(bar.glob("*.BQ.hit")):
+        while not list(bar.glob("*.BS.hit")):
             if time.monotonic() > end or not w.alive() or not a.is_alive():
-                raise RuntimeError(f"Q6: connection A did not reach barrier BQ (AuthorizeReceipt): reply "
+                raise RuntimeError(f"Q6: connection A did not reach barrier BS (before its signature): reply "
                                    f"{a.raw[:120]!r}, hits {_hits(bar)}, {w.stderr()[-300:]}")
             time.sleep(0.005)
-        res.a_conn = next(bar.glob("*.BQ.hit")).name.split(".")[0]
+        res.a_conn = next(bar.glob("*.BS.hit")).name.split(".")[0]
         tr = lab.track(Tracer(w, d / "q6.strace", inject_opts(target, "error=EIO", db)))
         b = ClientThread(lab.pki, "A2", port, rr.adv(1, "A2"))
         b.start()
@@ -1952,11 +1961,11 @@ def concurrent_after_fault(lab: Optional[CrashLab] = None, rust_bin=None) -> Q6R
             time.sleep(0.01)
         with gate:
             release_b0.clear()
-        mine = {f"{res.a_conn}.B0.hit", f"{res.a_conn}.BQ.hit"}
+        mine = {f"{res.a_conn}.B0.hit", f"{res.a_conn}.BQ.hit", f"{res.a_conn}.BS.hit"}
         res.b_hits_while_paused = [h for h in _hits(bar) if h not in mine]
         res.line_while_paused = res.line_while_paused or _has_quarantine_line(w.stderr())
         res.a_reply_while_paused = a.raw
-        (bar / f"{res.a_conn}.BQ.go").touch()
+        (bar / f"{res.a_conn}.BS.go").touch()
         a.join(CLIENT_TIMEOUT_S)
         res.line_at_a_receipt = _has_quarantine_line(w.stderr())
         res.a_reply = a.raw

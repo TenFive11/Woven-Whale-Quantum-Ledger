@@ -257,5 +257,106 @@ class TestAdmissible(unittest.TestCase):
         self.assertGreater(min(verdicts.values()), 50, verdicts)   # both verdicts are exercised
 
 
+class TestRealTime(unittest.TestCase):
+    """Spec 12.6 (R16): an order that `store_rule` explains must also respect the real-time
+    order of completed operations: if a's reply was complete before b's first byte was sent
+    (t_done(a) < t_send(b)), a precedes b. An operation without a reply imposes no order."""
+
+    # seq 2 then seq 3, both stored: only the order [0, 1] explains it (3 first makes 2 regress)
+    A, B = adv(2), adv(3)
+    OUTS = [rec(A), rec(B)]
+    FINAL = state(B)
+
+    def test_real_time_order_enforced(self):
+        # op 1 completed (t_done 200) before op 0 was sent (t_send 300): 1 must precede 0
+        times = [(300, 400), (100, 200)]
+        reqs = [self.A, self.B]
+        self.assertEqual(history.admissible(reqs, self.OUTS, self.FINAL, PRIOR), [0, 1])   # serializable
+        self.assertIsNone(history.admissible(reqs, self.OUTS, self.FINAL, PRIOR, times=times))
+        self.assertEqual(history.check(reqs, self.OUTS, self.FINAL, PRIOR), [0, 1])
+        with self.assertRaises(AssertionError) as cm:
+            history.check(reqs, self.OUTS, self.FINAL, PRIOR, "rt:", times=times)
+        self.assertTrue(str(cm.exception).startswith("VIOLATION:not_linearizable"), str(cm.exception))
+        # the same history in its own real-time order is accepted
+        self.assertEqual(history.check(reqs, self.OUTS, self.FINAL, PRIOR, times=[(100, 200), (300, 400)]), [0, 1])
+        self.assertEqual(history.real_time_pairs(times), [(1, 0)])
+        self.assertEqual(history.real_time_pairs([(300, 400), (100, None)]), [])
+
+    def test_real_time_unconstrained_overlap(self):
+        reqs = [self.A, self.B]
+        for times in ([(300, 400), (100, 350)],     # op 1 still in flight when op 0 was sent
+                      [(300, 400), (100, 300)],     # touching is not "before": t_done(1) == t_send(0)
+                      [(100, 400), (200, 300)]):    # op 1 inside op 0
+            with self.subTest(times=times):
+                self.assertEqual(history.admissible(reqs, self.OUTS, self.FINAL, PRIOR, times=times), [0, 1])
+                self.assertEqual(history.check(reqs, self.OUTS, self.FINAL, PRIOR, times=times), [0, 1])
+
+    def test_silent_op_imposes_no_order(self):
+        reqs = [self.A, self.B]
+        # op 1 has no reply time (t_done None): it orders nothing, though it was sent first
+        self.assertEqual(history.check(reqs, self.OUTS, self.FINAL, PRIOR, times=[(300, 400), (100, None)]), [0, 1])
+        # the control: with a reply time before op 0's send, the same history is rejected
+        self.assertIsNone(history.admissible(reqs, self.OUTS, self.FINAL, PRIOR, times=[(300, 400), (100, 200)]))
+        # a silent op is still never explained, whatever its times
+        self.assertIsNone(history.admissible([self.A], [("silence",)], state(self.A), PRIOR, times=[(0, None)]))
+        # the other direction: op 0 (the write) has no reply time, so the QUERY sent after it
+        # may still precede it (the QUERY saw the prior row); with a reply time before the
+        # QUERY's send, it may not
+        q = query()
+        reqs = [self.A, q]
+        outs = [rec(self.A), ("receipt", KID, PRIOR)]   # the QUERY saw the prior row: [1, 0]
+        self.assertEqual(history.check(reqs, outs, state(self.A), PRIOR, times=[(100, None), (300, 400)]), [1, 0])
+        self.assertIsNone(history.admissible(reqs, outs, state(self.A), PRIOR, times=[(100, 200), (300, 400)]))
+
+    def test_no_order_at_all_is_not_serializable(self):
+        a, b = adv(2), adv(3)
+        with self.assertRaises(AssertionError) as cm:
+            history.check([a, b], [REGRESSION, REGRESSION], PRIOR, PRIOR, times=[(0, 1), (2, 3)])
+        self.assertTrue(str(cm.exception).startswith("VIOLATION:not_serializable"), str(cm.exception))
+
+    def test_times_are_validated(self):
+        for bad in ([(0, 1)], [(0, 1), (2, 3), (4, 5)], [(5, 1), (2, 3)], [(None, 1), (2, 3)], [(0, 1), (2.5, 3)]):
+            with self.subTest(times=bad), self.assertRaises(ValueError):
+                history.admissible([self.A, self.B], self.OUTS, self.FINAL, PRIOR, times=bad)
+
+    def test_real_time_against_brute_force(self):
+        """On random small histories with random intervals, admissible(times=...) agrees with a
+        direct check of every permutation written here (the store rule, then the real-time
+        order of every pair with a reply)."""
+        rng = random.Random(0x16)
+        verdicts = {True: 0, False: 0}
+        for _ in range(300):
+            n = rng.randint(2, 5)
+            reqs = [adv(rng.randint(1, 4), rng.randint(0, 1)) if rng.random() < 0.8 else query() for _ in range(n)]
+            order = list(range(n))
+            rng.shuffle(order)
+            row, outs = PRIOR, [None] * n
+            for i in order:
+                outs[i], row = history.store_rule(row, reqs[i])
+            times = []
+            for _ in range(n):
+                t0 = rng.randint(0, 100)
+                times.append((t0, None if rng.random() < 0.15 else t0 + rng.randint(0, 40)))
+            want = False
+            for perm in itertools.permutations(range(n)):
+                pos = {i: k for k, i in enumerate(perm)}
+                if any(times[a][1] is not None and times[a][1] < times[b][0] and pos[b] < pos[a]
+                       for a in range(n) for b in range(n) if a != b):
+                    continue
+                r, ok = PRIOR, True
+                for i in perm:
+                    o, r = history.store_rule(r, reqs[i])
+                    if o != outs[i]:
+                        ok = False
+                        break
+                if ok and r == row:
+                    want = True
+                    break
+            got = history.admissible(reqs, outs, row, PRIOR, times=times)
+            self.assertEqual(got is not None, want, (reqs, outs, times))
+            verdicts[want] += 1
+        self.assertGreater(min(verdicts.values()), 30, verdicts)   # both verdicts are exercised
+
+
 if __name__ == "__main__":
     unittest.main()

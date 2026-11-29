@@ -715,6 +715,53 @@ fn barriers_order_commit_before_receipt() {
     assert_eq!(end, End::EofWithoutCloseNotify);
 }
 
+/// Controller ruling (M2.1 Task 4, spec §12.5 Sign): barrier BS is hit immediately before the
+/// Ed25519 signature is computed, for a receipt and for a QUERY answer, and the signing permit
+/// (the store's mutex) is held there: a QUERY on another connection waits, and nothing has been
+/// sent. Q6 pauses connection A at BS.
+#[cfg(feature = "crash-barriers")]
+#[test]
+fn barrier_bs_is_inside_the_permit() {
+    let pki = Pki::new("srv-bs");
+    let port = free_port();
+    let db = pki.dir.join("bs.db");
+    let cfg_path = write_cfg(&pki, port, &db);
+    let dir = pki.dir.join("barriers");
+    std::fs::create_dir(&dir).expect("barrier dir");
+    // `ready` makes connection 1; the ADVANCE is connection 2, the QUERY connection 3.
+    let _w = Witness::spawn_with(&cfg_path, Some((&dir, "BS"))).ready(port);
+    let f = fields(4, 4, 0, -1, "b", D1);
+    let full = line(receipt(&kernel_cfg(), fields_watermark(&f)).response_line);
+    let cli = pki.client_config(&pki.client);
+    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+    let mut a = Client::connect(addr, cli.clone());
+    a.handshake().expect("handshake");
+    a.send(&advance_req(&f, KID));
+    assert_eq!(wait_hit(&dir, "BS"), "2");
+    assert_eq!(row_height_seq(&db), Some((4, 4)), "BS is after COMMIT");
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let q = thread::spawn(move || tx.send(exchange(addr, &cli, &query_req(KID))).expect("send"));
+    assert!(rx.recv_timeout(Duration::from_millis(500)).is_err(), "a QUERY ran while A was at BS");
+    assert!(dir.join("2.BS.hit").exists() && !dir.join("3.BS.hit").exists(), "only A is at BS");
+    assert!(a.read_for(Duration::from_millis(300)).is_empty(), "nothing sent before signing");
+    std::fs::write(dir.join("2.BS.go"), b"").expect("go");
+    let (got, _) = a.read_to_end();
+    assert_eq!(got, full, "A's receipt, signed at BS");
+
+    // The QUERY's answer is signed at BS too, under its own permit.
+    let until = Instant::now() + Duration::from_secs(10);
+    while !dir.join("3.BS.hit").exists() {
+        assert!(Instant::now() < until, "the QUERY did not reach BS");
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "the QUERY answered before BS");
+    std::fs::write(dir.join("3.BS.go"), b"").expect("go");
+    let want = line(query_receipt(&kernel_cfg(), Some(&fields_watermark(&f))).response_line);
+    assert_eq!(rx.recv_timeout(Duration::from_secs(10)).expect("the QUERY's answer"), want);
+    q.join().expect("query thread");
+}
+
 /// The JSON object messages `cargo build --message-format=json` prints for `woven-witness`'s
 /// binary: the `executable` path.
 fn release_executable(messages: &str) -> PathBuf {
