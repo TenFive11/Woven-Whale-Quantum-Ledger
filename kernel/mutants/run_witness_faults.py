@@ -152,16 +152,17 @@ def has_tag(output, tag):
     return re.search(re.escape(tag) + r"(?![A-Za-z0-9_])", output) is not None
 
 
-def caught(build_ok, run, tag, baseline):
+def caught(build_ok, run, tag, baseline, *, ran):
     """(caught?, why). `run` and `baseline` are Runs of the same selector on the patched and the
-    unpatched copy (None if not run)."""
+    unpatched copy (None if not run). `ran` is the number of tests the selector names (required):
+    each of the two runs must have run exactly that many."""
     if not build_ok:
         return False, "the patched copy does not build"
-    if baseline is None or verdict(baseline.rc, baseline.output)[0] != "passed":
+    if baseline is None or verdict(baseline.rc, baseline.output, ran=ran)[0] != "passed":
         return False, "the selector does not pass on the unpatched tree"
     if run is None:
         return False, "not run"
-    v, n = verdict(run.rc, run.output)
+    v, n = verdict(run.rc, run.output, ran=ran)
     if v != "failed":
         return False, f"the run did not end in failures only: {v} ({n})"
     if not has_tag(run.output, tag):
@@ -268,7 +269,7 @@ def main(argv):
         bins, log = prepare(repo, work, f.name, f.edits)
         print(f"  {log.splitlines()[0] if bins else log}", flush=True)
         run = run_selector(repo, work, f.name, f.test_id, bins) if bins else None
-        hit, why = caught(bins is not None, run, f.tag, baseline.get(f.test_id))
+        hit, why = caught(bins is not None, run, f.tag, baseline.get(f.test_id), ran=len(f.test_id[1]))
         if run is not None:
             for line in _tag_lines(run.output, f.tag):
                 print(f"    {line}")
