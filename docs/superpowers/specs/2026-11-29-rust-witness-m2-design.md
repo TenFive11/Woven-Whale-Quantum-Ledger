@@ -1,6 +1,6 @@
 # Milestone 2: a Rust witness that can replace the Python witness (design)
 
-Date: 2026-11-29. Status: design, from the owner's M2 ruling. Builds on
+Date: 2026-11-29. Status: design from the owner's M2 ruling, revised after a builder check (9 corrections and 8 gaps, from measurements on the reference, OpenSSL 3.5.9, rustls 0.23.46 and strace 6.8). Builds on
 `2026-11-28-rust-kernel-design.md` (M1, done at `a616149`: 228,734 compared steps, 0
 disagreements, 7 of 7 planted faults).
 
@@ -66,16 +66,34 @@ kernel/
 - **`woven-witness`** owns all I/O. Its dependencies are `rustls` (with its `rustls-webpki` and
   `rustls-pki-types`), `ring` through the `rustls` feature, `rusqlite` with `bundled`, and
   `woven-kernel`. Nothing else is first-party.
-- **Unanchored only.** A config with an `anchor_path` makes the Rust witness refuse to start and
-  exit non-zero, so it fails closed. `SEED_CHALLENGE`, `SEED` and the anchored `QUERY` are
-  answered `unknown_op`, exactly as the unanchored reference answers them, because the reference
-  reaches those branches only when an anchor is present.
+- **Unanchored only.**
+  - A config whose `anchor_path` is present and not `null` makes the Rust witness refuse to start
+    and exit non-zero, so it fails closed. The reference tests `cfg.get("anchor_path") is not
+    None`, so `null` means unanchored in both.
+  - Every `QUERY`, with or without a `nonce` and even with an invalid one, gets the plain receipt
+    (H16).
+  - `SEED_CHALLENGE` and `SEED` get `unknown_op`, after the H7 key check, as in the unanchored
+    reference.
 
 ### 3.1 Process and threads
 
 The command line is `woven-witness --witness <cfg.json>`, the same config file as the reference.
 It reads `witness_id`, `port`, `db_path`, `seed_hex`, `pin_to_key`, `srv_crt`, `srv_key` and
 `ca_crt`. Unknown keys are ignored, as in the reference.
+
+The reference converts some fields, and Rust converts them the same way:
+- `port`: Python `int()` of the JSON value. A string such as `"5000"` is accepted, and so is a
+  whole float. Anything else makes the witness refuse to start.
+- `seed_hex`: Python `bytes.fromhex`. Either case is accepted, with whitespace between byte
+  pairs.
+- `db_path`: opened as a plain path. Rust opens it without `SQLITE_OPEN_URI`, because Python
+  uses `uri=False`, so a path starting with `file:` is a file name in both.
+
+Two configs that the reference would start, in a degraded state, make Rust refuse to start
+instead. These are documented differences for invalid configs only (§4.4):
+- a seed that is not 32 bytes (the reference starts but every receipt fails, which is silence);
+- a `pin_to_key` value that fails `key_id_conforms`. M1's lemma D1 needs the bound key to
+  conform: a bound key `"None"` would match `key_id: null` in the reference.
 
 The witness binds `127.0.0.1:<port>`; Rust's std sets `SO_REUSEADDR` on Unix, like
 `allow_reuse_address`. It runs one thread per accepted connection, unbounded like
@@ -102,41 +120,83 @@ half-handled request. SQLite's journal makes a process abort equivalent to a cra
 | H9 | ADVANCE, not storable | `bad_request` | same |
 | H10 | ADVANCE, `BEGIN IMMEDIATE` raises (busy past 5 s, I/O error): it is outside the `try` | silence | same |
 | H11 | ADVANCE, regression | `monotonic_regression` after `ROLLBACK` | same |
-| H12 | ADVANCE, equal (h, seq), same tuple | receipt of the stored row after `ROLLBACK` | same |
+| H12 | ADVANCE, equal (h, seq), same tuple | receipt built from the request's fields (equal to the row's, given INTEGER/TEXT storage) after `ROLLBACK` | same |
 | H13 | ADVANCE, equal (h, seq), different tuple | `conflicting_equal_sequence_advance` | same |
-| H14 | ADVANCE, write or `COMMIT` raises | `ROLLBACK` if still in a transaction, then `storage_error`; if that `ROLLBACK` raises, silence | same |
+| H14 | ADVANCE, any statement inside the `try` raises (the `SELECT`, the `ROLLBACK` of H11 to H13, the write, `COMMIT`) | `ROLLBACK` if `in_transaction`, then `storage_error`; if that `ROLLBACK` raises, silence | same |
 | H15 | ADVANCE, committed | receipt (signed after `COMMIT`) | same |
-| H16 | QUERY | receipt of the row, or of `(0,0,-1,-1,"Nil","")`; a database error is uncaught, so silence | same |
-| H17 | any other `op` | `unknown_op` | same |
-| H18 | `sendall` fails | close | same |
+| H16 | QUERY (any `nonce`, ignored) | receipt of the row, or of `(0,0,-1,-1,"Nil","")`; a database error is uncaught, so silence | same |
+| H17 | any other `op`, `SEED_CHALLENGE` and `SEED` included | `unknown_op` | same |
+| H18 | `sendall` fails, a ragged EOF included (§4.2) | close | same |
 
 Refusal lines other than H2 are `json.dumps` default, `{"ok": false, "error": "<code>"}\n`. The
 kernel already produces them byte for byte.
 
+**Rows outside the parity domain.** The reference writes the four numbers as INTEGER and the two
+strings as TEXT. A row with any other storage class can only come from a foreign writer. On such
+a row the reference compares, or signs, whatever Python reads; a TEXT `height`, for example,
+would be signed as a string. Rust fails closed instead: `storage_error` on ADVANCE, silence on
+QUERY. The reference's behaviour on such rows is recorded, and the difference is listed in §4.4.
+
+**Close.** Neither server sends `close_notify` when it closes; this was measured on the
+reference. If request bytes are still unread at close, the kernel sends an RST.
+
+**The H2 race.** The client sends its request as soon as the handshake ends, and the server
+never reads it before sending H2 and closing. That close becomes an RST, and 500 of 500
+`_exchange`-style attempts ended in `ECONNRESET` before the line was read. Through `_exchange`,
+H2 is therefore indistinguishable from silence.
+
+The H2 bytes are tested with a raw client that reads before it sends (A10). Rust must reproduce
+the race as well. During the handshake it feeds `rustls` one record at a time, so it never reads
+past the client's `Finished` record, and it never sends `close_notify`. Otherwise it would close
+with a FIN and deliver a line that the reference does not deliver.
+
 ### 4.2 Framing: characterized, not corrected
 
 The reference read loop: `while not buf.endswith(b"\n") and len(buf) < 65536: chunk =
-ssock.recv(4096); if not chunk: break; buf += chunk`. Each `recv` sits under `settimeout(2.0)`.
-OpenSSL's `SSL_read` returns data from one TLS record at most, so a chunk is at most
-min(4096, what is left of the current record).
+ssock.recv(4096); if not chunk: break; buf += chunk`.
 
-The Rust reader reproduces that exactly. It feeds `rustls` one TLS record at a time (it parses the
-5-byte record header and gives `read_tls` a reader bounded to that record), then drains the
-plaintext in pieces of at most 4096 bytes. Records that carry no application data (post-handshake
-messages) are consumed and reading continues, as `SSL_read` does. Each socket read and write has a
-2 s timeout, which is the reference's per-operation timeout, not a deadline.
+**Chunk sizes.** OpenSSL's `SSL_read` returns data from one TLS record at most. This was
+measured: three buffered records came back from three `recv(4096)` calls, and a 10,001-byte
+record came back as 4096/4096/1809. So a chunk is min(4096, what is left of the current record).
+
+**Timeouts.** CPython's `settimeout(2.0)` gives each `recv` call, and the handshake as a whole,
+one 2 s deadline covering every raw read inside it. This was measured:
+- one record sent in four pieces 0.9 s apart timed out at 2.0 s;
+- a ClientHello sent the same way timed out at 2.0 s.
+
+Each `send` call has its own 2 s deadline.
+
+**The Rust reader** reproduces all of this.
+- It parses each 5-byte record header and gives `read_tls` a slice bounded to that one record.
+- It calls `read_tls` in a loop until the slice is empty. `read_tls` reads at most 4096 bytes per
+  call. Calling it on the empty slice would return `Ok(0)` and mark EOF, so it is not called
+  there.
+- It drains the plaintext in pieces of at most 4096 bytes.
+- Records that carry no application data are consumed and reading continues, as `SSL_read`
+  does.
+- Before every raw read it sets the socket read timeout to what is left of the current deadline.
+  There is one deadline for the handshake and one for each logical `recv`; a per-syscall timeout
+  would accept both slow cases above.
 
 The quirks the owner named, each pinned by a test (F-series, §8.2):
 
-1. A complete request followed by EOF without a newline is accepted. Measured for a clean
-   `close_notify` and for a bare TCP FIN; the reference's outcome for each is recorded and Rust
-   must equal it.
-2. The final read can take the buffer past 65,536 bytes, to at most 65,535 + 4,096.
-3. An embedded newline that ends a record ends the frame. Bytes after it in a later record are
-   never read. One inside a record does not end the frame: the JSON then fails with "Extra data",
-   so the result is silence.
-4. 2 s is per operation. A client that sends one record every 1.5 s keeps the connection open and
-   is answered.
+1. **EOF without a newline.**
+   - After `close_notify`, a complete request is accepted and answered.
+   - After a bare FIN, with no `close_notify` and the ragged EOF suppressed, `recv` returns
+     `b""`. The request is processed, so an ADVANCE commits. But `sendall` then raises
+     `SSLEOFError`, and the client gets no reply; OpenSSL sends it a `decode_error` alert. This
+     was measured.
+   - Rust must process the request and then withhold the reply. A naive `rustls` server replies
+     in this case.
+   - The alert itself is a wire difference that `_exchange` cannot see (§4.4).
+2. **The final read can pass 65,536 bytes,** taking the buffer to at most 65,535 + 4,096.
+3. **A newline ends the frame only at the end of a chunk:** the end of a record, or a 4096-byte
+   boundary inside one (offsets 4095, 8191, …).
+   - Bytes after such a newline are never read.
+   - A newline anywhere else is not a boundary. The JSON then fails with "Extra data", which
+     gives silence.
+4. **2 s is per logical `recv`, not per connection.** A client that sends one whole record every
+   1.5 s keeps the connection open and is answered (measured: answered after 5.4 s).
 
 Hardening any of these is a separate specification decision with failing-first evidence. It is not
 part of M2.
@@ -160,12 +220,23 @@ part of M2.
 
 The authentication matrix (A-series, §8.3) runs every certificate variant against the reference
 first and records what it does. Where OpenSSL's policy and webpki's differ, the difference is
-recorded and reported to the owner, not patched. Expected candidates:
-- webpki ignores `keyUsage` on the leaf, where OpenSSL's `sslclient` purpose checks it;
-- the two libraries differ on SHA-1 signatures.
+recorded and reported to the owner, not patched.
 
-A divergence matters only for a certificate that chains to the CA. Its effect is H1 versus H2
-(silence versus `unauthorized_client_pin`), never a key binding.
+Measured or expected divergences:
+
+| Leaf | OpenSSL | webpki |
+| --- | --- | --- |
+| `CA:TRUE` | accepts (measured) | rejects (`CaUsedAsEndEntity`) |
+| `keyUsage` with `keyEncipherment` only | rejects (measured, "unsuitable certificate") | ignores `keyUsage`, so accepts |
+| SHA-1 signature | measured in A-series | measured in A-series |
+
+A divergence matters only for a certificate that chains to the CA.
+- For an unregistered certificate, its effect is H1 versus H2.
+- If such a certificate's pin were registered, one side would bind the key and the other would
+  give H1.
+
+The rig issues only `CA:FALSE`, `digitalSignature`, `serverAuth,clientAuth` leaves. For those,
+both libraries accept and the binding is identical; A1 to A12 check this.
 
 ### 4.4 Known differences that this design does not remove (measured, reported)
 
@@ -175,6 +246,12 @@ A divergence matters only for a certificate that chains to the CA. Its effect is
 | SIGTERM: default disposition (killed by signal) against `os._exit(0)` | a handler needs `unsafe` or a new dependency | the rig only `terminate()`s and `wait()`s; SQLite's journal makes either one a process crash; the crash matrix covers it |
 | Recursion-limit band (H5) | Python's limit depends on the interpreter | M1's exclusion is carried over; both extremes (depth 10 and depth 20,000) are tested |
 | stderr traceback on uncaught handler errors | not protocol | none |
+| Ragged EOF: the reference sends a `decode_error` alert; `rustls` cannot send an arbitrary alert | API | the client gets no reply from either, the commit happens in both (F2) |
+| Key-exchange group: OpenSSL 3.5 prefers X25519MLKEM768; the `ring` provider has no ML-KEM | provider ruling | measured and recorded on both; not visible to `_exchange` |
+| Session tickets: both send 2 TLS 1.3 tickets, `rustls`'s stateful (`ServerSessionMemoryCache(256)`) | not used by the client | recorded |
+| Invalid configs (§3.1): Rust refuses to start where the reference starts degraded | fail closed | tested per field |
+| Foreign rows (§4.1): Rust fails closed where the reference signs what it reads | fail closed | tested and recorded on both |
+| Leaf policy (§4.3): `CA:TRUE`, `keyUsage` | standard verifier ruled | A7, A8 record both outcomes |
 
 ## 5. Storage contract
 
@@ -185,7 +262,10 @@ A divergence matters only for a certificate that chains to the CA. Its effect is
   - A table without `op_digest` makes the witness refuse to start: no migration.
   - Then the witness reads back `PRAGMA journal_mode` (`delete`) and `PRAGMA synchronous` (`2`),
     and refuses to start otherwise.
-  - The busy timeout is 5,000 ms, Python's `sqlite3.connect` default.
+  - The busy timeout is 5,000 ms, Python's `sqlite3.connect` default, and it is set
+    explicitly.
+  - The database is opened with `SQLITE_OPEN_READ_WRITE | SQLITE_OPEN_CREATE` and without
+    `SQLITE_OPEN_URI`.
 - **Transaction,** identical to `witness_store_advance` under the mutex:
   1. `BEGIN IMMEDIATE`, outside error handling: an error gives H10.
   2. `SELECT … WHERE key_id=?`.
@@ -229,8 +309,18 @@ A divergence matters only for a certificate that chains to the CA. Its effect is
   - first-party Rust under `forbid(unsafe_code)`;
   - `unsafe` Rust in `rustls`, `ring`, `rusqlite` and `libsqlite3-sys`;
   - C and assembly in `ring`;
-  - the bundled SQLite C amalgamation, built by `cc`;
+  - the bundled SQLite C amalgamation (3.54.1 in `libsqlite3-sys` 0.39.1), built by `cc`. It is
+    compiled with `SQLITE_ENABLE_LOAD_EXTENSION=1`; loading is off at run time and the witness
+    never enables it;
   - the system C compiler and libc.
+- **Policy test** (gate 3, `kernel/woven-witness/tests/policy.rs` plus a script check). It
+  checks:
+  - every first-party crate root has `#![forbid(unsafe_code)]`;
+  - `cargo tree -e features` equals a recorded expected feature set: no default features beyond
+    those listed, one `ring`, no `aws-lc`;
+  - no source calls `install_default`, and every config is built `with_provider`;
+  - `kernel/README.md` holds the TCB section;
+  - `rustc -V` is 1.97.0.
 
 ## 7. Crash cuts and storage faults
 
@@ -240,10 +330,17 @@ A divergence matters only for a certificate that chains to the CA. Its effect is
   harness SIGKILLs the process.
   - The release build has the feature off.
   - A test greps the release binary for the barrier names and requires none.
-- Cuts inside `COMMIT` and storage errors use `strace` 6.8 syscall injection on the unmodified
-  release binary: `-e inject=<syscall>:signal=KILL:when=N` and `:error=ENOSPC|EIO|EROFS`. The
-  harness first traces one commit to list its `write`, `fsync`/`fdatasync` and `unlink` calls,
-  then cuts at each of them.
+- Cuts inside a statement and storage errors use `strace` 6.8 syscall injection on the
+  unmodified release binary: `-e inject=<syscall>:signal=KILL:when=N` and
+  `:error=ENOSPC|EIO|EACCES`. ptrace and injection work in this container (measured).
+  - The harness first traces one ADVANCE with barrier markers. That lists the syscalls of the
+    INSERT (the journal `openat`, the page-image `pwrite64`s) and of `COMMIT` (`pwrite64`,
+    `fsync`, the directory `openat` and its `fsync`, `fcntl` lock escalation, the journal
+    `unlink`). It then cuts at each of them.
+  - SQLite issues `pwrite64`, never `write`, and both builds use `fsync`: the bundled build has
+    no `HAVE_FDATASYNC`.
+  - strace counts `when=N` per thread, and the witness starts a thread per connection. So every
+    injection case runs in a fresh process with one connection.
 
 A SIGKILL is evidence for a process crash only. It is not evidence for power loss, a torn sector
 or a lying flush, and the evidence says so.
@@ -255,6 +352,7 @@ or a lying flush, and the evidence says so.
 | C1 | before `BEGIN IMMEDIATE` | previous |
 | C2 | after `BEGIN IMMEDIATE` | previous |
 | C3 | after the row read | previous |
+| C3.n | at each syscall inside the INSERT | previous |
 | C4 | after the write, before `COMMIT` | previous |
 | C5.n | at each syscall inside `COMMIT` | previous or new, complete, never mixed |
 | C6 | after `COMMIT`, before signing | new |
@@ -265,7 +363,10 @@ or a lying flush, and the evidence says so.
 | C11 | during a rejected regression | unchanged |
 
 After each case:
-1. `PRAGMA integrity_check` returns `ok` and no hot journal is left after the next open.
+1. `PRAGMA integrity_check` returns `ok`. Then a second, independent open finds the same
+   logical state, so recovery is complete. A leftover journal file is allowed: after a KILL at the
+   first or second `fsync`, a journal that is not hot stays, as measured. Only SQLite's own
+   definition of hot matters.
 2. The recovered row equals the expected state.
 3. Later behaviour matches it:
    - the same request again gives a byte-identical receipt (if new) or is stored fresh (if
@@ -286,14 +387,16 @@ logical state.
 | S2 | read-only database file, and a read-only directory (no journal) | measured |
 | S3 | lock contention: another process holds `BEGIN EXCLUSIVE` past 5 s | expected silence (H10), and no receipt after the holder commits a different row |
 | S4 | failed flush: `EIO` on `fsync`/`fdatasync` during `COMMIT` | measured; must not be a receipt unless the state is committed |
-| S5 | failed journal unlink | measured |
+| S5 | failed journal unlink (`EACCES`) | measured: "disk I/O error", hot journal left, the next open recovers the previous state |
+| S6 | commit contention: another process holds SHARED while `COMMIT` escalates | expected `storage_error` after 5 s (`in_transaction` still true, then `ROLLBACK`); measured first |
 
 Rust must equal the measured reference outcome on the wire and in the recovered state.
 
-**Durable-sync audit.** An `strace -f -e trace=write,pwrite64,fsync,fdatasync,unlink` run of
-one ADVANCE checks the order: the journal is synced before the database is written, the database
-is synced before the journal is unlinked, and the receipt is written to the socket after the
-unlink. This test is what catches the planted fault "disabled durable sync".
+**Durable-sync audit.** An `strace -f -e trace=pwrite64,write,sendto,fsync,fdatasync,unlink,openat`
+run of one ADVANCE checks the order:
+1. the journal is synced before the database is written;
+2. the database is synced before the journal is unlinked;
+3. the receipt is written to the socket after the unlink. This test is what catches the planted fault "disabled durable sync".
 
 ## 8. Test plan
 
@@ -328,17 +431,26 @@ cfg` (Rust).
 
 ### 8.2 Framing (gate 6)
 
-F1 to F10, each measured on the reference first:
-- request then `close_notify`, no newline;
-- request then FIN, no newline;
-- 65,535 bytes then a 4,096-byte record;
-- an embedded newline at a record boundary;
-- an embedded newline inside a record;
-- a 16 KB record;
-- one record every 1.5 s for 6 s;
-- silence for 2.5 s;
-- an empty stream;
-- invalid UTF-8.
+F1 to F13, each measured on the reference first. A raw TLS client, built on the runner's
+`MeshPKI` certificates, controls record boundaries.
+
+| Test | Case |
+| --- | --- |
+| F1 | request, then `close_notify`, no newline: answered |
+| F2 | request, then a bare FIN, no newline: committed, no reply |
+| F3 | 65,535 bytes, then a 4,096-byte record |
+| F4 | an embedded newline at a record boundary, then a second record |
+| F5 | an embedded newline at offset 4095 inside one record |
+| F6 | an embedded newline elsewhere inside a record |
+| F7 | a 10,001-byte record (chunks 4096/4096/1809) |
+| F8 | one whole record every 1.5 s for 6 s |
+| F9 | one record split into four pieces 0.9 s apart (times out at 2 s) |
+| F10 | a ClientHello split the same way (handshake times out at 2 s) |
+| F11 | silence for 2.5 s |
+| F12 | an empty stream |
+| F13 | invalid UTF-8 |
+
+For F2 and F4, the commit, or its absence, is checked in the database as well as on the wire.
 
 ### 8.3 Authentication (gate 6)
 
@@ -352,9 +464,16 @@ A1 to A12:
 - leaf with `CA:TRUE`;
 - leaf `keyUsage` `keyEncipherment` only;
 - an RSA leaf from the CA;
-- a trusted but unregistered certificate (H2);
+- a trusted but unregistered certificate (H2):
+  - with a raw client that reads before it sends, the exact bytes;
+  - with `_exchange`, the RST race, so `None` from both;
 - a registered certificate naming another key (H7);
 - a TLS 1.2-only client.
+
+Two more checks run alongside:
+- A13: start-up refusal for a `pin_to_key` value that fails `key_id_conforms`, and for the other
+  invalid configs in §3.1;
+- the negotiated group and the ticket count, recorded from both servers.
 
 A matching negative control in the harness client also rejects a server whose pin is wrong.
 
@@ -431,11 +550,11 @@ The whole M1 suite is rerun unchanged:
 | --- | --- |
 | 1 | the remediation change (separate commits, its own contract), done before M2 code |
 | 2 | M1 at `a616149` and the runner sha256 unchanged, checked by test |
-| 3 | `--locked --offline` build; lock age; advisory review; one `ring`; no `aws-lc` |
+| 3 | `--locked --offline` build; lock age; advisory review; the policy test (§6) |
 | 4 | T-ACC and T-RIG |
 | 5 | T-PAR |
-| 6 | F1 to F10 and A1 to A12 |
-| 7 | C1 to C11 (C5.n per syscall), S1 to S5 and the sync audit |
+| 6 | F1 to F13 and A1 to A13 |
+| 7 | C1 to C11 (C3.n and C5.n per syscall), S1 to S6 and the sync audit |
 | 8 | §8.5 sequences |
 | 9 | §8.6 |
 | 10 | §8.7, 7 of 7 caught at their intended violation |
@@ -454,7 +573,9 @@ The whole M1 suite is rerun unchanged:
 ## 11. Risks
 
 - **The record-granular reader depends on `rustls` accepting input one record at a time.**
-  `read_tls` accepts partial input, so this is supported use, but a unit test pins it.
+  `read_tls` accepts partial input, so this is supported use. A prototype against 0.23.46 with
+  `ring` matched Python's chunks exactly (4/5 and 4096/4096/1809). A unit test pins the
+  behaviour, including the rule against calling `read_tls` on an empty slice.
 - **Some reference outcomes are environment-dependent.** S2, S4, F2 and A8 may vary with the
   OpenSSL or SQLite build. Each measured outcome is recorded with its environment, and a rerun
   that differs fails the test rather than being absorbed.
