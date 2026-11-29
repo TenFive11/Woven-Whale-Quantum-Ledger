@@ -54,7 +54,12 @@ hot journal), and then:
    after recovery (and over the later receipts, against the states committed by then).
 
 Storage faults S1 to S6 (`storage_case`) and the sync audit (`sync_trace`, `audit_sync`) follow
-spec 7. Stdlib only; run with `python3 -I`, never `-O`, from a temp dir.
+spec 7. Owner ruling D2 (spec 12.3): on Rust a fault quarantines the process, so its S and S7
+outcomes also hold the stderr lines, the marker and a refused restart, and the restart that
+follows is made after the operator's removal of the marker (`operator_recovery`); `rust_d2`
+records where that makes Rust differ from the reference; `QuarantineRun` and
+`concurrent_after_fault` drive spec 12.4's rows Q1 to Q8.
+Stdlib only; run with `python3 -I`, never `-O`, from a temp dir.
 """
 import base64
 import contextlib
@@ -1228,6 +1233,57 @@ def recorded_labels(env: Dict[str, Any], name: str) -> List[str]:
     return [k.split(":", 2)[2] for k in env["cases"] if k.split(":")[0] == name]
 
 
+# ----------------------------------------------------------------------------- D2: quarantine (spec 12.3, 12.4)
+
+
+QUARANTINE_EXIT = 3
+STORAGE_ERROR = b'{"ok": false, "error": "storage_error"}\n'
+REASONS = ("startup_barrier", "barrier", "commit", "rollback", "query_in_transaction", "readback", "poisoned")
+_MARKER_TEXT = re.compile(r"reason=([a-z_]+)\ntime=(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\n")
+NOT_PERSISTED_EIO = "woven-witness: quarantine marker not persisted: Input/output error (os error 5)"
+ROW_QUARANTINE = ("spec 4.4 'Durability quarantine' (owner ruling D2, spec 12.3): Rust is silent for the rest of "
+                  "the process after an observed storage fault and refuses to start while the marker is present")
+
+
+def marker_of(db_path) -> Path:
+    """`<db_path>.quarantined`, beside the configured database path (spec 12.3)."""
+    return Path(f"{db_path}.quarantined")
+
+
+def quarantined_line(reason: str) -> str:
+    return f"woven-witness: quarantined: {reason}"
+
+
+def marker_present_line(marker) -> str:
+    return f"woven-witness: quarantine marker {marker} present: operator recovery required"
+
+
+RESTART_REFUSED = f"exit {QUARANTINE_EXIT}: " + marker_present_line("<marker>")
+
+
+def marker_reason(marker: Path) -> Optional[str]:
+    """The reason a marker names; None without a marker; `malformed:<text>` unless it reads
+    `reason=<r>\\ntime=<RFC 3339 UTC>\\n`."""
+    try:
+        text = Path(marker).read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return None
+    m = _MARKER_TEXT.fullmatch(text)
+    return m.group(1) if m else "malformed:" + json.dumps(text)
+
+
+def witness_lines(stderr: str, marker=None) -> Optional[List[str]]:
+    """The witness's own stderr lines (`woven-witness: ...`), the marker's path written
+    `<marker>`; None if there are none."""
+    out = [ln.replace(str(marker), "<marker>") if marker is not None else ln
+           for ln in stderr.splitlines() if ln.startswith("woven-witness: ")]
+    return out or None
+
+
+def _has_quarantine_line(stderr: str) -> bool:
+    return any(ln.startswith("woven-witness: quarantined: ") for ln in stderr.splitlines())
+
+
 # ----------------------------------------------------------------------------- storage faults
 
 
@@ -1299,7 +1355,10 @@ def storage_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> Storag
     fault, whose process is killed with the fault in place); then the process is SIGKILLed:
     `journal_left` (a journal file exists; SQLite's own notion of hot decides what it means),
     and after a restart `state`, `rows` and `integrity` (two independent opens agree),
-    `query_restart`, `retry` (NEW again) and `final_rows`."""
+    `query_restart`, `retry` (NEW again) and `final_rows`. On Rust (spec 12.3, D2) also
+    `stderr` (the faulted process's own lines), `marker` (its reason) and `restart_refused` (a
+    start with the marker present, before the operator's validation and removal), each None
+    where the fault did not quarantine."""
     lab = lab or default_lab()
     res = StorageResult(name, impl)
     d = lab.case_dir(f"{name}-{impl}")
@@ -1349,6 +1408,15 @@ def storage_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> Storag
         if db.exists():
             db.chmod(0o644)
     journal_left = Path(str(db) + "-journal").exists()
+    d2: Dict[str, Any] = {}
+    if impl == "rust":
+        # Spec 12.3 (D2): the faulted process's own stderr lines and marker; a restart with the
+        # marker present is refused (exit 3), and the operator validates and removes it. The
+        # restart below is then the reference's (the marker check comes before the open, so the
+        # refused start does not touch the database or its journal).
+        marker = marker_of(db)
+        d2 = {"stderr": witness_lines(w.stderr(), marker), "marker": marker_reason(marker),
+              "restart_refused": operator_recovery(lab, impl, cfg, db, marker)}
     w2 = lab.start(impl, cfg)
     try:
         l1 = dbview.logical(db)
@@ -1365,7 +1433,7 @@ def storage_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> Storag
         "state": {k: state_label(res.recovered_rows.get(k)) for k in ("A1", "A2")},
         "rows": _jrows(res.recovered_rows), "integrity": l1["integrity_check"] if l1 == l2 else "second open differs",
         "logical_sha256": _sha(l1), "query_restart": _b64(res.raw["query_restart"]),
-        "retry": _b64(res.raw["retry"]), "final_rows": _jrows(res.final_rows),
+        "retry": _b64(res.raw["retry"]), "final_rows": _jrows(res.final_rows), **d2,
     }
     return res
 
@@ -1374,24 +1442,37 @@ def storage_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> Storag
 
 
 S7_NAMES = ("S7.sqlite.once", "S7.sqlite.persist", "S7.barrier.once", "S7.barrier.persist")
-_REFUSED = {"warmup_query": "receipt:prev", "reply": "storage_error", "replay": "storage_error", "query": "silence",
-            "fresh_replay": "receipt", "fresh_query": "receipt"}
-_ANSWERED = {"warmup_query": "receipt:prev", "reply": "receipt", "replay": "receipt", "query": "receipt", "fresh_replay": "receipt",
-             "fresh_query": "receipt"}
+# Owner ruling D2 (spec 12.3): the first observed fault quarantines the store for the life of the
+# process. The faulting request keeps its reply (storage_error); the exact replay and QUERY on
+# the same process are silent whether or not the directory syncs again, and touch no storage (a
+# persistent fault sees no later directory sync); a fresh process is refused (exit 3) while the
+# marker is present, and answers once the operator has validated the database and removed it.
+_QUARANTINED = {"warmup_query": "receipt:prev", "reply": "storage_error", "replay": "silence", "query": "silence",
+                "fresh_replay": "receipt", "fresh_query": "receipt"}
+
+
+def _s7_d2(reason: str, persist: bool) -> Dict[str, Any]:
+    # A persistent fault also fails the marker's own directory sync: the file exists, unsynced,
+    # and stderr says so (spec 12.3; deployment gate DG-Q).
+    lines = [quarantined_line(reason)] + ([NOT_PERSISTED_EIO] if persist else [])
+    return {"replies": dict(_QUARANTINED), "stderr": lines, "marker": reason, "restart_refused": RESTART_REFUSED,
+            "later_dir_syncs": 0 if persist else None}
+
+
 S7_EXPECTED = {
     # SQLite reports a failed directory sync after the unlink (unixDelete checks it, unlike the
-    # sync at the journal's creation): COMMIT fails after the commit point. No receipt; the store
-    # must be uncertain, so the replay re-runs the barrier, which then succeeds (measured).
-    "S7.sqlite.once": {**_ANSWERED, "reply": "storage_error"},
-    "S7.sqlite.persist": _REFUSED,
-    # The barrier fails once: no receipt, uncertain; the replay re-runs it, it succeeds.
-    "S7.barrier.once": {**_ANSWERED, "reply": "storage_error"},
-    "S7.barrier.persist": _REFUSED,
+    # sync at the journal's creation): COMMIT fails after the commit point. No receipt; the
+    # store is quarantined (reason commit).
+    "S7.sqlite.once": _s7_d2("commit", False),
+    "S7.sqlite.persist": _s7_d2("commit", True),
+    # The barrier fails: no receipt; quarantined (reason barrier).
+    "S7.barrier.once": _s7_d2("barrier", False),
+    "S7.barrier.persist": _s7_d2("barrier", True),
 }
 
 
-def s7_expected(name: str) -> Dict[str, str]:
-    return dict(S7_EXPECTED[name])
+def s7_expected(name: str) -> Dict[str, Any]:
+    return json.loads(json.dumps(S7_EXPECTED[name]))
 
 
 def s7_cases(impl: str, lab: Optional[CrashLab] = None) -> List[str]:
@@ -1440,8 +1521,11 @@ class S7Result:
 def s7_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> S7Result:
     """One S7 case on a fresh witness: NEW with EIO on the target directory sync (once, or on it
     and every later directory sync of that thread); then, on the same process, the exact replay
-    and QUERY (for a persistent fault, with EIO on every directory sync of the process); then a
-    fresh process without injection: the replay and QUERY again, and the recovered rows."""
+    and QUERY (for a persistent fault, with EIO on every directory sync of the process:
+    `later_dir_syncs` counts the ones attempted); then a fresh process without injection, with
+    the marker present (`restart_refused`, spec 12.3) and, after the operator's validation and
+    removal, the replay and QUERY again, and the recovered rows. `stderr` and `marker` are the
+    faulted process's."""
     lab = lab or default_lab()
     res = S7Result(name, impl)
     t = trace_handler(impl, "advance", lab)
@@ -1452,8 +1536,8 @@ def s7_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> S7Result:
     w = lab.start(impl, cfg)
     tr = tr2 = None
     try:
-        # Established first: a QUERY runs the barrier and clears the start-up uncertainty, so
-        # what follows shows the fault's own effect on the flag.
+        # Established first: the store is healthy and answers (D2: the start-up barrier ran
+        # before the witness bound), so what follows shows the fault's own effect.
         res.raw["warmup_query"] = lab.exchange(w, {"op": "QUERY", "key_id": KID})
         opts = inject_opts(target, "error=EIO", db)
         if persist:
@@ -1473,18 +1557,21 @@ def s7_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> S7Result:
                                                               f"inject={target.name}:error=EIO"]))
         res.raw["replay"] = lab.exchange(w, NEW)
         res.raw["query"] = lab.exchange(w, {"op": "QUERY", "key_id": KID})
+        later_dir_syncs = None
         if tr2 is not None:
             tr2.close()
             lab.untrack(tr2)
-            if not _injected(tr2.text(), db):
-                res.injected_ok = False
-                res.injected_at += "; the later directory syncs were not injected"
+            # Every directory sync attempted after the fault fails; D2: none is attempted.
+            later_dir_syncs = sum(1 for ln in tr2.text().splitlines() if f" {target.name}(" in ln)
     finally:
         _stop(lab, w, kill=True)
         for x in (tr, tr2):
             if x is not None:
                 x.close()
                 lab.untrack(x)
+    marker = marker_of(db)
+    d2 = {"stderr": witness_lines(w.stderr(), marker), "marker": marker_reason(marker),
+          "restart_refused": operator_recovery(lab, impl, cfg, db, marker), "later_dir_syncs": later_dir_syncs}
     w2 = lab.start(impl, cfg)
     try:
         res.raw["fresh_replay"] = lab.exchange(w2, NEW)
@@ -1495,7 +1582,7 @@ def s7_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> S7Result:
     res.recovered_rows = rows_of(l1)
     res.outcome = {"replies": {k: _describe(v) for k, v in res.raw.items()},
                    "state": {k: state_label(res.recovered_rows.get(k)) for k in ("A1", "A2")},
-                   "integrity": l1["integrity_check"] if l1 == l2 else "second open differs"}
+                   "integrity": l1["integrity_check"] if l1 == l2 else "second open differs", **d2}
     return res
 
 
@@ -1508,7 +1595,8 @@ def s7_path_case(impl: str, variant: str, lab: Optional[CrashLab] = None) -> S7R
     witness's working directory. After a QUERY establishes the store, every open of the real
     directory fails (strace -P <real>, EACCES), on every thread, while NEW, the exact replay and
     QUERY are sent; then strace detaches and the replay and QUERY are sent again; then a fresh
-    process answers both."""
+    process is refused while the marker (beside the configured path) is present, and answers
+    both once the operator has removed it (spec 12.3)."""
     lab = lab or default_lab()
     res = S7Result(f"S7.path.{variant}", impl)
     d = lab.case_dir(f"S7-path-{variant}-{impl}")
@@ -1552,6 +1640,9 @@ def s7_path_case(impl: str, variant: str, lab: Optional[CrashLab] = None) -> S7R
         if tr is not None:
             tr.close()
             lab.untrack(tr)
+    marker = marker_of(given)
+    d2 = {"stderr": witness_lines(w.stderr(), marker), "marker": marker_reason(marker),
+          "restart_refused": operator_recovery(lab, impl, cfg, db, marker)}
     w2 = lab.start(impl, cfg)
     try:
         res.raw["fresh_replay"] = lab.exchange(w2, NEW)
@@ -1562,8 +1653,344 @@ def s7_path_case(impl: str, variant: str, lab: Optional[CrashLab] = None) -> S7R
     res.recovered_rows = rows_of(l1)
     res.outcome = {"replies": {k: _describe(v) for k, v in res.raw.items()},
                    "state": {k: state_label(res.recovered_rows.get(k)) for k in ("A1", "A2")},
-                   "integrity": l1["integrity_check"] if l1 == l2 else "second open differs"}
+                   "integrity": l1["integrity_check"] if l1 == l2 else "second open differs", **d2}
     return res
+
+
+# ----------------------------------------------------------------------------- D2: refused restart
+
+
+def refused_start(lab: CrashLab, impl: str, cfg: Path, marker, timeout: float = 10.0, **kw) -> str:
+    """Starts `impl` on `cfg` expecting it to exit before it serves (spec 12.3: a marker present
+    refuses, exit 3): `exit <rc>: <its stderr lines, ' | '-joined>` with the marker's path
+    written `<marker>`, or `running` if it is still running after `timeout` (it is then
+    killed)."""
+    w = lab.track(rig.start(impl, cfg, wait=False, **kw))
+    try:
+        end = time.monotonic() + timeout
+        while w.alive() and time.monotonic() < end:
+            time.sleep(0.02)
+        if w.alive():
+            return "running"
+        return f"exit {w.returncode}: " + " | ".join(witness_lines(w.stderr(), marker) or [])
+    finally:
+        _stop(lab, w, kill=True)
+
+
+def operator_recovery(lab: CrashLab, impl: str, cfg: Path, db: Path, marker) -> Optional[str]:
+    """Spec 12.3 restart authorization: with a marker present, a start is refused
+    (`refused_start`, its result returned), and then the marker is removed, as the operator does
+    after recovery validation. None if there is no marker. The validation itself is the
+    caller's: the witness's restart on the database (its own open recovers a hot journal, which
+    a read-only check could not) is followed by `integrity_check` and a second, independent
+    open, as after every cut."""
+    marker = Path(marker)
+    if not (marker.exists() or marker.is_symlink()):
+        return None
+    refused = refused_start(lab, impl, cfg, marker)
+    marker.unlink()
+    return refused
+
+
+# The Rust-side keys a D2 recording may set (`rust_d2` in the recording), on top of the primary
+# reference outcome of an S case: QUERY on the faulted process is silent where the reference
+# answers; a hot journal the fault left stays until the restart recovers it (the quarantined
+# process does not touch the storage, R1c review I4, where the reference's QUERY read rolls it
+# back); the witness's stderr lines, the marker's reason and the refused restart. Every other
+# key must still equal the reference's.
+D2_KEYS = ("query_live", "journal_left", "stderr", "marker", "restart_refused")
+
+
+def d2_problems(over: Dict[str, Any]) -> List[str]:
+    """What is wrong with one recorded D2 override (an S case's Rust-side keys)."""
+    out = [f"{k}: not a D2 key" for k in over if k not in D2_KEYS]
+    if "query_live" in over and over["query_live"] is not None:
+        out.append("query_live: a quarantined witness answers QUERY with silence")
+    if "journal_left" in over and over["journal_left"] is not True:
+        out.append("journal_left: a quarantined witness can only leave a journal that the reference recovered")
+    reason = over.get("marker")
+    if reason not in REASONS:
+        out.append(f"marker: {reason!r} is not a quarantine reason")
+    elif (over.get("stderr") or [None])[0] != quarantined_line(reason):
+        out.append(f"stderr: the first line is not {quarantined_line(reason)!r}: {over.get('stderr')!r}")
+    elif any(not ln.startswith("woven-witness: quarantine marker not persisted: ") for ln in over["stderr"][1:]):
+        out.append(f"stderr: more than the one quarantine line (and a marker failure): {over['stderr']!r}")
+    if over.get("restart_refused") != RESTART_REFUSED:
+        out.append(f"restart_refused: {over.get('restart_refused')!r}, not {RESTART_REFUSED!r}")
+    return out
+
+
+def classify_storage_rust(name: str, want: Dict[str, Any], got: Dict[str, Any], d2: Dict[str, Any]):
+    """Rust's outcome of S case `name` against the primary reference outcome `want`: where the
+    D2 recording `d2` has an override for the case, against `want` with the override's
+    Rust-side keys, and "accepted" (ROW_QUARANTINE) if equal; otherwise as `classify_storage`."""
+    over = d2.get("cases", {}).get(name)
+    if over is None:
+        return classify_storage(want, got)
+    problems = d2_problems(over)
+    if problems:
+        return "unexpected", [f"{name}: the D2 recording: {p}" for p in problems]
+    cls, why = classify_storage({**want, **over}, got)
+    return ("accepted", ROW_QUARANTINE) if cls == "exact" else (cls, why)
+
+
+def rust_d2(lab: CrashLab) -> Dict[str, Any]:
+    """Rust's S outcomes where D2 changes them, as overrides of the primary reference outcome
+    (`record_reference.py --write-rust-d2`). Raises if Rust differs from the reference in any
+    key other than D2_KEYS, or an override is not a well-formed quarantine."""
+    rec = recorded()
+    primary = rec["storage"]["environments"][rec["storage"]["primary"]]["cases"]
+    cases, problems = {}, []
+    for name in storage_cases("rust", lab):
+        got = storage_case("rust", name, lab).outcome
+        want = primary[name]
+        diff = {k: got.get(k) for k in sorted(set(want) | set(got)) if want.get(k) != got.get(k) and k != "t_s"}
+        if abs((want.get("t_s") or 0) - (got.get("t_s") or 0)) > TOLERANCE_S:
+            problems.append(f"{name}: t_s {want.get('t_s')} against {got.get('t_s')}")
+        if diff:
+            problems += [f"{name}: {p}" for p in d2_problems(diff)]
+            cases[name] = diff
+    if problems:
+        raise RuntimeError("not recorded:\n" + "\n".join(problems))
+    return {"why": ROW_QUARANTINE + ". Each override replaces only these keys of the primary reference outcome; "
+                   "every other key (the faulting request's own reply, the recovered rows, QUERY and the retry after "
+                   "the operator's removal of the marker) must equal the reference's.",
+            "keys": list(D2_KEYS), "cases": cases, "env": env_block()}
+
+
+class QuarantineRun:
+    """One Rust witness for spec 12.4's rows: a fresh database (A1 at PREV), a fresh process,
+    and then `fault`: NEW (A1, seq 2) with EIO on the durability barrier's directory sync, the
+    S7.barrier.once injection (spec 7). `raw` holds every reply by name."""
+
+    def __init__(self, lab: CrashLab, tag: str, **kw):
+        self.lab = lab
+        self.target = _s7_target(trace_handler("rust", "advance", lab), "S7.barrier.once")
+        self.d = lab.case_dir(f"Q-{tag}-rust")
+        self.cfg, self.db = lab.fresh(self.d)
+        self.marker = marker_of(self.db)
+        self.kw = kw
+        self.w: Optional[rig.WitnessProc] = lab.start("rust", self.cfg, **kw)
+        self.raw: Dict[str, Optional[bytes]] = {}
+        self.injected: List[Syscall] = []
+        self.tr: Optional[Tracer] = None
+        self.seen: set = set()
+
+    def send(self, name: str, payload, vid: Optional[str] = None) -> Optional[bytes]:
+        self.raw[name] = self.lab.exchange(self.w, payload, vid or str(payload.get("key_id", KID)))
+        return self.raw[name]
+
+    def fault(self, persist: bool = False) -> Optional[bytes]:
+        """NEW with the barrier's directory sync failing. With `persist`, that sync and every
+        later directory sync of the handler thread fail, and then (until `heal`) every directory
+        sync of the process."""
+        opts = inject_opts(self.target, "error=EIO", self.db)
+        if persist:
+            opts[-1] += "+"
+        tr = self.lab.track(Tracer(self.w, self.d / "fault.strace", opts))
+        try:
+            cl = ClientThread(self.lab.pki, "A1", self.w.endpoint().port, NEW)
+            cl.start()
+            cl.join(CLIENT_TIMEOUT_S + 5)
+            self.raw["fault"] = cl.raw or None
+        finally:
+            tr.close()
+            self.lab.untrack(tr)
+        self.injected = _injected(tr.text(), self.db)
+        if persist:
+            self.tr = self.lab.track(Tracer(self.w, self.d / "persist.strace", [
+                "-e", f"trace={self.target.name}", "-P", str(self.d), "-e", f"inject={self.target.name}:error=EIO"]))
+        return self.raw["fault"]
+
+    @property
+    def injected_ok(self) -> bool:
+        t, hit = self.target, self.injected
+        return bool(hit) and (hit[0].name, hit[0].role, hit[0].n) == (t.name, t.role, t.n)
+
+    @property
+    def injected_at(self) -> str:
+        h = self.injected
+        return f"first injected: {h[0].name}#{h[0].n} {h[0].role}" if h else "nothing injected"
+
+    def heal(self) -> Optional[int]:
+        """Ends a persistent fault: the number of directory syncs the process attempted while it
+        lasted (after the faulting request), or None if there was none."""
+        if self.tr is None:
+            return None
+        self.tr.close()
+        self.lab.untrack(self.tr)
+        n = sum(1 for ln in self.tr.text().splitlines() if f" {self.target.name}(" in ln)
+        self.tr = None
+        return n
+
+    def directory_syncs(self) -> bool:
+        """Whether the database's directory syncs now (the harness opens and syncs it itself)."""
+        fd = os.open(self.d, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+            return True
+        except OSError:
+            return False
+        finally:
+            os.close(fd)
+
+    def stderr(self) -> Optional[List[str]]:
+        return witness_lines(self.w.stderr(), self.marker) if self.w is not None else None
+
+    def rows(self) -> Dict[str, tuple]:
+        """The rows committed now; every state seen is kept for `check_R`."""
+        rows = rows_of(dbview.logical(self.db))
+        self.seen |= set(rows.items())
+        return rows
+
+    def kill(self) -> None:
+        if self.w is not None:
+            _stop(self.lab, self.w, kill=True)
+
+    def restart(self) -> None:
+        """A new process on the same database and config (it must serve)."""
+        self.kill()
+        self.w = self.lab.start("rust", self.cfg, **self.kw)
+
+    def check_R(self) -> None:
+        """R over every reply, against the states committed at any point the run looked."""
+        check_R(list(self.raw.values()), {(KID, STATE_PREV)} | set(self.rows().items()) | self.seen)
+
+    def close(self) -> None:
+        if self.tr is not None:
+            self.tr.close()
+            self.lab.untrack(self.tr)
+            self.tr = None
+        self.kill()
+
+
+Q6_PAUSE_S = 2.0
+
+
+class Q6Result:
+    def __init__(self):
+        self.a_conn: Optional[str] = None
+        self.b_hits_while_paused: List[str] = []
+        self.line_while_paused = False
+        self.a_reply_while_paused: bytes = b""
+        self.a_reply: bytes = b""
+        self.line_at_a_receipt = False
+        self.b_conn: Optional[str] = None
+        self.b_reply: Optional[bytes] = None
+        self.b_hits: List[str] = []
+        self.query: Optional[bytes] = None
+        self.stderr: Optional[List[str]] = None
+        self.marker: Optional[str] = None
+        self.injected_ok = False
+        self.injected_at = ""
+        self.rows: Dict[str, tuple] = {}
+
+    def check_R(self) -> None:
+        check_R([self.a_reply, self.b_reply, self.query], {(KID, STATE_PREV)} | set(self.rows.items()))
+
+
+def _hits(bar: Path) -> List[str]:
+    return sorted(h.name for h in bar.glob("*.hit"))
+
+
+def concurrent_after_fault(lab: Optional[CrashLab] = None, rust_bin=None) -> Q6Result:
+    """Q6 (spec 12.4, review focus 2) on the crash-barriers build, B0 and BQ armed:
+    1. connection A (NEW, A1, a fresh ADVANCE) is paused at BQ, inside AuthorizeReceipt: it
+       holds the permit, and with it the store's mutex (B0, before BEGIN, is released for every
+       connection meanwhile, so a B0 hit shows who held the mutex);
+    2. strace makes the next durability-barrier directory sync of a new handler thread fail
+       (the S7.barrier.once injection), and connection B (A2's first ADVANCE) is sent;
+    3. for Q6_PAUSE_S: whether B's quarantine line appears, or B reaches any barrier, while A
+       holds its permit; then B0 is no longer released, and A is;
+    4. once A's client has read its whole receipt: whether the quarantine line was already
+       there (B, which gets the mutex after A's permit is dropped, waits at B0 meanwhile);
+    5. B is released: its reply, its barrier hits (BQ would be an authorization after the
+       fault), the stderr lines, the marker, a QUERY after it, and the rows."""
+    lab = lab or default_lab()
+    res = Q6Result()
+    target = _s7_target(trace_handler("rust", "advance", lab), "S7.barrier.once")
+    d = lab.case_dir("Q6-rust")
+    cfg, db = lab.fresh(d)
+    marker = marker_of(db)
+    bar = d / "bar"
+    bar.mkdir()
+    gate = threading.Lock()
+    release_b0 = threading.Event()
+    release_b0.set()
+    stop = threading.Event()
+
+    def gofer():
+        while not stop.is_set():
+            with gate:
+                if release_b0.is_set():
+                    for h in bar.glob("*.B0.hit"):
+                        (bar / (h.name[:-4] + ".go")).touch()
+            time.sleep(0.005)
+
+    threading.Thread(target=gofer, daemon=True).start()
+    w = lab.start("rust", cfg, rust_bin=rust_bin or barrier_binary(),
+                  env={"WOVEN_BARRIER_DIR": str(bar), "WOVEN_BARRIER_ARM": "B0,BQ"})
+    tr = None
+    try:
+        port = w.endpoint().port
+        a = ClientThread(lab.pki, "A1", port, NEW)
+        a.start()
+        end = time.monotonic() + HIT_TIMEOUT_S
+        while not list(bar.glob("*.BQ.hit")):
+            if time.monotonic() > end or not w.alive() or not a.is_alive():
+                raise RuntimeError(f"Q6: connection A did not reach barrier BQ (AuthorizeReceipt): reply "
+                                   f"{a.raw[:120]!r}, hits {_hits(bar)}, {w.stderr()[-300:]}")
+            time.sleep(0.005)
+        res.a_conn = next(bar.glob("*.BQ.hit")).name.split(".")[0]
+        tr = lab.track(Tracer(w, d / "q6.strace", inject_opts(target, "error=EIO", db)))
+        b = ClientThread(lab.pki, "A2", port, rr.adv(1, "A2"))
+        b.start()
+        b.sent.wait(CLIENT_TIMEOUT_S)
+        end = time.monotonic() + Q6_PAUSE_S
+        while time.monotonic() < end:
+            res.line_while_paused = res.line_while_paused or _has_quarantine_line(w.stderr())
+            time.sleep(0.01)
+        with gate:
+            release_b0.clear()
+        mine = {f"{res.a_conn}.B0.hit", f"{res.a_conn}.BQ.hit"}
+        res.b_hits_while_paused = [h for h in _hits(bar) if h not in mine]
+        res.line_while_paused = res.line_while_paused or _has_quarantine_line(w.stderr())
+        res.a_reply_while_paused = a.raw
+        (bar / f"{res.a_conn}.BQ.go").touch()
+        a.join(CLIENT_TIMEOUT_S)
+        res.line_at_a_receipt = _has_quarantine_line(w.stderr())
+        res.a_reply = a.raw
+        end = time.monotonic() + HIT_TIMEOUT_S
+        while res.b_conn is None and time.monotonic() < end and b.is_alive():
+            res.b_conn = next((h.name.split(".")[0] for h in bar.glob("*.B0.hit")
+                               if h.name.split(".")[0] != res.a_conn), None)
+            time.sleep(0.005)
+        with gate:
+            release_b0.set()
+        b.join(CLIENT_TIMEOUT_S + 5)
+        res.b_reply = b.raw or None
+        tr.close()
+        lab.untrack(tr)
+        hit = _injected(tr.text(), db)
+        res.injected_ok = bool(hit) and (hit[0].name, hit[0].role, hit[0].n) == (target.name, target.role, target.n)
+        res.injected_at = f"first injected: {hit[0].name}#{hit[0].n} {hit[0].role}" if hit else "nothing injected"
+        res.b_hits = [h for h in _hits(bar) if res.b_conn is not None and h.startswith(f"{res.b_conn}.")]
+        res.query = lab.exchange(w, {"op": "QUERY", "key_id": KID})
+        res.stderr = witness_lines(w.stderr(), marker)
+        res.marker = marker_reason(marker)
+    finally:
+        stop.set()
+        _stop(lab, w, kill=True)
+        if tr is not None:
+            tr.close()
+            lab.untrack(tr)
+    res.rows = rows_of(dbview.logical(db))
+    return res
+
+
+RUST_SEQUENCE_D2 = ("owner ruling D2 (spec 12.3): a store opens with a start-up barrier, before the witness binds, "
+                    "and no longer starts durability-uncertain, so an exact replay in a healthy process runs no "
+                    "barrier: the replay's BARRIER window is gone (M2.1 Task 3)")
 
 
 def rust_sequence(lab: CrashLab) -> Dict[str, Any]:
@@ -1577,7 +2004,8 @@ def rust_sequence(lab: CrashLab) -> Dict[str, Any]:
             "why": ("owner ruling 2026-11-29 (spec 5 Durability): Rust uses synchronous=EXTRA and an independent "
                     "directory-sync barrier, so its COMMIT has a directory sync after the journal unlink and a "
                     "BARRIER window that the reference's FULL does not; recorded so a missing or added call fails"),
-            "windows": windows_, "S4": [n.split(".", 1)[1] for n in storage_cases("rust", lab) if n.startswith("S4.")],
+            "d2": RUST_SEQUENCE_D2, "windows": windows_,
+            "S4": [n.split(".", 1)[1] for n in storage_cases("rust", lab) if n.startswith("S4.")],
             "S7": s7_cases("rust", lab), "env": env_block()}
 
 
@@ -1800,9 +2228,9 @@ def measure_reference(lab: CrashLab, check_rust: bool = True) -> Dict[str, Any]:
         print(f"{name} python: {json.dumps(p.outcome)[:400]}", file=sys.stderr, flush=True)
         if check_rust:
             r = storage_case("rust", name, lab)
-            cls, why = classify_storage(p.outcome, r.outcome)
+            cls, why = classify_storage_rust(name, p.outcome, r.outcome, recorded()["storage"].get("rust_d2", {}))
             counts["N_" + cls] += 1
-            if cls != "exact":
+            if cls == "unexpected":
                 problems.append(f"{name} rust: {why}")
             print(f"{name} rust: [{cls}] {why or ''}", file=sys.stderr, flush=True)
     counts["N_total"] = counts["N_exact"] + counts["N_accepted"] + counts["N_unexpected"]

@@ -5544,6 +5544,7 @@
    "sqlite": "3.54.1",
    "synchronous": "EXTRA",
    "why": "owner ruling 2026-11-29 (spec 5 Durability): Rust uses synchronous=EXTRA and an independent directory-sync barrier, so its COMMIT has a directory sync after the journal unlink and a BARRIER window that the reference's FULL does not; recorded so a missing or added call fails",
+   "d2": "owner ruling D2 (spec 12.3): a store opens with a start-up barrier, before the witness binds, and no longer starts durability-uncertain, so an exact replay in a healthy process runs no barrier: the replay's BARRIER window is gone (M2.1 Task 3)",
    "windows": {
     "advance": {
      "BEGIN": [
@@ -5627,11 +5628,6 @@
       "fcntl(db F_SETLK F_RDLCK 1073741826+510)#1",
       "fcntl(db F_SETLK F_UNLCK 1073741824+2)#1",
       "fcntl(db F_SETLK F_UNLCK 0+0)#1"
-     ],
-     "BARRIER": [
-      "barrier:openat(dir O_RDONLY|O_CLOEXEC)#1",
-      "barrier:sync(dir)#1",
-      "barrier:close(dir)#1"
      ]
     },
     "regression": {
@@ -5680,6 +5676,89 @@
      1.33,
      1.32,
      1.22
+    ],
+    "cpus": 4
+   }
+  },
+  "rust_d2": {
+   "why": "spec 4.4 'Durability quarantine' (owner ruling D2, spec 12.3): Rust is silent for the rest of the process after an observed storage fault and refuses to start while the marker is present. Each override replaces only these keys of the primary reference outcome; every other key (the faulting request's own reply, the recovered rows, QUERY and the retry after the operator's removal of the marker) must equal the reference's.",
+   "keys": [
+    "query_live",
+    "journal_left",
+    "stderr",
+    "marker",
+    "restart_refused"
+   ],
+   "cases": {
+    "S1.db": {
+     "marker": "commit",
+     "query_live": null,
+     "restart_refused": "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required",
+     "stderr": [
+      "woven-witness: quarantined: commit"
+     ]
+    },
+    "S4.sync(journal)#1": {
+     "marker": "commit",
+     "query_live": null,
+     "restart_refused": "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required",
+     "stderr": [
+      "woven-witness: quarantined: commit"
+     ]
+    },
+    "S4.sync(journal)#2": {
+     "marker": "commit",
+     "query_live": null,
+     "restart_refused": "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required",
+     "stderr": [
+      "woven-witness: quarantined: commit"
+     ]
+    },
+    "S4.sync(db)#1": {
+     "marker": "commit",
+     "query_live": null,
+     "restart_refused": "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required",
+     "stderr": [
+      "woven-witness: quarantined: commit"
+     ]
+    },
+    "S5.once": {
+     "journal_left": true,
+     "marker": "commit",
+     "query_live": null,
+     "restart_refused": "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required",
+     "stderr": [
+      "woven-witness: quarantined: commit"
+     ]
+    },
+    "S5.persist": {
+     "marker": "commit",
+     "restart_refused": "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required",
+     "stderr": [
+      "woven-witness: quarantined: commit"
+     ]
+    },
+    "S6": {
+     "marker": "commit",
+     "query_live": null,
+     "restart_refused": "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required",
+     "stderr": [
+      "woven-witness: quarantined: commit"
+     ]
+    }
+   },
+   "env": {
+    "python": "3.13.18",
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+    "sqlite": "3.53.1",
+    "kernel": "6.18.44-fc-v880",
+    "strace": "strace -- version 6.8",
+    "rust_sqlite": "3.54.1",
+    "uptime": "21:59:29 up  1:56,  0 user,  load average: 2.92, 3.02, 2.91",
+    "loadavg_1_5_15": [
+     2.92,
+     3.02,
+     2.91
     ],
     "cpus": 4
    }

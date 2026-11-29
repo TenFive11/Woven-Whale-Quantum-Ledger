@@ -25,6 +25,15 @@ same cut; the parity accounting (spec 9) prints N_exact, N_accepted and N_unexpe
 N_unexpected must be 0. The reference's C and S outcomes are recorded per environment in
 `reference_outcomes.json` ("storage"); a changed reference outcome fails.
 
+Owner ruling D2 (spec 12.3, 12.4): after any observed storage fault Rust is quarantined for the
+life of the process. Its S outcomes may differ from the reference only in the Rust-side keys of
+`storage.rust_d2` (QUERY silent on the faulted process, a hot journal left for the restart to
+recover, the stderr line, the marker, a restart refused with exit 3 until the operator removes
+it), counted as accepted (spec 4.4 "Durability
+quarantine"); S7 expects quarantined silence; TestQuarantine holds rows Q1 to Q8, each failure
+tagged `VIOLATION:<row>` (Q2 `quarantine_bypass`, Q6 `signed_after_quarantine`). The reference
+keys of the recording are byte-identical to f1a3329's (TestRecorded).
+
 A SIGKILL is evidence for a process crash only. It is not evidence for power loss, a torn sector
 or a lying flush.
 
@@ -34,9 +43,11 @@ Run from a temp dir, never with -O:
         python3 -I -W error::ResourceWarning <repo>/verification/test_witness_m2_crash.py
 Stdlib only. Certificates and keys are generated at test time in a temp dir.
 """
+import hashlib
 import json
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -46,6 +57,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "verification"))
 
 from witness_m2 import cuts  # noqa: E402
+from witness_m2 import dbview  # noqa: E402
 from witness_m2 import record_reference as rr  # noqa: E402
 
 RUN_ROOT = None
@@ -448,6 +460,33 @@ class TestClassifyControls(unittest.TestCase):
         self.assertEqual(cuts.classify_storage(s, dict(s, reply=None))[0], "unexpected")
         self.assertEqual(cuts.classify_storage(s, dict(s, journal_left=True))[0], "unexpected")
 
+    QUARANTINED = {"query_live": None, "stderr": ["woven-witness: quarantined: commit"], "marker": "commit",
+                   "restart_refused": cuts.RESTART_REFUSED}
+
+    def test_d2_override_is_accepted_only_for_its_keys(self):
+        # Owner ruling D2: Rust may differ from the reference only in the recorded Rust-side keys.
+        s = {"reply": "eA==", "t_s": 5.0, "query_live": "cQ==", "retry": "r"}
+        d2 = {"cases": {"S9": self.QUARANTINED}}
+        got = {**s, **self.QUARANTINED}
+        self.assertEqual(cuts.classify_storage_rust("S9", s, got, d2), ("accepted", cuts.ROW_QUARANTINE))
+        self.assertEqual(cuts.classify_storage_rust("S9", s, dict(got, retry="x"), d2)[0], "unexpected")
+        self.assertEqual(cuts.classify_storage_rust("S9", s, dict(got, query_live="cQ=="), d2)[0], "unexpected")
+        self.assertEqual(cuts.classify_storage_rust("S8", s, got, d2)[0], "unexpected", "no override: exact only")
+        self.assertEqual(cuts.classify_storage_rust("S8", s, dict(s, stderr=None, marker=None), d2), ("exact", None))
+        bad = {"cases": {"S9": {**self.QUARANTINED, "retry": "x"}}}
+        self.assertEqual(cuts.classify_storage_rust("S9", s, dict(got, retry="x"), bad)[0], "unexpected")
+
+    def test_d2_problems(self):
+        self.assertEqual(cuts.d2_problems(self.QUARANTINED), [])
+        self.assertEqual(cuts.d2_problems({**self.QUARANTINED, "stderr": self.QUARANTINED["stderr"]
+                                           + [cuts.NOT_PERSISTED_EIO]}), [])
+        self.assertEqual(cuts.d2_problems({**self.QUARANTINED, "journal_left": True}), [])
+        for change in ({"query_live": "cQ=="}, {"journal_left": False}, {"marker": "nonsense"},
+                       {"marker": "barrier"}, {"stderr": ["woven-witness: quarantined: commit"] * 2},
+                       {"restart_refused": "running"}, {"reply": None}):
+            with self.subTest(change=change):
+                self.assertTrue(cuts.d2_problems({**self.QUARANTINED, **change}))
+
 
 # ----------------------------------------------------------------------------- traces
 
@@ -516,8 +555,12 @@ class TestTrace(unittest.TestCase):
                         want = want[:k] + list(cuts.DIR_SYNC) + want[k:]
                     self.assertEqual(cuts.sequence_drift(want, cuts.db_labels(rs.window(w))), [])
             self.assertNotIn("BARRIER", py.wins, "the reference has no durability barrier")
-            if kind != "regression":
+            if kind == "advance":
                 self.assertEqual(cuts.db_labels(rs.window("BARRIER")), list(cuts.DIR_SYNC), kind)
+            else:
+                # D2 (spec 12.3): a store opens with a start-up barrier, before the witness binds,
+                # so a replay or a refusal in a healthy process runs none.
+                self.assertNotIn("BARRIER", rs.wins, kind)
 
 
 class TestDriftControls(unittest.TestCase):
@@ -680,8 +723,12 @@ class TestStorage(unittest.TestCase):
                 rs.check_R()
                 want = primary["cases"].get(name)
                 self.assertIsNotNone(want, f"{name}: Rust cut with no primary reference recording")
-                cls, why = _account(f"{name}:storage", *cuts.classify_storage(want, rs.outcome))
-                self.assertEqual(cls, "exact", f"{name}: Rust differs from the reference: {why}")
+                # D2 (spec 12.3, 4.4): where the Rust-side recording has an override, Rust must equal
+                # the reference with exactly those keys replaced (accepted); elsewhere, exactly.
+                cls, why = _account(f"{name}:storage", *cuts.classify_storage_rust(name, want, rs.outcome,
+                                                                                  rec["storage"]["rust_d2"]))
+                self.assertIn(cls, ("exact", "accepted"), f"{name}: Rust differs from the reference: {why}")
+                self.assertEqual(cls == "accepted", name in rec["storage"]["rust_d2"]["cases"], name)
 
     def test_s1(self):
         self.run_s("S1")
@@ -750,9 +797,11 @@ class TestSyncAudit(unittest.TestCase):
 class TestDurability(unittest.TestCase):
     """S7 (spec 5 Durability, Rust only: the reference has no barrier). EIO on a directory sync
     after the journal unlink: SQLite's own (EXTRA) or the barrier's, once or for every later
-    directory sync in the process. No receipt while the directory cannot be synced; an exact
-    replay and QUERY are refused while the barrier keeps failing and answered once it succeeds; a
-    fresh process (no injection) answers on its first receipt path. R holds throughout."""
+    directory sync in the process. No receipt while the directory cannot be synced. Owner ruling
+    D2 (spec 12.3): the fault quarantines the process, so an exact replay and QUERY are silent
+    whether the directory keeps failing or syncs again, and no later directory sync is
+    attempted; a fresh process is refused (exit 3) while the marker is present, and answers once
+    the operator has validated the database and removed it. R holds throughout."""
 
     maxDiff = None
 
@@ -765,7 +814,8 @@ class TestDurability(unittest.TestCase):
             with self.subTest(case=name):
                 r = cuts.s7_case("rust", name, LAB)
                 self.assertTrue(r.injected_ok, f"{name}: {r.injected_at}")
-                self.assertEqual(r.outcome["replies"], cuts.s7_expected(name))
+                want = cuts.s7_expected(name)
+                self.assertEqual({k: r.outcome[k] for k in want}, want)
                 self.assertEqual(r.outcome["state"], {"A1": "new", "A2": "absent"})
                 self.assertEqual(r.outcome["integrity"], ["ok"])
                 r.check_R()
@@ -774,22 +824,208 @@ class TestDurability(unittest.TestCase):
 class TestDurabilityPaths(unittest.TestCase):
     """Review I1: with the database named through a symlinked file, a symlinked directory or a
     relative path, every open of the *real* directory fails (strace, EACCES): SQLite ignores
-    its own, and the barrier, which syncs the directory SQLite opened, must fail. No receipt, a
-    replay and QUERY refused while it fails, answered once it succeeds, and in a fresh process."""
+    its own, and the barrier, which syncs the directory SQLite opened, must fail. No receipt.
+    Owner ruling D2 (spec 12.3): the process is quarantined, so the replay and QUERY are silent
+    while it fails and once it succeeds; a fresh process is refused while the marker (beside the
+    configured path) is present, and answers once the operator has removed it."""
 
     maxDiff = None
-    WANT = {"warmup_query": "receipt:prev", "reply": "storage_error", "replay": "storage_error", "query": "silence",
-            "after_replay": "receipt", "after_query": "receipt", "fresh_replay": "receipt", "fresh_query": "receipt"}
+    WANT = {"replies": {"warmup_query": "receipt:prev", "reply": "storage_error", "replay": "silence",
+                        "query": "silence", "after_replay": "silence", "after_query": "silence",
+                        "fresh_replay": "receipt", "fresh_query": "receipt"},
+            "stderr": [cuts.quarantined_line("barrier")], "marker": "barrier", "restart_refused": cuts.RESTART_REFUSED}
 
     def test_barrier_syncs_the_directory_sqlite_opened(self):
         for variant in cuts.PATH_VARIANTS:
             with self.subTest(variant=variant):
                 r = cuts.s7_path_case("rust", variant, LAB)
                 self.assertTrue(r.injected_ok, f"{variant}: {r.injected_at}")
-                self.assertEqual(r.outcome["replies"], self.WANT, variant)
+                self.assertEqual({k: r.outcome[k] for k in self.WANT}, self.WANT, variant)
                 self.assertEqual(r.outcome["state"], {"A1": "new", "A2": "absent"})
                 self.assertEqual(r.outcome["integrity"], ["ok"])
                 r.check_R()
+
+
+QUERY_A1 = {"op": "QUERY", "key_id": "A1"}
+QUERY_A2 = {"op": "QUERY", "key_id": "A2"}
+ADV_A2 = rr.adv(1, "A2")
+STATE_3 = rr.row_of(rr.adv(3))
+
+
+class TestQuarantine(unittest.TestCase):
+    """Spec 12.4 Q1 to Q8 (owner ruling D2, spec 12.3) on the Rust witness. Each row starts a
+    fresh process on a fresh database (A1 at PREV), shows it healthy (QUERY answered), then
+    sends NEW with EIO on the durability barrier's directory sync (spec 7's strace injection,
+    the S7.barrier.once target). Quarantined(w) must then hold for the life of the process: no
+    receipt and no signed QUERY answer (fresh, replay, any key), nothing written, one stderr line
+    `woven-witness: quarantined: barrier`, the marker `<db>.quarantined`, and a restart refused
+    with exit 3 until an operator removes it. Q6 uses the crash-barriers build. A row's failure
+    starts `VIOLATION:<tag>`: Q2 `quarantine_bypass`, Q6 `signed_after_quarantine`, the others
+    their row name (`q3_replay_after_fault`, ...)."""
+
+    maxDiff = None
+    ONE_LINE = [cuts.quarantined_line("barrier")]
+
+    def violated(self, tag, problems):
+        if problems:
+            self.fail(f"VIOLATION:{tag}: " + "; ".join(problems))
+
+    def faulted(self, tag, persist=False):
+        q = cuts.QuarantineRun(LAB, tag)
+        self.addCleanup(q.close)
+        self.assertEqual(q.send("warmup_query", QUERY_A1), _receipt(cuts.STATE_PREV),
+                         f"{tag}: healthy before the fault")
+        q.fault(persist=persist)
+        self.assertTrue(q.injected_ok, f"{tag}: the fault was not injected where intended: {q.injected_at}")
+        return q
+
+    def after_fault(self, q, lines=None):
+        """What every row needs from the faulting request: its own unsigned reply, the process
+        alive, the stderr line once, the marker, and the row its COMMIT made (before the barrier)."""
+        got = []
+        if q.raw["fault"] != cuts.STORAGE_ERROR:
+            got.append(f"the faulting request's reply is {q.raw['fault']!r}, not storage_error")
+        if not q.w.alive():
+            got.append("the witness exited")
+        if q.stderr() != (lines or self.ONE_LINE):
+            got.append(f"stderr {q.stderr()!r}, not {lines or self.ONE_LINE!r}")
+        if cuts.marker_reason(q.marker) != "barrier":
+            got.append(f"marker {cuts.marker_reason(q.marker)!r}, not reason=barrier with an RFC 3339 UTC time")
+        if q.rows() != {"A1": cuts.STATE_NEW}:
+            got.append(f"rows {q.rows()}")
+        return got
+
+    def test_q1_first_failure(self):
+        q = self.faulted("q1")
+        problems = self.after_fault(q)
+        try:
+            q.check_R()
+        except AssertionError as e:
+            problems.append(str(e))
+        self.violated("q1_first_failure", problems)
+
+    def test_q2_later_sync_succeeds(self):
+        q = self.faulted("q2")
+        self.assertTrue(q.directory_syncs(), "the directory must sync again for Q2")
+        problems = self.after_fault(q)
+        if q.send("fresh", rr.adv(3)) is not None:
+            problems.append(f"a fresh ADVANCE once the directory syncs again: {q.raw['fresh']!r}")
+        if q.rows() != {"A1": cuts.STATE_NEW}:
+            problems.append(f"written after the fault: {q.rows()}")
+        if q.stderr() != self.ONE_LINE:
+            problems.append(f"stderr {q.stderr()!r}")
+        self.violated("quarantine_bypass", problems)
+        q.check_R()
+
+    def test_q3_replay_after_fault(self):
+        q = self.faulted("q3")
+        problems = self.after_fault(q)
+        if q.send("replay", cuts.NEW) is not None:   # NEW is committed: this is the exact-replay path
+            problems.append(f"the exact replay: {q.raw['replay']!r}")
+        if q.send("replay_prev_seq", cuts.PREV) is not None:   # a regression refusal needs the database
+            problems.append(f"a storage-rule refusal: {q.raw['replay_prev_seq']!r}")
+        if q.rows() != {"A1": cuts.STATE_NEW}:
+            problems.append(f"rows {q.rows()}")
+        self.violated("q3_replay_after_fault", problems)
+        q.check_R()
+
+    def test_q4_other_key_after_fault(self):
+        q = self.faulted("q4")
+        problems = self.after_fault(q)
+        if q.send("other_key", ADV_A2, vid="A2") is not None:
+            problems.append(f"A2's first ADVANCE: {q.raw['other_key']!r}")
+        if "A2" in q.rows():
+            problems.append(f"A2 written after the fault: {q.rows()}")
+        self.violated("q4_other_key_after_fault", problems)
+        q.check_R()
+
+    def test_q5_query_after_fault(self):
+        q = self.faulted("q5")
+        problems = self.after_fault(q)
+        for name, payload in (("query_a1", QUERY_A1), ("query_a2", QUERY_A2)):
+            if q.send(name, payload) is not None:
+                problems.append(f"{name}: {q.raw[name]!r}")
+        self.violated("q5_query_after_fault", problems)
+        q.check_R()
+
+    def test_q6_concurrent_after_fault(self):
+        r = cuts.concurrent_after_fault(LAB)
+        self.assertTrue(r.injected_ok, f"Q6: the fault was not injected where intended: {r.injected_at}")
+        problems = []
+        if r.line_while_paused:
+            problems.append("the quarantine line appeared while A held its signing permit at BQ")
+        if r.b_hits_while_paused:
+            problems.append(f"B reached {r.b_hits_while_paused} while A held its signing permit at BQ (the mutex)")
+        if r.a_reply_while_paused:
+            problems.append(f"A's reply arrived while A was paused at BQ: {r.a_reply_while_paused[:120]!r}")
+        if r.line_at_a_receipt:
+            problems.append("A's receipt arrived after the quarantine line appeared")
+        if r.a_reply != _receipt(cuts.STATE_NEW):
+            problems.append(f"A's reply is not its receipt: {r.a_reply[:200]!r}")
+        if r.b_conn is None:
+            problems.append("B never reached B0 after A's permit was dropped")
+        if r.b_reply not in (None, cuts.STORAGE_ERROR):
+            problems.append(f"B's reply: {r.b_reply!r}")
+        if any(h.endswith(".BQ.hit") for h in r.b_hits):
+            problems.append(f"B reached AuthorizeReceipt's BQ after its fault: {r.b_hits}")
+        if r.query is not None:
+            problems.append(f"QUERY after the fault: {r.query!r}")
+        if r.stderr != self.ONE_LINE or r.marker != "barrier":
+            problems.append(f"not quarantined: stderr {r.stderr!r}, marker {r.marker!r}")
+        try:
+            r.check_R()   # A's receipt verifies, and names a committed state
+        except AssertionError as e:
+            problems.append(str(e))
+        self.violated("signed_after_quarantine", problems)
+
+    def test_q7_repeated_failures(self):
+        # Every directory sync fails from the fault on: the marker's own directory sync too, so
+        # the marker file exists unsynced and stderr says so (review focus 3).
+        q = self.faulted("q7", persist=True)
+        problems = self.after_fault(q, lines=[cuts.quarantined_line("barrier"), cuts.NOT_PERSISTED_EIO])
+        for name, payload, vid in (("replay", cuts.NEW, "A1"), ("fresh", rr.adv(3), "A1"), ("other_key", ADV_A2, "A2"),
+                                   ("query", QUERY_A1, "A1")):
+            if q.send(name, payload, vid) is not None:
+                problems.append(f"{name} while the storage keeps failing: {q.raw[name]!r}")
+        attempted = q.heal()
+        if attempted != 0:
+            problems.append(f"{attempted} directory syncs attempted while quarantined")
+        for name, payload in (("fresh_healed", rr.adv(4)), ("query_healed", QUERY_A1)):
+            if q.send(name, payload) is not None:
+                problems.append(f"{name} after the storage recovers: {q.raw[name]!r}")
+        if q.stderr() != [cuts.quarantined_line("barrier"), cuts.NOT_PERSISTED_EIO]:
+            problems.append(f"stderr {q.stderr()!r}")
+        if q.rows() != {"A1": cuts.STATE_NEW}:
+            problems.append(f"written after the fault: {q.rows()}")
+        self.violated("q7_repeated_failures", problems)
+        q.check_R()
+
+    def test_q8_restart_after_fault(self):
+        q = self.faulted("q8")
+        problems = self.after_fault(q)
+        q.kill()
+        refused = cuts.refused_start(LAB, "rust", q.cfg, q.marker)
+        if refused != cuts.RESTART_REFUSED:
+            problems.append(f"restart with the marker present: {refused!r}, not {cuts.RESTART_REFUSED!r}")
+        if cuts.marker_reason(q.marker) != "barrier":
+            problems.append(f"the refused start changed the marker: {cuts.marker_reason(q.marker)!r}")
+        self.violated("q8_restart_after_fault", problems)
+        # The operator: recovery validation, then the marker's removal; the witness is healthy.
+        l1, l2 = dbview.logical(q.db), dbview.logical(q.db)
+        self.assertEqual(l1["integrity_check"], ["ok"])
+        self.assertEqual(l1, l2)
+        q.marker.unlink()
+        q.restart()
+        for name, payload, want in (("ping", {"op": "PING"}, cuts.PING_LINE),
+                                    ("query_restart", QUERY_A1, _receipt(cuts.STATE_NEW)),
+                                    ("fresh_restart", rr.adv(3), _receipt(STATE_3)),
+                                    ("query_after", QUERY_A1, _receipt(STATE_3))):
+            if q.send(name, payload) != want:
+                problems.append(f"after the operator's removal, {name}: {q.raw[name]!r}")
+        if q.stderr() is not None or q.marker.exists():
+            problems.append(f"the recovered witness is not healthy: stderr {q.stderr()!r}, marker {q.marker.exists()}")
+        self.violated("q8_restart_after_fault", problems)
+        q.check_R()
 
 
 class TestKill(unittest.TestCase):
@@ -837,6 +1073,56 @@ class TestRecorded(unittest.TestCase):
         self.assertEqual((rs["synchronous"], rs["sqlite"]), ("EXTRA", "3.54.1"))
         self.assertIn("BARRIER", rs["windows"]["advance"])
 
+    # M2.1 Task 3: the recording at f1a3329, before owner ruling D2, and its Rust-side changes.
+    BASE = "f1a3329"
+    BASE_SHA256 = "7f76878c76284a1645320d5339e3885dd50a07396a148d91bd7331768369df4f"
+    REPLAY_BARRIER = ["barrier:openat(dir O_RDONLY|O_CLOEXEC)#1", "barrier:sync(dir)#1", "barrier:close(dir)#1"]
+
+    @classmethod
+    def before_d2(cls, rec):
+        """The recording with exactly the D2 Rust-side changes undone: no `storage.rust_d2`, no
+        `storage.rust_sequence.d2`, and the replay's BARRIER window back."""
+        old = json.loads(json.dumps(rec))
+        del old["storage"]["rust_d2"]
+        rs = old["storage"]["rust_sequence"]
+        del rs["d2"]
+        rs["windows"]["replay"]["BARRIER"] = list(cls.REPLAY_BARRIER)
+        return (json.dumps(old, indent=1) + "\n").encode("utf-8")
+
+    def test_reference_keys_unchanged_since_f1a3329(self):
+        """The reference keys are byte-identical to f1a3329's, and the Rust-side keys changed only
+        as owner ruling D2 requires (docs/research/probes/witness-m2/m2_1_rust_recording_changes.out):
+        undoing exactly those changes gives f1a3329's file byte for byte. The digest is pinned, so
+        this holds without the commit (a shallow checkout); with it, `git show` is compared too."""
+        text = rr.RECORDED.read_bytes()
+        rec = json.loads(text)
+        self.assertEqual((json.dumps(rec, indent=1) + "\n").encode("utf-8"), text, "the recording's own serialization")
+        old = self.before_d2(rec)
+        self.assertEqual(hashlib.sha256(old).hexdigest(), self.BASE_SHA256)
+        git = subprocess.run(["git", "-C", str(REPO), "show",
+                              f"{self.BASE}:verification/witness_m2/reference_outcomes.json"],
+                             capture_output=True, check=False, stdin=subprocess.DEVNULL)
+        if git.returncode == 0:
+            self.assertEqual(git.stdout, old)
+        else:
+            print(f"\n{self.BASE} is not in this checkout: compared with the pinned digest only", file=sys.stderr)
+
+    def test_rust_d2_recording_is_quarantine_only(self):
+        """Every D2 override is a well-formed quarantine of an S case that Rust runs, on the
+        D2 keys only (no other Rust difference from the reference is recorded)."""
+        st = cuts.recorded()["storage"]
+        d2 = st["rust_d2"]
+        self.assertEqual(d2["keys"], list(cuts.D2_KEYS))
+        primary = st["environments"][st["primary"]]["cases"]
+        rust_names = {f"S4.{n}" for n in st["rust_sequence"]["S4"]} | set(primary)
+        self.assertTrue(d2["cases"])
+        for name, over in d2["cases"].items():
+            with self.subTest(case=name):
+                self.assertIn(name, rust_names)
+                self.assertEqual(cuts.d2_problems(over), [])
+                self.assertTrue(any(primary[name].get(k) != v for k, v in over.items()),
+                                "an override that changes nothing")
+
     def test_recorded_receipts_name_committed_states(self):
         """R over the recording itself: every receipt the recorded client got is for a state the
         recorded recovery holds (or the prior one)."""
@@ -879,7 +1165,7 @@ def load_tests(loader, tests, pattern):
     suite = unittest.TestSuite()
     for case in (TestRControls, TestRecoveredControls, TestCutVerifyControls, TestSyncAuditControls,
                  TestClassifyControls, TestDriftControls, TestRecorded, TestTrace, TestCrashCuts, TestStorage,
-                 TestSyncAudit, TestDurability, TestDurabilityPaths, TestKill,
+                 TestSyncAudit, TestDurability, TestDurabilityPaths, TestQuarantine, TestKill,
                  TestAccounting, TestProcesses):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
