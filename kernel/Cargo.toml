@@ -1,7 +1,12 @@
 [workspace]
-members = ["woven-kernel", "woven-diff"]
+members = ["woven-kernel", "woven-diff", "woven-witness"]
 resolver = "3"
 
 [workspace.dependencies]
 ed25519-dalek = "=3.0.0"
 sha2 = "=0.11.1"
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
+rusqlite = { version = "=0.41.1", default-features = false, features = ["bundled"] }
+
+[profile.release]
+panic = "abort"

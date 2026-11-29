@@ -1,0 +1,14 @@
+[package]
+name = "woven-witness"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[features]
+crash-barriers = []
+
+[dependencies]
+woven-kernel = { path = "../woven-kernel" }
+rustls = { workspace = true }
+rusqlite = { workspace = true }

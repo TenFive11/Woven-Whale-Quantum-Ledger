@@ -1,4 +1,4 @@
-# Rust witness kernel (milestone 1)
+# Rust witness kernel (milestones 1 and 2)
 
 A Rust implementation of the witness's **unanchored ADVANCE transition**, checked byte for byte
 against the pinned Python handler in `verification/run_p5_multiheight_testnet.py` (runner sha256
@@ -9,8 +9,11 @@ Design: `docs/superpowers/specs/2026-11-28-rust-kernel-design.md`. Plan:
 `docs/superpowers/plans/2026-11-28-rust-kernel-m1.md`. Evidence:
 `docs/research/probes/kernel-m1/README.md`.
 
-It is a parity kernel, not a deployable witness. There is no socket, framing, TLS or mTLS here
-(milestone 2), no signature-verification policy (decision B1), and no anchored witness.
+Milestone 1 is a parity kernel, not a deployable witness: `woven-kernel` has no socket, framing,
+TLS or database, no signature-verification policy (decision B1) and no anchored witness.
+Milestone 2 adds `woven-witness`, the executable that owns all I/O (design:
+`docs/superpowers/specs/2026-11-29-rust-witness-m2-design.md`; evidence:
+`docs/research/probes/witness-m2/`). It is unanchored only and not for production use.
 
 ## Layout
 
@@ -29,21 +32,37 @@ It is a parity kernel, not a deployable witness. There is no socket, framing, TL
 - `woven-diff/`: `woven-diff <vectors.jsonl>` runs each vector through the kernel and prints one
   observation line per step (the six compared fields: `outcome`, `error`, `watermark_after`,
   `signed_body_b64`, `sig_hex`, `response_line_b64`). A nonzero exit is a total failure.
+- `woven-witness/`: the M2 witness (in progress). `woven-witness --build-info` prints
+  `key=value` lines for the bundled SQLite (`sqlite_version`, `sqlite_source_id`,
+  `sqlite_compile_options`), the locked `rustls` and `ring` versions and the `rustc` that built
+  it. `woven-witness --witness <cfg.json>` is not implemented yet and exits 2.
+  `tests/policy.rs` holds the dependency policy (spec §6).
+- `expected_features.txt`: the recorded `cargo tree -e features -p woven-witness` set that the
+  policy test compares against (path dependencies written as `<kernel>/...`).
+- `check_advisories.py`: matches `Cargo.lock` against a RustSec `advisory-db` checkout (stdlib
+  only, tests in `test_check_advisories.py`).
+- `check_offline_build.sh`: vendors the locked sources and builds `woven-witness` with
+  `--locked --offline --release` on a temporary copy of `kernel/`.
 - `check_lock_age.py`: checks that every crate in `Cargo.lock` was published at least 14 days ago.
 - `mutants/`: the seven planted faults (`run_mutants.py`) and the runner's own tests.
 
-Both crates are `#![forbid(unsafe_code)]`.
+Every first-party crate root (and `woven-witness/build.rs`) is `#![forbid(unsafe_code)]`.
 
 ## Pins
 
 - Toolchain `1.97.0` (`rust-toolchain.toml`, with clippy and rustfmt); both packages declare
   `rust-version = "1.97"`. Run cargo from `kernel/` so the toolchain file applies (from the repo
   root, use `cargo +1.97.0 ... --manifest-path kernel/Cargo.toml`).
-- Direct dependencies: `ed25519-dalek = "=3.0.0"` and `sha2 = "=0.11.1"`, nothing else.
+- Direct dependencies: `ed25519-dalek = "=3.0.0"` and `sha2 = "=0.11.1"` (M1);
+  `rustls = "=0.23.46"` (default features off; `ring` and `std`) and `rusqlite = "=0.41.1"`
+  (default features off; `bundled`) for `woven-witness`. `ring` is locked at 0.17.14 and comes
+  in through `rustls`. Nothing else.
+- The release profile uses `panic = "abort"`.
 - `Cargo.lock` is committed and every build uses `--locked`.
 - Every locked crate is at least 14 days old. `check_lock_age.py` queries crates.io and is run
   only when `Cargo.lock` is created or changed; each run is appended to
-  `docs/research/probes/kernel-m1/lock_age.out` with the date and the lock's sha256. Routine CI
+  `docs/research/probes/kernel-m1/lock_age.out` (M1) or
+  `docs/research/probes/witness-m2/lock_age.out` (M2) with the date and the lock's sha256. Routine CI
   does not query publication dates (owner, 2026-11-28).
 
 ## Build and test (from `kernel/`)
@@ -59,6 +78,43 @@ When `Cargo.lock` changes:
 ```sh
 python3 -I check_lock_age.py Cargo.lock   # then append the output to the lock-age record
 ```
+
+## Trusted computing base
+
+The witness is memory-safe Rust on top of native code and `unsafe` Rust that it trusts. It is
+not entirely memory-safe. What it trusts:
+
+- **First-party Rust** (`woven-kernel`, `woven-diff`, `woven-witness`): every crate root is
+  `#![forbid(unsafe_code)]`, checked by `woven-witness/tests/policy.rs`.
+- **`unsafe` Rust in the dependencies.** `ring` (its Rust layer over the C and assembly),
+  `rusqlite` and `libsqlite3-sys` (the FFI to SQLite), `rustls-pki-types` (two `unsafe` blocks),
+  and the support crates `libc`, `getrandom`, `once_cell`, `smallvec`, `bitflags`, plus the
+  M1 signing stack (`curve25519-dalek`, `ed25519-dalek`, `sha2`, `block-buffer`, `hybrid-array`,
+  `cpufeatures`, `zeroize`, `subtle`). `rustls` and `rustls-webpki` themselves contain no
+  `unsafe` code (`rustls` is `#![forbid(unsafe_code)]`).
+- **C and assembly in `ring` 0.17.14**: its cryptographic primitives, built by `cc`.
+- **The bundled SQLite C amalgamation**, 3.54.1 in `libsqlite3-sys` 0.39.1, built by `cc`. It is
+  compiled with `SQLITE_ENABLE_LOAD_EXTENSION=1`, so extension loading is compiled in; it is off
+  at run time and the witness never enables it. `woven-witness --build-info` prints the full
+  `PRAGMA compile_options` list (recorded in `docs/research/probes/witness-m2/build_info.out`).
+- **The build and run environment**: the system C compiler that `cc` invokes, the linker, and
+  libc.
+
+The crypto provider is `rustls::crypto::ring::default_provider()`, passed explicitly through
+`builder_with_provider`; `install_default` is never called (policy test). `cargo tree` shows one
+`ring` and no `aws-lc` crate (policy test).
+
+## Supply-chain checks (from `kernel/`, when `Cargo.lock` changes)
+
+```sh
+python3 -I check_lock_age.py Cargo.lock
+git clone --depth 1 https://github.com/rustsec/advisory-db "$DB"
+python3 -I check_advisories.py Cargo.lock "$DB"   # exit 0: clean <n> packages, db <commit>
+./check_offline_build.sh                         # --locked --offline release build
+cargo test --locked -p woven-witness --test policy
+```
+
+Records: `docs/research/probes/witness-m2/{lock_age.out,advisories.out,build_info.out}`.
 
 ## Parity suite
 
