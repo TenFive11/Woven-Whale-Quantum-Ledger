@@ -373,6 +373,18 @@
     "state": "unchanged",
     "receipt": false,
     "server_handshake": false
+   },
+   "by_openssl": {
+    "OpenSSL 3.0.13 30 Jan 2024": {
+     "reply": "15030300020216/eof",
+     "committed": null,
+     "t_s": 0.0,
+     "semantic": {
+      "state": "unchanged",
+      "receipt": false,
+      "server_handshake": false
+     }
+    }
    }
   },
   "F27": {
@@ -383,6 +395,18 @@
     "state": "unchanged",
     "receipt": false,
     "server_handshake": false
+   },
+   "by_openssl": {
+    "OpenSSL 3.0.13 30 Jan 2024": {
+     "reply": "15030300020216/eof",
+     "committed": null,
+     "t_s": 0.0,
+     "semantic": {
+      "state": "unchanged",
+      "receipt": false,
+      "server_handshake": false
+     }
+    }
    }
   },
   "F28": {
@@ -517,6 +541,18 @@
      "state": "unchanged",
      "receipt": false,
      "server_handshake": false
+    }
+   },
+   "by_openssl": {
+    "OpenSSL 3.0.13 30 Jan 2024": {
+     "reply": "15030300020216/eof",
+     "committed": null,
+     "t_s": 0.0,
+     "semantic": {
+      "state": "unchanged",
+      "receipt": false,
+      "server_handshake": false
+     }
     }
    }
   },
@@ -944,6 +980,18 @@
     "state": "unchanged",
     "receipt": false,
     "server_handshake": false
+   },
+   "by_openssl": {
+    "OpenSSL 3.0.13 30 Jan 2024": {
+     "reply": "15030300020216/eof",
+     "committed": null,
+     "t_s": 0.0,
+     "semantic": {
+      "state": "unchanged",
+      "receipt": false,
+      "server_handshake": false
+     }
+    }
    }
   },
   "F61": {
@@ -954,6 +1002,18 @@
     "state": "unchanged",
     "receipt": false,
     "server_handshake": false
+   },
+   "by_openssl": {
+    "OpenSSL 3.0.13 30 Jan 2024": {
+     "reply": "15030300020216/eof",
+     "committed": null,
+     "t_s": 0.0,
+     "semantic": {
+      "state": "unchanged",
+      "receipt": false,
+      "server_handshake": false
+     }
+    }
    }
   },
   "F62": {
@@ -974,6 +1034,18 @@
     "state": "unchanged",
     "receipt": false,
     "server_handshake": false
+   },
+   "by_openssl": {
+    "OpenSSL 3.0.13 30 Jan 2024": {
+     "reply": "15030300020216/eof",
+     "committed": null,
+     "t_s": 0.0,
+     "semantic": {
+      "state": "unchanged",
+      "receipt": false,
+      "server_handshake": false
+     }
+    }
    }
   },
   "F64": {
@@ -1548,6 +1620,90 @@
    "group": "x25519",
    "hrr": false,
    "tickets": 2
+  }
+ },
+ "environments": {
+  "OpenSSL 3.5.9 29 Sep 2026": {
+   "python": "3.13.18",
+   "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+   "sqlite": "3.53.1",
+   "load_before": {
+    "loadavg_1_5_15": [
+     0.81,
+     1.02,
+     0.74
+    ],
+    "cpus": 4
+   },
+   "load_after": {
+    "loadavg_1_5_15": [
+     1.08,
+     1.05,
+     0.77
+    ],
+    "cpus": 4
+   }
+  },
+  "OpenSSL 3.0.13 30 Jan 2024": {
+   "python": "3.12.3",
+   "openssl": "OpenSSL 3.0.13 30 Jan 2024",
+   "sqlite": "3.45.1",
+   "load_before": {
+    "loadavg_1_5_15": [
+     0.15,
+     0.83,
+     0.84
+    ],
+    "cpus": 4
+   },
+   "load_after": {
+    "loadavg_1_5_15": [
+     0.11,
+     0.71,
+     0.79
+    ],
+    "cpus": 4
+   }
+  }
+ },
+ "accounting_by_openssl": {
+  "OpenSSL 3.5.9 29 Sep 2026": {
+   "exact": 44,
+   "accepted": 44,
+   "unexpected": 0,
+   "total": 88
+  },
+  "OpenSSL 3.0.13 30 Jan 2024": {
+   "exact": 39,
+   "accepted": 49,
+   "unexpected": 0,
+   "total": 88
+  }
+ },
+ "tls_by_openssl": {
+  "OpenSSL 3.5.9 29 Sep 2026": {
+   "python": {
+    "group": "X25519MLKEM768",
+    "hrr": false,
+    "tickets": 2
+   },
+   "rust": {
+    "group": "x25519",
+    "hrr": false,
+    "tickets": 2
+   }
+  },
+  "OpenSSL 3.0.13 30 Jan 2024": {
+   "python": {
+    "group": "x25519",
+    "hrr": false,
+    "tickets": 2
+   },
+   "rust": {
+    "group": "x25519",
+    "hrr": false,
+    "tickets": 2
+   }
   }
  }
 }

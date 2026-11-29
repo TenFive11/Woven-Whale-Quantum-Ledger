@@ -26,6 +26,7 @@ Stdlib only. Certificates and keys are generated at test time in a temp dir.
 """
 import json
 import shutil
+import ssl
 import sys
 import tempfile
 import unittest
@@ -61,6 +62,43 @@ def recorded():
     if _RECORDED is None:
         _RECORDED = json.loads(rr.RECORDED.read_text(encoding="utf-8"))
     return _RECORDED
+
+
+class TestPerOpenSSL(unittest.TestCase):
+    """Reference outcomes are recorded per OpenSSL version (spec 11): the lookup, and the failure
+    for an OpenSSL the file has no recording for."""
+
+    REC = {"env": {"openssl": "OpenSSL A"},
+           "environments": {"OpenSSL A": {"openssl": "OpenSSL A"}, "OpenSSL B": {"openssl": "OpenSSL B"}},
+           "cases": {"X": {"reply": "a/reset", "committed": None, "t_s": 0.0,
+                           "by_openssl": {"OpenSSL B": {"reply": "a/eof", "committed": None, "t_s": 0.0}}},
+                     "Y": {"reply": "y", "committed": None, "t_s": 0.0, "divergence": "row", "rust": {"reply": "z"}}}}
+
+    def test_lookup_per_version(self):
+        self.assertEqual(rr.reference_for(self.REC, "X", "OpenSSL A")["reply"], "a/reset")
+        self.assertEqual(rr.reference_for(self.REC, "X", "OpenSSL B")["reply"], "a/eof")
+        self.assertEqual(rr.reference_for(self.REC, "Y", "OpenSSL B"), {"reply": "y", "committed": None, "t_s": 0.0})
+        self.assertNotIn("by_openssl", rr.reference_part(self.REC["cases"]["X"]))
+
+    def test_unknown_version_fails_naming_it(self):
+        with self.assertRaises(rr.UnknownOpenSSL) as cm:
+            rr.reference_for(self.REC, "X", "OpenSSL C 1 Jan 2099")
+        self.assertIn("OpenSSL C 1 Jan 2099", str(cm.exception))
+
+    def test_this_openssl_is_recorded(self):
+        self.assertIn(ssl.OPENSSL_VERSION, recorded()["environments"],
+                      f"no reference outcomes are recorded for {ssl.OPENSSL_VERSION}")
+        self.assertEqual(recorded()["environments"][recorded()["env"]["openssl"]], recorded()["env"])
+
+    def test_rust_is_held_to_the_primary_recording(self):
+        # Under another OpenSSL, only the termination of ENV_TERMINATION_CASES may differ.
+        rec = recorded()
+        primary = rec["env"]["openssl"]
+        for case, r in rec["cases"].items():
+            for version in r.get("by_openssl", {}):
+                self.assertNotEqual(version, primary)
+                self.assertIn(case, rr.ENV_TERMINATION_CASES, f"{case}: an environment difference no ruling covers")
+                self.assertEqual(rr.alert_bytes(r["by_openssl"][version]["reply"]), rr.alert_bytes(r["reply"]))
 
 
 class TestRecordedFile(unittest.TestCase):
@@ -114,13 +152,15 @@ class _CaseTest(unittest.TestCase):
             raise
 
     def _check(self, case):
-        rec = recorded()["cases"][case]
-        ref = rr.reference_part(rec)
+        rec_all = recorded()
+        rec = rec_all["cases"][case]
+        version = ssl.OPENSSL_VERSION
+        ref = rr.reference_for(rec_all, case, version)     # UnknownOpenSSL names an unrecorded version
         py = rr.outcome(case, "python", LAB)
-        self.assertTrue(rr.same(py, ref), f"{case}: the reference no longer gives the recorded outcome\n"
-                        f"  recorded: {json.dumps(ref)}\n  python:   {json.dumps(py)}")
+        self.assertTrue(rr.same(py, ref), f"{case}: the reference no longer gives the outcome recorded for "
+                        f"{version}\n  recorded: {json.dumps(ref)}\n  python:   {json.dumps(py)}")
         rs = rr.outcome(case, "rust", LAB)
-        cls, why = rr.classify(case, py, rs)
+        cls, why = rr.classify_recorded(case, py, rs, rec_all, version)
         if "divergence" in rec:
             self.assertEqual(rec["divergence"], rr.ACCEPTED.get(case), f"{case}: not a listed divergence")
             self.assertEqual(cls, "accepted", f"{case}: recorded as accepted ({rec['divergence']}), measured {cls}: "
@@ -128,11 +168,12 @@ class _CaseTest(unittest.TestCase):
             self.assertEqual(why, rec["divergence"])
             self.assertTrue(rr.same(rs, rec["rust"]), f"{case} ({rec['divergence']}): Rust is not the recorded "
                             f"Rust outcome\n  recorded rust: {json.dumps(rec['rust'])}\n  rust:          {json.dumps(rs)}")
+        if cls == "accepted":
             self.assertEqual(rr.semantic_problems(case, py, rs), [])
             ACCOUNT["accepted"].append(case)
-            print(f"\n{case}: ACCEPTED, not exact ({rec['divergence']})", file=sys.stderr)
+            print(f"\n{case}: ACCEPTED, not exact ({why}; {version})", file=sys.stderr)
         else:
-            self.assertEqual(cls, "exact", f"{case}: Rust differs from the reference ({why})\n"
+            self.assertEqual(cls, "exact", f"{case}: unexpected under {version} ({why})\n"
                              f"  reference: {json.dumps(ref)}\n  rust:      {json.dumps(rs)}")
             ACCOUNT["exact"].append(case)
 
@@ -174,14 +215,16 @@ class TestAccounting(unittest.TestCase):
     def test_accounting(self):
         n = {k: len(v) for k, v in ACCOUNT.items()}
         total = len(rr.CASES)
-        print(f"\nN_total={total} N_exact={n['exact']} N_accepted={n['accepted']} N_unexpected={n['unexpected']}"
-              f"\naccepted: {', '.join(f'{c} ({rr.ACCEPTED[c]})' for c in ACCOUNT['accepted'])}"
+        version = ssl.OPENSSL_VERSION
+        print(f"\nenvironment: {json.dumps(rr.env())}"
+              f"\nN_total={total} N_exact={n['exact']} N_accepted={n['accepted']} N_unexpected={n['unexpected']}"
+              f"\naccepted: {', '.join(ACCOUNT['accepted'])}"
               f"\nunexpected: {ACCOUNT['unexpected']}", file=sys.stderr)
         self.assertEqual(n["exact"] + n["accepted"] + n["unexpected"], total, "not every case ran")
         self.assertEqual(n["unexpected"], 0, ACCOUNT["unexpected"])
         self.assertFalse(set(ACCOUNT["exact"]) & set(ACCOUNT["accepted"]))
-        rec = recorded()["accounting"]
-        self.assertEqual((n["exact"], n["accepted"]), (rec["exact"], rec["accepted"]))
+        rec = recorded()["accounting_by_openssl"][version]
+        self.assertEqual((n["exact"], n["accepted"]), (rec["exact"], rec["accepted"]), version)
 
 
 class TestProcesses(unittest.TestCase):
@@ -202,7 +245,7 @@ class TestProcesses(unittest.TestCase):
 
 def load_tests(loader, tests, pattern):
     suite = unittest.TestSuite()
-    for case in (TestRecordedFile, TestFraming, TestAuthentication, TestAccounting, TestTls, TestProcesses):
+    for case in (TestPerOpenSSL, TestRecordedFile, TestFraming, TestAuthentication, TestAccounting, TestTls, TestProcesses):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
 

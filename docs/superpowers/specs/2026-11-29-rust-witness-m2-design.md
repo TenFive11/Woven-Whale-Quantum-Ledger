@@ -184,6 +184,10 @@ race is an accepted transport divergence (§4.4, "TLS segmentation and unread-da
   `record_overflow`) and closes with the body unread. Rust writes those exact bytes and closes in
   the same way.
 - On a bad version byte in the first record, the reference sends nothing, and neither does Rust.
+- The reference depends on the OpenSSL version here. OpenSSL 3.0.13 reads an oversize first
+  record's body before the alert, so the close is a FIN. OpenSSL 3.5.9 alerts after the header, so
+  the close is a reset. Rust matches 3.5.9, and the reference outcomes are recorded per version
+  (F26, F27, F35, F60, F61, F63).
 
 ### 4.2 Framing: characterized, not corrected
 
