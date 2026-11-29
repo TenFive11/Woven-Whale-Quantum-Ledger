@@ -1,0 +1,14 @@
+PASS  sha256sums  (0 s)
+PASS  source_tree_equals_bundle_head  (0 s)
+PASS  bundle_fsck  (1 s)
+PASS  bundle_has_main_and_baseline_tags  (0 s)
+PASS  no_secrets_in_tree_or_history  (0 s)
+PASS  reference_runner_is_the_pinned_one  (0 s)
+PASS  registration_test_fails_on_e7e881d  (4 s)
+PASS  exact_target_test_fails_on_ebc0016  (6 s)
+PASS  harness_map_test_fails_on_913f8ec  (1 s)
+PASS  witness_anchor_test_fails_on_5c3fb93  (0 s)
+PASS  round_deadline_test_fails_on_75d3d40  (46 s)
+PASS  round_deadline_test_fails_on_9a4fed9  (52 s)
+
+FAILED STEPS: 0

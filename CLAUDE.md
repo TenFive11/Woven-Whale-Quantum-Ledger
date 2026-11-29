@@ -25,6 +25,7 @@ Dual-axis (Warp × Weft) BFT lock-transfer protocol: a React lock-desk app, TLA+
   Tool limits are tested in `scripts/test/agents.test.mjs`.
 
 - `scripts/`: test reporter, CI gate scripts and the credential scan (`scripts/secret-scan.mjs`), with tests in `scripts/test/`.
+  `scripts/package/`: build and verify scripts of the offline package and its Rust toolchain companion archive.
 - `.claude/state.json`: decisions, rejected approaches, open risks and next steps. It is loaded at session start.
 
 ## Task contract

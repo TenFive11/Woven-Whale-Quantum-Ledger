@@ -93,9 +93,9 @@
       "layer": "loop",
       "item": "The check fails at least once on purpose",
       "status": "guide-only",
-      "reason": "Same as above: shown per task (failing-first output, mutants in the contract review), not by a hook.",
+      "reason": "Same as above: shown per task (failing-first output, mutants in the contract review), not by a hook. The offline package re-runs six recorded failing-first checks and accepts only their recorded assertion failures (scripts/package/failing-first.mjs), but only at a release.",
       "guide": "CLAUDE.md",
-      "files": [".claude/agents/contract-reviewer.md"],
+      "files": [".claude/agents/contract-reviewer.md", "scripts/package/failing-first.mjs", "scripts/package/failing-first.json"],
       "checks": []
     },
     {

@@ -1,0 +1,3 @@
+ERROR scripts/test/package.test.mjs:1 > (file) > code: 'ERR_MODULE_NOT_FOUND', | url: 'file:///home/user/Woven-Whale-Quantum-Ledger/scripts/package/failing-first.mjs' | }
+PASS 0  FAIL 1  SKIP 0  TODO 0  (0.04s)
+rc=1
