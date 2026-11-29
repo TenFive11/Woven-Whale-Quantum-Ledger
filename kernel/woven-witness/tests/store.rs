@@ -191,7 +191,11 @@ fn reference_schema() -> String {
 
 #[test]
 fn schema_text_equals_reference() {
-    assert_eq!(SCHEMA, reference_schema());
+    // Owner ruling 2026-11-29 (spec §5 Durability): the reference's schema with `synchronous=EXTRA`
+    // for its `synchronous=FULL`, and nothing else changed.
+    let reference = reference_schema();
+    assert_eq!(reference.matches("PRAGMA synchronous=FULL;").count(), 1);
+    assert_eq!(SCHEMA, reference.replace("PRAGMA synchronous=FULL;", "PRAGMA synchronous=EXTRA;"));
     let dir = TempDir::new("schema");
     let (_store, path) = open(&dir);
     let c = other(&path);
@@ -339,7 +343,7 @@ fn pragmas_read_back() {
     let (store, _path) = open(&dir);
     let s = store.settings().expect("settings");
     assert_eq!(s.journal_mode, "delete");
-    assert_eq!(s.synchronous, 2);
+    assert_eq!(s.synchronous, 3, "EXTRA (owner ruling 2026-11-29, spec §5 Durability)");
     assert_eq!(s.busy_timeout, 5000);
     // Recorded, not set: the bundled build (SQLITE_DEFAULT_FOREIGN_KEYS=1) enables foreign keys;
     // Python's sqlite3 on system SQLite 3.53.1 reports 0 and 0. The schema has no foreign keys
@@ -691,4 +695,126 @@ fn panic_inside_the_transaction_rolls_back() {
     let status = child.0.wait().expect("wait");
     assert!(status.success(), "child: {status}");
     assert_eq!(raw_row(&db, "k"), None);
+}
+
+
+/// Every first-party `.rs` file under `kernel/` (not `target`), with its text.
+fn kernel_sources() -> Vec<(PathBuf, String)> {
+    fn walk(d: &Path, out: &mut Vec<(PathBuf, String)>) {
+        for e in std::fs::read_dir(d).expect("read dir") {
+            let p = e.expect("entry").path();
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if p.is_dir() {
+                if name != "target" && !name.starts_with('.') {
+                    walk(&p, out);
+                }
+            } else if name.ends_with(".rs") {
+                out.push((p.clone(), std::fs::read_to_string(&p).expect("read source")));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join(".."), &mut out);
+    out
+}
+
+#[test]
+fn durability_markers_are_unique_and_pinned() {
+    // The planted-fault runner and Task 11 locate these lines by their markers.
+    let lines = |marker: &str| -> Vec<String> {
+        kernel_sources()
+            .iter()
+            .flat_map(|(_, t)| t.lines().map(str::to_owned).collect::<Vec<_>>())
+            .filter(|l| l.trim_end().ends_with(marker))
+            .collect()
+    };
+    let sync = lines("// guard:sync_full");
+    assert_eq!(sync.len(), 1, "{sync:?}");
+    assert!(sync[0].contains("\"PRAGMA synchronous=EXTRA;\""), "{}", sync[0]);
+    let readback = lines("// guard:sync_readback");
+    assert_eq!(readback.len(), 1, "{readback:?}");
+    assert!(readback[0].contains("sync != 3"), "{}", readback[0]);
+    let barrier = lines("// guard:durability_barrier");
+    assert_eq!(barrier.len(), 1, "{barrier:?}");
+    assert!(barrier[0].contains("sync_all()"), "{}", barrier[0]);
+}
+
+const D3: &str = "3333333333333333333333333333333333333333333333333333333333333333";
+
+/// The barrier's failure path, in a directory whose mode makes `open(dir, O_RDONLY)` fail but
+/// lets SQLite work (0300: write and search, no read). SQLite's own directory syncs fail to open
+/// it too, and SQLite ignores that (measured in Task 9); only the barrier notices.
+fn assert_barrier_fails_closed(dir: &Path) {
+    let path = dir.join("w.db");
+    let f1 = fields(1, 1, 0, -1, "Nil", D1);
+    let f2 = fields(1, 2, 0, -1, "Nil", D2);
+    let w1 = wm(1, 1, 0, -1, "Nil", D1);
+    let w2 = wm(1, 2, 0, -1, "Nil", D2);
+    set_mode(dir, 0o700);
+    let store = Store::open(&path).expect("open");
+    assert_eq!(store.advance("k", &f1), Advance::Committed(w1.clone()), "the barrier passes");
+
+    set_mode(dir, 0o300);
+    // COMMIT returns, the barrier fails: no receipt, and the row is visible but not durable.
+    assert_eq!(store.advance("k", &f2), Advance::StorageError);
+    assert_row(&path, "k", &w2);
+    // Uncertain: every receipt path re-runs the barrier and is refused while it fails.
+    assert_eq!(store.advance("k", &f2), Advance::StorageError, "exact replay");
+    assert_eq!(store.query("k"), Err(()), "QUERY");
+    // Refusals carry no evidence and are unchanged.
+    assert_eq!(store.advance("k", &f1), Advance::Refused("monotonic_regression"));
+    assert_eq!(
+        store.advance("k", &fields(1, 2, 0, -1, "Nil", D3)),
+        Advance::Refused("conflicting_equal_sequence_advance")
+    );
+
+    set_mode(dir, 0o700);
+    // The barrier succeeds again: the flag clears, the replay gets its receipt.
+    assert_eq!(store.advance("k", &f2), Advance::Replay(w2.clone()));
+    set_mode(dir, 0o300);
+    assert_eq!(store.query("k"), Ok(Some(w2.clone())), "established: no barrier until the next commit");
+    drop(store);
+
+    // A fresh store starts uncertain: its first receipt path runs the barrier.
+    let store = Store::open(&path).expect("reopen");
+    assert_eq!(store.query("k"), Err(()));
+    assert_eq!(store.advance("k", &f2), Advance::StorageError);
+    set_mode(dir, 0o700);
+    assert_eq!(store.query("k"), Ok(Some(w2)));
+}
+
+#[test]
+fn durability_barrier_fails_closed() {
+    let dir = TempDir::new("barrier");
+    let inner = dir.path("db");
+    std::fs::create_dir(&inner).expect("mkdir");
+    set_mode(&inner, 0o300);
+    let opens = std::fs::File::open(&inner).is_ok();
+    set_mode(&inner, 0o700);
+    if opens {
+        // Privileged (uid 0 here): the mode does not bind, so the check runs in a child that
+        // drops to uid/gid 65534, in a directory it owns.
+        use std::os::unix::process::CommandExt;
+        set_mode(&dir.0, 0o755);
+        std::os::unix::fs::chown(&inner, Some(65534), Some(65534)).expect("chown to 65534");
+        let mut cmd = rerun("durability_barrier_child", &[("WOVEN_TEST_BARRIER_DIR", &inner)]);
+        cmd.uid(65534).gid(65534);
+        let mut child = Reaped(cmd.spawn().expect("spawn the unprivileged child"));
+        let status = child.0.wait().expect("wait");
+        assert!(status.success(), "unprivileged child: {status}");
+    } else {
+        assert_barrier_fails_closed(&inner);
+    }
+}
+
+/// The child half of `durability_barrier_fails_closed` for a privileged run: does nothing
+/// unless that test started this process with `WOVEN_TEST_BARRIER_DIR` set.
+#[test]
+fn durability_barrier_child() {
+    if let Ok(d) = std::env::var("WOVEN_TEST_BARRIER_DIR") {
+        let d = PathBuf::from(d);
+        set_mode(&d, 0o300);
+        assert!(std::fs::File::open(&d).is_err(), "the mode must bind in the child");
+        assert_barrier_fails_closed(&d);
+    }
 }

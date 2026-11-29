@@ -12,9 +12,22 @@
 //!
 //! Rows outside the parity domain (a storage class other than INTEGER ×4 and TEXT ×2) fail
 //! closed: `storage_error` on ADVANCE, an error (silence) on QUERY.
+//!
+//! Durability (owner ruling 2026-11-29, spec §5 "Durability"; an accepted durability-strengthening
+//! divergence from the reference's `FULL`, spec §4.4):
+//! - the schema sets `synchronous=EXTRA`, and the open reads back `3` or refuses to start;
+//! - after `COMMIT` returns, and before the mutex is released (so no other connection can see the
+//!   new row first), an independent barrier opens the database's directory and syncs it, checking
+//!   the result: the bundled SQLite ignores a failed directory sync (measured in Task 9);
+//! - a failed barrier gives `storage_error` and leaves the store *durability-uncertain*; while it
+//!   is, an exact replay and QUERY re-run the barrier before any receipt and are refused
+//!   (`storage_error`, silence) unless it succeeds, which clears the flag. A fresh commit always
+//!   runs it. A store starts uncertain: the previous process may have died between `COMMIT` and
+//!   its barrier. Visibility is not durability.
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -27,7 +40,7 @@ use woven_kernel::witness::handler::{Fields, Store as Rule, fields_watermark, st
 use crate::barrier::hit;
 
 pub const PRAGMA_JOURNAL: &str = "PRAGMA journal_mode=DELETE;";
-pub const PRAGMA_SYNC: &str = "PRAGMA synchronous=FULL;"; // guard:sync_full
+pub const PRAGMA_SYNC: &str = "PRAGMA synchronous=EXTRA;"; // guard:sync_full
 pub const CREATE_WATERMARKS: &str = "CREATE TABLE IF NOT EXISTS watermarks (
     key_id      TEXT PRIMARY KEY,
     height      INTEGER NOT NULL,
@@ -42,7 +55,8 @@ const SCHEMA_PARTS: [&str; 7] = ["\n", PRAGMA_JOURNAL, "\n", PRAGMA_SYNC, "\n", 
 const SCHEMA_LEN: usize = total_len(&SCHEMA_PARTS);
 const SCHEMA_BYTES: [u8; SCHEMA_LEN] = join(&SCHEMA_PARTS);
 
-/// The runner's `WITNESS_SCHEMA`, verbatim, executed as one batch at open.
+/// The runner's `WITNESS_SCHEMA` with `synchronous=EXTRA` for its `FULL` (spec §5 Durability),
+/// executed as one batch at open.
 pub const SCHEMA: &str = match std::str::from_utf8(&SCHEMA_BYTES) {
     Ok(s) => s,
     Err(_) => panic!("the schema parts are UTF-8"),
@@ -159,6 +173,7 @@ fn done(mut tx: Tx<'_>, a: Advance) -> Decided<'_> {
 pub struct PendingCommit<'a> {
     tx: Tx<'a>,
     watermark: Watermark,
+    durability: &'a Durability,
 }
 
 impl PendingCommit<'_> {
@@ -167,11 +182,13 @@ impl PendingCommit<'_> {
         &self.watermark
     }
 
-    /// Barrier B4, then `COMMIT`: `Committed` once it returns, else H14. Releases the mutex.
+    /// Barrier B4, then `COMMIT`, then the durability barrier: `Committed` once both succeed;
+    /// `storage_error` (uncertain) if the barrier fails; H14 if `COMMIT` fails. Releases the mutex.
     pub fn commit(mut self) -> Advance {
         hit("B4");
         let result = match self.tx.execute_batch("COMMIT") {
-            Ok(()) => Advance::Committed(self.watermark.clone()),
+            Ok(()) if self.durability.after_commit() => Advance::Committed(self.watermark.clone()),
+            Ok(()) => Advance::StorageError,
             Err(_) => fail(&self.tx),
         };
         self.tx.armed = false;
@@ -190,8 +207,50 @@ pub struct Settings {
 }
 
 /// The witness's one connection, behind the reference's `db_lock`.
+/// The durability barrier and the store's uncertain flag (read and written under the mutex).
+struct Durability {
+    dir: PathBuf,
+    uncertain: AtomicBool,
+}
+
+impl Durability {
+    fn new(db: &Path) -> Durability {
+        let dir = match db.parent() {
+            Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
+            _ => PathBuf::from("."),
+        };
+        Durability { dir, uncertain: AtomicBool::new(true) }
+    }
+
+    /// Opens the database's directory and syncs it.
+    fn sync_dir(&self) -> std::io::Result<()> {
+        std::fs::File::open(&self.dir)?.sync_all() // guard:durability_barrier
+    }
+
+    /// After `COMMIT` returned: the barrier; its failure leaves the store uncertain.
+    fn after_commit(&self) -> bool {
+        let ok = self.sync_dir().is_ok();
+        self.uncertain.store(!ok, Ordering::SeqCst);
+        ok
+    }
+
+    /// Before a receipt from stored state (an exact replay, QUERY): true unless the store is
+    /// uncertain and the barrier, run again now, fails.
+    fn established(&self) -> bool {
+        if !self.uncertain.load(Ordering::SeqCst) {
+            return true;
+        }
+        let ok = self.sync_dir().is_ok();
+        if ok {
+            self.uncertain.store(false, Ordering::SeqCst);
+        }
+        ok
+    }
+}
+
 pub struct Store {
     conn: Mutex<Connection>,
+    durability: Durability,
     path: PathBuf,
 }
 
@@ -287,8 +346,8 @@ impl Store {
             return Err(OpenError::Pragma("journal_mode"));
         }
         let sync: i64 = pragma(&conn, "synchronous").map_err(|_| OpenError::Pragma("synchronous"))?;
-        if sync != 2 { return Err(OpenError::Pragma("synchronous")); } // guard:sync_readback
-        Ok(Store { conn: Mutex::new(conn), path: path.to_path_buf() })
+        if sync != 3 { return Err(OpenError::Pragma("synchronous")); } // guard:sync_readback
+        Ok(Store { conn: Mutex::new(conn), durability: Durability::new(&sqlite_path(path)), path: path.to_path_buf() })
     }
 
     pub fn path(&self) -> &Path {
@@ -342,13 +401,17 @@ impl Store {
                     return done(tx, a);
                 }
                 hit("B3");
-                return Decided::Write(PendingCommit { tx, watermark: w });
+                return Decided::Write(PendingCommit { tx, watermark: w, durability: &self.durability });
             }
         };
         hit("BR");
         if tx.execute_batch("ROLLBACK").is_err() {
             let a = fail(&tx);
             return done(tx, a);
+        }
+        // An exact replay is a receipt path: while uncertain, the barrier must succeed first.
+        if matches!(outcome, Advance::Replay(_)) && !self.durability.established() {
+            return done(tx, Advance::StorageError);
         }
         done(tx, outcome)
     }
@@ -362,10 +425,14 @@ impl Store {
     }
 
     /// H16: the key's row under the mutex, outside a transaction. `Err` (silence) on any
-    /// database error and on a row outside the parity domain.
+    /// database error, on a row outside the parity domain, and while the store is
+    /// durability-uncertain and the barrier, run again, fails.
     #[allow(clippy::result_unit_err)] // the interface is fixed: every error is the same silence
     pub fn query(&self, kid: &str) -> Result<Option<Watermark>, ()> {
         let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
+        if !self.durability.established() {
+            return Err(());
+        }
         read_row(&conn, kid)
     }
 }
