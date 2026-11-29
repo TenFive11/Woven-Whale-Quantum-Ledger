@@ -1,0 +1,367 @@
+//! The witness's SQLite store (spec §5): `open_witness_db` and `witness_store_advance` of the
+//! pinned runner, statement for statement, and the QUERY read of `Handler.handle`.
+//!
+//! The reference's error handling is kept exactly (spec §4.1):
+//! - `BEGIN IMMEDIATE` is outside its `try`: an error there is silence (H10);
+//! - any error inside it (the `SELECT`, the `ROLLBACK` of a refusal or replay, the write,
+//!   `COMMIT`) rolls back if a transaction is still open and gives `storage_error`; if that
+//!   `ROLLBACK` fails, silence (H14).
+//!
+//! Transactions are explicit `BEGIN IMMEDIATE` / `ROLLBACK` / `COMMIT` statements on the one
+//! connection, and `Connection::is_autocommit` is the inverse of Python's `in_transaction`.
+//!
+//! Rows outside the parity domain (a storage class other than INTEGER ×4 and TEXT ×2) fail
+//! closed: `storage_error` on ADVANCE, an error (silence) on QUERY.
+
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use rusqlite::types::ValueRef;
+use rusqlite::{Connection, OpenFlags, Row, params};
+use woven_kernel::pyjson::PyStr;
+use woven_kernel::witness::advance::Watermark;
+use woven_kernel::witness::handler::{Fields, Store as Rule, fields_watermark, store_rule};
+
+use crate::barrier::hit;
+
+pub const PRAGMA_JOURNAL: &str = "PRAGMA journal_mode=DELETE;";
+pub const PRAGMA_SYNC: &str = "PRAGMA synchronous=FULL;"; // guard:sync_full
+pub const CREATE_WATERMARKS: &str = "CREATE TABLE IF NOT EXISTS watermarks (
+    key_id      TEXT PRIMARY KEY,
+    height      INTEGER NOT NULL,
+    max_seq     INTEGER NOT NULL,
+    max_round   INTEGER NOT NULL,
+    lock_round  INTEGER NOT NULL,
+    lock_val    TEXT NOT NULL,
+    op_digest   TEXT NOT NULL
+);";
+
+const SCHEMA_PARTS: [&str; 7] = ["\n", PRAGMA_JOURNAL, "\n", PRAGMA_SYNC, "\n", CREATE_WATERMARKS, "\n"];
+const SCHEMA_LEN: usize = total_len(&SCHEMA_PARTS);
+const SCHEMA_BYTES: [u8; SCHEMA_LEN] = join(&SCHEMA_PARTS);
+
+/// The runner's `WITNESS_SCHEMA`, verbatim, executed as one batch at open.
+pub const SCHEMA: &str = match std::str::from_utf8(&SCHEMA_BYTES) {
+    Ok(s) => s,
+    Err(_) => panic!("the schema parts are UTF-8"),
+};
+
+/// Python's `sqlite3.connect` default (`timeout=5.0`), set explicitly.
+pub const BUSY_TIMEOUT_MS: u64 = 5000;
+
+const SELECT_ROW: &str =
+    "SELECT height, max_seq, max_round, lock_round, lock_val, op_digest FROM watermarks WHERE key_id=?";
+const INSERT_ROW: &str = "INSERT OR REPLACE INTO watermarks \
+     (key_id, height, max_seq, max_round, lock_round, lock_val, op_digest) \
+     VALUES (?, ?, ?, ?, ?, ?, ?)";
+
+const fn total_len(parts: &[&str]) -> usize {
+    let mut n = 0;
+    let mut i = 0;
+    while i < parts.len() {
+        n += parts[i].len();
+        i += 1;
+    }
+    n
+}
+
+const fn join<const N: usize>(parts: &[&str]) -> [u8; N] {
+    let mut out = [0u8; N];
+    let mut k = 0;
+    let mut i = 0;
+    while i < parts.len() {
+        let b = parts[i].as_bytes();
+        let mut j = 0;
+        while j < b.len() {
+            out[k] = b[j];
+            k += 1;
+            j += 1;
+        }
+        i += 1;
+    }
+    assert!(k == N);
+    out
+}
+
+/// Why the witness refuses to start on this database.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OpenError {
+    /// The database file cannot be opened or created.
+    Open,
+    /// The schema batch (or the column check after it) failed.
+    Schema,
+    /// A `watermarks` table from before witness protocol 2: refused, no migration.
+    NoOpDigest,
+    /// A pragma did not read back as the schema set it.
+    Pragma(&'static str),
+}
+
+/// The result of one ADVANCE at the database.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Advance {
+    /// H15: the row now holds this watermark, and `COMMIT` returned.
+    Committed(Watermark),
+    /// H12: the same (h, seq) and tuple; the row's watermark, nothing written.
+    Replay(Watermark),
+    /// H11, H13: the refusal code, after `ROLLBACK`.
+    Refused(&'static str),
+    /// H14: a statement inside the reference's `try` failed and the transaction is closed.
+    StorageError,
+    /// H10, or H14's `ROLLBACK` failed: nothing is sent.
+    Silence,
+}
+
+/// What `begin_advance` decided.
+pub enum Decided<'a> {
+    /// The row is written and the transaction is open, under the mutex, until `commit`.
+    Write(PendingCommit<'a>),
+    /// A replay, a refusal, a storage error or silence: the transaction is already closed.
+    Done(Advance),
+}
+
+/// A written, uncommitted watermark. It holds the store's mutex and the open transaction.
+pub struct PendingCommit<'a> {
+    conn: MutexGuard<'a, Connection>,
+    watermark: Watermark,
+    finished: bool,
+}
+
+impl PendingCommit<'_> {
+    /// The watermark that `commit` will make durable. Nothing may be signed from it.
+    pub fn watermark(&self) -> &Watermark {
+        &self.watermark
+    }
+
+    /// Barrier B4, then `COMMIT`: `Committed` once it returns, else H14. Releases the mutex.
+    pub fn commit(mut self) -> Advance {
+        hit("B4");
+        self.finished = true;
+        match self.conn.execute_batch("COMMIT") {
+            Ok(()) => Advance::Committed(self.watermark.clone()),
+            Err(_) => fail(&self.conn),
+        }
+    }
+}
+
+impl Drop for PendingCommit<'_> {
+    /// Dropped without `commit` (a panic between the two): nothing becomes durable.
+    fn drop(&mut self) {
+        if !self.finished && !self.conn.is_autocommit() {
+            let _ = self.conn.execute_batch("ROLLBACK");
+        }
+    }
+}
+
+/// The pragmas of the store's connection, as SQLite reports them.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Settings {
+    pub journal_mode: String,
+    pub synchronous: i64,
+    pub busy_timeout: i64,
+    pub foreign_keys: i64,
+    pub recursive_triggers: i64,
+}
+
+/// The witness's one connection, behind the reference's `db_lock`.
+pub struct Store {
+    conn: Mutex<Connection>,
+    path: PathBuf,
+}
+
+/// The reference's `except` branch: `ROLLBACK` if a transaction is open, then `storage_error`;
+/// a failing `ROLLBACK` propagates out of the handler, which is silence.
+fn fail(conn: &Connection) -> Advance {
+    if !conn.is_autocommit() && conn.execute_batch("ROLLBACK").is_err() {
+        return Advance::Silence;
+    }
+    Advance::StorageError
+}
+
+/// Python's `sqlite3.connect(path)` never reads `path` as a URI, but the bundled SQLite is built
+/// with `SQLITE_USE_URI`, which reads a name starting with `file:` as one whatever the open
+/// flags. Such a (relative) path is passed as `./file:…`, the same file.
+fn sqlite_path(path: &Path) -> Cow<'_, Path> {
+    if path.as_os_str().as_encoded_bytes().starts_with(b"file:") {
+        Cow::Owned(Path::new(".").join(path))
+    } else {
+        Cow::Borrowed(path)
+    }
+}
+
+fn int(row: &Row<'_>, i: usize) -> Result<i64, ()> {
+    match row.get_ref(i) {
+        Ok(ValueRef::Integer(n)) => Ok(n),
+        _ => Err(()),
+    }
+}
+
+fn text(row: &Row<'_>, i: usize) -> Result<String, ()> {
+    match row.get_ref(i) {
+        Ok(ValueRef::Text(b)) => std::str::from_utf8(b).map(str::to_owned).map_err(drop),
+        _ => Err(()),
+    }
+}
+
+/// The reference's `SELECT … WHERE key_id=?` and `fetchone()`. A row with a foreign storage
+/// class, or TEXT that is not UTF-8, is an error.
+fn read_row(conn: &Connection, kid: &str) -> Result<Option<Watermark>, ()> {
+    let mut stmt = conn.prepare(SELECT_ROW).map_err(drop)?;
+    let mut rows = stmt.query([kid]).map_err(drop)?;
+    let Some(row) = rows.next().map_err(drop)? else {
+        return Ok(None);
+    };
+    Ok(Some(Watermark {
+        height: int(row, 0)?,
+        max_seq: int(row, 1)?,
+        max_round: int(row, 2)?,
+        lock_round: int(row, 3)?,
+        lock_val: PyStr::from_str(&text(row, 4)?),
+        op_digest: text(row, 5)?,
+    }))
+}
+
+/// The lock value as TEXT; `None` for a lone surrogate, which is never storable (Python's
+/// binding would raise inside the `try`).
+fn lock_val_text(lv: &PyStr) -> Option<String> {
+    lv.0.iter().map(|&c| char::from_u32(c)).collect()
+}
+
+fn has_op_digest(conn: &Connection) -> rusqlite::Result<bool> {
+    let mut stmt = conn.prepare("PRAGMA table_info(watermarks)")?;
+    let names = stmt.query_map([], |r| r.get::<_, String>(1))?;
+    for name in names {
+        if name? == "op_digest" {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn pragma<T: rusqlite::types::FromSql>(conn: &Connection, name: &str) -> rusqlite::Result<T> {
+    conn.query_row(&format!("PRAGMA {name}"), [], |r| r.get(0))
+}
+
+impl Store {
+    /// `open_witness_db`: the schema as one batch, the `op_digest` check, then the read-back of
+    /// `journal_mode` and `synchronous`.
+    pub fn open(path: &Path) -> Result<Store, OpenError> {
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = Connection::open_with_flags(sqlite_path(path), flags).map_err(|_| OpenError::Open)?;
+        conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
+            .map_err(|_| OpenError::Open)?;
+        conn.execute_batch(SCHEMA).map_err(|_| OpenError::Schema)?;
+        if !has_op_digest(&conn).map_err(|_| OpenError::Schema)? {
+            return Err(OpenError::NoOpDigest);
+        }
+        let journal: String = pragma(&conn, "journal_mode").map_err(|_| OpenError::Pragma("journal_mode"))?;
+        if journal != "delete" {
+            return Err(OpenError::Pragma("journal_mode"));
+        }
+        let sync: i64 = pragma(&conn, "synchronous").map_err(|_| OpenError::Pragma("synchronous"))?;
+        if sync != 2 { return Err(OpenError::Pragma("synchronous")); } // guard:sync_readback
+        Ok(Store { conn: Mutex::new(conn), path: path.to_path_buf() })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The connection's pragmas.
+    pub fn settings(&self) -> rusqlite::Result<Settings> {
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(Settings {
+            journal_mode: pragma(&conn, "journal_mode")?,
+            synchronous: pragma(&conn, "synchronous")?,
+            busy_timeout: pragma(&conn, "busy_timeout")?,
+            foreign_keys: pragma(&conn, "foreign_keys")?,
+            recursive_triggers: pragma(&conn, "recursive_triggers")?,
+        })
+    }
+
+    /// `witness_store_advance` up to the write (H10 to H14), under the mutex. Barriers B0 to B3
+    /// and BR; `PendingCommit::commit` hits B4.
+    pub fn begin_advance(&self, kid: &str, f: &Fields) -> Decided<'_> {
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner); // guard:serialize
+        hit("B0");
+        if conn.execute_batch("BEGIN IMMEDIATE").is_err() {
+            return Decided::Done(Advance::Silence);
+        }
+        hit("B1");
+        let prior = match read_row(&conn, kid) { Ok(p) => p, Err(()) => return Decided::Done(fail(&conn)) }; // guard:read_in_tx
+        hit("B2");
+        let rule = store_rule(prior.as_ref(), f);
+        let done = match (rule, prior) {
+            (Err(code), _) => Advance::Refused(code),
+            (Ok(Rule::Replay), Some(row)) => Advance::Replay(row),
+            // store_rule replays only onto a row; fail closed rather than panic.
+            (Ok(Rule::Replay), None) => return Decided::Done(fail(&conn)),
+            (Ok(Rule::Write), _) => {
+                let w = fields_watermark(f);
+                let Some(lv) = lock_val_text(&w.lock_val) else {
+                    return Decided::Done(fail(&conn));
+                };
+                let written = conn.execute(
+                    INSERT_ROW,
+                    params![kid, w.height, w.max_seq, w.max_round, w.lock_round, lv, w.op_digest],
+                );
+                if written.is_err() {
+                    return Decided::Done(fail(&conn));
+                }
+                hit("B3");
+                return Decided::Write(PendingCommit { conn, watermark: w, finished: false });
+            }
+        };
+        hit("BR");
+        if conn.execute_batch("ROLLBACK").is_err() {
+            return Decided::Done(fail(&conn));
+        }
+        Decided::Done(done)
+    }
+
+    /// `begin_advance`, then `commit` on a write.
+    pub fn advance(&self, kid: &str, f: &Fields) -> Advance {
+        match self.begin_advance(kid, f) {
+            Decided::Write(pending) => pending.commit(),
+            Decided::Done(a) => a,
+        }
+    }
+
+    /// H16: the key's row under the mutex, outside a transaction. `Err` (silence) on any
+    /// database error and on a row outside the parity domain.
+    #[allow(clippy::result_unit_err)] // the interface is fixed: every error is the same silence
+    pub fn query(&self, kid: &str) -> Result<Option<Watermark>, ()> {
+        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
+        read_row(&conn, kid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_prefix_is_made_relative() {
+        assert_eq!(sqlite_path(Path::new("file:x.db")), Path::new("./file:x.db"));
+        assert_eq!(sqlite_path(Path::new("file:/a/b.db")), Path::new("./file:/a/b.db"));
+        assert_eq!(sqlite_path(Path::new("/t/file:x.db")), Path::new("/t/file:x.db"));
+        assert_eq!(sqlite_path(Path::new("x.db")), Path::new("x.db"));
+    }
+
+    #[test]
+    fn schema_is_built_from_the_parts() {
+        assert_eq!(
+            SCHEMA,
+            format!("\n{PRAGMA_JOURNAL}\n{PRAGMA_SYNC}\n{CREATE_WATERMARKS}\n")
+        );
+    }
+
+    #[test]
+    fn surrogates_are_not_text() {
+        assert_eq!(lock_val_text(&PyStr(vec![0x61, 0x1F600])).as_deref(), Some("a\u{1F600}"));
+        assert_eq!(lock_val_text(&PyStr(vec![0x61, 0xD800])), None);
+    }
+}
