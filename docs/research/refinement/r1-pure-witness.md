@@ -25,6 +25,24 @@ Python and Rust are both implementations of it. If either one disagrees with `S_
 class, that is a finding, even when the two agree with each other. Where `S_A` keeps a
 behaviour that came from Python (§1.8), it says so and names the choice.
 
+**Principle (owner ruling, 2026-11-29; binding).** Reproduce the protocol's semantics and
+security guarantees, not incidental defects of the reference, unless compatibility depends on
+them. The mathematical specification is the final authority. Observations are layered (§1.9):
+- the refinement obligations are over `O_semantic`;
+- an `O_transport` difference is permitted only as a documented row of the M2 design's §4.4.
+
+**Revision 1 (2026-11-29).** This revision answers the adversarial review
+`.superpowers/sdd/2026-11-29-rust-witness-m2/r1-review.md`: 0 Critical, 3 Important, 11 Minor,
+and one downgrade. The changes:
+- **I1.** The parity counts are relabelled as Python⇄Rust agreement on R-M1. They are not
+  evidence against `S_A` (§3.2, §3.7).
+- **I2.** The receipt-uniqueness invariant now covers every receipt, QUERY included: I2″ in §4.
+- **I3.** R1.6 is split into R1.6a (Proved) and R1.6b (Argued).
+- **Minor items.** Each is answered where it applies, marked "(review m*n*)".
+- **The owner's layering of observations** is added in §1.9. That section also states the H2
+  property formally.
+- **The empty-digest client invariant** (CI-0) is in §7.
+
 Status labels are those of `woven-maths-current.md`: **Proved** (a complete written argument,
 here under the stated assumptions), **Model-checked**, **Measured**, **Argued** (a written
 argument, tested, but neither proved in full nor model-checked) and **Open**.
@@ -36,22 +54,25 @@ argument, tested, but neither proved in full nor model-checked) and **Open**.
 | # | Obligation | Status | Evidence |
 |---|---|---|---|
 | R1.1 | Initial state | **Proved** for an empty database. **Argued** for an existing one: it rests on assumption D3, that only the witness has written the rows | §3.1. Python `open_witness_db` 1325–1337 and schema 1266–1278. Rust `Store::open` store.rs 274–292. M1: `prior = None` |
-| R1.2 | Input decoding and domain (framing, UTF-8, `json.loads` quirks, the D2 depth band) | **Argued.** The Rust side is argued by reading the code against `Dec`; the Python side by CPython's documented behaviour and by measurement. **Measured:** 228,734 compared steps, 0 disagreements. Framing under variable TLS segmentation: **Open**, deferred to the M2 F-series | §3.2. `probes/kernel-m1/`. M2 design §4.2 and §8.2 |
+| R1.2 | Input decoding and domain (framing, UTF-8, `json.loads` quirks, the D2 depth band) | **Argued, by reading only.** Rust is read against `Dec`; Python, against CPython's documented behaviour. **No measurement compares either implementation with `S_A`.** Separately, **Measured (P⇄R agreement, R-M1 only):** 228,734 compared steps, 0 disagreements. That supports the corollary (`β_P = β_R`), not refinement. Each implementation's read loop meets §1.3 by reading. That the two see the same chunk sequence under TLS is an assumption (D2, E6), needed only for the corollary, with evidence from the M2 F-series | §3.2. `probes/kernel-m1/`. M2 design §4.2 and §8.2 |
 | R1.3 | Authorisation (the pin guard, the key binding, D1) | **Argued.** The key-binding guard is **Proved** given C1 (the D1 lemma); that `str(key_id)` raises nothing is **Measured**. The pin guard is Argued and rests on C3, C6 and A-SHA | §3.3 |
 | R1.4 | Transition correspondence (protocol check, `storable`, the store rule) | **Argued.** The store-rule lemma is **Proved** on abstract values. The step through SQLite rests on assumption S-SQL | §3.4 |
 | R1.5 | A rejection preserves state | **Proved**, under E1 and S-SQL | §3.5 |
-| R1.6 | An exact replay preserves state and repeats the receipt | **Proved**, under R1.7's encoder lemma | §3.6 |
-| R1.7 | Observation correspondence (canonical JSON, `ensure_ascii`, the response lines, Ed25519) | **Argued.** Signatures rest on assumption A-Ed. **Measured:** byte-equal on every compared receipt, and three Ed25519 backends identical | §3.7 |
+| R1.6a | An exact replay leaves state unchanged and, within one implementation, repeats the identical bytes | **Proved**, under E1, S-SQL, S-TX, A-Ed's determinism and the exact-type premise of G5.2 | §3.6 |
+| R1.6b | The repeated receipt equals `S_A`'s `receipt(k, v)` | **Argued.** It rests on R1.7's encoder lemma | §3.6 |
+| R1.7 | Observation correspondence over `O_semantic` (signed evidence: canonical JSON, `ensure_ascii`, Ed25519; and the decision lines) | **Argued, by reading only.** Signatures rest on assumption A-Ed. Separately, **Measured (P⇄R agreement, R-M1 only):** byte-equal on every compared receipt, and three Ed25519 backends identical. `O_transport` differences are permitted only as M2 §4.4 rows (§1.9) | §3.7 |
 | R1.8 | Integer domain and overflow (the storable bound `< 2^63` against `i64`) | **Proved** | §3.8 |
 | R1.9 | Durable transaction (invariant R at the storage level) | **Open**, deferred to R2 | M2 store tests and barriers (§3.9) |
 | R1.10 | Crash and restart, including cross-language restart | **Open**, deferred to R2 | M2 §7, §8.4, §8.5 (gates 7, 8) |
 | R1.11 | Concurrency (serialisability of overlapping connections) | **Open**, deferred to R3 | M2 §8.6 (gate 9) |
 | R1.12 | Fence composition (`S_A` under the 3-of-4 argument and `WitnessFence.tla`) | **Open**, deferred to R3 | §5.3, §5.9; open item O1 |
-| I1–I5 | Invariants at the level of `S_A` | **Proved** from `T_A` (§4). They carry to the implementations through R1.1–R1.8, so **Argued** there | §4 |
-| Theorem R1 | Conjunction of R1.1–R1.8 | **Argued.** The weakest links are R1.2 (the decoder) and R1.7 (encoders and signature) | §2.4 |
+| I1–I5, I2″ | Invariants at the level of `S_A`. I2″ is one signed tuple per `(k, h, s)` over **all** receipts with a body in `V`, QUERY receipts included | **Proved** from `T_A` (§4). They carry to the implementations through R1.1–R1.8, so **Argued** there | §4 |
+| H2 | An unauthorised connection changes nothing and gets no receipt | **Proved** at `S_A`. **Argued** for both implementations | §1.9 |
+| Theorem R1 | Conjunction of R1.1–R1.8, over `O_semantic` | **Argued.** The weakest links are R1.2 (the decoder) and R1.7 (encoders and signature), both argued by reading only | §2.4 |
 
-**Findings** (an implementation that disagrees with `S_A` inside the domain): **none.** §7
-records three notes and the corrections to the existing text (§1.7).
+**Findings** (an implementation that disagrees with `S_A` inside the domain): **none.** No
+measurement compares either implementation with `S_A` directly, so this rests on reading. §7
+states the client invariant CI-0 and two notes; §1.7 lists the corrections to the existing text.
 
 ---
 
@@ -274,9 +295,14 @@ For ADVANCE, R-M2 computes the same function as R-M1 with the database in place 
   on the **scan**: `loads` returns `DepthCap` when it opens the 1,001st nested container before
   any syntax error (pyjson.rs 271–273, 284–286), whether or not the rest would parse.
   - `S_A` therefore uses the scan depth `σ(f)`.
+  - `δ(J) = σ(f)` whenever `f` parses, so the two differ only on inputs that do not parse. The
+    check comes before the empty-container test, so `[]` at depth 1,001 is also `deep`.
   - The parity comparator checks exclusions with a bracket count over the whole buffer
-    (`vectors.py` 110–129), which over-approximates `σ`. `compare.py` 98–101 already records
-    this, and it is not reachable with the current generator.
+    (`vectors.py` 110–129). That count is not `σ`. It can over-count, through brackets after a
+    syntax error, and it can under-count, because stray closers drive it down (review m9).
+  - It is still sound in the direction it is used: a real exclusion has an error-free prefix
+    with more than 1,000 opens and no closers among them, so its count exceeds 1,000.
+    `compare.py` 98–101 records the over-count case.
 - **K2 (§5.12, read rule).** `R(x)` is the fixed-chunk special case. §1.3 gives the frame for any
   chunk sequence.
 - **K3 (§5.12, dispatch).** §5.12 treats PING and QUERY as `out_of_scope` and leaves out the pin
@@ -284,7 +310,7 @@ For ADVANCE, R-M2 computes the same function as R-M1 with the database in place 
   156–159).
 - **K4 (§5.12, receipt).** "For the watermark `u` that a write or replay leaves": on a replay, the
   reference signs the **request's** fields (1969), and the kernel signs the **stored** row
-  (advance.rs 91; store.rs 324). They are equal by the replay guard. This is obligation R1.6, not
+  (advance.rs 91; store.rs 324). They are equal by the replay guard. This is obligation R1.6a/b, not
   a definition.
 - **K5 (§5.1).** "Highest round" (`mr`, stored as `max_round`) is not a witness invariant. The
   witness stores whatever round the accepted request carries, and W2 lets it go down (Python
@@ -314,6 +340,83 @@ Each could be tightened by a protocol decision, with failing-first evidence:
 5. **Duplicate names**: the last value wins.
 6. **Integers** with more than 4,300 digits are `err` (silence), not `bad_request`.
 7. **Frame boundaries** follow chunk ends (§1.3).
+8. **Silence, not `bad_request`,** for invalid UTF-8, a parse error or a non-object (G1, G2)
+   (review m5).
+9. **QUERY on an absent key** signs `N₀`, whose digest is empty (G6). The signed body does not
+   bind the operation, so the separation from ADVANCE receipts rests on `""` being unstorable
+   (I2″, CI-0).
+10. **QUERY ignores `nonce`** when unanchored (G6).
+11. **PING is answered before the key binding** (G3), so a pinned client with any key can get the
+    witness ID.
+12. **Timeouts.** The 2 s deadline is per logical `recv`, not per connection (§1.3; M2 §4.2,
+    quirk 4).
+13. **`unknown_op` for a non-string or missing `op`** (G7), after the key binding.
+
+**Which of these are semantics.** Under the owner's principle, the items that compatibility
+depends on are:
+- items 1 to 6, 8, 10 and 13, because they decide what is refused and what is accepted;
+- items 9 and 11, because clients read them.
+
+Item 7, frame boundaries, and item 12, timeouts, are transport (`O_transport`, §1.9). An
+implementation could correct them without a refinement obligation, but only as a documented
+M2 §4.4 row.
+
+### 1.9 Observation layers (owner ruling, 2026-11-29)
+
+Each step's observation is split into two layers.
+
+**`O_semantic` = (authorisation, decision, durable state, signed evidence).**
+- **Authorisation:** the bound key `k ∈ KeyId ∪ {⊥}` (G0) and the outcome of the key binding (G4).
+- **Decision:** the guard of §1.4 that applied, and its observation class: `⊘`, `unauth`, `ping`,
+  `refusal(e)` with its code `e`, or `receipt`.
+- **Durable state:** `α(X')`.
+- **Signed evidence:** for a receipt, `(B(k, u), σ(k, u))`. These are the bytes any verifier
+  checks.
+
+**`O_transport` = (delivered bytes, alerts, termination).**
+- Whether and when the emitted line reaches the client, and in which TCP segments or TLS records.
+- TLS alerts and their descriptions.
+- How the connection ends: FIN, RST, or `close_notify`.
+
+**The obligations.**
+- Theorem R1, R1.7 and the composition target (R1.12) are stated over `O_semantic`. The `β` of
+  §2.2 is the projection onto it.
+- R1.7 also argues that the **emitted** line `L` (the bytes handed to `sendall` or `send_all`)
+  is byte-equal. That is stronger than required, and it is kept because the pinned client parses
+  `L`.
+- An `O_transport` difference between the implementations is permitted **only** as a documented
+  row of M2 design §4.4. The rows today:
+  - the ragged-EOF `decode_error` alert;
+  - alert descriptions on certificate rejection (`bad_certificate` against `certificate_expired`
+    or `decrypt_error`);
+  - **TLS segmentation and unread-data termination** (the H2 race).
+
+  The last row requires that the divergence "changes no authorization decision, protocol state
+  transition or durable watermark, and issues no signed evidence". That requirement is the
+  `O_semantic` equality of Theorem R1.
+
+**The H2 property.** For a connection `c`, `Authorized(c)` holds iff both TLS stacks accept the
+client's leaf (C6) and `Π(pin(c)) ≠ ⊥`. Then
+
+```
+¬Authorized(c)  ⟹  X' = X  ∧  no receipt is emitted  ∧  no request on c is executed
+```
+
+where "executed" means "reaches any guard from G1 on". Delivering a refusal (`unauth`) is
+permitted, and so is delivering nothing (the reference's RST). Delivering an authenticated
+receipt is not.
+
+- *In `S_A`* (Proved). G0 is tried first and does not read the frame, and its result is
+  `(X, unauth)`. A handshake failure produces no input at all.
+- *Python* (Argued, by reading). A failed `wrap_socket` returns (1926–1928). So does a missing
+  peer certificate (1931–1932). An unknown pin sends `U` and returns (1934–1937). All three come
+  before the read loop (1938), and none touches the database or the signing key.
+- *Rust R-M2* (Argued, by reading). A failed accept returns, and so does a failed `pin_of`
+  (server.rs 144–145). An unknown pin sends `U` and returns (146). All of this comes before
+  `read_frame` (150), `classify` and the store.
+- *Delivery.* Through the pinned client, Rust delivers `unauthorized_client_pin` 20 of 20 times
+  and the reference 0 of 20 (A10, M2 §4.4). That is a permitted `O_transport` difference. The
+  `O_semantic` observation, `unauth` with `X' = X`, is the same.
 
 ---
 
@@ -327,7 +430,12 @@ For a quiescent database `db`, `α_P(db) = λk.` the tuple
 
 - `α_P` is defined on states that satisfy `Inv_P`.
 - `α_R` for R-M2 is the same function on the Rust store's database. `read_row` (store.rs
-  234–248) is that function, and it fails closed on rows outside `Inv`.
+  234–248) computes it. It fails closed on a storage class other than INTEGER or TEXT, and on
+  TEXT that is not UTF-8 (store.rs 218–230).
+  - It does **not** check that the values lie in `V` (review m1): a negative height, a
+    `max_round` below −1, an empty or oversized `lock_val`, or a non-hex digest is served and
+    compared.
+  - Assumption D3 keeps such rows outside the domain.
 - `α_R` for R-M1 maps the vector's `prior` field by field. The lock value is a `PyStr` of code
   points. It gives the bound key only; identity isolation (I4) supplies the other keys.
 
@@ -378,9 +486,18 @@ then:
 `R(p', r')` holds and `β_P(o_p) = β_R(o_r)`. By induction, this holds over any input sequence
 that stays in the domain.
 
+`β_i` is the projection onto `O_semantic` (§1.9).
+
+**What each part needs** (review m6).
+- **The theorem, per implementation.** The frame is the implementation's own, so it holds for
+  every chunk sequence. Each read loop meets §1.3 by reading: Py 1939–1943; framing.rs 25–34;
+  advance.rs 67–73.
+- **Only the corollary** needs both implementations to see the same chunk sequence and the same
+  timing. That is D2 and E6.
+
 The proof is the conjunction of R1.1 (base case) with R1.2 to R1.8 (the step). It is Argued
-because R1.2 and R1.7 rest on reading CPython's documented behaviour, backed by measurement, and
-not on a proof.
+because R1.2 and R1.7 rest on reading, and for Python on reading CPython's documented
+behaviour. The parity measurements bear only on the corollary (§3.2).
 
 ---
 
@@ -400,8 +517,9 @@ the pinned runner. Rust citations are per file under `kernel/`.
 - **An existing database.** Both refuse a table without `op_digest` (Py 1334; store.rs
   282–284). That `Inv` holds for the rows is assumption D3: rows are written only by the
   witness's own write statement (Py 1387–1391, store.rs 336–339), and only with storable
-  values. Rust fails closed on a row outside `Inv` (store.rs 218–230; `foreign_row_fails_closed`).
-  Python signs what it reads (M2 §4.4). Such a row is outside the domain, and neither side is
+  values. Rust fails closed only on a foreign storage class or on TEXT that is not UTF-8 (store.rs
+  218–230; `foreign_row_fails_closed`). It does not fail closed on in-class values outside `V`
+  (review m1). Python signs what it reads (M2 §4.4). Such a row is outside the domain, and neither side is
   said to refine `S_A` there.
 
 ### 3.2 R1.2 Input decoding and domain correspondence. Argued; Measured
@@ -413,10 +531,17 @@ the pinned runner. Rust citations are per file under `kernel/`.
   slices. The two loop conditions are the same predicate, so under fixed chunks the frames are
   equal. Argued; Measured on all M1 vectors.
 - **R-M2.** `read_frame` (framing.rs 25–34) runs the same loop over a record-bounded `recv`.
-  For TLS records the correspondence depends on the reader reproducing OpenSSL's
-  `SSL_read`-per-record behaviour (M2 §4.2). **Open**: it is supplied by the F-series (F1–F13,
-  M2 §8.2) and `ragged_eof_commits_without_reply` and `clean_eof_without_newline_is_answered`
-  (woven-witness/tests/server.rs).
+  - Per implementation, this is §1.3's frame for whatever chunks arrive (Argued, by reading).
+  - That Rust's chunks equal OpenSSL's for the same client bytes is assumption D2. It depends on
+    the reader reproducing OpenSSL's one-record-per-`SSL_read` behaviour (M2 §4.2).
+  - D2 is needed only for the corollary. Its evidence is the F-series (F1–F17, M2 §8.2), with
+    `ragged_eof_commits_without_reply` and `clean_eof_without_newline_is_answered`
+    (woven-witness/tests/server.rs).
+  - Where the segmentation differs and the difference is documented (M2 §4.4, the H2 row), it is
+    `O_transport` (§1.9).
+- **EOF** (review m7). Python's "followed by EOF" rests on `wrap_socket`'s default
+  `suppress_ragged_eofs=True` (1926). Under it, a TCP FIN without `close_notify` makes `recv`
+  return `b""`. This is assumption E7.
 
 **R1.2b, UTF-8.**
 - Py: `buf.decode("utf-8")` (1946). A `UnicodeDecodeError` is a `ValueError`, caught at 1999,
@@ -442,15 +567,29 @@ the pinned runner. Rust citations are per file under `kernel/`.
 | Depth > 1,000 is `deep` | 271–273, 284–286 (explicit stack, so no recursion) | not cut off: the band is outside `dom` (D2) |
 | Not an object is `⊘` | handler.rs 115–117 | `AttributeError` at `req.get` (1947), caught at 1999 |
 
-**The argument.** The Rust column follows `Dec` rule by rule, by reading the cited lines. For
-the Python column, `S_A`'s rules restate CPython's documented `json.loads` behaviour, as the M1
-design's Q1–Q11 table lists it. They are not re-derived from CPython's source here; that is the
-residual.
+**The argument (by reading only).**
+- **Rust.** The Rust column follows `Dec` rule by rule, by reading the cited lines.
+- **Python.** `Dec`'s rules were chosen to agree with CPython's documented `json.loads`
+  behaviour, as the M1 design's Q1–Q11 table lists it. Each rule that is a choice rather than a
+  JSON requirement is named in §1.8. The Python column is argued from that documented behaviour.
+  It is not re-derived from CPython's source; that is the residual.
+- **The order of reasoning.** `Dec` is the specification and Python's behaviour is checked
+  against it. Agreement with Python does not justify a rule of `Dec`. Where `Dec` keeps a Python
+  behaviour, the reason is compatibility, and it is named.
 
-**Measured.** Parity over four sources: 73 hand-written vectors, 136 captured, 8,000 seeded
-mutations and the 74,000-vector extended run. That is 228,734 compared steps, with 0
-disagreements (§5.12). Seventeen mutation operators include byte flips, inserts and deletes,
-duplicate keys, number respellings and string escapes (`gen_mutations.py` 19–23). On CPython
+**Measured: P⇄R agreement on R-M1 only (review I1).** This is not evidence of refinement to
+`S_A`.
+- Parity over four sources: 73 hand-written vectors, 136 captured, 8,000 seeded mutations and
+  the 74,000-vector extended run. That is 228,734 compared steps between the pinned Python
+  handler and R-M1, with 0 disagreements (§5.12).
+- It cannot detect a divergence from `S_A` that both implementations share, and no executable
+  `S_A` exists to measure against (§6, Route 2).
+- It covers R-M1 with fixed 4096-byte chunks, not R-M2's store or TLS framing. The M2 parity
+  suite (`verification/test_witness_m2.py` `TestParity`) is not yet recorded as evidence.
+- Seventeen mutation operators include byte flips, inserts and deletes, duplicate keys, number
+  respellings and string escapes (`gen_mutations.py` 19–23).
+
+**Environment checks.** On CPython
 3.12.3 and 3.13.18 the C accelerators are present (`c_make_scanner`, `c_scanstring`,
 `c_encode_basestring_ascii`) and `int_max_str_digits` is 4300. This was checked when this was
 written, with
@@ -491,8 +630,10 @@ written, with
     1,000, 1,500, 3,000, 5,000 and 9,000, `str()` returns on CPython 3.12.3 and 3.13.18, main
     thread.
     Command: `python3.1x -I -c 'import json; [str(json.loads("{\"key_id\":"+"["*(d-1)+"]"*(d-1)+"}")["key_id"]) for d in (999,1000,1500,3000,5000,9000)]'`.
-  - The residual is the handler's thread stack: `ThreadingMixIn` threads use the default
-    pthread stack (E2).
+  - The review re-ran it in a **non-main thread**, with **dicts** nested to depth 999 and 1,000,
+    and with a negative integer of 4,300 digits. `str()` returned every time, on both versions.
+  - The residual is a thread stack smaller than the default pthread stack. E2 assumes the
+    default.
 - **Configuration.** C1 is enforced on the Rust side (config.rs 177; advance.rs 53–58). Python
   does not check it, so C1 is an assumption about Python's configuration.
 
@@ -545,6 +686,17 @@ The comparisons are exact integer comparisons: Python's `int` against SQLite INT
 as `int`; Rust's `i64` against `i64`. Values are equal by R1.8. String equality is code-point
 equality: Python `str ==` against Rust `PyStr` (`Vec<u32>`) `==`. ∎
 
+**The exact-type premise** (review m3). Python's `==` is wider than equality in `V`: `True == 1`
+and `5.0 == 5` both hold, and each pair encodes differently. The lemma and R1.6a are sound only
+because of three facts:
+- G5.2 lets only exact `int` (`_is_int`, 1219–1220, excludes `bool`) and exact `str`
+  (1349–1351) into the store rule;
+- `json.loads` with default hooks returns built-in types, never subclasses (E2);
+- `sqlite3` returns `int` for INTEGER and `str` for TEXT.
+
+So every Python value the rule compares is an exact `int` or `str`, and on those types `==` is
+equality in `V`.
+
 **The step through storage** (Argued; assumption S-SQL). SQLite returns, for the key, exactly
 the INTEGER and TEXT values last committed. Python binds `int` and `str`; rusqlite binds `i64`
 and `String` (store.rs 336–339). Both read the same classes back (store.rs 218–230). Python's
@@ -566,21 +718,49 @@ Every result other than W1 and W2 leaves `X` unchanged in both implementations.
   store.rs 349). The only write statement is the `INSERT`, and it runs only on the write branch
   (Py 1387; store.rs 330–339). By S-SQL, a transaction holding one `SELECT` and rolled back
   leaves the database unchanged.
-- **Storage errors** are excluded by E1 in R1. With them, `storage_error` follows a `ROLLBACK`
-  (Py 1394–1396; store.rs 200–205). If that `ROLLBACK` fails, the transaction is left open, and
-  this belongs to R2.
+- **The transaction premise** (S-TX, review). The connection is opened with
+  `isolation_level=None` (1330). In that legacy autocommit mode, Python's `sqlite3` issues no
+  implicit `BEGIN` or `COMMIT`. So the explicit statements are the only transaction boundaries.
+  Rust uses explicit statements on a `rusqlite` connection, which never begins a transaction
+  implicitly.
+- **Storage errors** are excluded by E1 in R1. They are recorded here for R2 (review m4):
+  - `BEGIN IMMEDIATE` (1370) is **outside** Python's `try`. A busy or failing `BEGIN` raises an
+    uncaught `sqlite3.OperationalError`, which is silence. Rust matches this (store.rs 315–317).
+  - Inside the `try`, an error gives `ROLLBACK` if a transaction is open, then `storage_error`
+    (Py 1394–1396; store.rs 200–205). If that `ROLLBACK` fails, Python raises out of the handler,
+    which is silence, and the transaction is left open. Rust gives `Silence` (store.rs 201–202).
+  - The handler's `except` tuple (1999) contains neither `sqlite3.Error` nor `RecursionError`.
+    Both escape `handle()`, giving silence and a traceback.
 
-### 3.6 R1.6 An exact replay preserves state. Proved (under R1.7's encoder lemma)
+### 3.6 R1.6 Exact replay (review I3: split into R1.6a and R1.6b)
 
-In P1, `X' = X` by R1.5's argument: `ROLLBACK` at Py 1384 and store.rs 349; R-M1 returns `prior`
-(advance.rs 91). The receipt:
-- Py signs the **request's** fields (1969);
-- R-M1 signs `prior` (advance.rs 91), and R-M2 signs the row it read (store.rs 324; server.rs
-  173).
+**R1.6a: the state is unchanged, and the bytes are identical within one implementation.**
+**Proved**, under E1, S-SQL, S-TX, A-Ed's determinism and the exact-type premise (§3.4).
 
-P1 holds only if `r = v` in `V`. Under R1.7, `B`, `σ` and `L` are functions of `(κ, k, u)`
-alone. So `receipt(k, r) = receipt(k, v)` byte for byte. Python's `int` and `str` objects for
-`r` and for the row are equal values, and `json.dumps` is a function of the value. ∎
+- *State.* In P1, `X' = X` by R1.5's argument: `ROLLBACK` at Py 1384 and store.rs 349; R-M1
+  returns `prior` (advance.rs 91).
+- *Bytes.* Each implementation's receipt is a function of `(κ, k, u)` and of the exact types of
+  `u`'s fields:
+  - Python: `canonical_json`, `json.dumps` and `ed25519_sign_any` (790–792, 940–945, 1753–1760);
+  - Rust: `dumps_sorted_compact`, `dumps_default` and `sign` (canonical.rs 81–90; crypto.rs 9–11).
+
+  Ed25519 signing is deterministic (the determinism half of A-Ed).
+- *The replay itself.*
+  - Py signs the **request's** fields (1969).
+  - R-M1 signs `prior` (advance.rs 91), and R-M2 signs the row it read (store.rs 324; server.rs
+    173).
+  - P1 holds only if `r = v` in `V`. By the exact-type premise, Python's `r` and the row are the
+    same exact `int` and `str` values.
+- *Conclusion.* So a replay emits the same `B`, `σ` and `L`:
+  - as the receipt that implementation emits for `u` on any other path;
+  - in particular, as its receipt when `v` was written, if that receipt was emitted (I2, review
+    m10). ∎
+
+This part needs no encoder lemma: it compares one implementation with itself.
+
+**R1.6b: the repeated receipt equals `S_A`'s `receipt(k, v)`.** **Argued.** It is R1.6a composed
+with R1.7's encoder lemma, which says each implementation's writers compute `E`, `B` and `L`.
+That lemma is argued by reading (§3.7). So R1.6b is no stronger than R1.7.
 
 ### 3.7 R1.7 Observation correspondence. Argued; Measured; Ed25519 by assumption
 
@@ -604,8 +784,17 @@ strings, both writers compute `E`.
   - the receipt line's insertion order matches 1756–1759 at handler.rs 181–193;
   - the refusal line (217–222) and the ping line (226–235, `"TLSv1.3"` under C5) match 1998 and
     1949.
-- **Measured.** Every field byte-equal on all compared steps. Two planted faults, one in
-  `ensure_ascii` and one in the key sort, are each caught at their intended field (§5.12).
+- **Measured: P⇄R agreement on R-M1 only (review I1).** Every field byte-equal on all compared
+  steps. Two planted faults, one in `ensure_ascii` and one in the key sort, are each caught at
+  their intended field (§5.12).
+  - This shows that Python's and Rust's writers agree with each other.
+  - It does not show that either computes `E`: a shared deviation from `E` would pass.
+  - The golden values in the M1 plan were produced by the reference, so they are not independent
+    either.
+- **The layer.** R1.7 is an obligation over `O_semantic`: the decision class and code, and for
+  receipts the signed evidence `(B, σ)`. The byte equality of the emitted line `L` is argued too
+  (§1.9). Delivery, alerts and termination are `O_transport`, and may differ only as M2 §4.4
+  rows.
 
 **Signatures.**
 - Py: `ed25519_sign_any` (790–792), with OpenSSL 3.0.13 through `_LIBCRYPTO`, or the pure-Python
@@ -613,8 +802,13 @@ strings, both writers compute `E`.
 - Rust: `ed25519-dalek` 3.0.0, `SigningKey::from_bytes(seed).sign(msg)` (crypto.rs 9–11).
 - Under A-Ed both compute RFC 8032 PureEd25519, which is a deterministic function of
   `(seed, msg)`, so equal bodies give equal signatures.
-- **Measured:** the three backends gave identical signatures on every compared receipt. This
-  is not proved: it is an assumption about three implementations.
+- **Measured (P⇄R agreement):** the three backends gave identical signatures on every compared
+  receipt. Agreement of three backends does not prove that any one of them is correct. RFC 8032
+  conformance remains assumption A-Ed.
+  - Independent evidence for A-Ed, on finitely many inputs: the RFC 8032 test vector
+    (secret key `9d61b19d…`) appears in `verification/test_ed25519_vectors.py`,
+    `verification/test_ed25519_libcrypto.py` and `kernel/woven-kernel/tests/crypto.rs`.
+  - This is Measured against the RFC's published values, not against either implementation.
 
 ### 3.8 R1.8 Integer domain and overflow. Proved
 
@@ -648,7 +842,7 @@ SQLite INTEGER is signed 64-bit, so it holds every value of `V`. ∎
 | R1.9 | **Durable transaction.** A step of `T_A` that writes (W1, W2) corresponds to one SQLite transaction, `BEGIN IMMEDIATE … INSERT OR REPLACE … COMMIT`. A receipt is signed only from the watermark `COMMIT` made durable (invariant R, I5). `storage_error` and silence on storage faults leave `α` unchanged or the transaction rolled back | R2 | woven-witness/tests/store.rs: `advance_rules`, `begin_advance_holds_the_write_until_commit`, `begin_busy_is_silence`, `commit_busy_is_storage_error`, `write_failure_is_storage_error`, `panic_inside_the_transaction_rolls_back`. tests/server.rs `barriers_order_commit_before_receipt`. M2 §7, S1–S6 and the sync audit |
 | R1.10 | **Crash and restart.** For a SIGKILL at any statement or syscall boundary, the restarted witness's `α(db)` is either `α` before the step or `α` after it. A restart in the other language preserves `α` and the protocol behaviour (exact replay byte-equal, conflict and regression refused, keys isolated) | R2 | M2 §7 C1–C11 (C3.n and C5.n per syscall, strace injection), §8.4 (gate 7), §8.5 sequences P→R, R→P and P→R→P→R→P (gate 8) |
 | R1.11 | **Concurrency.** For overlapping connections there is a serial order of the requests whose run through `T_A` reproduces every observed outcome and the final `α`. Locally, no two different tuples are both accepted at one `(k, h, s)` | R3 | M2 §8.6 (gate 9): bursts of 2 to 8, the exact order checker; store.rs `barrier_b2_blocks_until_go`; tests/server_threads.rs |
-| R1.12 | **Fence composition.** `S_A` is the witness action that the 3-of-4 argument (§5.3) and `WitnessFence.tla`'s storage rule (§5.9) assume. A refinement mapping from `T_A` to that action, together with the receipt-uniqueness lemma (I2′), gives the per-witness premise of `NoConflictBacked` | R3 | `formal/witness_fence/`. Open item O1 ("a refinement argument from the code to the model") |
+| R1.12 | **Fence composition.** `S_A` is the witness action that the 3-of-4 argument (§5.3) and `WitnessFence.tla`'s storage rule (§5.9) assume. A refinement mapping from `T_A` to that action, with I2″ over every receipt, gives the per-witness premise of `NoConflictBacked` (§4). The mapping must also say that the model folds `(h, seq)` into one totally ordered `s` (`WitnessFence.tla` 12–14, 114–118). Under the code's componentwise order, the model accepts strictly more: for example `(h − 1, s + 1)` after `(h, s)`. That extra freedom is on the adversary's side for `NoConflictBacked`, so it is a sound over-approximation for safety; it must be stated, not assumed (review m8) | R3 | `formal/witness_fence/`. Open item O1 ("a refinement argument from the code to the model") |
 
 ---
 
@@ -669,19 +863,60 @@ takes a value in `V`. No step deletes.
 **I2. Exact replay.** Suppose `X(k) = v ≠ ⊥` and an ADVANCE in the domain carries a storable
 `r` with `(r.h, r.s) = (v.h, v.s)`. If `r ≠ v`, the result is
 `refusal(conflicting_equal_sequence_advance)` and `X' = X`. If `r = v`, the result is
-`receipt(k, v)`, byte-identical to the earlier one, and `X' = X`.
-- *Proof.* N1 cannot hold, since neither component is smaller. Then P1 or N2. Byte identity is
-  R1.6. ∎
+`receipt(k, v)` and `X' = X`.
+- *Proof.* N1 cannot hold, since neither component is smaller. Then P1 or N2. ∎
+- In `S_A`, from `X₀`, every `v` was written by a step that emitted `receipt(k, v)`, so the
+  replay repeats that receipt.
+- At the implementation level, a D3 row may never have been receipted (review m10). The
+  statement is therefore "equal to `receipt(k, v)`": R1.6a within an implementation, R1.6b
+  against `S_A`.
 
-**I2′. One accepted tuple per `(k, h, s)`.** Suppose a witness gives ADVANCE receipts
-`receipt(k, r₁)` and later `receipt(k, r₂)`, with `(r₁.h, r₁.s) = (r₂.h, r₂.s)`. Then `r₁ = r₂`.
-- *Proof.* After the first, `X(k)` has pair `(r₁.h, r₁.s)`. By I1 the pair only grows. If it is
-  unchanged, the second request reaches P1 or N2, and a receipt means P1, so `r₂ = X(k) = r₁`.
-  If it has grown, at least one component is now greater, so the second request reaches N1. ∎
-- This is the per-witness premise of §5.3.
-- The QUERY receipt `receipt(k, N₀)` lies outside I2′. It has pair `(0, 0)` and digest `""`, so a
-  witness can sign both `N₀` and a later registration state `G_key` at `(0, 0)` for one key. The
-  empty digest tells them apart: no ADVANCE receipt has an empty digest, by G5.2 (§7, note 1).
+**I2″. One signed tuple per `(k, h, s)`, over every receipt (review I2).**
+
+*Why ADVANCE-only is not enough.* The signed body `B(k, u)` (§1.5; Py 1754–1755; handler.rs
+168–178) has the fields `v, w, k, h, seq, mr, lr, lv, d`. It has no `op` and no "nothing" flag.
+So a QUERY receipt and an ADVANCE receipt for the same `u` are **the same bytes and the same
+signature**, and a verifier cannot tell which operation produced one. A uniqueness statement
+that a signer can rely on must therefore quantify over every protocol-2 receipt the witness
+signs. The earlier I2′ covered ADVANCE receipts only.
+
+**Statement.** Fix one witness (one `κ`) and a run of `T_A` from `X₀`. Let `receipt(k, u₁)` and
+`receipt(k, u₂)` be any two receipts it emits, from ADVANCE (W1, W2, P1) or QUERY (G6), in either
+order. If `u₁, u₂ ∈ V` and `(u₁.h, u₁.s) = (u₂.h, u₂.s)`, then `u₁ = u₂`.
+
+**Lemma (every receipt in `V` is a state the witness held).** If a step emits `receipt(k, u)`
+with `u ∈ V`, then `u = X'(k)` after the step. Also, `u` was written by a W1 or W2 step, at or
+before this one.
+- *Proof.* W1 and W2 set `X'(k) = r = u`. P1 has `u = v = X(k) = X'(k)`. G6 with `X(k) ≠ ⊥` has
+  `u = X(k) = X'(k)`. G6 with `X(k) = ⊥` emits `N₀ ∉ V`, which is excluded. A value of `X(k)`
+  other than `⊥` exists only after a W1 or W2 step, since `X₀ = λk.⊥` and only W1 and W2 write.
+  ∎
+
+**Proof of I2″.** Let the steps emitting `u₁` and `u₂` occur at times `t₁ ≤ t₂`. By the lemma,
+`X_{t₁}(k) = u₁` and `X_{t₂}(k) = u₂`.
+- By I1, the pair of `X(k)` is componentwise non-decreasing from `t₁` to `t₂`. It equals
+  `(u₁.h, u₁.s)` at both ends, because the two pairs are equal.
+- Suppose some W2 step for `k` occurred in `(t₁, t₂]`. W2 strictly increases at least one
+  component, and I1 forbids any decrease afterwards. Then the pair at `t₂` would be strictly
+  greater than at `t₁`, a contradiction.
+- Only W1 and W2 write. W1 needs `X(k) = ⊥`, which is impossible after `t₁`. So `X(k)` is
+  unchanged on `(t₁, t₂]`, and `u₂ = X_{t₂}(k) = X_{t₁}(k) = u₁`. ∎
+
+**The only exception** is `N₀`, the QUERY answer for an absent key. Its pair is `(0, 0)` and its
+digest is `""`. A witness can sign `N₀` and later the registration state `G_key = (0, 0, −1, −1,
+"Nil", registration_digest)` for one key: two different signed tuples at `(k, 0, 0)`.
+- No receipt in `V` has an empty digest, by G5.2 (`Dg`).
+- So the separation rests **only** on `""` being unstorable, and on clients never counting an
+  empty-digest receipt (CI-0, §7).
+
+**What the fence premise needs** (§5.3, R1.12). The 3-of-4 argument needs this: an honest witness
+never signs two different tuples, each of which a signer could count as backing, at one
+`(k, h, s)`. "Could count as backing" means a receipt whose digest names an operation or a
+registration, so `d ∈ Dg`. I2″ gives exactly that, for receipts of every operation. CI-0 supplies
+the client half: receipts outside `Dg` (only `N₀`) are never counted as backing.
+
+The anchored witness (protocol 3) is outside R1. Its receipts carry the counter, the state digest
+and the nonce, and need their own statement.
 
 **I3. Rejection stability.**
 - (a) Every `⊘`, `unauth`, `ping` and `refusal(·)` step has `X' = X` (R1.5), and so does every
@@ -774,8 +1009,27 @@ takes a value in `V`. No step deletes.
   business.
 - **E6.** Timing: a request whose chunks arrive within each `recv`'s 2 s deadline in one
   implementation arrives in time in the other too. M2 F-series.
-- **S-SQL.** SQLite (system 3.53.1 under Python; bundled under `rusqlite` 0.41.1, version
-  recorded by `--build-info`) implements its documented transaction semantics:
+- **E7.** `wrap_socket` runs with its default `suppress_ragged_eofs=True` (1926), so a FIN
+  without `close_notify` reads as `b""` (review m7).
+- **S-TX.** Python's `sqlite3` connection is in legacy `isolation_level=None` mode (1330), with
+  no implicit `BEGIN` or `COMMIT`. The transaction boundaries are exactly the explicit statements
+  (1370, 1378, 1384, 1392, 1396).
+- **S-SQL.** Each SQLite build implements its documented transaction semantics (list below).
+  Three builds are involved (review m2):
+  - under CPython **3.12.3** (`/usr/bin/python3.12`): SQLite **3.45.1**, compiled with
+    `USE_URI`;
+  - under CPython **3.13.18** (`/usr/local/bin/python3.13`): SQLite **3.53.1**, without
+    `USE_URI`;
+  - under `rusqlite` 0.41.1: the bundled SQLite, version recorded by `--build-info`.
+
+  Both Python versions were checked while this was written, with `sqlite3.sqlite_version` and
+  `PRAGMA compile_options`.
+
+  **The consequence.** Under 3.12.3, a `db_path` beginning `file:` is read as a URI. Rust
+  rewrites it to `./file:…` (store.rs 207–216), and 3.13.18 opens it as a path. That is a
+  configuration-level difference, outside R1, because C3 takes the database to be the same file.
+
+  The semantics assumed:
   - a rolled-back transaction leaves the database unchanged;
   - a committed one makes its write visible;
   - INTEGER and TEXT values round-trip exactly.
@@ -823,10 +1077,14 @@ days.
 
 **What neither route can reach cheaply.** Two things. First, a proof that CPython's `json` equals
 `Dec`: that would need a formal model of `Modules/_json.c` and the interpreter. Second, A-Ed.
-For these, the realistic evidence stays differential: parity, plus a grammar-directed generator
-that covers each `Dec` rule at its boundary. The status of R1.2 and R1.7 would therefore stay
-**Argued + Measured**. The R1 theorem would become "Model-checked (bounded) above the decoder;
-Argued + Measured below it".
+For these, the realistic evidence is measurement against `Dec` itself. That means a
+grammar-directed generator that covers each `Dec` rule at its boundary, with golden outputs
+computed from `Dec` (an executable `S_A`), not from either implementation. Python⇄Rust parity
+alone cannot supply this (review I1).
+- With such measurement, R1.2 and R1.7 would become **Argued + Measured against `S_A`**.
+- Without it, they stay **Argued by reading**, with P⇄R agreement measured.
+- The R1 theorem would become "Model-checked (bounded) above the decoder; Argued and Measured
+  against `S_A` below it".
 
 ---
 
@@ -837,26 +1095,57 @@ with `S_A`. The candidates examined:
 - `str()` raising on a nested `key_id` (R1.3);
 - the order of `ROLLBACK` and comparison on a replay (Py 1384–1385, which does not matter in the
   pure step);
-- signing the request against signing the row (K4, R1.6);
+- signing the request against signing the row (K4, R1.6a/b);
 - `-0`, `Big` and boolean integers (R1.8);
 - surrogate pairing at the document end (R1.2);
 - the QUERY, SEED and SEED_CHALLENGE fall-through (R1.4);
 - `INSERT OR REPLACE` touching other keys (I4).
 
 Outside the domain, the known differences stay as the M2 design records them (§4.4): the depth
-band, foreign rows, invalid configurations, leaf policy and the ragged-EOF alert.
+band, foreign rows, invalid configurations and leaf policy. The `O_transport` rows (the
+ragged-EOF alert, alert descriptions, and TLS segmentation and unread-data termination) are
+permitted differences under §1.9, not findings. "None" here rests on reading: no measurement
+compares either implementation with `S_A` directly (review I1).
 
-**Note 1 (for R1.12).** One witness can sign two tuples at `(k, 0, 0)`: the QUERY answer `N₀`
-(digest `""`) and an ADVANCE registration `G_key` (a 64-hex digest). I2′ excludes `N₀` by its
-empty digest. Any argument that counts receipts must keep doing so: §5.5's targets carry a
-digest, and `N₀` is "nothing".
+**CI-0, the client invariant for empty digests (from the (0, 0) note).** A receipt whose digest
+is `""` is never counted as backing an operation or a registration, and it is never a repair
+target.
+- *Why it is needed.* One witness can sign two tuples at `(k, 0, 0)`: the QUERY answer `N₀`
+  (digest `""`) and the registration `G_key` (a 64-hex digest). The signed body does not bind the
+  operation, so the separation rests on the digest alone (I2″).
+- *Where the runner's client enforces it today* (pinned runner; the client is
+  `PinnedMTLSWitnessClient`, from 2172):
+  - **Operations.** `attest_advance` (2408–2414) counts a receipt only if
+    `receipt_states(r) == want`, the exact tuple with the request's digest (2411). That digest is
+    a SHA-256 hexdigest from `vote_digest` or `advance_digest` (1303–1314), passed in at 3383–3384.
+  - **Registration.**
+    - In `register_key`, `N₀` is only "clean" in the query-first check (2447, 2453). Backing is
+      counted only for `want` (2446, 2462–2463), whose digest is `registration_digest`.
+    - So `N₀` is counted as "this key has no history", never as backing.
+  - **Start-up.**
+    - In `verify_continuity`, `behind()` excludes `N₀` (2564–2568).
+    - The change-35 repair takes only a target with a non-empty digest (`x[-1]`, 2597).
+    - `N₀` counts as an exact holder (2560–2562, 2595) only when the recorded target is itself
+      the nothing-state (2554). That is the legacy path with no registration row, where nothing
+      has been signed. It occurs when `bootstrap_registration` is off: the signer class defaults
+      to `False` (2715), the node to `True` (3584). The behaviour is documented pre-change-30
+      (§5.8). There, `N₀` is counted as "nothing was signed", not as backing an operation or a
+      registration.
+- *Status.* **Argued, by reading.** No test pins it.
+- **A regression test is wanted.** The controller will place it in milestone 2's suites, and it
+  is not written here. Its shape: a witness, or a faulty one, answers with an empty-digest receipt
+  at `(0, 0)` and also with `G_key` or an operation tuple. The test checks that neither
+  `attest_advance`, `register_key` nor the change-35 repair counts the empty-digest receipt toward
+  a threshold.
 
 **Note 2 (for the comparator).** The depth check in `compare.py` uses a bracket count over the
-whole buffer, not `σ(f)` (K1). It is sound today because the generator stays at depth 1,000 or
-less. If future vectors pass that, an over-count would misclassify a bad exclusion as a good one,
-so the comparator should compute `σ(f)`.
+whole buffer, not `σ(f)` (K1). As K1 explains, the count is sound in the direction it is used. It
+would also count an input with an early syntax error and deep brackets afterwards as over the
+cap, so a bad exclusion could pass as a good one. The generator stays at depth 1,000 or less, so
+that is not reachable today. The comparator should compute `σ(f)`.
 
 **Note 3 (for the decoder's evidence).** The Python side of R1.2 rests on CPython's documented
-behaviour and on measurement, not on a re-reading of `Modules/_json.c` in this work. A
-grammar-directed vector set that covers every `Dec` rule at its boundary would make the
-measurement systematic rather than sampled (§6).
+behaviour, not on a re-reading of `Modules/_json.c` in this work. The parity measurement does
+not test it against `S_A` (I1). An executable `S_A` (§6, Route 2) and a grammar-directed vector
+set would give the first measurement against `S_A`. The vector set would cover every `Dec` rule
+at its boundary, with golden outputs derived from `Dec`, not from either implementation.
