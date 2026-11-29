@@ -326,8 +326,9 @@ both libraries accept and the binding is identical; A1 to A12 check this.
 
 **Mechanism.** No fault code ships in the witness.
 - Crash cuts at statement boundaries use a test-only cargo feature `crash-barriers`. At barrier
-  `Bn`, the handler writes `Bn\n` to the file named by `WOVEN_BARRIER_FIFO` and blocks, and the
-  harness SIGKILLs the process.
+  `Bn` named in `WOVEN_BARRIER_ARM`, the handler creates `<WOVEN_BARRIER_DIR>/<conn>.<Bn>.hit` and
+  waits for `<conn>.<Bn>.go`. The harness either SIGKILLs the process (a crash cut) or creates the
+  `.go` file (an interleaving, §8.6).
   - The release build has the feature off.
   - A test greps the release binary for the barrier names and requires none.
 - Cuts inside a statement and storage errors use `strace` 6.8 syscall injection on the
