@@ -9,7 +9,9 @@ S_Q's state (§2) is a `World`:
 - X, the committed watermarks: S_A's state (R1 §1.2), α of the committed database;
 - D, the durably established image: what a power loss leaves under R_power (a ghost; §2.3);
 - H, the health: HEALTHY, ('Quarantined', reason), or None when no process runs;
-- M, the quarantine marker is present; F, a ghost: a fault was observed and no operator has
+- T, the shared connection's open transaction: None (autocommit) or the writes it holds, uncommitted
+  (review I1: a failed ROLLBACK leaves it open);
+- M, the quarantine marker is present (M_synced: and it was fsynced); F, a ghost: a fault was observed and no operator has
   recovered since (the input DG-Q acts on);
 - the epoch (one per process start), the lines signed and not yet emitted, and the history of
   established values per key (for the R_power counterexample only).
@@ -19,7 +21,7 @@ order (§3.2), so the invariants of §4 can be checked from records alone.
 
 The decision of a request is S_A's T_A, called unchanged; S_Q only decides what the store does
 with it. The helpers `_store_gate`, `_authorize`, `_quarantine`, `_sign_under_permit`,
-`_emit_line` and `_marker_refuses` are module functions so that the negative controls can replace
+`_emit_line`, `_autocommit_check` and `_marker_refuses` are module functions so that the negative controls can replace
 them. Stdlib only, through s_a. Never run with -O.
 """
 import s_a
@@ -37,12 +39,17 @@ FAULT_KEYS = {
     "read": (True,),                   # the SELECT fails (ADVANCE: in the transaction; QUERY: H16)
     "insert": (True,),                 # the INSERT fails
     "commit": ("applied", "not_applied"),   # COMMIT errs after, or before, its commit point
+    "crash_after_commit": (True,),     # the process dies after COMMIT returns, before the barrier (I3)
+    "ploss_after_commit": ("keep", "lose"),  # a power loss there; the unestablished write survives or not
     "barrier": (True,),                # the directory sync after COMMIT fails
     "rollback": (1, "always"),         # the first ROLLBACK fails / every ROLLBACK fails
-    "query_in_tx": (True,),            # QUERY finds the connection inside a transaction
-    "marker": (True,),                 # the marker cannot be persisted
+    "marker": (True, "partial"),       # the marker is not created / created but its write or sync fails
 }
-START_FAULT_KEYS = {"readback": (True,), "startup_barrier": (True,), "marker": (True,)}
+START_FAULT_KEYS = {"readback": (True,), "startup_barrier": (True,), "marker": (True, "partial")}
+
+# 0e7d408: a quarantined QUERY runs its SELECT before AuthorizeReceipt refuses it (R1c finding F1).
+# True models the M2.1 fix: QUERY tests health before any read.
+QUERY_HEALTH_FIRST = False
 
 
 def quarantined(reason):
@@ -57,7 +64,9 @@ class World:
         self.X = dict(X or {})
         self.D = dict(self.X)
         self.H = None
+        self.T = None
         self.M = False
+        self.M_synced = False
         self.F = False
         self.epoch = 0
         self.pending = []
@@ -67,6 +76,7 @@ class World:
     def copy(self):
         w = World()
         w.X, w.D, w.H, w.M, w.F, w.epoch = dict(self.X), dict(self.D), self.H, self.M, self.F, self.epoch
+        w.T, w.M_synced = (None if self.T is None else dict(self.T)), self.M_synced
         w.pending, w.hist, w.cfg = list(self.pending), {k: list(v) for k, v in self.hist.items()}, self.cfg
         return w
 
@@ -86,6 +96,7 @@ def _record(kind, w, w2, events, **extra):
     rec = {"kind": kind, "epoch": w2.epoch, "events": events,
            "H_before": w.H, "H_after": w2.H, "X_before": dict(w.X), "X_after": dict(w2.X),
            "D_before": dict(w.D), "D_after": dict(w2.D), "M_before": w.M, "M_after": w2.M,
+           "T_before": None if w.T is None else dict(w.T), "T_after": None if w2.T is None else dict(w2.T),
            "F_before": w.F, "F_after": w2.F}
     rec.update(extra)
     return rec
@@ -101,13 +112,18 @@ def receipt_line(cfg, k, u):
 
 def _quarantine(w, reason, ev, faults):
     """Enter Quarantined(reason): once per process; the state first, then the marker attempt (a marker
-    already present counts as persisted). F records that a fault was observed."""
+    already present counts as persisted). A 'partial' marker fault leaves the file created but unwritten
+    or unsynced: reported not persisted, yet present (review m4). F records that a fault was observed."""
     if w.H is not None and w.H != HEALTHY:
         return                                   # the first reason stays
     w.H = quarantined(reason)
     ev.append(("quarantine", reason))
-    persisted = w.M or not faults.get("marker")
-    w.M = w.M or persisted
+    fault = faults.get("marker")
+    persisted = w.M or not fault
+    if not w.M and fault == "partial":
+        w.M = True
+    elif persisted and not w.M:
+        w.M = w.M_synced = True
     ev.append(("marker", persisted))
     w.F = True
 
@@ -139,6 +155,15 @@ def _emit_line(w, ev, item, cfg):
     ev.append(("emit",) + tuple(item))
 
 
+def _autocommit_check(w, ev, faults):
+    """QUERY never reads inside a transaction (store.rs 712): an open one quarantines, and QUERY is silent."""
+    if w.T is None:
+        return True
+    ev.append(("not_autocommit",))
+    _quarantine(w, "query_in_transaction", ev, faults)
+    return False
+
+
 def _marker_refuses(w):
     """The start check: anything at <db_path>.quarantined refuses, before the database is opened."""
     return w.M
@@ -156,8 +181,9 @@ def _fail(w, ev, faults, attempt):
     is silence (H14). It does not quarantine by itself."""
     if _rollback_fails(faults, attempt):
         ev.append(("rollback_fail",))
-        return SILENCE
+        return SILENCE                                       # the transaction stays open: T is kept
     ev.append(("rollback_ok",))
+    w.T = None
     return STORAGE_ERROR
 
 
@@ -172,10 +198,11 @@ def _fail_closed(w, ev, faults, attempt):
 def _advance(w, ev, k, guard, X2, obs_A, faults, cfg):
     if not _store_gate(w, ev, faults):
         return SILENCE
-    if faults.get("begin"):
-        ev.append(("begin_fail",))
-        return SILENCE                                       # H10: no transaction, no quarantine
+    if faults.get("begin") or w.T is not None:
+        ev.append(("begin_fail",))                           # H10; or a transaction is already open
+        return SILENCE                                       # no new transaction, no quarantine
     ev.append(("begin",))
+    w.T = {}
     if faults.get("read"):
         ev.append(("select_fail",))
         return _fail_closed(w, ev, faults, 0)
@@ -186,11 +213,13 @@ def _advance(w, ev, k, guard, X2, obs_A, faults, cfg):
             ev.append(("insert_fail",))
             return _fail_closed(w, ev, faults, 0)
         ev.append(("insert",))
+        w.T = {k: r}
         c = faults.get("commit")
         if c:                                                # guard:sqlite_commit, with an error
             ev.append(("commit_err", c))
             if c == "applied":
                 w.X = dict(X2)                               # past the commit point: no transaction left
+                w.T = None
                 reply = STORAGE_ERROR
             else:
                 reply = _fail(w, ev, faults, 0)
@@ -198,6 +227,20 @@ def _advance(w, ev, k, guard, X2, obs_A, faults, cfg):
             return reply
         ev.append(("commit_ok",))                            # CommitSuccess
         w.X = dict(X2)
+        w.T = None
+        if faults.get("crash_after_commit"):                 # review I3: dies before the barrier
+            ev.append(("crash_after_commit",))
+            w.H, w.pending = None, []
+            return SILENCE
+        if faults.get("ploss_after_commit"):                 # a power loss there, under R_power
+            keep = faults["ploss_after_commit"] == "keep"
+            ev.append(("ploss_after_commit", keep))
+            if not keep:
+                w.X[k] = w.D[k] if k in w.D else None
+                if w.X[k] is None:
+                    del w.X[k]
+            _power_off(w, keep)
+            return SILENCE
         if faults.get("barrier"):                            # guard:durability_barrier, failing
             ev.append(("barrier_fail",))
             _quarantine(w, "barrier", ev, faults)
@@ -215,6 +258,7 @@ def _advance(w, ev, k, guard, X2, obs_A, faults, cfg):
         _quarantine(w, "rollback", ev, faults)
         return _fail_closed(w, ev, faults, 1)
     ev.append(("rollback_ok",))
+    w.T = None
     if guard == "P1":
         if not _authorize(w, ev):
             return SILENCE
@@ -223,17 +267,20 @@ def _advance(w, ev, k, guard, X2, obs_A, faults, cfg):
 
 
 def _query(w, ev, k, faults, cfg):
-    if faults.get("query_in_tx"):
-        ev.append(("not_autocommit",))
-        _quarantine(w, "query_in_transaction", ev, faults)
+    if QUERY_HEALTH_FIRST and w.H != HEALTHY:
+        ev.append(("stop_quarantined",))
+        return SILENCE
+    if not _autocommit_check(w, ev, faults):
         return SILENCE
     if faults.get("read"):
         ev.append(("select_fail",))
         return SILENCE                                       # H16: silence, no quarantine
-    ev.append(("select",))                                   # read-only, outside a transaction
+    ev.append(("select",))     # at the code it may roll back a hot journal: not read-only (R1c F1)
     if not _authorize(w, ev):
         return SILENCE
-    u = w.X.get(k, s_a.N0)
+    visible = dict(w.X)
+    visible.update(w.T or {})                                # what the connection reads
+    u = visible.get(k, s_a.N0)
     _sign_under_permit(w, ev, k, u, cfg)
     return ("receipt", k, u)
 
@@ -281,7 +328,7 @@ def crash(w):
         raise ValueError("no process")
     w2 = w.copy()
     ev = [("crash", len(w2.pending))]
-    w2.H, w2.pending = None, []
+    w2.H, w2.pending, w2.T = None, [], None
     return w2, _record("crash", w, w2, ev)
 
 
@@ -304,10 +351,19 @@ def power_loss(w, honest=True, keep=False, lose_marker=False):
         if v is not None:
             X[k] = v
     w2.X, w2.D = X, dict(X)
-    w2.H, w2.pending = None, []
+    _power_off(w2, keep)
     if not honest and lose_marker:
         w2.M = False
     return w2, _record("power_loss", w, w2, ev)
+
+
+def _power_off(w, keep):
+    """The process and the open transaction are gone. A marker that was created but never fsynced survives
+    iff `keep` (a power loss chooses); a synced one survives (R_power). D := X: what is on disk now."""
+    w.D = dict(w.X)
+    w.H, w.pending, w.T = None, [], None
+    if w.M and not w.M_synced and not keep:
+        w.M = False
 
 
 def recover(w):
@@ -316,7 +372,7 @@ def recover(w):
     if w.H is not None:
         raise ValueError("recovery is offline")
     w2 = w.copy()
-    w2.M = w2.F = False
+    w2.M = w2.M_synced = w2.F = False
     return w2, _record("recover", w, w2, [("recovered",)])
 
 
