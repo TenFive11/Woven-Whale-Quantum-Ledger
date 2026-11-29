@@ -817,7 +817,19 @@ a witness process (`--witness cfg`); the oracle is its unmodified client
     filesystem (ext4 or xfs with default journaling); SQLite's unix VFS; and no ignored
     directory-sync error on SQLite's own descriptor (errseq reports a writeback error once per
     file description, so the barrier's fresh descriptor cannot see an error SQLite received and
-    ignored: a residual hazard, not a property relied on). **Not demonstrated by SIGKILL.**
+    ignored: a residual hazard, not a property relied on); and **a sticky directory-sync failure**
+    (final review I2, below). **Not demonstrated by SIGKILL.**
+  - **The sticky-failure assumption (final review I2).** After an observed directory-sync
+    failure (the barrier's own, or SQLite's post-unlink sync reported through `COMMIT`), `u` is
+    cleared by the next successful `B`, which syncs a freshly opened descriptor (the rows
+    "`u = uncertain`, `B` ok → receipt" of the table below). On Linux a descriptor opened after a
+    writeback error does not see that error (errseq), so `B` ok proves the earlier unlink durable
+    only if the filesystem keeps failing after a writeback error until it is repaired, as ext4
+    (journal abort) and xfs (shutdown) do in practice. R_power assumes this. The S7 measurements
+    inject `EIO` with strace, which fails the system call without a writeback failure in the
+    kernel, so they do not exercise it. **OWNER DECISION, not implemented:** the stronger option,
+    "after any observed sync failure, refuse every receipt until an operator restarts", would
+    make `u = uncertain` absorbing for the receipt paths within a process.
     Physical power-loss qualification is a separate deployment gate. The reference's
     `synchronous=FULL` with DELETE journaling does not sync the directory after the journal
     unlink, so R_power can fail for the reference (recorded as a known limitation).
@@ -839,7 +851,12 @@ a witness process (`--witness cfg`); the oracle is its unmodified client
   `B` is the durability barrier: open the directory of the file SQLite opened (canonical path),
   `fsync` it, check the result. A QUERY for `k` maps `(w, u)` to `(w, receipt(w ?: (0, 0, −1, −1,
   "Nil", "")), certain)` if `u = certain` or `B` succeeds, else to `(w, silence, uncertain)`; a
-  database error is silence (H16). The reference has no `u` and no `B`: its rows are the same
+  database error is silence (H16). In Rust only (final review m1), QUERY is also silence, before
+  any read, whenever a transaction is open on the connection (H14's failed `ROLLBACK` leaves
+  one) or a `ROLLBACK` has failed earlier in the process; either sets a poison that is never
+  cleared, so no receipt is signed from inside a transaction. Within the `COMMIT` rows, `u` is
+  set to `uncertain` before `COMMIT` is issued and returns to `certain` only after `COMMIT` and
+  `B` both succeed (final review m2). The reference has no `u` and no `B`: its rows are the same
   with `u` dropped and `B` always "ok", and its `COMMIT` runs at `synchronous=FULL`. Every row
   that gives a receipt names a state that `COMMIT` has returned for, now (write) or earlier
   (replay, QUERY), which is R's content at the level of the code (Argued; R_crash Measured).

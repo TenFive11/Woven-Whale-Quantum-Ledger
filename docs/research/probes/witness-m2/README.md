@@ -38,10 +38,13 @@ count and the kernel; it ends with the exit status and the wall time. Paths are 
   re-run their test binary as uid 65534, which would then have to traverse the checkout; as
   non-root they take their non-root branches, which have not run locally).
 - strace 6.8, where `strace -p` attaches here: every strace case ran here. In CI a probe lowers
-  yama's `ptrace_scope` and checks an attach as root; where it is still refused, the strace cases
-  and the planted faults are skipped, each skip printed as a `::warning::` line, and this
-  directory's local runs are their evidence. The workflow has not yet been observed on a hosted
-  runner.
+  yama's `ptrace_scope` and checks an attach as root. Since the final review (I1, commit
+  `a86ba31`), a refused attach **fails** both jobs unless the repository variable
+  `WITNESS_ALLOW_PTRACE_SKIP` is `'true'`. Only then are the strace cases and the planted faults
+  skipped, each skip printed as a `::warning::` line, with this directory's local runs as their
+  evidence. The witness-m2 job also runs the crash-barriers `cargo test` (as the runner user,
+  after checking that uid 65534 can reach `target/barriers`) and clippy `-D warnings` on that
+  build. The workflow has not yet been observed on a hosted runner.
 
 ## 2. Gates
 
@@ -64,7 +67,7 @@ and `.py312.out` logs.
 | 10 | spec 8.7: 9 of 9 at their intended violation, on a committed tree | `kernel/mutants/run_witness_faults.py` (`witness_faults.out`; self-tests `t12_faults_selftest.out`) | `# commit fd9d860909e0170cfaecdf6ebb745de41657f355`, `# git status --porcelain: clean`, each fault `=> CAUGHT (caught)`, `9 of 9 caught`; self-tests `Ran 27 tests` / `OK` |
 | 11 | spec 8.8: the M1 suite, unchanged | `cargo test --locked` (`t12_cargo_test.out`); `verification/test_kernel_parity.py` (`t12_m1_parity.py313.out`, `t12_m1_parity.py312.out`); `kernel/mutants/run_mutants.py` (`t12_m1_mutants.out`); the extended run (`t12_m1_extended.out`) | 19 `test result: ok.` lines, 134 tests passed, 0 failed; `Ran 80 tests` / `OK` (both), with `compared=72 … disagreements=0`, `compared=1368 … disagreements=0` and `compared=22120 … disagreements=0 signatures_checked=12966 libcrypto_checked=12966`; `7 of 7 mutants caught at their intended comparison`; `seed=1990529179`, `vectors=74000 compared=205174 out_of_scope=77688 excluded=0 bad_exclusions=0 disagreements=0`, `signatures_checked=120280 libcrypto_checked=120280`; the six record lines of `docs/research/probes/kernel-m1/extended.out` are equal and in order; the log adds a `seed=` line and 37 batch progress lines (stderr interleaved), and its header and footer |
 | 12 | evidence package, maths §5.13, claims | this directory; `docs/research/woven-maths-current.md` §5.13; `docs/research/claims.jsonl` c097 to c109 | `npm run claims` validates the ledger (part of `npm run check`) |
-| 13 | the parallel research packages | R1: `docs/research/refinement/` and `verification/refinement/test_s_a.py` (`t12_refinement_s_a.out`); A1/O13: `verification/test_availability_ctmc.py` (`t12_availability_ctmc.out`); S1/O3: `docs/research/probes/s1-induction/README.md` and `controls.out`; L1/O2: `docs/research/probes/l1-liveness/README.md` | R1b: `steps=32354 agree=23560 agree_python_only(PING/QUERY, Rust M1 not projected)=8792 …`, every `disagree=0`, `Ran 14 tests` / `OK`; A1: `Ran 22 tests` / `OK`; S1: `15 of 15 controls as expected`; L1: `Model-checked: violated (counterexample)` for `Live` under the current rules (`trace_r2_cur_live_eager`), the candidate fix `bounded / no result` (an owner proposal) |
+| 13 | the parallel research packages | R1: `docs/research/refinement/` and `verification/refinement/test_s_a.py` (`t12_refinement_s_a.out`); A1/O13: `verification/test_availability_ctmc.py` (`t12_availability_ctmc.out`); S1/O3: `docs/research/probes/s1-induction/README.md` and `controls.out`; L1/O2: `docs/research/probes/l1-liveness/README.md` | R1b: `steps=32354 agree=23560 agree_python_only(PING/QUERY, Rust M1 not projected)=8792 …`, every `disagree=0`, `Ran 14 tests` / `OK`; A1: `Ran 22 tests` / `OK`; S1: `15 of 15 controls as expected`; L1: `Model-checked: violated (counterexample)` for `Live` under the current rules (`trace_r2_cur_live_eager`), the candidate fix `bounded / no result` (an owner proposal). R1's Rust obligations are pinned to `2f4f9db`, before the T9 durability change: R1.6a's Proved covers the pure transition, and on the merged store its identical-bytes half holds only when the store is certain or the barrier succeeds (R1 §3.6, claim c109) |
 
 **cargo test, first attempt.** The first `cargo test --locked` of the run
 (`t12_cargo_test.private-target.out`) failed 3 of 18 store tests: `durability_barrier_fails_closed`,
@@ -194,8 +197,20 @@ stable storage is not established here.
   SIGKILL. Measured by the crash matrix (C1 to C11, C3.n and C5.n per syscall) on both witnesses.
 - **R_power** (power loss): holds only under the storage assumptions of spec 5 (honest `fsync` on
   file and directory, ext4 or xfs with default journaling, SQLite's unix VFS, no ignored
-  directory-sync error on SQLite's own descriptor). **A SIGKILL is evidence for a process crash
-  only**, not for power loss, a torn sector or a lying flush; R_power is not measured here.
+  directory-sync error on SQLite's own descriptor, and a sticky directory-sync failure, below).
+  **A SIGKILL is evidence for a process crash only**, not for power loss, a torn sector or a
+  lying flush; R_power is not measured here.
+- **The sticky-failure assumption (final review I2).** After an observed directory-sync failure
+  (the barrier's own, or SQLite's post-unlink sync reported through `COMMIT`), `store.rs` clears
+  the durability-uncertain flag once a sync on a freshly opened descriptor succeeds, and the
+  next replay or QUERY signs. On Linux a descriptor opened after a writeback error does not see
+  that error (errseq), so this proves durability only if the filesystem keeps failing after a
+  writeback error until it is repaired, as ext4 (journal abort) and xfs (shutdown) do in
+  practice. R_power assumes it. **S7 does not evidence it:** strace's `inject=…:error=EIO` fails
+  the system call without any writeback failure in the kernel. **OWNER DECISION, not
+  implemented:** the stronger option, "after any observed sync failure, refuse every receipt
+  until an operator restarts", would turn S7's `.once` expectations for the replay and QUERY
+  after the retry from a receipt into `storage_error` and silence.
 - The reference (`FULL`, DELETE journal) does not sync the directory after the journal unlink, so
   a power loss can roll back a state that already has a receipt (risk register, `.claude/state.json`).
 - **Physical power-loss qualification remains a separate deployment gate.**
@@ -253,6 +268,7 @@ Task 12, commit `fd9d860` unless stated, each log's header naming its commit and
 | `t12_refinement_s_a.out`, `t12_availability_ctmc.out`, `../s1-induction/controls.out` | gate 13 |
 | `build_info.out`, `lock_age.out`, `advisories.out` | gate 3, Task 1 (the lock is unchanged since) |
 | `durability-latency.json` | spec 5 latency, measured again in Task 12 on `5b5c9bb` (its `commit` field) |
+| `final_build.out`, `final_cargo_test.out`, `final_cargo_test_barriers.out`, `final_clippy.out`, `final_clippy_barriers.out`, `final_suite_test_witness_m2*.py313.out`, `final_suite_test_witness_m2*.py312.out`, `final_witness_faults.out` | the final review fix wave, commit `a86ba31` (section 12) |
 | `t10-interop-concurrency.json` | Task 10's recording of the interop and burst classes, committed in `1ed65e0`, no commit field (section 4) |
 
 How the runs were made: a `git worktree` of the commit, the release and crash-barriers builds in
@@ -300,3 +316,47 @@ request and answers with a receipt, instead of refusing it with
 The same file on the unmodified tree passes (`t12_refinement_s_a.out`: every `disagree=0`,
 `Ran 14 tests`, `OK`). This shows that the test is sensitive to this break. It does not show
 that the test was written before `s_a.py`.
+
+## 12. Final review fix wave (commit `a86ba31`)
+
+The final whole-branch review (`be2c417..a77e088`) found two Important and six Minor items. This
+wave changed the code twice:
+- m2: the durability-uncertain flag is set before `COMMIT` is issued and cleared only after
+  `COMMIT` and the barrier both succeed (`d6e9e6a`);
+- m1: QUERY is refused (silence) whenever a transaction is open on the connection or a
+  `ROLLBACK` has failed before (`b59dc0e`).
+
+It also made one documentation change (m4, `ee32e9c`) and the CI changes (I1 and m3,
+`a86ba31`). The I2 and m6 documentation followed in a later commit, which changes no `kernel/`,
+`verification/` or workflow file.
+
+Every run below was made on `a86ba31` (`a86ba3143a6aa3240cda8bc92afa2ef5229a6c7f`), in a fresh
+`git worktree` with a clean status, one run after another. The worktree sat under `/var/tmp`,
+which uid 65534 can traverse, so as root the three store tests took their uid-65534 child
+branch. Each log's header names the commit, the status and the uid (0).
+
+| What | Log | Result line |
+|---|---|---|
+| release and crash-barriers builds | `final_build.out` | `e8d357c9…93d1  target/release/woven-witness`, `196d35d7…3eb8  target/barriers/release/woven-witness`; `sqlite_version=3.54.1`, `rustls=0.23.46`, `ring=0.17.14`, `rustc 1.97.0`; `# exit status 0` |
+| `cargo test --locked -p woven-witness` | `final_cargo_test.out` | 9 `test result: ok.` lines, 76 passed, 0 failed (the lib unit tests are 22: 19 before this wave, plus m2's `commit_and_barrier_leave_the_store_certain` and m1's `query_refuses_inside_an_open_transaction` and `a_failed_rollback_poisons_query`) |
+| `cargo test --locked -p woven-witness --features crash-barriers --target-dir target/barriers` | `final_cargo_test_barriers.out` | 9 `test result: ok.` lines, 83 passed, 0 failed (lib 24: the 22 above plus m2's feature-gated `unwind_before_commit_leaves_the_store_uncertain` and its child), including `barriers_order_commit_before_receipt`, `barrier_b2_blocks_until_go`, `panic_inside_the_transaction_rolls_back`, `unwind_before_commit_leaves_the_store_uncertain` (m2), `durability_barrier_fails_closed` and `durability_barrier_follows_sqlite_path` (uid-65534 child) |
+| `cargo clippy --locked --all-targets -- -D warnings` | `final_clippy.out` | `# exit status 0` |
+| `cargo clippy --locked -p woven-witness --features crash-barriers --all-targets --target-dir target/barriers -- -D warnings` (m3) | `final_clippy_barriers.out` | `# exit status 0`; it was already clean at `a77e088`, so no code changed for m3 |
+| T-ACC, T-RIG, T-PAR (`test_witness_m2.py`) | `final_suite_test_witness_m2.py313.out`, `.py312.out` | `test_acc_python_client_rust_witness … ok`; `Ran 10 tests` / `OK` (both) |
+| wire (`test_witness_m2_wire.py`) | `final_suite_test_witness_m2_wire.py313.out`, `.py312.out` | 3.5.9: `N_total=88 N_exact=44 N_accepted=44 N_unexpected=0`; 3.0.13: `N_total=88 N_exact=39 N_accepted=49 N_unexpected=0`; `Ran 144 tests` / `OK` (both) |
+| crash (`test_witness_m2_crash.py`) | `final_suite_test_witness_m2_crash.py313.out`, `.py312.out` | `T9 parity: N_total=75 N_exact=75 N_accepted=0 N_unexpected=0`; `Ran 80 tests` / `OK` (both) |
+| interop and concurrency (`test_witness_m2_interop.py`) | `final_suite_test_witness_m2_interop.py313.out`, `.py312.out` | `T10 interop: N_total=55 N_exact=53 N_accepted=2 N_unexpected=0` (both); competing 102 + 38 (3.5.9) and 111 + 29 (3.0.13); queries 100 + 40 and 103 + 37; identical, conflicting and separate 140 + 0; burst-32 1 + 0; every `N_unexpected=0`; `Ran 29 tests` / `OK` (both) |
+| planted faults (`run_witness_faults.py`) | `final_witness_faults.out` | each fault `=> CAUGHT (caught)`, `9 of 9 caught`, `runtime: 1440s`, `# exit status 0` |
+
+Compared with section 3, the only numbers that change are the accepted counts of the two
+nondeterministic concurrency classes (competing, queries), which vary from run to run as
+section 3 says. Every `N_unexpected` is 0. No reference recording was changed or re-recorded.
+The `cargo test` counts are for `-p woven-witness` only. Section 2's 134 is the whole workspace,
+which this wave did not re-run (M1 is unchanged; nothing under `kernel/woven-kernel` changed).
+
+m1 changes behaviour only in a state that no measured fault reaches (a transaction left open
+by H14's failed `ROLLBACK`). There, QUERY is silence where the reference would read and sign a
+row that may never commit. H16 already allows silence on a store error, so no new reply exists
+on the wire. m1 holds its poison flag beside the mutex-guarded value, not in it, so the
+`lost_serialization` planted fault (which builds a `Guarded` and calls `fail(&tx)`) still
+builds unchanged.
