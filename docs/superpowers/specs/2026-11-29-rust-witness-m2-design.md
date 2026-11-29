@@ -307,7 +307,7 @@ both libraries accept and the binding is identical; A1 to A12 check this.
     against the affected and patched ranges. The snapshot's commit and date go into the evidence.
 - **Trusted computing base, written into `kernel/README.md`:**
   - first-party Rust under `forbid(unsafe_code)`;
-  - `unsafe` Rust in `rustls`, `ring`, `rusqlite` and `libsqlite3-sys`;
+  - `unsafe` Rust in `ring`, `rustls-pki-types`, `rusqlite` and `libsqlite3-sys` (`rustls` itself forbids `unsafe`, and `rustls-webpki` has none; measured in M2 Task 1);
   - C and assembly in `ring`;
   - the bundled SQLite C amalgamation (3.54.1 in `libsqlite3-sys` 0.39.1), built by `cc`. It is
     compiled with `SQLITE_ENABLE_LOAD_EXTENSION=1`; loading is off at run time and the witness
