@@ -9,6 +9,7 @@ Using consensus mechanisms and formulas to ‘weave’ a ‘tapestry/cloth’ of
 | `formal/` | TLA+ models of the P2 dual-axis (Warp × Weft) lock-transfer protocol. `formal/README.md` says which spec is canonical (`formal_p2_corrected/WovenP2_Core.tla`), which directories are superseded and which hold research models only (`research_rof5_mu5/`) |
 | `docs/research/` | Research notes, the claims ledger, probes with their saved output (`probes/`), `rule-of-five-and-unasking.md` (formulas, proofs, model-checking results and models for capping attempts and for withdrawing, or "unasking", a question) and `rof5-mu5-assessment.md` (what holds in the ROF-5 / MU-5 package and proposals supplied on 2026-11-24) |
 | `verification/` | Stdlib-only Python suites and their tests: P3/P4 (rev 3 is current), the P5 multi-process testnet, P0 controls, Ed25519 vectors (pure Python and libcrypto), v5.6 telemetry benchmark, and the exact availability model (`availability_correlated.py`) |
+| `scripts/` | Test reporter and CI gates, the credential scan of the tree and the whole history (`secret-scan.mjs`), and `package/`: the build and verify scripts of the offline package and of its separate Rust toolchain companion archive |
 
 ## Scope: what this repository is, and what it does not contain
 

@@ -265,10 +265,11 @@ recipient's view is stale. It finds that no conflicting starts holds only under 
 
 Without (2), a second route breaks the gate even with (1) respected. The other copy's ordinary
 round for `K` spans the re-enrolment while this copy recovers `J` with the new generation. Change
-36 does not enforce (2) today: a process pause inside `_rpc_all`'s spawn loop spreads a round.
+36 did not enforce (2) (until change 37, below): a process pause inside `_rpc_all`'s spawn loop
+spread a round.
 The same gap lets change 36's ordinary path start two operations by itself.
 
-The quiet period reads wall time, so it also needs a clock that does not step. With both bounds,
+The quiet period then read wall time, so it also needed a clock that does not step. With both bounds,
 the model's runs at the bound are complete and safe, and an invariant argument extends the
 result beyond the model's horizon. It covers one re-enrolment and one liar. The gate is
 therefore met for the protocol only with (2) added, and that is a change to change 36: the
