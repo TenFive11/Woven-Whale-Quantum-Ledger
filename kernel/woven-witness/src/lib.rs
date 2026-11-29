@@ -4,3 +4,4 @@
 //! Task 1 holds only the build information; config, TLS, framing, store and server follow.
 
 pub mod buildinfo;
+pub mod config;
