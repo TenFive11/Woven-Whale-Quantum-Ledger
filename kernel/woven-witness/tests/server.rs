@@ -497,14 +497,25 @@ fn startup_failures_exit_1_with_one_line() {
     let text = std::fs::read_to_string(write_cfg(&pki, port, &pki.dir.join("t.db"))).expect("read");
     let ca = pki.ca_crt.to_str().expect("utf-8");
     std::fs::write(&no_tls, text.replace(ca, "/nonexistent/ca")).expect("write");
-    for cfg in [&bad, &no_dir, &no_tls, &pki.dir.join("absent.json")] {
+    // The port is held for every case, so a start-up that binds before it opens the store or
+    // loads the TLS material fails on the bind instead, and its line names the bind.
+    let held = TcpListener::bind(("127.0.0.1", port)).expect("hold the port");
+    let absent = pki.dir.join("absent.json");
+    let cases: [(&Path, &str); 4] = [
+        (&bad, "missing witness_id"),
+        (&no_dir, "db_path"),
+        (&no_tls, "ca_crt"),
+        (&absent, "cannot read"),
+    ];
+    for (cfg, reason) in cases {
         let (code, out, err) = Witness::spawn(cfg).exit(Duration::from_secs(10));
         assert_eq!(code, Some(1), "{}: {err}", cfg.display());
         assert!(out.is_empty());
         assert_eq!(err.lines().count(), 1, "{}: {err:?}", cfg.display());
+        assert!(err.contains(reason), "{}: expected {reason:?} in {err:?}", cfg.display());
+        assert!(!err.contains("bind"), "{}: failed on the bind: {err:?}", cfg.display());
     }
-    // None of them bound the port.
-    TcpListener::bind(("127.0.0.1", port)).expect("the port is still free");
+    drop(held);
 }
 
 /// Waits for a `<conn>.<name>.hit` file in `dir`; returns its connection prefix.
