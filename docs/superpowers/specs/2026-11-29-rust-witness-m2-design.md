@@ -373,14 +373,35 @@ both libraries accept and the binding is identical; A1 to A12 check this.
       replay and QUERY. The barrier must succeed, or the request is refused (`storage_error` for
       ADVANCE, silence for QUERY, H16).
     - Visibility is not durability.
+    - The flag is set before `COMMIT` is issued and cleared only once `COMMIT` and the barrier
+      have both succeeded (final review m2).
+    - QUERY never reads inside a transaction (final review m1): whenever the connection is not
+      in autocommit (H14's failed `ROLLBACK` leaves a transaction open) or a `ROLLBACK` has
+      failed before, QUERY is silence (H16) for the rest of the process. ADVANCE is unchanged.
   - **Invariant R, two forms.**
     - R_crash (process crash) is measured by the SIGKILL matrix.
     - R_power, ReceiptEmitted(k,x) ⟹ DurableCommit(k,x), holds only under these storage
       assumptions: an honest `fsync` on file and directory, a POSIX-conforming filesystem (ext4
       or xfs with default journaling), SQLite's unix VFS, and no ignored directory-sync error on SQLite's own descriptor (Linux reports a writeback error
       once per file description, errseq, so the barrier's fresh descriptor cannot see an error that
-      SQLite received and ignored; this is a residual hazard, not a property we rely on). It is not demonstrated by SIGKILL.
+      SQLite received and ignored; this is a residual hazard, not a property we rely on), and a
+      sticky directory-sync failure (the next item). It is not demonstrated by SIGKILL.
       Physical power-loss qualification is a deployment gate.
+    - **Assumption: a directory-sync failure is sticky (final review I2).** After an observed
+      directory-sync failure (the barrier's own, or SQLite's post-unlink sync reported through
+      `COMMIT`), `store.rs` clears the durability-uncertain flag as soon as a sync on a freshly
+      opened descriptor succeeds, and the next receipt path signs. On Linux a descriptor opened
+      after a writeback error does not see that error (errseq: a new open samples the current
+      error state). So the later success proves the earlier unlink durable only if the
+      filesystem keeps failing after a writeback error until it is repaired, as ext4 (journal
+      abort) and xfs (shutdown) do in practice. R_power relies on this, for an error the
+      witness itself observed. The strace-injected S7 failures (`inject=…:error=EIO`) fail the
+      system call without any writeback failure in the kernel, so they do not exercise it.
+    - **OWNER DECISION (not implemented):** the stronger option is a latch: "after any observed
+      sync failure, refuse every receipt until an operator restarts" (after checking the
+      storage). It would turn S7's `.once` expectations for the replay and QUERY after the retry
+      from a receipt into `storage_error` and silence. The code keeps the retry until the owner
+      rules.
   - **Fault model.** B_eff = B_Byzantine ∪ B_forgetful. The fence's intersection argument needs
     |B_eff| ≤ 1 for four witnesses at threshold three. Correlated power loss is a source of
     forgetful witnesses, and the O13 model treats loss of acknowledged state as a separate event
