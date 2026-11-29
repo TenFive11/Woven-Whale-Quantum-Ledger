@@ -575,6 +575,49 @@ fn quarantine_marker_exits_3_before_bind() {
     );
 }
 
+/// Review n3 (spec §12.3, main.rs `fail_with`): with a marker present and a stderr that cannot
+/// be written, the witness still exits 3 before it binds. Two stderrs: a pipe whose read end is
+/// closed (every write fails with EPIPE: a panicking write exits 101 here, measured with
+/// `eprintln!` in `fail_with`; abort, 134, in release), and fd 2 closed by the shell (Rust's
+/// runtime reopens a closed standard fd on /dev/null, so this one shows only that the start
+/// does not depend on it).
+#[test]
+fn quarantine_marker_exits_3_with_stderr_unwritable() {
+    let pki = Pki::new("srv-marker-epipe");
+    let port = free_port();
+    let db = pki.dir.join("m.db");
+    let cfg_path = write_cfg(&pki, port, &db);
+    std::fs::write(pki.dir.join("m.db.quarantined"), b"reason=barrier\n").expect("plant a marker");
+    let bin = env!("CARGO_BIN_EXE_woven-witness");
+    let (reader, writer) = io::pipe().expect("a pipe");
+    drop(reader);
+    let broken = Command::new(bin)
+        .arg("--witness")
+        .arg(&cfg_path)
+        .env_remove("WOVEN_BARRIER_DIR")
+        .env_remove("WOVEN_BARRIER_ARM")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(writer)
+        .status()
+        .expect("run woven-witness");
+    assert_eq!(broken.code(), Some(3), "stderr a broken pipe: {broken}");
+    let closed = Command::new("/bin/sh")
+        .arg("-c")
+        .arg("exec \"$0\" --witness \"$1\" 2>&-")
+        .arg(bin)
+        .arg(&cfg_path)
+        .env_remove("WOVEN_BARRIER_DIR")
+        .env_remove("WOVEN_BARRIER_ARM")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .status()
+        .expect("run woven-witness under sh");
+    assert_eq!(closed.code(), Some(3), "stderr closed: {closed}");
+    assert!(!db.exists(), "the database is not opened");
+    assert!(TcpListener::bind(("127.0.0.1", port)).is_ok(), "nothing was left bound");
+}
+
 /// Waits for a `<conn>.<name>.hit` file in `dir`; returns its connection prefix.
 #[cfg(feature = "crash-barriers")]
 fn wait_hit(dir: &Path, name: &str) -> String {

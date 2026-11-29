@@ -153,7 +153,7 @@ jobs:
             suite "$v/test_witness_m2_crash.py"
             suite "$v/test_witness_m2_interop.py"
           else
-            echo "::warning::SKIPPED (${PTRACE_REFUSED}): crash TestTrace TestCrashCuts TestStorage TestSyncAudit TestDurability TestDurabilityPaths TestKill TestAccounting; interop TestInterop TestInterruptedThenOther. They ran locally: docs/research/probes/witness-m2/README.md."
+            echo "::warning::SKIPPED (${PTRACE_REFUSED}): crash TestTrace TestCrashCuts TestStorage TestSyncAudit TestDurability TestDurabilityPaths TestQuarantine TestKill TestAccounting; interop TestInterop TestInterruptedThenOther. They ran locally: docs/research/probes/witness-m2/README.md."
             suite "$v/test_witness_m2_crash.py" TestRControls TestRecoveredControls TestCutVerifyControls \
               TestSyncAuditControls TestClassifyControls TestDriftControls TestRecorded TestProcesses
             suite "$v/test_witness_m2_interop.py" TestConcurrency TestBurstControls TestInterleaving TestCI0 \
@@ -180,7 +180,7 @@ jobs:
             echo "::warning::the strace cases were skipped (${PTRACE_REFUSED}); WITNESS_ALLOW_PTRACE_SKIP is 'true'"
             exit 0
           fi
-          echo "::error::the strace cases were skipped (${PTRACE_REFUSED}): C4/C7/C8, the sync audit, S7 and the interop strace classes did not run. Failing; set the repository variable WITNESS_ALLOW_PTRACE_SKIP to 'true' only to record a decision to skip them."
+          echo "::error::the strace cases were skipped (${PTRACE_REFUSED}): C4/C7/C8, the sync audit, S7, Q1 to Q8 and the interop strace classes did not run. Failing; set the repository variable WITNESS_ALLOW_PTRACE_SKIP to 'true' only to record a decision to skip them."
           exit 1
 
   witness-faults:

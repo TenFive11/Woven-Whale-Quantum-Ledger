@@ -238,10 +238,23 @@ impl std::ops::Deref for Tx<'_> {
 
 impl Drop for Tx<'_> {
     fn drop(&mut self) {
-        if self.armed && !self.g.conn.is_autocommit() && self.g.conn.execute_batch("ROLLBACK").is_err() {
+        if self.armed && !self.g.conn.is_autocommit() && self.g.conn.execute_batch(drop_rollback()).is_err() {
             quarantine_guarded(&mut self.g, Reason::Rollback, &mut std::io::stderr());
         }
     }
+}
+
+/// The statement an armed `Tx` is rolled back with when dropped: `ROLLBACK`.
+#[cfg(not(test))]
+fn drop_rollback() -> &'static str {
+    "ROLLBACK"
+}
+
+/// Unit tests may replace it with one that fails inside a transaction, which `ROLLBACK` itself
+/// cannot be made to do (review n1).
+#[cfg(test)]
+fn drop_rollback() -> &'static str {
+    tests::DROP_ROLLBACK.with(std::cell::Cell::get)
 }
 
 /// A normal end of `begin_advance` before a write: the transaction is as the reference leaves it.
@@ -383,6 +396,8 @@ fn text(row: &Row<'_>, i: usize) -> Result<String, ()> {
 /// The reference's `SELECT … WHERE key_id=?` and `fetchone()`. A row with a foreign storage
 /// class, or TEXT that is not UTF-8, is an error.
 fn read_row(conn: &Connection, kid: &str) -> Result<Option<Watermark>, ()> {
+    #[cfg(test)]
+    tests::ROW_READS.with(|n| n.set(n.get() + 1));
     let mut stmt = conn.prepare(SELECT_ROW).map_err(drop)?;
     let mut rows = stmt.query([kid]).map_err(drop)?;
     let Some(row) = rows.next().map_err(drop)? else {
@@ -704,11 +719,14 @@ impl Store {
 
     /// H16 under the mutex, outside a transaction: AuthorizeReceipt for a QUERY answer, a permit
     /// holding the key's row (`None` inside it: nothing recorded). `None` (silence) on any
-    /// database error, on a row outside the parity domain, while quarantined, and whenever a
-    /// transaction is open on the connection (H14's failed `ROLLBACK` leaves one), which
-    /// quarantines (final review m1, D3): nothing is read or signed from inside a transaction.
+    /// database error, on a row outside the parity domain, while quarantined (checked first,
+    /// before any database access: a read could make SQLite roll back a hot journal onto the
+    /// faulted storage; R1c review I4), and whenever a transaction is open on the connection
+    /// (H14's failed `ROLLBACK` leaves one), which quarantines (final review m1, D3): nothing is
+    /// read or signed from inside a transaction.
     pub fn query_permit(&self, kid: &str) -> Option<SigningPermit<'_>> {
         let mut tx = Tx { g: self.lock(), armed: false };
+        if tx.g.health != Health::Healthy { return None; } // guard:quarantine_before_read
         if !tx.is_autocommit() {
             self.quarantine(&mut tx.g, Reason::QueryInTransaction);
             return None;
@@ -728,6 +746,13 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        /// `Tx::drop`'s statement on this test's thread (`drop_rollback`).
+        pub(super) static DROP_ROLLBACK: std::cell::Cell<&'static str> = const { std::cell::Cell::new("ROLLBACK") };
+        /// Calls of `read_row` on this test's thread.
+        pub(super) static ROW_READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
 
     #[test]
     fn file_prefix_is_made_relative() {
@@ -1171,6 +1196,70 @@ mod tests {
         };
         assert_eq!(rows("fresh"), 0, "nothing written for the new key");
         assert_eq!(read_row(&c, "k"), Ok(Some(wm1(1))), "the faulting commit's row, unchanged");
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Review n1 (spec §12.3): an armed `Tx` dropped inside its transaction (a `PendingCommit`
+    /// dropped without `commit`, as on an unwind) whose `ROLLBACK` fails quarantines with
+    /// `Rollback`: the marker is written, and every later evidence path is silent. A real
+    /// `ROLLBACK` cannot be made to fail inside a transaction, so the drop's statement is
+    /// replaced (unit tests only) by one that fails there and leaves the transaction open, as a
+    /// failed `ROLLBACK` does.
+    #[test]
+    fn dropped_tx_with_failed_rollback_quarantines() {
+        let dir = scratch("q-drop-rollback");
+        let db = dir.join("w.db");
+        let store = Store::open(&db).expect("open");
+        assert_eq!(permitted(&store, "k", &fields(1)), Ok(wm1(1)));
+        DROP_ROLLBACK.with(|s| s.set("ROLLBACK TO no_such_savepoint"));
+        match store.begin_advance("k", &fields(2)) {
+            Decided::Write(pending) => drop(pending),
+            _ => panic!("expected a pending write"),
+        }
+        DROP_ROLLBACK.with(|s| s.set("ROLLBACK"));
+        assert_eq!(health(&store), Health::Quarantined(Reason::Rollback));
+        assert!(!store.inner.lock().unwrap_or_else(PoisonError::into_inner).conn.is_autocommit(),
+                "the failed ROLLBACK left the transaction open");
+        let text = std::fs::read_to_string(marker_of(&db)).expect("the marker");
+        assert!(text.starts_with("reason=rollback\ntime="), "{text:?}");
+        assert_eq!(permitted(&store, "k", &fields(1)), Err(Advance::Silence), "exact replay");
+        assert_eq!(permitted(&store, "k", &fields(3)), Err(Advance::Silence), "fresh");
+        assert_eq!(permitted(&store, "j", &fields(1)), Err(Advance::Silence), "another key");
+        assert_eq!(query_row(&store, "k"), None, "QUERY");
+        assert_eq!(health(&store), Health::Quarantined(Reason::Rollback), "the first reason stays");
+        drop(store);
+        assert_eq!(read_row(&Connection::open(&db).expect("open"), "k"), Ok(Some(wm1(1))), "nothing committed");
+        assert_eq!(Store::open(&db).err(), Some(OpenError::MarkerPresent(marker_of(&db))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// R1c review I4 (spec §12.3; the controller's no-storage-access ruling): a quarantined
+    /// QUERY is silent before any database access, so it cannot trigger SQLite's hot-journal
+    /// rollback on the faulted storage. Two proofs: the store's row read is not called (a
+    /// counter, unit tests only), and another connection's EXCLUSIVE lock does not delay it (any
+    /// read takes a SHARED lock first, and would wait out the 5 s busy timeout).
+    #[test]
+    fn quarantined_query_touches_no_database() {
+        let dir = scratch("q-query-no-read");
+        let db = dir.join("w.db");
+        let mut store = Store::open(&db).expect("open");
+        assert_eq!(permitted(&store, "k", &fields(1)), Ok(wm1(1)));
+        let real = std::mem::replace(&mut store.dir, dir.join("no-such-dir"));
+        assert_eq!(permitted(&store, "j", &fields(1)), Err(Advance::StorageError));
+        store.dir = real;
+        assert_eq!(health(&store), Health::Quarantined(Reason::Barrier));
+        let holder = Connection::open(&db).expect("another connection");
+        holder.execute_batch("BEGIN EXCLUSIVE").expect("an exclusive lock");
+        let reads = ROW_READS.with(std::cell::Cell::get);
+        let t = std::time::Instant::now();
+        assert_eq!(query_row(&store, "k"), None, "QUERY of a recorded key");
+        assert_eq!(query_row(&store, "absent"), None, "QUERY of an absent key");
+        let took = t.elapsed();
+        let reads = ROW_READS.with(std::cell::Cell::get) - reads;
+        holder.execute_batch("ROLLBACK").expect("release the lock");
+        assert_eq!(reads, 0, "rows read while quarantined");
+        assert!(took < Duration::from_secs(1), "QUERY waited on the database's lock: {took:?}");
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }

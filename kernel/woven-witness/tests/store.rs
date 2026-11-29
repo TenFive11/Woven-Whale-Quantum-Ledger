@@ -806,6 +806,10 @@ fn durability_markers_are_unique_and_pinned() {
     let before_begin = lines("// guard:quarantine_before_begin");
     assert_eq!(before_begin.len(), 1, "{before_begin:?}");
     assert!(before_begin[0].contains("Health::Healthy"), "{}", before_begin[0]);
+    // R1c review I4: a quarantined QUERY is silent before any database access.
+    let before_read = lines("// guard:quarantine_before_read");
+    assert_eq!(before_read.len(), 1, "{before_read:?}");
+    assert!(before_read[0].contains("Health::Healthy"), "{}", before_read[0]);
     assert!(lines("// guard:commit_then_sign").is_empty(), "retired by spec §12.5");
 }
 

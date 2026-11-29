@@ -1932,6 +1932,35 @@ def record_rust_sequence() -> int:
     return 0
 
 
+def record_rust_d2() -> int:
+    """`--write-rust-d2`: adds `storage.rust_d2`, Rust's S outcomes where owner ruling D2 (spec
+    12.3, 4.4 "Durability quarantine") changes them, as overrides of the primary reference
+    outcome restricted to `cuts.D2_KEYS`. Refuses if it exists, and records nothing if Rust
+    differs from the reference in any other key (an owner-ruling trigger)."""
+    if __package__ in (None, ""):
+        from witness_m2 import cuts  # noqa: E402
+    else:
+        from . import cuts
+    rec = json.loads(RECORDED.read_text(encoding="utf-8"))
+    if "storage" not in rec:
+        print("no storage block yet: record it with --write-storage", file=sys.stderr)
+        return 2
+    if "rust_d2" in rec["storage"]:
+        print(f"{RECORDED} has storage.rust_d2: re-recording needs it removed in a commit that says why",
+              file=sys.stderr)
+        return 2
+    root = Path(tempfile.mkdtemp(prefix="woven-m2-t9-"))
+    lab = cuts.open_lab(root / "crash")
+    try:
+        rec["storage"]["rust_d2"] = cuts.rust_d2(lab)
+    finally:
+        lab.close()
+        shutil.rmtree(root, ignore_errors=True)
+    RECORDED.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
+    print(f"recorded storage.rust_d2 in {RECORDED}", file=sys.stderr)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--write", action="store_true", help=f"measure every case and write {RECORDED.name}")
@@ -1943,6 +1972,8 @@ def main(argv=None) -> int:
                     help=f"add this interpreter's C and S reference outcomes to the storage block of {RECORDED.name}")
     ap.add_argument("--write-rust-sequence", action="store_true",
                     help=f"record Rust's traced call sequence (synchronous=EXTRA and the barrier) in {RECORDED.name}")
+    ap.add_argument("--write-rust-d2", action="store_true",
+                    help=f"record Rust's S outcomes where owner ruling D2 changes them in {RECORDED.name}")
     ap.add_argument("--case", action="append", help="measure these cases only and print them")
     ap.add_argument("--impl", choices=rig.IMPLS, action="append")
     ap.add_argument("--repeat", type=int, default=1)
@@ -1951,6 +1982,8 @@ def main(argv=None) -> int:
         return record_storage(add=args.add_storage_env)
     if args.write_rust_sequence:
         return record_rust_sequence()
+    if args.write_rust_d2:
+        return record_rust_d2()
     root = Path(tempfile.mkdtemp(prefix="woven-m2-t8-"))
     lab = None
     try:
