@@ -310,6 +310,10 @@ impl RecordStream {
     /// The reference's `ssock.sendall(data)`. CPython's `sendall` is one `SSL_write` of the
     /// whole buffer (no partial-write mode), so there is one deadline for all of `data`.
     /// After a ragged EOF it fails and writes nothing.
+    ///
+    /// After `Err` the stream is unusable and must be dropped: the failing `flush` has
+    /// discarded whatever TLS output it had not yet written, so a retry would send a record
+    /// stream with a gap. Every caller closes the connection on `Err` (final review m4).
     pub fn send_all(&mut self, data: &[u8], deadline_per_send: Duration) -> io::Result<()> {
         if self.eof == Some(true) {
             return Err(io::Error::new(
@@ -420,6 +424,14 @@ impl RecordStream {
     /// Writes everything `rustls` has queued under `deadline`: during the handshake as
     /// `rustls` gives it (the flight in one write, as OpenSSL's buffered flight), after it one
     /// write per record.
+    ///
+    /// On `Err` the bytes not yet written are dropped: everything queued was moved out of
+    /// `rustls` into `out` first, and what `write_whole` did not send is discarded with it, so
+    /// the peer may hold part of a record and the stream cannot be resumed. That is safe only
+    /// because no caller writes again after an `Err`: `accept`, `recv` and `send_all` propagate
+    /// it, and `feed` and the header refusal in `read_record` flush only as a last attempt and
+    /// then return an error of their own. The server then drops the stream, which closes the
+    /// socket (final review m4).
     fn flush(&mut self, deadline: Instant) -> io::Result<()> {
         let mut out = Vec::new();
         while self.conn.wants_write() {
