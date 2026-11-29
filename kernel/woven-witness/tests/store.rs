@@ -832,3 +832,74 @@ fn durability_barrier_child() {
         assert_barrier_fails_closed(&d);
     }
 }
+
+/// Review I1: the barrier syncs the directory SQLite resolved (it follows symlinks and makes a
+/// relative name absolute), not the lexical parent of the configured path. For each way of
+/// naming the database, the *real* directory is made unreadable (0300) after a first commit:
+/// the next commit must give no receipt, and the store must stay uncertain until it is readable.
+fn assert_barrier_follows_sqlite(base: &Path) {
+    let real_dir = |name: &str| {
+        let d = base.join(name);
+        std::fs::create_dir_all(&d).expect("mkdir");
+        set_mode(&d, 0o700);
+        d
+    };
+    // (label, the real directory, the path given to Store::open)
+    let mut cases: Vec<(&str, PathBuf, PathBuf)> = Vec::new();
+    let r1 = real_dir("real-file");
+    let links = real_dir("links");
+    drop(Store::open(&r1.join("w.db")).expect("create the real database"));
+    std::os::unix::fs::symlink(r1.join("w.db"), links.join("w.db")).expect("symlink the file");
+    cases.push(("symlinked file", r1, links.join("w.db")));
+    let r2 = real_dir("real-dir");
+    std::os::unix::fs::symlink(&r2, base.join("ldir")).expect("symlink the directory");
+    cases.push(("symlinked parent directory", r2, base.join("ldir").join("w.db")));
+    let r3 = real_dir("real-rel");
+    cases.push(("relative path", r3, PathBuf::from("w.db")));
+    for (label, real, given) in cases {
+        if label == "relative path" {
+            std::env::set_current_dir(&real).expect("chdir");
+        }
+        let f1 = fields(1, 1, 0, -1, "Nil", D1);
+        let f2 = fields(1, 2, 0, -1, "Nil", D2);
+        let store = Store::open(&given).unwrap_or_else(|e| panic!("{label}: open: {e:?}"));
+        assert_eq!(store.advance("k", &f1), Advance::Committed(wm(1, 1, 0, -1, "Nil", D1)), "{label}");
+        set_mode(&real, 0o300);
+        assert_eq!(store.advance("k", &f2), Advance::StorageError, "{label}: no receipt");
+        assert_eq!(store.advance("k", &f2), Advance::StorageError, "{label}: replay while uncertain");
+        assert_eq!(store.query("k"), Err(()), "{label}: QUERY while uncertain");
+        set_mode(&real, 0o700);
+        assert_eq!(store.advance("k", &f2), Advance::Replay(wm(1, 2, 0, -1, "Nil", D2)), "{label}");
+    }
+}
+
+#[test]
+fn durability_barrier_follows_sqlite_path() {
+    let dir = TempDir::new("barrier-path");
+    let base = dir.path("base");
+    std::fs::create_dir(&base).expect("mkdir");
+    set_mode(&base, 0o300);
+    let opens = std::fs::File::open(&base).is_ok();
+    set_mode(&base, 0o700);
+    if opens {
+        use std::os::unix::process::CommandExt;
+        set_mode(&dir.0, 0o755);
+        std::os::unix::fs::chown(&base, Some(65534), Some(65534)).expect("chown to 65534");
+        let mut cmd = rerun("durability_barrier_path_child", &[("WOVEN_TEST_BARRIER_BASE", &base)]);
+        cmd.uid(65534).gid(65534);
+        let mut child = Reaped(cmd.spawn().expect("spawn the unprivileged child"));
+        let status = child.0.wait().expect("wait");
+        assert!(status.success(), "unprivileged child: {status}");
+    } else {
+        assert_barrier_follows_sqlite(&base);
+    }
+}
+
+/// The child half of `durability_barrier_follows_sqlite_path` for a privileged run (it changes
+/// its working directory, so it runs alone in its own process).
+#[test]
+fn durability_barrier_path_child() {
+    if let Ok(d) = std::env::var("WOVEN_TEST_BARRIER_BASE") {
+        assert_barrier_follows_sqlite(Path::new(&d));
+    }
+}

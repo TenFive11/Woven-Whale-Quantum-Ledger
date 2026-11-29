@@ -18,7 +18,10 @@
 //! - the schema sets `synchronous=EXTRA`, and the open reads back `3` or refuses to start;
 //! - after `COMMIT` returns, and before the mutex is released (so no other connection can see the
 //!   new row first), an independent barrier opens the database's directory and syncs it, checking
-//!   the result: the bundled SQLite ignores a failed directory sync (measured in Task 9);
+//!   the result: the bundled SQLite ignores a failed directory open (measured in Task 9). The
+//!   directory is that of the file SQLite opened (its own filename, canonicalized at open: SQLite
+//!   follows symlinks and makes a relative name absolute), not the configured path's parent;
+//! - the flag lives inside the mutex-guarded value, so it cannot be touched without the lock;
 //! - a failed barrier, or a failed `COMMIT` (which can fail after the commit point: SQLite
 //!   reports a failed directory sync after the journal unlink), gives `storage_error` and leaves
 //!   the store *durability-uncertain*; while it
@@ -29,7 +32,6 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -112,6 +114,9 @@ pub enum OpenError {
     NoOpDigest,
     /// A pragma did not read back as the schema set it.
     Pragma(&'static str),
+    /// The directory of the file SQLite opened cannot be resolved (the durability barrier
+    /// needs it).
+    Directory,
 }
 
 /// The result of one ADVANCE at the database.
@@ -145,21 +150,21 @@ pub enum Decided<'a> {
 /// disarms it first, so the reference's outcomes are unchanged, including H14's failed
 /// `ROLLBACK`, which leaves the transaction open in both.
 struct Tx<'a> {
-    conn: MutexGuard<'a, Connection>,
+    g: MutexGuard<'a, Guarded>,
     armed: bool,
 }
 
 impl std::ops::Deref for Tx<'_> {
     type Target = Connection;
     fn deref(&self) -> &Connection {
-        &self.conn
+        &self.g.conn
     }
 }
 
 impl Drop for Tx<'_> {
     fn drop(&mut self) {
-        if self.armed && !self.conn.is_autocommit() {
-            let _ = self.conn.execute_batch("ROLLBACK");
+        if self.armed && !self.g.conn.is_autocommit() {
+            let _ = self.g.conn.execute_batch("ROLLBACK");
         }
     }
 }
@@ -175,7 +180,7 @@ fn done(mut tx: Tx<'_>, a: Advance) -> Decided<'_> {
 pub struct PendingCommit<'a> {
     tx: Tx<'a>,
     watermark: Watermark,
-    durability: &'a Durability,
+    dir: &'a Path,
 }
 
 impl PendingCommit<'_> {
@@ -190,12 +195,12 @@ impl PendingCommit<'_> {
     pub fn commit(mut self) -> Advance {
         hit("B4");
         let result = match self.tx.execute_batch("COMMIT") {
-            Ok(()) if self.durability.after_commit() => Advance::Committed(self.watermark.clone()),
+            Ok(()) if self.tx.g.after_commit(self.dir) => Advance::Committed(self.watermark.clone()),
             Ok(()) => Advance::StorageError,
             Err(_) => {
                 // An uncertain outcome: COMMIT can fail after the commit point (SQLite reports a
                 // failed directory sync after the journal unlink).
-                self.durability.uncertain.store(true, Ordering::SeqCst);
+                self.tx.g.uncertain = true;
                 fail(&self.tx)
             }
         };
@@ -214,51 +219,42 @@ pub struct Settings {
     pub recursive_triggers: i64,
 }
 
-/// The witness's one connection, behind the reference's `db_lock`.
-/// The durability barrier and the store's uncertain flag (read and written under the mutex).
-struct Durability {
-    dir: PathBuf,
-    uncertain: AtomicBool,
+/// Opens the database's directory and syncs it: the durability barrier.
+fn sync_dir(dir: &Path) -> std::io::Result<()> {
+    std::fs::File::open(dir)?.sync_all() // guard:durability_barrier
 }
 
-impl Durability {
-    fn new(db: &Path) -> Durability {
-        let dir = match db.parent() {
-            Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
-            _ => PathBuf::from("."),
-        };
-        Durability { dir, uncertain: AtomicBool::new(true) }
-    }
+/// What the store's mutex guards: the connection and the durability-uncertain flag, so the flag
+/// cannot be read or written without the lock.
+struct Guarded {
+    conn: Connection,
+    uncertain: bool,
+}
 
-    /// Opens the database's directory and syncs it.
-    fn sync_dir(&self) -> std::io::Result<()> {
-        std::fs::File::open(&self.dir)?.sync_all() // guard:durability_barrier
-    }
-
+impl Guarded {
     /// After `COMMIT` returned: the barrier; its failure leaves the store uncertain.
-    fn after_commit(&self) -> bool {
-        let ok = self.sync_dir().is_ok();
-        self.uncertain.store(!ok, Ordering::SeqCst);
+    fn after_commit(&mut self, dir: &Path) -> bool {
+        let ok = sync_dir(dir).is_ok();
+        self.uncertain = !ok;
         ok
     }
 
     /// Before a receipt from stored state (an exact replay, QUERY): true unless the store is
     /// uncertain and the barrier, run again now, fails.
-    fn established(&self) -> bool {
-        if !self.uncertain.load(Ordering::SeqCst) {
-            return true;
+    fn established(&mut self, dir: &Path) -> bool {
+        if self.uncertain {
+            self.uncertain = sync_dir(dir).is_err();
         }
-        let ok = self.sync_dir().is_ok();
-        if ok {
-            self.uncertain.store(false, Ordering::SeqCst);
-        }
-        ok
+        !self.uncertain
     }
 }
 
+/// The witness's one connection, behind the reference's `db_lock`.
 pub struct Store {
-    conn: Mutex<Connection>,
-    durability: Durability,
+    inner: Mutex<Guarded>,
+    /// The directory of the file SQLite opened (symlinks resolved, absolute), which is where
+    /// SQLite creates and unlinks the journal.
+    dir: PathBuf,
     path: PathBuf,
 }
 
@@ -320,6 +316,14 @@ fn lock_val_text(lv: &PyStr) -> Option<String> {
     lv.0.iter().map(|&c| char::from_u32(c)).collect()
 }
 
+/// The directory of the database file SQLite opened: its own filename (`sqlite3_db_filename`,
+/// absolute, symlinks resolved by the unix VFS), canonicalized again. None if it cannot be had.
+fn resolved_dir(conn: &Connection) -> Option<PathBuf> {
+    let name = conn.path().filter(|p| !p.is_empty())?;
+    let canon = std::fs::canonicalize(name).ok()?;
+    canon.parent().map(Path::to_path_buf)
+}
+
 fn has_op_digest(conn: &Connection) -> rusqlite::Result<bool> {
     let mut stmt = conn.prepare("PRAGMA table_info(watermarks)")?;
     let names = stmt.query_map([], |r| r.get::<_, String>(1))?;
@@ -355,7 +359,10 @@ impl Store {
         }
         let sync: i64 = pragma(&conn, "synchronous").map_err(|_| OpenError::Pragma("synchronous"))?;
         if sync != 3 { return Err(OpenError::Pragma("synchronous")); } // guard:sync_readback
-        Ok(Store { conn: Mutex::new(conn), durability: Durability::new(&sqlite_path(path)), path: path.to_path_buf() })
+        let dir = resolved_dir(&conn).ok_or(OpenError::Directory)?;
+        // A store starts uncertain: the previous process may have died between COMMIT and its
+        // barrier.
+        Ok(Store { inner: Mutex::new(Guarded { conn, uncertain: true }), dir, path: path.to_path_buf() })
     }
 
     pub fn path(&self) -> &Path {
@@ -364,20 +371,21 @@ impl Store {
 
     /// The connection's pragmas.
     pub fn settings(&self) -> rusqlite::Result<Settings> {
-        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
+        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        let conn: &Connection = &g.conn;
         Ok(Settings {
-            journal_mode: pragma(&conn, "journal_mode")?,
-            synchronous: pragma(&conn, "synchronous")?,
-            busy_timeout: pragma(&conn, "busy_timeout")?,
-            foreign_keys: pragma(&conn, "foreign_keys")?,
-            recursive_triggers: pragma(&conn, "recursive_triggers")?,
+            journal_mode: pragma(conn, "journal_mode")?,
+            synchronous: pragma(conn, "synchronous")?,
+            busy_timeout: pragma(conn, "busy_timeout")?,
+            foreign_keys: pragma(conn, "foreign_keys")?,
+            recursive_triggers: pragma(conn, "recursive_triggers")?,
         })
     }
 
     /// `witness_store_advance` up to the write (H10 to H14), under the mutex. Barriers B0 to B3
     /// and BR; `PendingCommit::commit` hits B4.
     pub fn begin_advance(&self, kid: &str, f: &Fields) -> Decided<'_> {
-        let tx = Tx { conn: self.conn.lock().unwrap_or_else(PoisonError::into_inner), armed: true }; // guard:serialize
+        let mut tx = Tx { g: self.inner.lock().unwrap_or_else(PoisonError::into_inner), armed: true }; // guard:serialize
         hit("B0");
         if tx.execute_batch("BEGIN IMMEDIATE").is_err() {
             return done(tx, Advance::Silence);
@@ -409,7 +417,7 @@ impl Store {
                     return done(tx, a);
                 }
                 hit("B3");
-                return Decided::Write(PendingCommit { tx, watermark: w, durability: &self.durability });
+                return Decided::Write(PendingCommit { tx, watermark: w, dir: &self.dir });
             }
         };
         hit("BR");
@@ -418,7 +426,7 @@ impl Store {
             return done(tx, a);
         }
         // An exact replay is a receipt path: while uncertain, the barrier must succeed first.
-        if matches!(outcome, Advance::Replay(_)) && !self.durability.established() {
+        if matches!(outcome, Advance::Replay(_)) && !tx.g.established(&self.dir) {
             return done(tx, Advance::StorageError);
         }
         done(tx, outcome)
@@ -437,11 +445,11 @@ impl Store {
     /// durability-uncertain and the barrier, run again, fails.
     #[allow(clippy::result_unit_err)] // the interface is fixed: every error is the same silence
     pub fn query(&self, kid: &str) -> Result<Option<Watermark>, ()> {
-        let conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
-        if !self.durability.established() {
+        let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        if !g.established(&self.dir) {
             return Err(());
         }
-        read_row(&conn, kid)
+        read_row(&g.conn, kid)
     }
 }
 

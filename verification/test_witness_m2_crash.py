@@ -318,6 +318,22 @@ class TestSyncAuditControls(unittest.TestCase):
     def test_directory_open_without_its_sync_fires(self):
         self.fires(self.without(POST_UNLINK[3:]))
 
+    def test_each_failed_call_fires(self):
+        # Review I2: a sync, the unlink or a directory open that failed is no synchronization.
+        lines = GOOD_TRACE.splitlines(keepends=True)
+        for i, line in enumerate(lines):
+            if "fsync(" in line or "unlink(" in line or '"{d}", O_RDONLY' in line:
+                with self.subTest(line=i):
+                    edited = list(lines)
+                    edited[i] = cuts.as_failed(line)
+                    self.assertNotEqual(edited[i], line)
+                    self.fires("".join(edited))
+
+    def test_directory_sync_of_another_fd_fires(self):
+        lines = GOOD_TRACE.splitlines(keepends=True)
+        lines[POST_UNLINK[3]] = lines[POST_UNLINK[3]].replace("fsync(7<", "fsync(9<")
+        self.fires("".join(lines))
+
     def test_directory_syncs_after_the_receipt_fire(self):
         lines = GOOD_TRACE.splitlines(keepends=True)
         moved = [lines[i] for i in POST_UNLINK]
@@ -627,6 +643,20 @@ class TestSyncAudit(unittest.TestCase):
                 with self.assertRaises(AssertionError) as cm:
                     cuts.audit_sync(cut, db, receipt_len=cuts.receipt_record_len(reply))
                 self.assertTrue(str(cm.exception).startswith("VIOLATION:commit_without_fsync"))
+        # Review I2: the live trace with any call the audit relies on edited to fail.
+        for line in cuts.audited_lines(text, db, receipt_len=cuts.receipt_record_len(reply)):
+            with self.subTest(rust_trace="failed", line=line):
+                lines = text.splitlines(keepends=True)
+                lines[line] = cuts.as_failed(lines[line])
+                with self.assertRaises(AssertionError) as cm:
+                    cuts.audit_sync("".join(lines), db, receipt_len=cuts.receipt_record_len(reply))
+                self.assertTrue(str(cm.exception).startswith("VIOLATION:commit_without_fsync"))
+        with self.subTest(rust_trace="both directory syncs after the unlink fail (review I2)"):
+            lines = text.splitlines(keepends=True)
+            for _, sync in pairs:
+                lines[sync] = cuts.as_failed(lines[sync])
+            with self.assertRaises(AssertionError):
+                cuts.audit_sync("".join(lines), db, receipt_len=cuts.receipt_record_len(reply))
         with self.subTest(impl="python"):
             text, db, reply = cuts.sync_trace("python", LAB)
             self.assertEqual(reply, cuts.receipt_bytes("A1", cuts.STATE_NEW))
@@ -654,6 +684,27 @@ class TestDurability(unittest.TestCase):
                 r = cuts.s7_case("rust", name, LAB)
                 self.assertTrue(r.injected_ok, f"{name}: {r.injected_at}")
                 self.assertEqual(r.outcome["replies"], cuts.s7_expected(name))
+                self.assertEqual(r.outcome["state"], {"A1": "new", "A2": "absent"})
+                self.assertEqual(r.outcome["integrity"], ["ok"])
+                r.check_R()
+
+
+class TestDurabilityPaths(unittest.TestCase):
+    """Review I1: with the database named through a symlinked file, a symlinked directory or a
+    relative path, every open of the *real* directory fails (strace, EACCES): SQLite ignores
+    its own, and the barrier, which syncs the directory SQLite opened, must fail. No receipt, a
+    replay and QUERY refused while it fails, answered once it succeeds, and in a fresh process."""
+
+    maxDiff = None
+    WANT = {"warmup_query": "receipt:prev", "reply": "storage_error", "replay": "storage_error", "query": "silence",
+            "after_replay": "receipt", "after_query": "receipt", "fresh_replay": "receipt", "fresh_query": "receipt"}
+
+    def test_barrier_syncs_the_directory_sqlite_opened(self):
+        for variant in cuts.PATH_VARIANTS:
+            with self.subTest(variant=variant):
+                r = cuts.s7_path_case("rust", variant, LAB)
+                self.assertTrue(r.injected_ok, f"{variant}: {r.injected_at}")
+                self.assertEqual(r.outcome["replies"], self.WANT, variant)
                 self.assertEqual(r.outcome["state"], {"A1": "new", "A2": "absent"})
                 self.assertEqual(r.outcome["integrity"], ["ok"])
                 r.check_R()
@@ -746,7 +797,7 @@ def load_tests(loader, tests, pattern):
     suite = unittest.TestSuite()
     for case in (TestRControls, TestRecoveredControls, TestCutVerifyControls, TestSyncAuditControls,
                  TestClassifyControls, TestDriftControls, TestRecorded, TestTrace, TestCrashCuts, TestStorage,
-                 TestSyncAudit, TestDurability, TestKill,
+                 TestSyncAudit, TestDurability, TestDurabilityPaths, TestKill,
                  TestAccounting, TestProcesses):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite

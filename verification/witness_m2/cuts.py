@@ -1038,18 +1038,33 @@ def _ret(c: Syscall) -> Optional[int]:
     return int(m.group(1)) if m else None
 
 
-def audit_sync(text: str, db, receipt_len: int) -> None:
-    """Spec 7's order, bound to the transaction the receipt belongs to (review M2). In the thread
-    that commits:
-    - the receipt is the one socket send of `receipt_len` bytes (`receipt_record_len`);
-    - its transaction is the last journal create before it, ended by that journal's unlink, and
-      the unlink precedes the receipt;
-    1. the journal is synced (fsync or fdatasync) after its last write and before the database
-       is first written;
-    2. the database is synced after its last write and before the journal is unlinked;
-    3. nothing is sent to the client between the journal's creation and the receipt.
-    Every write to the database or the journal must be a pwrite64. Raises AssertionError,
-    `VIOLATION:commit_without_fsync: ...`."""
+def _ok(c: Syscall) -> bool:
+    """The call returned (a value of 0 or more): it was not refused, failed or killed."""
+    m = re.search(r"\) = (-?\d+)", c.text)
+    return bool(m) and int(m.group(1)) >= 0
+
+
+def _fd(c: Syscall) -> Optional[int]:
+    m = re.search(r"\) = (\d+)<", c.text)
+    return int(m.group(1)) if m else None
+
+
+def as_failed(line: str) -> str:
+    """A log line edited so that its call failed (a directory open: EACCES; else EIO)."""
+    nl = "\n" if line.endswith("\n") else ""
+    body = line.rstrip("\n")
+    if re.search(r"= \d+<[^>]*>\s*$", body):
+        return re.sub(r"= \d+<[^>]*>\s*$", "= -1 EACCES (Permission denied)", body) + nl
+    return re.sub(r"= 0\s*$", "= -1 EIO (Input/output error)", body) + nl
+
+
+def _audited(c: Syscall) -> bool:
+    return (c.name in SYNCS or (c.name == "unlink" and c.role == "journal")
+            or (c.name == "openat" and c.role == "dir"))
+
+
+def _receipt_transaction(text: str, db, receipt_len: int):
+    """(calls, the journal's creation, its unlink, the receipt send) in the committing thread."""
     db = Path(db)
     fail = "VIOLATION:commit_without_fsync: "
     threads = parse_strace(text, db)
@@ -1059,8 +1074,6 @@ def audit_sync(text: str, db, receipt_len: int) -> None:
     if len(found) != 1:
         raise AssertionError(fail + f"expected one committing thread, found {len(found)}")
     calls = found[0]
-    if any(c.name == "write" and c.role in ("db", "journal") for c in calls):
-        raise AssertionError(fail + "a write() to the database or journal (the audit sees only pwrite64)")
     sends = [c.index for c in calls if c.name in SOCKET_WRITES and c.role == "tcp"]
     receipts = [i for i in sends if _ret(calls[i]) == receipt_len]
     if len(receipts) != 1:
@@ -1073,6 +1086,38 @@ def audit_sync(text: str, db, receipt_len: int) -> None:
     unlink = next((c.index for c in calls if c.name == "unlink" and c.role == "journal" and c.index > j_open), None)
     if unlink is None or unlink > r:
         raise AssertionError(fail + "the receipt was sent before its transaction's journal was unlinked")
+    return calls, sends, j_open, unlink, r
+
+
+def audited_lines(text: str, db, receipt_len: int) -> List[int]:
+    """The log lines of the calls the audit relies on in the receipt's transaction: every sync,
+    the journal unlink and every directory open between the journal's creation and the receipt."""
+    calls, _sends, j_open, _unlink, r = _receipt_transaction(text, db, receipt_len)
+    return [c.line for c in calls[j_open + 1:r] if _audited(c)]
+
+
+def audit_sync(text: str, db, receipt_len: int) -> None:
+    """Spec 7's order, bound to the transaction the receipt belongs to (review M2), counting only
+    calls that succeeded (review I2). In the thread that commits:
+    - the receipt is the one socket send of `receipt_len` bytes (`receipt_record_len`);
+    - its transaction is the last journal create before it, ended by that journal's unlink, and
+      the unlink precedes the receipt;
+    0. every sync, the unlink and every directory open in that transaction succeeded;
+    1. the journal is synced (fsync or fdatasync) after its last write and before the database
+       is first written;
+    2. the database is synced after its last write and before the journal is unlinked;
+    3. nothing is sent to the client between the journal's creation and the receipt;
+    4. (spec 5 Durability) between the unlink and the receipt, the directory is opened and that
+       descriptor synced twice: SQLite's synchronous=EXTRA sync and the durability barrier.
+    Every write to the database or the journal must be a pwrite64. Raises AssertionError,
+    `VIOLATION:commit_without_fsync: ...`."""
+    fail = "VIOLATION:commit_without_fsync: "
+    calls, sends, j_open, unlink, r = _receipt_transaction(text, db, receipt_len)
+    if any(c.name == "write" and c.role in ("db", "journal") for c in calls):
+        raise AssertionError(fail + "a write() to the database or journal (the audit sees only pwrite64)")
+    failed = [c for c in calls[j_open + 1:r] if _audited(c) and not _ok(c)]
+    if failed:
+        raise AssertionError(fail + f"{failed[0].base} failed in the receipt's transaction: {failed[0].text[:160]}")
     dbw = [c.index for c in calls if c.name == "pwrite64" and c.role == "db" and j_open < c.index < unlink]
     if not dbw:
         raise AssertionError(fail + "the database was not written between the journal's creation and its unlink")
@@ -1091,13 +1136,16 @@ def audit_sync(text: str, db, receipt_len: int) -> None:
 
 
 def _dir_sync_pairs(calls: List[Syscall], after: int, before: int) -> List[Tuple[Syscall, Syscall]]:
-    """The directory opens each followed by a sync of the directory, strictly between two calls."""
+    """Each successful directory open followed by a successful sync of the descriptor it
+    returned, strictly between two calls."""
     out, opened = [], None
     for c in calls[after + 1:before]:
         if c.name == "openat" and c.role == "dir":
-            opened = c
+            opened = c if _ok(c) else None
         elif c.name in SYNCS and c.role == "dir" and opened is not None:
-            out.append((opened, c))
+            fd = _fd(opened)
+            if fd is not None and c.text.startswith(f"{c.name}({fd}<") and _ok(c):
+                out.append((opened, c))
             opened = None
     return out
 
@@ -1395,6 +1443,73 @@ def s7_case(impl: str, name: str, lab: Optional[CrashLab] = None) -> S7Result:
             if x is not None:
                 x.close()
                 lab.untrack(x)
+    w2 = lab.start(impl, cfg)
+    try:
+        res.raw["fresh_replay"] = lab.exchange(w2, NEW)
+        res.raw["fresh_query"] = lab.exchange(w2, {"op": "QUERY", "key_id": KID})
+        l1, l2 = dbview.logical(db), dbview.logical(db)
+    finally:
+        _stop(lab, w2)
+    res.recovered_rows = rows_of(l1)
+    res.outcome = {"replies": {k: _describe(v) for k, v in res.raw.items()},
+                   "state": {k: state_label(res.recovered_rows.get(k)) for k in ("A1", "A2")},
+                   "integrity": l1["integrity_check"] if l1 == l2 else "second open differs"}
+    return res
+
+
+PATH_VARIANTS = ("symlinked_file", "symlinked_dir", "relative")
+
+
+def s7_path_case(impl: str, variant: str, lab: Optional[CrashLab] = None) -> S7Result:
+    """Review I1: the database in `<case>/real`, named through a symlinked file
+    (`links/witness.db`), a symlinked directory (`ldir/witness.db`) or a path relative to the
+    witness's working directory. After a QUERY establishes the store, every open of the real
+    directory fails (strace -P <real>, EACCES), on every thread, while NEW, the exact replay and
+    QUERY are sent; then strace detaches and the replay and QUERY are sent again; then a fresh
+    process answers both."""
+    lab = lab or default_lab()
+    res = S7Result(f"S7.path.{variant}", impl)
+    d = lab.case_dir(f"S7-path-{variant}-{impl}")
+    real = d / "real"
+    real.mkdir()
+    db = real / "witness.db"
+    rig.seed_db(db, {KID: dict(zip(COLUMNS, STATE_PREV))})
+    if variant == "symlinked_file":
+        (d / "links").mkdir()
+        (d / "links" / "witness.db").symlink_to(db)
+        given = d / "links" / "witness.db"
+    elif variant == "symlinked_dir":
+        (d / "ldir").symlink_to(real, target_is_directory=True)
+        given = d / "ldir" / "witness.db"
+    elif variant == "relative":
+        given = Path(os.path.relpath(db))   # the witness inherits this process's working directory
+    else:
+        raise ValueError(variant)
+    cfg = rig.write_cfg(d / "cfg.json", lab.pki, WITNESS_ID, port=rig.free_port(), db_path=given, seed=SEED)
+    w = lab.start(impl, cfg)
+    tr = None
+    try:
+        res.raw["warmup_query"] = lab.exchange(w, {"op": "QUERY", "key_id": KID})
+        tr = lab.track(Tracer(w, d / "path.strace", ["-e", "trace=openat", "-P", str(real), "-e",
+                                                     "inject=openat:error=EACCES"]))
+        cl = ClientThread(lab.pki, "A1", w.endpoint().port, NEW)
+        cl.start()
+        cl.join(CLIENT_TIMEOUT_S + 5)
+        res.raw["reply"] = cl.raw or None
+        res.raw["replay"] = lab.exchange(w, NEW)
+        res.raw["query"] = lab.exchange(w, {"op": "QUERY", "key_id": KID})
+        tr.close()
+        lab.untrack(tr)
+        hits = [c for c in _injected(tr.text(), db) if c.name == "openat"]
+        res.injected_ok = len(hits) >= 3
+        res.injected_at = f"{len(hits)} opens of {real} refused"
+        res.raw["after_replay"] = lab.exchange(w, NEW)
+        res.raw["after_query"] = lab.exchange(w, {"op": "QUERY", "key_id": KID})
+    finally:
+        _stop(lab, w, kill=True)
+        if tr is not None:
+            tr.close()
+            lab.untrack(tr)
     w2 = lab.start(impl, cfg)
     try:
         res.raw["fresh_replay"] = lab.exchange(w2, NEW)
