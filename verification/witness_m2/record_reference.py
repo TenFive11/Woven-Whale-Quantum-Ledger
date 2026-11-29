@@ -123,6 +123,11 @@ VALIDATORS = ("A1", "A2", "A4")           # A1, A2 registered; A4 chains to the 
 REGISTERED = ("A1", "A2")
 A_GRACE_S = 0.5
 A10_EXCHANGES = 20
+# Ruling R15: how many of A10's `_exchange` requests get a reply is a load-sensitive transport
+# artifact of the reference (measured 1 of 20 once at load 2.3, 0 of 20 otherwise). It is compared
+# as bounds: the reference delivers at most A10_REFERENCE_MAX, Rust at least A10_RUST_MIN.
+A10_REFERENCE_MAX = 5
+A10_RUST_MIN = 15
 WAIT_S = 4.0
 MAX_RECORD = client.MAX_RECORD
 
@@ -1475,6 +1480,18 @@ def receipt_problems(case: str, impl: str, o: Dict[str, Any]) -> list:
     return [f"{case} {impl}: {p}" for p in receipt_check(raw, kid, state)]
 
 
+def matches_recording(case: str, live: Dict[str, Any], recorded: Dict[str, Any], impl: str) -> bool:
+    """A live outcome equals its recording (`same`). For A10, `exchange_replies` is compared as
+    the bounds of ruling R15 instead: at most A10_REFERENCE_MAX for the reference, at least
+    A10_RUST_MIN for Rust; everything else is equal."""
+    if case != "A10":
+        return same(live, recorded)
+    n = live.get("exchange_replies")
+    lo, hi = (0, A10_REFERENCE_MAX) if impl == "python" else (A10_RUST_MIN, A10_EXCHANGES)
+    return (type(n) is int and lo <= n <= hi
+            and _rest_equal(live, recorded, {"exchange_replies"}) and "exchange_replies" in recorded)
+
+
 def classify_recorded(case: str, py: Dict[str, Any], rs: Dict[str, Any], rec: Dict[str, Any], version: str):
     """The class of a live measurement against the recorded file, under OpenSSL `version`.
     Rust's behaviour does not depend on the client's Python, so Rust must equal the primary
@@ -1484,7 +1501,7 @@ def classify_recorded(case: str, py: Dict[str, Any], rs: Dict[str, Any], rec: Di
     "Malformed-record alerts" if the alert bytes are equal and O_semantic holds."""
     entry = rec["cases"][case]
     primary = rec["env"]["openssl"]
-    if not same(py, reference_for(rec, case, version)):
+    if not matches_recording(case, py, reference_for(rec, case, version), "python"):
         return "unexpected", [f"{case}: the reference is not the {version} recording: {json.dumps(py)}"]
     override = entry.get("by_openssl", {}).get(version)
     if override is not None and "divergence" in entry:
@@ -1498,7 +1515,7 @@ def classify_recorded(case: str, py: Dict[str, Any], rs: Dict[str, Any], rec: Di
                 and _rest_equal(override, base, {"reply"})):
             return "unexpected", [f"{case}: the {version} recording differs from {primary} beyond the termination"]
     expected_rust = entry["rust"] if "divergence" in entry else reference_part(entry)
-    if not same(rs, expected_rust):
+    if not matches_recording(case, rs, expected_rust, "rust"):
         return "unexpected", [f"{case}: Rust is not the {primary} recording: {json.dumps(rs)}"]
     if "divergence" in entry:
         return classify(case, py, rs)
@@ -1557,8 +1574,8 @@ def _shape_segmentation(case, py, rs):
         # Both read-first clients get exactly the H2 line; through _exchange the reference's lines
         # are lost to its RST and Rust's arrive; no receipt either way.
         n = rs["exchange_replies"]
-        return (py["reply"] == rs["reply"] == H2_LINE_B64 and py["exchange_replies"] == 0
-                and type(n) is int and 0 <= n <= A10_EXCHANGES
+        return (py["reply"] == rs["reply"] == H2_LINE_B64 and 0 <= py["exchange_replies"] <= A10_REFERENCE_MAX
+                and type(n) is int and A10_RUST_MIN <= n <= A10_EXCHANGES
                 and py["exchange_receipts"] == rs["exchange_receipts"] == 0
                 and all(type(o[k]) is int for o, k in ((py, "exchange_replies"), (py, "exchange_receipts"),
                                                        (rs, "exchange_receipts")))
@@ -1672,7 +1689,7 @@ def classify(case: str, py: Dict[str, Any], rs: Dict[str, Any]):
     problems = receipt_problems(case, "python", py) + receipt_problems(case, "rust", rs)
     if problems:
         return "unexpected", problems
-    if same(py, rs):
+    if same(py, rs) and case != "A10":   # A10's delivery counts are classified by its row (R15)
         return "exact", None
     if case not in ACCEPTED:
         return "unexpected", [f"{case}: differs, and no spec 4.4 row covers it"]

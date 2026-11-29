@@ -482,12 +482,35 @@ class TestClauseControls(unittest.TestCase):
         self.assertTrue(shape("A10", py, rs))
         other = _line({"ok": False, "error": "unknown_op"})
         self.assertFalse(shape("A10", {**py, "reply": other}, {**rs, "reply": other}))           # exactly H2
-        self.assertFalse(shape("A10", {**py, "exchange_replies": 3}, rs))                        # reference 0
+        self.assertFalse(shape("A10", {**py, "exchange_replies": 6}, rs))                        # reference <= 5
         self.assertFalse(shape("A10", py, {**rs, "exchange_replies": 21}))                       # upper bound
         self.assertFalse(shape("A10", py, {**rs, "t_s": 2.0}))                                   # rest
         self.assertFalse(shape("A10", {**py, "exchange_replies": False}, rs))                    # ints
         self.assertFalse(shape("A10", {**py, "exchange_receipts": False}, {**rs, "exchange_receipts": False}))
         self.assertFalse(shape("A10", py, {**rs, "exchange_replies": True}))                     # Rust's count an int
+
+    def test_a10_delivery_bounds(self):
+        # Ruling R15: the reference delivers at most 5 of 20, Rust at least 15; semantics exact.
+        base = dict(exchange_replies=0, exchange_receipts=0)
+        sem = _sem(hs=True, exchange_state="unchanged")
+
+        def cls(ref_n, rust_n, receipts=(0, 0)):
+            py = _o(H2_LINE, sem, **{**base, "exchange_replies": ref_n, "exchange_receipts": receipts[0]})
+            rs = _o(H2_LINE, sem, **{**base, "exchange_replies": rust_n, "exchange_receipts": receipts[1]})
+            return rr.classify("A10", py, rs)[0]
+        for ref_n, rust_n in ((0, 20), (1, 20), (5, 15), (0, 15)):
+            self.assertEqual(cls(ref_n, rust_n), "accepted", (ref_n, rust_n))
+        self.assertEqual(cls(6, 20), "unexpected")
+        self.assertEqual(cls(0, 14), "unexpected")
+        self.assertEqual(cls(0, 0), "unexpected")
+        for receipts in ((0, 1), (1, 0), (1, 1)):
+            self.assertEqual(cls(0, 20, receipts), "unexpected", receipts)
+        rec = {"exchange_replies": 0, "exchange_receipts": 0, "reply": H2_LINE}
+        self.assertTrue(rr.matches_recording("A10", {**rec, "exchange_replies": 1}, rec, "python"))
+        self.assertFalse(rr.matches_recording("A10", {**rec, "exchange_replies": 6}, rec, "python"))
+        self.assertTrue(rr.matches_recording("A10", {**rec, "exchange_replies": 15}, {**rec, "exchange_replies": 20}, "rust"))
+        self.assertFalse(rr.matches_recording("A10", {**rec, "exchange_replies": 14}, {**rec, "exchange_replies": 20}, "rust"))
+        self.assertFalse(rr.matches_recording("A10", {**rec, "exchange_replies": 1, "exchange_receipts": 1}, rec, "python"))
 
     def test_alert_clauses(self):
         shape = rr._shape_alerts
@@ -646,7 +669,7 @@ class _CaseTest(unittest.TestCase):
         version = ssl.OPENSSL_VERSION
         ref = rr.reference_for(rec_all, case, version)     # UnknownOpenSSL names an unrecorded version
         py = rr.outcome(case, "python", LAB)
-        self.assertTrue(rr.same(py, ref), f"{case}: the reference no longer gives the outcome recorded for "
+        self.assertTrue(rr.matches_recording(case, py, ref, "python"), f"{case}: the reference no longer gives the outcome recorded for "
                         f"{version}\n  recorded: {json.dumps(ref)}\n  python:   {json.dumps(py)}")
         rs = rr.outcome(case, "rust", LAB)
         cls, why = rr.classify_recorded(case, py, rs, rec_all, version)
@@ -655,7 +678,7 @@ class _CaseTest(unittest.TestCase):
             self.assertEqual(cls, "accepted", f"{case}: recorded as accepted ({rec['divergence']}), measured {cls}: "
                              f"{why}\n  rust: {json.dumps(rs)}")
             self.assertEqual(why, rec["divergence"])
-            self.assertTrue(rr.same(rs, rec["rust"]), f"{case} ({rec['divergence']}): Rust is not the recorded "
+            self.assertTrue(rr.matches_recording(case, rs, rec["rust"], "rust"), f"{case} ({rec['divergence']}): Rust is not the recorded "
                             f"Rust outcome\n  recorded rust: {json.dumps(rec['rust'])}\n  rust:          {json.dumps(rs)}")
         if cls == "accepted":
             self.assertEqual(rr.semantic_problems(case, py, rs), [])
