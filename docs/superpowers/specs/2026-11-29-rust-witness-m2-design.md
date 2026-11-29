@@ -150,6 +150,27 @@ the race as well. During the handshake it feeds `rustls` one record at a time, s
 past the client's `Finished` record, and it never sends `close_notify`. Otherwise it would close
 with a FIN and deliver a line that the reference does not deliver.
 
+**Why the line is lost (measured in Task 8).** The RST alone does not explain it.
+- OpenSSL writes each of its two session tickets (703 bytes each) with its own `write`, then the
+  line with another.
+- Nagle's algorithm holds the line behind the unacknowledged second ticket segment.
+- The close, with the client's request unread, turns into an RST and discards the held line.
+
+With no tickets, with one ticket or with `TCP_NODELAY`, the line arrives 10 of 10 times. A Rust
+stream that writes both tickets in one `writev` delivered the line 20 of 20 times against the
+reference's 0 of 20. Rust therefore writes every outgoing TLS record with its own write call, in
+order, and never sets `TCP_NODELAY`.
+
+The same mechanism hides the reference's reply in F4 and its post-handshake alerts in F15 and F17.
+
+**Record limits (measured in Task 8).**
+- OpenSSL limits an unencrypted record (outer types 20, 21, 22 before the handshake keys) to
+  16,384 bytes, and an encrypted record (outer type 23) to 16,384 + 256.
+- On an oversize first record it writes the plaintext alert `15 03 03 00 02 02 16` (fatal
+  `record_overflow`) and closes with the body unread. Rust writes those exact bytes and closes in
+  the same way.
+- On a bad version byte in the first record, the reference sends nothing, and neither does Rust.
+
 ### 4.2 Framing: characterized, not corrected
 
 The reference read loop: `while not buf.endswith(b"\n") and len(buf) < 65536: chunk =
@@ -246,12 +267,13 @@ both libraries accept and the binding is identical; A1 to A12 check this.
 | SIGTERM: default disposition (killed by signal) against `os._exit(0)` | a handler needs `unsafe` or a new dependency | the rig only `terminate()`s and `wait()`s; SQLite's journal makes either one a process crash; the crash matrix covers it |
 | Recursion-limit band (H5) | Python's limit depends on the interpreter | M1's exclusion is carried over; both extremes (depth 10 and depth 20,000) are tested |
 | stderr traceback on uncaught handler errors | not protocol | none |
-| Ragged EOF: the reference sends a `decode_error` alert; `rustls` cannot send an arbitrary alert | API | the client gets no reply from either, the commit happens in both (F2) |
+| Ragged EOF: the reference sends a `decode_error` alert, even when no request was sent (F12); `rustls` cannot send an arbitrary alert after the handshake | API | the client gets no reply from either; a request is committed in both (F2, F14); F12 commits nothing in either |
 | Key-exchange group: OpenSSL 3.5 prefers X25519MLKEM768; the `ring` provider has no ML-KEM | provider ruling | measured and recorded on both; not visible to `_exchange` |
 | Session tickets: both send 2 TLS 1.3 tickets, `rustls`'s stateful (`ServerSessionMemoryCache(256)`) | not used by the client | recorded |
 | Invalid configs (§3.1): Rust refuses to start where the reference starts degraded | fail closed | tested per field |
 | Foreign rows (§4.1): Rust fails closed where the reference signs what it reads | fail closed | tested and recorded on both |
 | Leaf policy (§4.3): `CA:TRUE`, `keyUsage` | standard verifier ruled | A7, A8 record both outcomes |
+| Alert descriptions on certificate rejection (owner, 2026-11-29): a not-yet-valid or expired client certificate is `bad_certificate` from OpenSSL (verify error 9) and `certificate_expired` from `rustls`; a SHA-1-signed one is `bad_certificate` (verify error 68) and `decrypt_error` | changing it needs a custom verifier, which is ruled out | both reject during the handshake, and the pinned client sees silence from each; counted in the parity totals with both reasons recorded (A5, A14); equivalence is over the rejection, not the alert name |
 
 ## 5. Storage contract
 
