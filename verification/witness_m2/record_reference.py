@@ -707,7 +707,9 @@ def is_receipt(raw: Optional[bytes]) -> bool:
 
 
 def _reply_bytes(reply) -> Optional[bytes]:
-    if not isinstance(reply, str) or ":" in reply or "/" in reply or reply in ("reset", "timeout", "close_notify"):
+    """The bytes of a reply that is base64 data (a line received); None for every outcome class
+    and for an empty string."""
+    if not isinstance(reply, str) or not reply or ":" in reply or "/" in reply or reply in ("reset", "timeout", "close_notify"):
         return None
     with contextlib.suppress(ValueError):
         return base64.b64decode(reply, validate=True)
@@ -915,6 +917,7 @@ def _hdr(t: int, v: bytes, n: int) -> bytes:
     return bytes([t]) + v + struct.pack(">H", n) + bytes(n)
 
 
+H2_LINE_B64 = base64.b64encode(b'{"ok":false,"error":"unauthorized_client_pin"}\n').decode("ascii")
 _SUITE = b"\x00\x00\x2f"
 _V2_WELLFORMED_BODY = bytes([1, 3, 3, 0, 3, 0, 0, 0, 16]) + _SUITE + bytes(range(16))
 MALFORMED = [
@@ -1103,6 +1106,12 @@ def malformed(lab: Lab, impl: str, case: str) -> Dict[str, Any]:
             last = time.monotonic()
             buf, end = _drain(s)
             t_s = round(time.monotonic() - last, 2)
+    return _malformed_outcome(w, buf, end, t_s, obj, inc, tickets)
+
+
+def _malformed_outcome(w, buf: bytes, end: str, t_s: float, obj, inc, tickets: list) -> Dict[str, Any]:
+    """A malformed-record case's outcome from what the client received: the records view, and
+    O_semantic with `receipt` taken from the application bytes the client decrypted."""
     view, data = _records_view(buf, obj, inc)
     return {"reply": " ".join(view) + "/" + end, "committed": None, "t_s": t_s,
             "semantic": semantic(w, None, tickets[0] > 0, raw=data)}
@@ -1167,6 +1176,10 @@ def a12(lab, impl):
     return _a(lab, impl, "A12", lab.ctx(vid="A1", tls12=True), _query("A1"))
 
 
+A13_CONFIGS = ("seed_31_bytes", "pin_value_None", "pin_value_digit_first", "port_not_an_int", "anchor_path_set")
+A13_FAIL_CLOSED = {"rc": 1, "serves": False, "ping": None, "query": None, "db_created": False}
+
+
 def a13_configs(lab: Lab, d: Path) -> Dict[str, Dict[str, Any]]:
     """{name: (config changes, the key a QUERY names)}."""
     a1_pin = lab.pki.validator("A1")[2]
@@ -1184,6 +1197,7 @@ def _b64(raw: Optional[bytes]) -> Optional[str]:
 
 
 def a13(lab, impl, wait=5.0):
+    assert tuple(a13_configs(lab, lab.root)) == A13_CONFIGS
     out = {}
     for name in a13_configs(lab, lab.root):
         d = lab.case_dir(f"A13-{name}-{impl}")
@@ -1356,8 +1370,7 @@ def semantic_problems(case: str, py: Dict[str, Any], rs: Dict[str, Any]) -> list
       handshake on either side; A10 (not authorized) executes nothing and delivers no receipt;
     - A13: Rust refuses every invalid config before serving or creating the database."""
     if case == "A13":
-        bad = {n: c for n, c in rs["configs"].items()
-               if c != {"rc": 1, "serves": False, "ping": None, "query": None, "db_created": False}}
+        bad = {n: c for n, c in rs["configs"].items() if c != A13_FAIL_CLOSED}
         return [f"A13: Rust did not fail closed: {bad}"] if bad else []
     out = []
     ps, rsm = py["semantic"], rs["semantic"]
@@ -1405,6 +1418,8 @@ def classify_recorded(case: str, py: Dict[str, Any], rs: Dict[str, Any], rec: Di
     "Malformed-record alerts" if the alert bytes are equal and O_semantic holds."""
     entry = rec["cases"][case]
     primary = rec["env"]["openssl"]
+    if not same(py, reference_for(rec, case, version)):
+        return "unexpected", [f"{case}: the reference is not the {version} recording: {json.dumps(py)}"]
     expected_rust = entry["rust"] if "divergence" in entry else reference_part(entry)
     if not same(rs, expected_rust):
         return "unexpected", [f"{case}: Rust is not the {primary} recording: {json.dumps(rs)}"]
@@ -1433,61 +1448,100 @@ _MALFORMED_TOKEN = re.compile(r"15[0-9a-f]{12}|enc:alert:[a-z_]+")
 
 
 def _only_alerts_and_termination(reply) -> bool:
-    """A malformed-record reply made of plaintext alert records and decrypted alerts only, then
-    how the stream ended: never application data, a handshake record or a reply line."""
+    """A malformed-record reply: at most one alert (a plaintext alert record, or an encrypted one
+    the client decrypts), then the end of the stream, `eof` or `reset`. Never application data,
+    a handshake record, a reply line, or a connection held open to the client's deadline."""
     if not isinstance(reply, str) or "/" not in reply:
         return False
     recs, end = reply.rsplit("/", 1)
-    return end in ("eof", "reset", "timeout") and all(_MALFORMED_TOKEN.fullmatch(t) for t in recs.split())
+    toks = recs.split()
+    return end in ("eof", "reset") and len(toks) <= 1 and all(_MALFORMED_TOKEN.fullmatch(t) for t in toks)
 
 
 def _rest_equal(py, rs, keys) -> bool:
+    """Every field outside `keys` is equal (`t_s` within TOLERANCE_S), and neither side has a
+    field the other lacks."""
     return same({k: v for k, v in py.items() if k not in keys}, {k: v for k, v in rs.items() if k not in keys})
 
 
+def _is_line(reply) -> bool:
+    b = _reply_bytes(reply)
+    return b is not None and b.endswith(b"\n") and b.count(b"\n") == 1
+
+
 def _shape_ragged(case, py, rs):
-    # The reference's decode_error alert on the ragged EOF; Rust sends nothing; the same commit.
+    # The reference's decode_error alert on the ragged EOF; Rust sends nothing; all else equal.
     return py["reply"] == "alert:decode_error" and rs["reply"] is None and _rest_equal(py, rs, {"reply"})
 
 
 def _shape_segmentation(case, py, rs):
+    """Per case: the reference's RST loses what Rust delivers, and nothing else differs."""
     if case == "A10":
-        # The read-first client gets the same H2 line from both; through _exchange the reference's
-        # line is lost to its RST and Rust's arrives; no receipt either way.
-        return (py["reply"] == rs["reply"] and py["exchange_replies"] == 0
-                and 0 <= rs["exchange_replies"] <= A10_EXCHANGES
+        # Both read-first clients get exactly the H2 line; through _exchange the reference's lines
+        # are lost to its RST and Rust's arrive; no receipt either way.
+        n = rs["exchange_replies"]
+        return (py["reply"] == rs["reply"] == H2_LINE_B64 and py["exchange_replies"] == 0
+                and type(n) is int and 0 <= n <= A10_EXCHANGES
                 and py["exchange_receipts"] == rs["exchange_receipts"] == 0
                 and _rest_equal(py, rs, {"exchange_replies"}))
-    # The reference's reply or alert is lost to its RST; Rust delivers a line or an alert.
-    delivered = _reply_bytes(rs["reply"]) is not None or (isinstance(rs["reply"], str) and rs["reply"].startswith("alert:"))
-    return py["reply"] == "reset" and delivered and py["committed"] == rs["committed"]
-
-
-def _shape_alerts(case, py, rs):
-    # Both reject in the handshake with an alert; OpenSSL's name against rustls's.
-    return (_alert_name(py["reply"]) == "bad_certificate"
-            and _alert_name(rs["reply"]) in ("certificate_expired", "decrypt_error")
-            and py["reply"].split(":", 1)[0] == rs["reply"].split(":", 1)[0])
-
-
-def _shape_leaf(case, py, rs):
-    # A7: OpenSSL accepts the CA:TRUE leaf, webpki refuses it; A8: the reverse for keyUsage.
-    if case == "A7":
-        return _reply_bytes(py["reply"]) is not None and rs["reply"] == "alert:certificate_unknown"
-    if case == "A8":
-        return py["reply"] == "alert:unsupported_certificate" and _reply_bytes(rs["reply"]) is not None
+    if case == "F4":
+        # The reference's receipt is lost; Rust delivers exactly its receipt line; both commit.
+        return (py["reply"] == "reset" and py["committed"] is True and rs["committed"] is True
+                and _is_line(rs["reply"]) and is_receipt(_reply_bytes(rs["reply"]))
+                and not py["semantic"]["receipt"] and rs["semantic"]["receipt"]
+                and _rest_equal(py, rs, {"reply", "semantic"})
+                and _rest_equal(py["semantic"], rs["semantic"], {"receipt"}))
+    if case == "F17":
+        # The reference's alert is lost; Rust delivers exactly rustls's decode_error alert.
+        return py["reply"] == "reset" and rs["reply"] == "alert:decode_error" and _rest_equal(py, rs, {"reply"})
     return False
 
 
+def _shape_alerts(case, py, rs):
+    # Both reject in the handshake with an alert: OpenSSL's name against rustls's; all else equal.
+    return (_alert_name(py["reply"]) == "bad_certificate"
+            and _alert_name(rs["reply"]) in ("certificate_expired", "decrypt_error")
+            and py["reply"].split(":", 1)[0] == rs["reply"].split(":", 1)[0]
+            and not py["semantic"]["server_handshake"] and not rs["semantic"]["server_handshake"]
+            and _rest_equal(py, rs, {"reply"}))
+
+
+def _shape_leaf(case, py, rs):
+    """A7: OpenSSL accepts the CA:TRUE leaf, webpki refuses it; A8: the reverse for keyUsage.
+    The accepting side completes the handshake and answers the QUERY with a receipt (its key
+    is checked in semantic_problems); the rejecting side's handshake fails with its alert."""
+    sides = {"A7": (py, rs, "alert:certificate_unknown"), "A8": (rs, py, "alert:unsupported_certificate")}
+    if case not in sides:
+        return False
+    acc, rej, alert = sides[case]
+    return (_is_line(acc["reply"]) and is_receipt(_reply_bytes(acc["reply"]))
+            and acc["semantic"]["server_handshake"] and acc["semantic"]["receipt"]
+            and rej["reply"] == alert and not rej["semantic"]["server_handshake"] and not rej["semantic"]["receipt"]
+            and _rest_equal(py, rs, {"reply", "semantic"})
+            and _rest_equal(py["semantic"], rs["semantic"], {"receipt", "server_handshake"}))
+
+
+def _reference_config_ok(c) -> bool:
+    keys = set(A13_FAIL_CLOSED)
+    if set(c) != keys or c["rc"] not in (None, 1) or c["serves"] is not (c["rc"] is None):
+        return False
+    return all(c[k] is None or _is_line(c[k]) for k in ("ping", "query")) and type(c["db_created"]) is bool
+
+
 def _shape_configs(case, py, rs):
-    # Start-up refusal: the same configs; Rust refuses each (the rest is semantic_problems).
-    return case == "A13" and set(py.get("configs", {})) == set(rs.get("configs", {})) and all(
-        c["rc"] == 1 and not c["serves"] for c in rs["configs"].values())
+    # Start-up refusal: the five invalid configs on both sides; the reference starts degraded or
+    # exits 1; Rust refuses each before serving or creating the database.
+    return (case == "A13" and set(py) == set(rs) == {"configs"}
+            and tuple(py["configs"]) == tuple(rs["configs"]) == A13_CONFIGS
+            and all(_reference_config_ok(c) for c in py["configs"].values())
+            and all(c == A13_FAIL_CLOSED for c in rs["configs"].values()))
 
 
 def _shape_malformed(case, py, rs):
+    # At most one alert and a FIN or an RST on each side; Rust closes no later than the reference
+    # (F47 and F57: the reference waits for its 2 s deadline, Rust closes at once).
     return (_only_alerts_and_termination(py["reply"]) and _only_alerts_and_termination(rs["reply"])
-            and _rest_equal(py, rs, {"reply", "t_s"}))
+            and rs["t_s"] <= py["t_s"] + TOLERANCE_S and _rest_equal(py, rs, {"reply", "t_s"}))
 
 
 # Each spec 4.4 row's predicate over O_transport: a case is accepted only if its difference has

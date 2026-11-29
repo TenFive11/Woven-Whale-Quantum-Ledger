@@ -194,33 +194,214 @@ class TestClassificationControls(unittest.TestCase):
     def test_records_view_returns_decrypted_bytes(self):
         # A real TLS 1.3 session in memory: what the server sends after the handshake reaches
         # _records_view as application data, so a receipt in it is signed evidence.
-        key, crt, _ = LAB.pki.witness(rr.WITNESS_ID)
-        sctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        sctx.minimum_version = ssl.TLSVersion.TLSv1_3
-        sctx.load_cert_chain(certfile=str(crt), keyfile=str(key))
-        sctx.load_verify_locations(cafile=str(LAB.pki.ca_crt))
-        sctx.verify_mode = ssl.CERT_REQUIRED
-        c_in, c_out, s_in, s_out = (ssl.MemoryBIO() for _ in range(4))
-        cli = LAB.ctx(vid="A1").wrap_bio(c_in, c_out, server_side=False, server_hostname="127.0.0.1")
-        srv = sctx.wrap_bio(s_in, s_out, server_side=True)
-        done = set()
-        for _ in range(10):
-            for name, obj in (("c", cli), ("s", srv)):
-                if name not in done:
-                    try:
-                        obj.do_handshake()
-                        done.add(name)
-                    except ssl.SSLWantReadError:
-                        pass
-            s_in.write(c_out.read())
-            c_in.write(s_out.read())
-        self.assertEqual(done, {"c", "s"})
-        with self.assertRaises(ssl.SSLWantReadError):
-            cli.read(65536)                       # the session tickets
+        cli, c_in, srv, s_out = _tls_pair()
         srv.write(base64.b64decode(RECEIPT))
         view, data = rr._records_view(s_out.read(), cli, c_in)
         self.assertEqual(view, ["enc:data"])
         self.assertTrue(rr.is_receipt(data))
+
+
+def _line(obj) -> str:
+    return base64.b64encode((json.dumps(obj) + "\n").encode()).decode()
+
+
+def _receipt(kid, h=0, seq=0):
+    return _line({"ok": True, "key_id": kid, "height": h, "max_seq": seq, "sig_hex": "00"})
+
+
+class _StubWitness:
+    before = after = {"rows": {}}
+
+
+class TestCheckControls(unittest.TestCase):
+    """One control per check (re-review I1): both witnesses agree on the forbidden thing, so only
+    the check under test can report it. `semantic_problems` is called directly, and classify
+    must call it too."""
+
+    def problems(self, case, py, rs):
+        got = rr.semantic_problems(case, py, rs)
+        self.assertNotEqual(got, [], f"{case}: no check fired")
+        self.assertEqual(rr.classify(case, py, rs)[0], "unexpected")
+        return got
+
+    def test_receipt_on_both_rejecting_sides(self):
+        self.problems("A5", _o("alert:bad_certificate", _sem(receipt=True)),
+                      _o("alert:certificate_expired", _sem(receipt=True)))
+        self.problems("F31", _o("15030300020232/eof", _sem(receipt=True)), _o("/reset", _sem(receipt=True)))
+
+    def test_state_changed_on_both_sides_outside_commits(self):
+        self.problems("F17", _o("reset", _sem(["A1:1,1"], hs=True), False),
+                      _o("alert:decode_error", _sem(["A1:1,1"], hs=True), False))
+
+    def test_commits_case_that_commits_on_neither_side(self):
+        self.problems("F2", _o("alert:decode_error", _sem(hs=True), False), _o(None, _sem(hs=True), False))
+
+    def test_handshake_completed_on_both_rejecting_sides(self):
+        self.problems("A5", _o("alert:bad_certificate", _sem(hs=True)), _o("alert:certificate_expired", _sem(hs=True)))
+
+    def test_semantic_fields_differ_with_both_committed(self):
+        # Equal everywhere the other checks look; only the O_semantic equality can see it.
+        self.assertNotEqual(rr.semantic_problems("F2", _o("alert:decode_error", _sem(["A1:1,1"], hs=True), True),
+                                                 _o(None, _sem(["A1:2,2"], hs=True), True)), [])
+
+    def test_a10_executed_on_both(self):
+        a10 = dict(exchange_replies=0, exchange_receipts=0)
+        self.problems("A10", _o(H2_LINE, _sem(hs=True, exchange_state=["A4:1,1"]), **a10),
+                      _o(H2_LINE, _sem(hs=True, exchange_state=["A4:1,1"]), **{**a10, "exchange_replies": 20}))
+
+    def test_a10_receipts_on_both(self):
+        a10 = dict(exchange_replies=0, exchange_receipts=1)
+        self.problems("A10", _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"), **a10),
+                      _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"), **{**a10, "exchange_replies": 20}))
+
+    def test_a10_same_line_other_than_h2_on_both(self):
+        other = _line({"ok": False, "error": "unknown_op"})
+        a10 = dict(exchange_replies=0, exchange_receipts=0)
+        self.problems("A10", _o(other, _sem(hs=True, exchange_state="unchanged"), **a10),
+                      _o(other, _sem(hs=True, exchange_state="unchanged"), **{**a10, "exchange_replies": 20}))
+
+    def test_leaf_receipt_for_another_key(self):
+        self.problems("A8", _o("alert:unsupported_certificate", _sem()),
+                      _o(_receipt("Vother"), _sem(receipt=True, hs=True)))
+        self.problems("A7", _o(_receipt("Vcatrue", 1, 1), _sem(receipt=True, hs=True)),
+                      _o("alert:certificate_unknown", _sem()))
+
+    def test_a13_rust_creates_the_database(self):
+        cfgs = {n: dict(rr.A13_FAIL_CLOSED) for n in rr.A13_CONFIGS}
+        rs = {"configs": {**cfgs, "seed_31_bytes": {**rr.A13_FAIL_CLOSED, "db_created": True}}}
+        self.problems("A13", {"configs": {n: {"rc": None, "serves": True, "ping": None, "query": None,
+                                               "db_created": True} for n in rr.A13_CONFIGS}}, rs)
+
+    def test_env_case_equal_alert_bytes_but_not_malformed_shape(self):
+        rec = {"env": {"openssl": "A"}, "environments": {"A": {}, "B": {}},
+               "cases": {"F26": {**_o("15030300020216 enc:data/reset", _sem()),
+                                 "by_openssl": {"B": _o("15030300020216 enc:data/eof", _sem())}}}}
+        py, rs = _o("15030300020216 enc:data/eof", _sem()), _o("15030300020216 enc:data/reset", _sem())
+        self.assertEqual(rr.classify_recorded("F26", py, rs, rec, "B")[0], "unexpected")
+
+    def test_semantic_reads_receipts_from_decrypted_bytes(self):
+        # N3: a raw case's decrypted application bytes decide `receipt`.
+        raw = base64.b64decode(_receipt("A1"))
+        self.assertTrue(rr.semantic(_StubWitness, None, True, raw=raw)["receipt"])
+        self.assertFalse(rr.semantic(_StubWitness, None, True, raw=b"")["receipt"])
+
+    def test_malformed_outcome_passes_decrypted_bytes_to_semantic(self):
+        # N3: the F64 to F74 path, end to end in memory: a receipt the server sends after the
+        # handshake makes the malformed case's O_semantic receipt true (and its shape unexpected).
+        cli, c_in, srv, s_out = _tls_pair()
+        srv.write(base64.b64decode(_receipt("A1")))
+        out = rr._malformed_outcome(_StubWitness, s_out.read(), "reset", 0.0, cli, c_in, [2])
+        self.assertEqual(out["reply"], "enc:data/reset")
+        self.assertTrue(out["semantic"]["receipt"])
+        self.assertTrue(out["semantic"]["server_handshake"])
+
+
+class TestShapeControls(unittest.TestCase):
+    """The re-review's escaped probes (N1, N2), kept as controls: each difference outside its
+    row's documented shape is unexpected."""
+
+    def un(self, case, py, rs):
+        self.assertEqual(rr.classify(case, py, rs)[0], "unexpected", f"{case}: {rr.classify(case, py, rs)}")
+
+    def test_documented_shapes_are_accepted(self):
+        ok = rr.classify
+        self.assertEqual(ok("F4", _o("reset", _sem(["A1:1,1"], hs=True), True),
+                            _o(_receipt("A1", 1, 1), _sem(["A1:1,1"], receipt=True, hs=True), True))[0], "accepted")
+        self.assertEqual(ok("A7", _o(_receipt("Vcatrue"), _sem(receipt=True, hs=True)),
+                            _o("alert:certificate_unknown", _sem()))[0], "accepted")
+        self.assertEqual(ok("A8", _o("alert:unsupported_certificate", _sem()),
+                            _o(_receipt("Vkeyenc"), _sem(receipt=True, hs=True)))[0], "accepted")
+        py = {"configs": {n: {"rc": None, "serves": True, "ping": None, "query": None, "db_created": True}
+                          for n in rr.A13_CONFIGS}}
+        rs = {"configs": {n: dict(rr.A13_FAIL_CLOSED) for n in rr.A13_CONFIGS}}
+        self.assertEqual(ok("A13", py, rs)[0], "accepted")
+        self.assertEqual(ok("F47", _o("/eof", _sem(), t_s=2.0), _o("/reset", _sem()))[0], "accepted")
+
+    def test_alerts_other_fields(self):
+        py = _o("alert:bad_certificate", _sem())
+        self.un("A5", py, _o("alert:certificate_expired", _sem(), t_s=2.9))
+        self.un("A5", py, _o("alert:certificate_expired", _sem(), committed=True))
+        self.un("A14", py, _o("alert:decrypt_error", _sem(), extra=1))
+
+    def test_segmentation_per_case(self):
+        f17 = _o("reset", _sem(hs=True), False)
+        self.un("F17", f17, _o(_line({"ok": False, "error": "bad_request"}), _sem(hs=True), False))
+        self.un("F17", f17, _o("", _sem(hs=True), False))
+        self.un("F17", f17, _o("alert:decode_error", _sem(hs=True), False, t_s=2.9))
+        self.un("F17", f17, _o("alert:close_notify", _sem(hs=True), False))
+        self.un("F4", _o("reset", _sem(["A1:1,1"], hs=True), True), _o("alert:decode_error", _sem(["A1:1,1"], hs=True), True))
+        a10 = dict(exchange_replies=0, exchange_receipts=0)
+        self.un("A10", _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"), **a10),
+                _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"), **{**a10, "exchange_replies": True}))
+
+    def test_f4_rust_must_deliver_its_receipt_line(self):
+        # Even with the receipt flag set, a line that is not a receipt is not F4's difference.
+        self.un("F4", _o("reset", _sem(["A1:1,1"], hs=True), True),
+                _o(_line({"ok": False, "error": "storage_error"}), _sem(["A1:1,1"], receipt=True, hs=True), True))
+
+    def test_leaf_requires_the_documented_handshakes(self):
+        self.un("A8", _o("alert:unsupported_certificate", _sem()), _o(H2_LINE, _sem(hs=True)))
+        self.un("A8", _o("alert:unsupported_certificate", _sem()), _o(_line({"ok": False, "error": "internal"}), _sem()))
+        self.un("A7", _o(H2_LINE, _sem()), _o("alert:certificate_unknown", _sem()))
+        self.un("A7", _o(_receipt("Vcatrue"), _sem(receipt=True)), _o("alert:certificate_unknown", _sem()))
+        self.un("A8", _o("alert:unsupported_certificate", _sem()), _o(_receipt("Vkeyenc"), _sem(receipt=True, hs=True), t_s=2.9))
+
+    def test_malformed_endings_and_timing(self):
+        py = _o("15030300020232/eof", _sem())
+        self.un("F31", py, _o("/timeout", _sem()))
+        self.un("F31", py, _o("/reset", _sem(), t_s=2.9))
+        self.un("F31", py, _o("15030300020232 15030300020232 15030300020232/eof", _sem()))
+
+    def test_configs_both_sides(self):
+        rs = {"configs": {n: dict(rr.A13_FAIL_CLOSED) for n in rr.A13_CONFIGS}}
+        anything = {"configs": {n: {"rc": 0, "serves": True, "ping": "x", "query": "receipt", "db_created": True}
+                                for n in rr.A13_CONFIGS}}
+        self.un("A13", anything, rs)
+        degraded = {"configs": {n: {"rc": None, "serves": True, "ping": None, "query": None, "db_created": True}
+                                for n in rr.A13_CONFIGS[1:]}}
+        self.un("A13", degraded, {"configs": {n: dict(rr.A13_FAIL_CLOSED) for n in rr.A13_CONFIGS[1:]}})
+
+    def test_env_reference_not_the_recording(self):
+        rec = json.loads(rr.RECORDED.read_text(encoding="utf-8"))
+        v = "OpenSSL 3.0.13 30 Jan 2024"
+        ref = rr.reference_for(rec, "F26", v)
+        rs = rr.reference_part(rec["cases"]["F26"])
+        self.assertEqual(rr.classify_recorded("F26", ref, rs, rec, v), ("accepted", rr.ROW_MALFORMED))
+        self.assertEqual(rr.classify_recorded("F26", {**ref, "reply": "15030300020216/timeout"}, rs, rec, v)[0],
+                         "unexpected")
+        self.assertEqual(rr.classify_recorded("F26", {**ref, "t_s": 2.0}, rs, rec, v)[0], "unexpected")
+        # A reference equal to Rust but not to its own recording is not exact.
+        self.assertEqual(rr.classify_recorded("F26", dict(rs), rs, rec, v)[0], "unexpected")
+
+
+def _tls_pair():
+    """A completed in-memory TLS 1.3 session: the reference's server context against A1."""
+    key, crt, _ = LAB.pki.witness(rr.WITNESS_ID)
+    sctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    sctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    sctx.load_cert_chain(certfile=str(crt), keyfile=str(key))
+    sctx.load_verify_locations(cafile=str(LAB.pki.ca_crt))
+    sctx.verify_mode = ssl.CERT_REQUIRED
+    c_in, c_out, s_in, s_out = (ssl.MemoryBIO() for _ in range(4))
+    cli = LAB.ctx(vid="A1").wrap_bio(c_in, c_out, server_side=False, server_hostname="127.0.0.1")
+    srv = sctx.wrap_bio(s_in, s_out, server_side=True)
+    done = set()
+    for _ in range(10):
+        for name, obj in (("c", cli), ("s", srv)):
+            if name not in done:
+                try:
+                    obj.do_handshake()
+                    done.add(name)
+                except ssl.SSLWantReadError:
+                    pass
+        s_in.write(c_out.read())
+        c_in.write(s_out.read())
+    assert done == {"c", "s"}
+    try:
+        cli.read(65536)                       # the session tickets
+    except ssl.SSLWantReadError:
+        pass
+    return cli, c_in, srv, s_out
 
 
 class TestRecordedFile(unittest.TestCase):
@@ -367,7 +548,8 @@ class TestProcesses(unittest.TestCase):
 
 def load_tests(loader, tests, pattern):
     suite = unittest.TestSuite()
-    for case in (TestPerOpenSSL, TestClassificationControls, TestRecordedFile, TestFraming, TestAuthentication, TestAccounting, TestTls, TestProcesses):
+    for case in (TestPerOpenSSL, TestClassificationControls, TestCheckControls, TestShapeControls,
+                 TestRecordedFile, TestFraming, TestAuthentication, TestAccounting, TestTls, TestProcesses):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
 
