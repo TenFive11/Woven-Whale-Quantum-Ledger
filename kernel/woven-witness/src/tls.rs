@@ -12,11 +12,12 @@
 //! - A record header that is not TLS (content type outside 20..=23, a first version byte other
 //!   than 0x03, or a length over OpenSSL's limit) fails at once, before any body byte is read,
 //!   as OpenSSL fails it on the header alone. The limits are OpenSSL's: 2^14 for a plaintext
-//!   record (content types 20 to 22), 2^14 + 256 for an encrypted one (23). On the first record
-//!   the reference's answers are reproduced byte for byte (measured with strace): a bad version
-//!   byte, "GET /" included, gets nothing; an oversize plaintext record gets a plaintext
-//!   `record_overflow` alert in one write. Either way the body stays unread, so the close is an
-//!   RST.
+//!   record (content types 20 to 22), 2^14 + 256 for an encrypted one (23).
+//! - The first record gets the reference's answer byte for byte, including what is read before
+//!   it (measured with strace; `refuse_first_record`). That covers SSLv2-format records, a bad
+//!   version byte ("GET /" included), oversize records, other content types and an empty
+//!   handshake record. Once the server's encrypted flight is out, a plaintext handshake record
+//!   gets an encrypted `unexpected_message` on its header, as from OpenSSL.
 //! - Writes follow OpenSSL's pattern: the handshake flight goes out in one write (OpenSSL
 //!   buffers it), and after the handshake each record has its own write, in `rustls`'s order,
 //!   with Nagle on. With Nagle, the write pattern decides what an RST at close discards
@@ -47,10 +48,31 @@ const HEADER: usize = 5;
 const MAX_PLAIN: usize = 16_384;
 /// OpenSSL's limit for an encrypted TLS 1.3 record body (`SSL3_RT_MAX_TLS13_ENCRYPTED_LENGTH`).
 const MAX_ENCRYPTED: usize = 16_384 + 256;
+const CHANGE_CIPHER_SPEC: u8 = 20;
+const HANDSHAKE: u8 = 22;
 const APPLICATION_DATA: u8 = 23;
-/// The reference's answer to an oversize plaintext first record, measured: a plaintext fatal
-/// `record_overflow` alert with record version 0x0303.
-const RECORD_OVERFLOW_ALERT: [u8; 7] = [0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x16];
+// Alert descriptions (RFC 8446 §6).
+const UNEXPECTED_MESSAGE: u8 = 10;
+const RECORD_OVERFLOW: u8 = 22;
+const ILLEGAL_PARAMETER: u8 = 47;
+const DECODE_ERROR: u8 = 50;
+const PROTOCOL_VERSION: u8 = 70;
+/// OpenSSL's bounds on an SSLv2-format record (`MIN_SSL2_RECORD_LEN`; the plaintext limit).
+const MIN_SSL2_RECORD: usize = 9;
+/// OpenSSL's `SSL_MAX_SSL_SESSION_ID_LENGTH`.
+const MAX_SESSION_ID: usize = 32;
+/// A ChangeCipherSpec record whose value is not 1. `rustls` answers it during the handshake
+/// with a fatal `unexpected_message` alert, under its current write keys.
+const INVALID_CCS: [u8; 6] = [CHANGE_CIPHER_SPEC, 0x03, 0x03, 0x00, 0x01, 0x02];
+
+/// A plaintext fatal alert record, as OpenSSL writes it before the handshake keys.
+fn plain_alert(version: [u8; 2], description: u8) -> [u8; 7] {
+    [0x15, version[0], version[1], 0x00, 0x02, 0x02, description]
+}
+
+fn refused(why: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, why)
+}
 
 /// OpenSSL's checks on a 5-byte record header: a known content type (change_cipher_spec,
 /// alert, handshake, application_data), a `0x03XX` version, and a length within the limit for
@@ -168,6 +190,8 @@ pub struct RecordStream {
     eof: Option<bool>,
     /// Whether any record has reached `rustls` (OpenSSL's "first record" ends there).
     fed: bool,
+    /// Whether an encrypted record has been written: the server's handshake keys are in use.
+    sent_encrypted: bool,
 }
 
 fn timed_out() -> io::Error {
@@ -232,6 +256,7 @@ impl RecordStream {
             sock,
             eof: None,
             fed: false,
+            sent_encrypted: false,
         };
         loop {
             s.flush(deadline)?;
@@ -317,44 +342,111 @@ impl RecordStream {
     }
 
     /// Reads one whole record from the socket, and nothing after it. `None` is EOF, at a record
-    /// boundary or inside a record. A header that is not TLS fails here with `InvalidData`,
-    /// before the body is read:
-    /// - on the first record, a version byte other than 0x03 gets nothing, and an oversize
-    ///   plaintext record gets `RECORD_OVERFLOW_ALERT` (the reference's answers, measured);
-    /// - otherwise the header goes to `rustls` alone, so it can queue its alert, which is sent
-    ///   if the deadline allows, whatever `rustls` made of the header.
+    /// boundary or inside a record. A record the reference refuses fails here with
+    /// `InvalidData`, after sending exactly what the reference sends (measured with strace):
+    /// - the first record: see `refuse_first_record`;
+    /// - a plaintext handshake record once the server's encrypted flight is out: an encrypted
+    ///   `unexpected_message` alert, on the header alone;
+    /// - any other header that is not TLS: the header goes to `rustls` alone, so it can queue
+    ///   its alert, which is sent if the deadline allows, whatever `rustls` made of it.
     fn read_record(&mut self, deadline: Instant) -> io::Result<Option<Vec<u8>>> {
         let mut rec = vec![0u8; HEADER];
         if !fill(&mut self.sock, &mut rec, deadline)? {
             return Ok(None);
         }
-        if !self.fed && rec[1] != 0x03 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "wrong version number on the first record",
-            ));
+        if !self.fed {
+            match self.refuse_first_record(&mut rec, deadline)? {
+                None => {}
+                Some(None) => return Ok(None),
+                Some(Some(answer)) => {
+                    let _ = write_whole(&mut self.sock, &answer, deadline);
+                    return Err(refused("the first record is not a TLS ClientHello record"));
+                }
+            }
         }
-        let len = usize::from(u16::from_be_bytes([rec[3], rec[4]]));
-        if !self.fed && (20..APPLICATION_DATA).contains(&rec[0]) && len > MAX_PLAIN {
-            let _ = write_whole(&mut self.sock, &RECORD_OVERFLOW_ALERT, deadline);
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "record overflow on the first record",
+        if rec[0] == HANDSHAKE && self.sent_encrypted && self.conn.is_handshaking() {
+            // OpenSSL refuses the record type on the header with an encrypted
+            // unexpected_message; rustls has the same answer for an invalid ChangeCipherSpec.
+            let _ = self.feed(&INVALID_CCS, deadline);
+            return Err(refused(
+                "a plaintext handshake record after the server's flight",
             ));
         }
         let Some(len) = header_body_len(&rec) else {
             let _ = self.feed(&rec, deadline);
             let _ = self.flush(deadline);
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "not a TLS record header",
-            ));
+            return Err(refused("not a TLS record header"));
         };
         rec.resize(HEADER + len, 0);
         if !fill(&mut self.sock, &mut rec[HEADER..], deadline)? {
             return Ok(None);
         }
         Ok(Some(rec))
+    }
+
+    /// OpenSSL's checks on the first record, which `rec` holds the header of (measured on the
+    /// reference, case by case). `None`: a handshake record to read and give to `rustls`.
+    /// `Some(None)`: EOF while reading a refused record's body. `Some(Some(bytes))`: the record
+    /// is refused, and `bytes` (maybe none) is the whole answer, written in one write.
+    /// 1. SSLv2 format (high bit set, third byte 1): a length over 16,384 gets
+    ///    `record_overflow` and one under 9 `decode_error`, on the header; otherwise the record
+    ///    is read and its ClientHello fields give `illegal_parameter` (session id over 32),
+    ///    `decode_error` (lengths that do not add up) or `protocol_version`.
+    /// 2. A version byte other than 0x03 gets nothing.
+    /// 3. A length over 16,384 gets `record_overflow`, on the header.
+    /// 4. A content type other than handshake: the body is read, then `unexpected_message`
+    ///    with the record's own version.
+    /// 5. An empty handshake record gets nothing.
+    ///
+    /// Alerts are plaintext, with record version 0x0303 except in 4.
+    fn refuse_first_record(
+        &mut self,
+        rec: &mut Vec<u8>,
+        deadline: Instant,
+    ) -> io::Result<Option<Option<Vec<u8>>>> {
+        let tls12 = [0x03, 0x03];
+        if rec[0] & 0x80 != 0 && rec[2] == 1 {
+            let len = (usize::from(rec[0] & 0x7f) << 8) | usize::from(rec[1]);
+            let description = if len > MAX_PLAIN {
+                RECORD_OVERFLOW
+            } else if len < MIN_SSL2_RECORD {
+                DECODE_ERROR
+            } else {
+                rec.resize(2 + len, 0);
+                if !fill(&mut self.sock, &mut rec[HEADER..], deadline)? {
+                    return Ok(Some(None));
+                }
+                let field = |i: usize| usize::from(u16::from_be_bytes([rec[2 + i], rec[3 + i]]));
+                let (suites, session_id, challenge) = (field(3), field(5), field(7));
+                if session_id > MAX_SESSION_ID {
+                    ILLEGAL_PARAMETER
+                } else if MIN_SSL2_RECORD + suites + session_id + challenge != len {
+                    DECODE_ERROR
+                } else {
+                    PROTOCOL_VERSION
+                }
+            };
+            return Ok(Some(Some(plain_alert(tls12, description).to_vec())));
+        }
+        if rec[1] != 0x03 {
+            return Ok(Some(Some(Vec::new())));
+        }
+        let len = usize::from(u16::from_be_bytes([rec[3], rec[4]]));
+        if len > MAX_PLAIN {
+            return Ok(Some(Some(plain_alert(tls12, RECORD_OVERFLOW).to_vec())));
+        }
+        if rec[0] != HANDSHAKE {
+            rec.resize(HEADER + len, 0);
+            if !fill(&mut self.sock, &mut rec[HEADER..], deadline)? {
+                return Ok(Some(None));
+            }
+            let alert = plain_alert([rec[1], rec[2]], UNEXPECTED_MESSAGE);
+            return Ok(Some(Some(alert.to_vec())));
+        }
+        if len == 0 {
+            return Ok(Some(Some(Vec::new())));
+        }
+        Ok(None)
     }
 
     /// Gives one record to `rustls` and processes it. On a TLS error the alert `rustls` queued
@@ -380,24 +472,19 @@ impl RecordStream {
     /// `rustls` gives it (the flight in one write, as OpenSSL's buffered flight), after it one
     /// write per record.
     fn flush(&mut self, deadline: Instant) -> io::Result<()> {
-        if !self.conn.is_handshaking() {
-            let mut out = Vec::new();
-            while self.conn.wants_write() {
-                self.conn.write_tls(&mut out)?;
-            }
-            for rec in split_records(&out) {
-                write_whole(&mut self.sock, rec, deadline)?;
-            }
-            return Ok(());
-        }
+        let mut out = Vec::new();
         while self.conn.wants_write() {
-            self.sock.set_write_timeout(Some(left(deadline)?))?;
-            match self.conn.write_tls(&mut self.sock) {
-                Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-                Ok(_) => {}
-                Err(e) if e.kind() == io::ErrorKind::Interrupted || is_timeout(&e) => {}
-                Err(e) => return Err(e),
-            }
+            self.conn.write_tls(&mut out)?;
+        }
+        let records = split_records(&out);
+        if records.iter().any(|r| r[0] == APPLICATION_DATA) {
+            self.sent_encrypted = true;
+        }
+        if self.conn.is_handshaking() {
+            return write_whole(&mut self.sock, &out, deadline);
+        }
+        for rec in records {
+            write_whole(&mut self.sock, rec, deadline)?;
         }
         Ok(())
     }
