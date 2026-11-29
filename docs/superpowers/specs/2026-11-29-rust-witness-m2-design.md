@@ -158,10 +158,22 @@ with a FIN and deliver a line that the reference does not deliver.
 
 With no tickets, with one ticket or with `TCP_NODELAY`, the line arrives 10 of 10 times. A Rust
 stream that writes both tickets in one `writev` delivered the line 20 of 20 times against the
-reference's 0 of 20. Rust therefore writes every outgoing TLS record with its own write call, in
-order, and never sets `TCP_NODELAY`.
+reference's 0 of 20. Rust writes every outgoing TLS record with its own write call, in order,
+and never sets `TCP_NODELAY`. It still cannot reproduce the race, because `rustls` puts both
+tickets into one 184-byte record, and its API cannot split them.
 
 The same mechanism hides the reference's reply in F4 and its post-handshake alerts in F15 and F17.
+
+**Owner ruling, 2026-11-29: this supersedes the requirement above to reproduce the race.** The
+race is an accepted transport divergence (§4.4, "TLS segmentation and unread-data termination").
+- Rust shall not reproduce it by artificial segmentation, induced delay or manipulation of TCP
+  acknowledgment timing.
+- Principle for the rest of the migration: reproduce protocol semantics and security guarantees.
+  Do not reproduce incidental defects of the reference unless compatibility demonstrably depends
+  on them. The Python implementation is the pinned behavioural reference, and the mathematical
+  specification is the final authority.
+- The framing quirks of §4.2 stay characterized and reproduced, as ruled earlier. They are part
+  of what a client can observe on its normal path.
 
 **Record limits (measured in Task 8).**
 - OpenSSL limits an unencrypted record (outer types 20, 21, 22 before the handshake keys) to
@@ -274,6 +286,7 @@ both libraries accept and the binding is identical; A1 to A12 check this.
 | Foreign rows (§4.1): Rust fails closed where the reference signs what it reads | fail closed | tested and recorded on both |
 | Leaf policy (§4.3): `CA:TRUE`, `keyUsage` | standard verifier ruled | A7, A8 record both outcomes |
 | Alert descriptions on certificate rejection (owner, 2026-11-29): a not-yet-valid or expired client certificate is `bad_certificate` from OpenSSL (verify error 9) and `certificate_expired` from `rustls`; a SHA-1-signed one is `bad_certificate` (verify error 68) and `decrypt_error` | changing it needs a custom verifier, which is ruled out | both reject during the handshake, and the pinned client sees silence from each; counted in the parity totals with both reasons recorded (A5, A14); equivalence is over the rejection, not the alert name |
+| **TLS segmentation and unread-data termination (H2 race; owner, 2026-11-29; accepted intentional transport divergence; supersedes the reproduction requirement in §4.1).** When a client sends data the witness does not consume, the reference's TCP reset prevents delivery of an application refusal or TLS alert that the Rust witness delivers. The reference's behaviour comes from OpenSSL's session-ticket record segmentation, TCP buffering and closing with unread receive data. Measured: an unregistered certificate through the pinned client gets no reply 0/20 from the reference and `unauthorized_client_pin` 20/20 from Rust (A10); the trailing-record case (F4); a post-handshake alert (F17). | `rustls` coalesces both tickets into one record; imitating the segmentation is ruled out | H2, F4 and F17 stay in the parity totals as accepted transport divergences, not exact matches. Acceptance requires that the divergence changes no authorization decision, protocol state transition or durable watermark, and issues no signed evidence. Exact transport parity is claimed only over the supported, tested client behaviour domain. Semantic refinement is still required across these cases. The observations describe the tested TLS implementations, operating systems and configurations, not every network environment. |
 
 ## 5. Storage contract
 
@@ -583,6 +596,19 @@ The whole M1 suite is rerun unchanged:
 | 10 | §8.7, 7 of 7 caught at their intended violation |
 | 11 | §8.8 |
 | 12 | evidence package (`docs/research/probes/witness-m2/`: build info, the measured reference tables, all results); maths §5.13: invariant R, the transaction as equations, the framing function, the serializability check; claims entries |
+
+**Parity accounting (owner, 2026-11-29).** Every compared case is one of: exact (the observations
+are equal), accepted (a §4.4 row, with its semantic invariants checked) or unexpected. So
+N_total = N_exact + N_accepted + N_unexpected, and gates 5 and 6 require N_unexpected = 0.
+Accepted divergences are never reported as exact passes.
+
+Observations come in two layers:
+- O_semantic: authorization, decision, durable state and signed evidence;
+- O_transport: delivered bytes, alerts and termination.
+
+An accepted case requires O_semantic to be equal, and permits only the documented difference in
+O_transport. For H2: ¬Authorized(c) ⟹ X′ = X, no receipt and no request executed. Delivering a
+refusal is permitted; delivering an authenticated receipt is not.
 
 ## 10. Out of scope
 
