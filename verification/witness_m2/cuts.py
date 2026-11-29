@@ -806,13 +806,16 @@ class Recovered:
 
     def __init__(self, case: Optional[Case], impl: str):
         self.case, self.impl = case, impl
+        self.recovered_by = impl
         self.cut_verified = False
         self.killed_at = ""
         self.reply: bytes = b""
         self.client_end: Optional[str] = None
         self.client_error: Optional[str] = None
         self.journal_left = False
+        self.journal_hot = False
         self.journal_after_recovery = False
+        self.journal_at_end = False
         self.logical: Dict[str, Any] = {}
         self.logical2: Dict[str, Any] = {}
         self.recovered_rows: Dict[str, tuple] = {}
@@ -880,8 +883,13 @@ class Recovered:
 def _recover(lab: CrashLab, impl: str, cfg: Path, db: Path, rec: Recovered, later) -> None:
     """Restarts `impl` on the database (its own open recovers a hot journal), takes two
     independent logical views, sends the requests `later(state)` gives through the pinned
-    client, then stops it and reads the final rows."""
-    rec.journal_left = Path(str(db) + "-journal").exists()
+    client, then stops it and reads the final rows. `journal_hot`: a journal is left whose first
+    byte is not zero, SQLite's test for a hot journal (a journal whose header has not been
+    written yet is ignored, and stays until the next write transaction)."""
+    journal = Path(str(db) + "-journal")
+    rec.journal_left = journal.exists()
+    with contextlib.suppress(OSError):
+        rec.journal_hot = journal.read_bytes()[:1] not in (b"", b"\0")
     w = lab.start(impl, cfg)
     try:
         rec.logical = dbview.logical(db)
@@ -893,6 +901,7 @@ def _recover(lab: CrashLab, impl: str, cfg: Path, db: Path, rec: Recovered, late
     finally:
         _stop(lab, w)
     rec.final_rows = rows_of(dbview.logical(db))
+    rec.journal_at_end = journal.exists()
 
 
 def _later_for(kind: str, state: str):
@@ -926,10 +935,13 @@ def _verify_exit(text: str, db: Path, c: Syscall) -> Tuple[bool, str]:
     return False, f"{c.name}#{c.n} on {c.role} is not held in the log"
 
 
-def cut(impl: str, case: Case, lab: Optional[CrashLab] = None) -> Recovered:
-    """Runs `case` on a fresh `impl` witness and recovers (see the module doc)."""
+def cut(impl: str, case: Case, lab: Optional[CrashLab] = None, recover_with: Optional[str] = None) -> Recovered:
+    """Runs `case` on a fresh `impl` witness and recovers (see the module doc). `recover_with`
+    names the implementation that is restarted on the database (default `impl`; spec 8.5's
+    interrupted transaction recovered by the other one); it is in `rec.recovered_by`."""
     lab = lab or default_lab()
     rec = Recovered(case, impl)
+    rec.recovered_by = recover_with or impl
     d = lab.case_dir(f"{case.name}-{impl}-{case.mechanism}-{case.label}")
     cfg, db = lab.fresh(d)
     bar = d / "bar"
@@ -997,7 +1009,7 @@ def cut(impl: str, case: Case, lab: Optional[CrashLab] = None) -> Recovered:
         if tr is not None:
             tr.close()
             lab.untrack(tr)
-    _recover(lab, impl, cfg, db, rec, lambda state: _later_for(case.kind, state))
+    _recover(lab, rec.recovered_by, cfg, db, rec, lambda state: _later_for(case.kind, state))
     return rec
 
 

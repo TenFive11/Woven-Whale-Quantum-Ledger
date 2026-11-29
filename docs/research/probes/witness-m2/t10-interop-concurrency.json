@@ -1,0 +1,3210 @@
+{
+ "python3": {
+  "burst32": {
+   "python": {
+    "listen_overflows": 14,
+    "receipts": 32,
+    "silence": 0
+   },
+   "rust": {
+    "listen_overflows": 0,
+    "receipts": 32,
+    "silence": 0
+   }
+  },
+  "bursts": {
+   "competing": {
+    "python": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 59,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "reference_classes_not_seen_on_rust": 28,
+    "rust": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 51,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "rust_classes_not_seen_on_reference": 20
+   },
+   "conflicting": {
+    "python": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "reference_classes_not_seen_on_rust": 0,
+    "rust": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "rust_classes_not_seen_on_reference": 0
+   },
+   "identical": {
+    "python": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "reference_classes_not_seen_on_rust": 0,
+    "rust": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "rust_classes_not_seen_on_reference": 0
+   },
+   "queries": {
+    "python": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 63,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "reference_classes_not_seen_on_rust": 34,
+    "rust": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 66,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "rust_classes_not_seen_on_reference": 37
+   },
+   "separate": {
+    "python": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "reference_classes_not_seen_on_rust": 0,
+    "rust": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "rust_classes_not_seen_on_reference": 0
+   }
+  },
+  "ci0": [
+   {
+    "outcome": "mTLS witness quorum failed: 0 < 3",
+    "test": "attest_advance",
+    "witnesses": "nnnn"
+   },
+   {
+    "outcome": "mTLS witness quorum failed: 0 < 3",
+    "test": "attest_advance",
+    "witnesses": "nnnn"
+   },
+   {
+    "outcome": "mTLS witness quorum failed: 2 < 3",
+    "test": "attest_advance",
+    "witnesses": "prnn"
+   },
+   {
+    "outcome": "mTLS witness quorum failed: 2 < 3",
+    "test": "attest_advance",
+    "witnesses": "prnn"
+   },
+   {
+    "outcome": "backed",
+    "test": "attest_advance",
+    "witnesses": "prpn"
+   },
+   {
+    "outcome": "backed",
+    "test": "attest_advance",
+    "witnesses": "prpn"
+   },
+   {
+    "outcome": "target seq 0: mismatch, no repair sent",
+    "test": "verify_continuity",
+    "witnesses": "prnn"
+   },
+   {
+    "outcome": "target seq 1: mismatch, no repair sent",
+    "test": "verify_continuity",
+    "witnesses": "prnn"
+   },
+   {
+    "outcome": "repair sent to the witness at the registration only; start",
+    "test": "verify_continuity",
+    "witnesses": "prpn"
+   },
+   {
+    "outcome": "recorded target is the nothing-state itself (legacy): start",
+    "test": "verify_continuity",
+    "witnesses": "nnnn"
+   },
+   {
+    "outcome": "registered",
+    "test": "register_key",
+    "witnesses": "prpr"
+   },
+   {
+    "outcome": "bootstrap registration needs every witness: 3 of 4",
+    "test": "register_key",
+    "witnesses": "prpn"
+   },
+   {
+    "outcome": "bootstrap registration needs every witness: 0 of 4",
+    "test": "register_key",
+    "witnesses": "nnnn"
+   }
+  ],
+  "env": {
+   "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+   "python": "3.13.18",
+   "python_sqlite": "3.53.1",
+   "rust_build": {
+    "ring": "0.17.14",
+    "rustls": "0.23.46",
+    "sqlite_source_id": "2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76",
+    "sqlite_version": "3.54.1"
+   }
+  },
+  "interleaving": [
+   {
+    "held_s": 1.0,
+    "order": [
+     0,
+     1
+    ],
+    "outcomes": [
+     "receipt",
+     "conflicting_equal_sequence_advance"
+    ],
+    "request2_reached_B0_early": false,
+    "second": "conflict"
+   },
+   {
+    "held_s": 1.0,
+    "order": [
+     0,
+     1
+    ],
+    "outcomes": [
+     "receipt",
+     "receipt"
+    ],
+    "request2_reached_B0_early": false,
+    "second": "higher"
+   },
+   {
+    "held_s": 1.0,
+    "order": [
+     0,
+     1
+    ],
+    "outcomes": [
+     "receipt",
+     "receipt"
+    ],
+    "request2_reached_B0_early": false,
+    "second": "query"
+   }
+  ],
+  "interop": [
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_alternating_five",
+    "to": "rust"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "rust",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_alternating_five",
+    "to": "python"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "a\"b\\c",
+       "0000000000000000000000000000000000000000000000000000000000014002"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_alternating_five",
+    "to": "rust"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "rust",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       2,
+       3,
+       0,
+       -1,
+       "blk_h1_rot|next_epoch=2",
+       "0000000000000000000000000000000000000000000000000000000000014003"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_alternating_five",
+    "to": "python"
+   },
+   {
+    "end": true,
+    "owners": [
+     "python",
+     "rust",
+     "python",
+     "rust",
+     "python"
+    ],
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       2,
+       3,
+       0,
+       -1,
+       "a\"b\\c",
+       "000000000000000000000000000000000000000000000000000000000000a003"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       2,
+       3,
+       0,
+       -1,
+       "blk_h1_rot|next_epoch=2",
+       "0000000000000000000000000000000000000000000000000000000000014003"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_alternating_five"
+   },
+   {
+    "fresh_connection_synchronous": 2,
+    "journal_mode": "delete",
+    "test": "test_durability_policy_does_not_travel"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_key_isolation",
+    "to": "rust"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "rust",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       2,
+       3,
+       0,
+       -1,
+       "a\"b\\c",
+       "000000000000000000000000000000000000000000000000000000000000a003"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_key_isolation",
+    "to": "python"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       2,
+       3,
+       0,
+       -1,
+       "a\"b\\c",
+       "000000000000000000000000000000000000000000000000000000000000a003"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "a\"b\\c",
+       "0000000000000000000000000000000000000000000000000000000000014002"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_key_isolation",
+    "to": "rust"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_pp",
+    "to": "python"
+   },
+   {
+    "end": true,
+    "owners": [
+     "python",
+     "python"
+    ],
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_pp"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_pr",
+    "to": "rust"
+   },
+   {
+    "end": true,
+    "owners": [
+     "python",
+     "rust"
+    ],
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_pr"
+   },
+   {
+    "durability_of_writer": "synchronous=FULL (the reference)",
+    "from": "python",
+    "replay_byte_equal": true,
+    "test": "test_replay_after_cross_restart",
+    "to": "rust",
+    "writer": "python"
+   },
+   {
+    "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+    "from": "rust",
+    "replay_byte_equal": true,
+    "test": "test_replay_after_cross_restart",
+    "to": "python",
+    "writer": "rust"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "rust",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_rp",
+    "to": "python"
+   },
+   {
+    "end": true,
+    "owners": [
+     "rust",
+     "python"
+    ],
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_rp"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "rust",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_rr",
+    "to": "rust"
+   },
+   {
+    "end": true,
+    "owners": [
+     "rust",
+     "rust"
+    ],
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_rr"
+   }
+  ],
+  "interrupted": [
+   {
+    "case": "C4:barrier:B3",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "barrier B3 (rc -9)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C4:barrier:B4",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "barrier B4 (rc -9)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C4:strace:C4",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1) (fcntl(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/005-C4_rust_strace_C4/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_SET, l_start=1073741824, l_len=1}) = ?); intended fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:fcntl(db F_SETLK F_WRLCK 1073741824+1)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1) (fcntl(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/006-C5.n_rust_strace_fcntl_db_F_SETLK_F_WRLCK_1073741824_1_1/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_SET,); intended fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:fcntl(db F_SETLK F_WRLCK 1073741826+510)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#6 fcntl(db F_SETLK F_WRLCK 1073741826+510) (fcntl(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/007-C5.n_rust_strace_fcntl_db_F_SETLK_F_WRLCK_1073741826_510_1/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_SE); intended fcntl#6 fcntl(db F_SETLK F_WRLCK 1073741826+510)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4@8720)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#8 pwrite64(journal 4@8720) (pwrite64(7</tmp/woven-m2-t10-tyfqf_wq/cutlab/008-C5.n_rust_strace_pwrite64_journal_4_8720_1/witness.db-journal>, \"\\0\\0\\0\\1\", 4, 8720) = ?); intended pwrite64#8 pwrite64(journal 4@8720)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4096@8724)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#9 pwrite64(journal 4096@8724) (pwrite64(7</tmp/woven-m2-t10-tyfqf_wq/cutlab/009-C5.n_rust_strace_pwrite64_journal_4096_8724_1/witness.db-journal>, \"SQLite format 3\\0\\20\\0\\1\\1\\0@  \\0\\0\\0\\2\\0\\0); intended pwrite64#9 pwrite64(journal 4096@8724)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4@12820)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#10 pwrite64(journal 4@12820) (pwrite64(7</tmp/woven-m2-t10-tyfqf_wq/cutlab/010-C5.n_rust_strace_pwrite64_journal_4_12820_1/witness.db-journal>, \"\\331yhS\", 4, 12820) = ?); intended pwrite64#10 pwrite64(journal 4@12820)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pread64(journal 8@13312)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pread64#1 pread64(journal) (pread64(7</tmp/woven-m2-t10-tyfqf_wq/cutlab/011-C5.n_rust_strace_pread64_journal_8_13312_1/witness.db-journal>,  <unfinished ...>) = ?); intended pread64#1 pread64(journal 8@13312)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(journal)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fsync#1 sync(journal) (fsync(7</tmp/woven-m2-t10-tyfqf_wq/cutlab/012-C5.n_rust_strace_sync_journal_1/witness.db-journal>) = ?); intended fsync#1 sync(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:openat(dir O_RDONLY|O_CLOEXEC)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at openat#1 openat(dir O_RDONLY|O_CLOEXEC) (openat(AT_FDCWD</tmp/tmp.orCtJ8ZfDV>, \"/tmp/woven-m2-t10-tyfqf_wq/cutlab/013-C5.n_rust_strace_openat_dir_O_RDONLY_O_CLOEXEC_1\", O_RDONLY|O_CLOEXEC) = ?); intended openat#1 openat(dir O_RDONLY|O_CLOEXEC)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(dir)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fsync#1 sync(dir) (fsync(8</tmp/woven-m2-t10-tyfqf_wq/cutlab/014-C5.n_rust_strace_sync_dir_1>) = ?); intended fsync#1 sync(dir)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:close(dir)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at close#1 close(dir) (close(8</tmp/woven-m2-t10-tyfqf_wq/cutlab/015-C5.n_rust_strace_close_dir_1>) = ?); intended close#1 close(dir)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 12@0)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#11 pwrite64(journal 12@0) (pwrite64(7</tmp/woven-m2-t10-tyfqf_wq/cutlab/016-C5.n_rust_strace_pwrite64_journal_12_0_1/witness.db-journal>, \"\\331\\325\\5\\371 \\241c\\327\\0\\0\\0\\3\", 12, 0) = ?); intended pwrite64#11 pwrite64(journal 12@0)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(journal)#2",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at fsync#2 sync(journal) (fsync(7</tmp/woven-m2-t10-tyfqf_wq/cutlab/017-C5.n_rust_strace_sync_journal_2/witness.db-journal>) = ?); intended fsync#2 sync(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@0)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#1 pwrite64(db 4096@0) (pwrite64(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/018-C5.n_rust_strace_pwrite64_db_4096_0_1/witness.db>, \"SQLite format 3\\0\\20\\0\\1\\1\\0@  \\0\\0\\0\\3\\0\\0\\0\\3\"..., 4096, ); intended pwrite64#1 pwrite64(db 4096@0)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@4096)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#2 pwrite64(db 4096@4096) (pwrite64(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/019-C5.n_rust_strace_pwrite64_db_4096_4096_1/witness.db>, \"\\r\\0\\0\\0\\1\\17\\256\\0\\17\\256\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0); intended pwrite64#2 pwrite64(db 4096@4096)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@8192)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#3 pwrite64(db 4096@8192) (pwrite64(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/020-C5.n_rust_strace_pwrite64_db_4096_8192_1/witness.db>, \"\\n\\0\\0\\0\\1\\17\\371\\0\\17\\371\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0); intended pwrite64#3 pwrite64(db 4096@8192)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(db)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at fsync#1 sync(db) (fsync(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/021-C5.n_rust_strace_sync_db_1/witness.db>) = ?); intended fsync#1 sync(db)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:close(journal)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at close#1 close(journal) (close(7</tmp/woven-m2-t10-tyfqf_wq/cutlab/022-C5.n_rust_strace_close_journal_1/witness.db-journal>) = ?); intended close#1 close(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:unlink(journal)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at unlink#1 unlink(journal) (unlink(\"/tmp/woven-m2-t10-tyfqf_wq/cutlab/023-C5.n_rust_strace_unlink_journal_1/witness.db-journal\") = ?); intended unlink#1 unlink(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C4:strace:C4",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1) (fcntl(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/024-C4_python_strace_C4/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_SET, l_start=1073741824, l_len=1}) = ?); intended fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:fcntl(db F_SETLK F_WRLCK 1073741824+1)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1) (fcntl(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/025-C5.n_python_strace_fcntl_db_F_SETLK_F_WRLCK_1073741824_1_1/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_SE); intended fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:fcntl(db F_SETLK F_WRLCK 1073741826+510)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#6 fcntl(db F_SETLK F_WRLCK 1073741826+510) (fcntl(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/026-C5.n_python_strace_fcntl_db_F_SETLK_F_WRLCK_1073741826_510_1/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_); intended fcntl#6 fcntl(db F_SETLK F_WRLCK 1073741826+510)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4@8720)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#8 pwrite64(journal 4@8720) (pwrite64(6</tmp/woven-m2-t10-tyfqf_wq/cutlab/027-C5.n_python_strace_pwrite64_journal_4_8720_1/witness.db-journal>, \"\\0\\0\\0\\1\", 4, 8720) = ?); intended pwrite64#8 pwrite64(journal 4@8720)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4096@8724)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#9 pwrite64(journal 4096@8724) (pwrite64(6</tmp/woven-m2-t10-tyfqf_wq/cutlab/028-C5.n_python_strace_pwrite64_journal_4096_8724_1/witness.db-journal>, \"SQLite format 3\\0\\20\\0\\1\\1\\0@  \\0\\0\\0\\2\\0); intended pwrite64#9 pwrite64(journal 4096@8724)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4@12820)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#10 pwrite64(journal 4@12820) (pwrite64(6</tmp/woven-m2-t10-tyfqf_wq/cutlab/029-C5.n_python_strace_pwrite64_journal_4_12820_1/witness.db-journal>, \"<2mK\", 4, 12820) = ?); intended pwrite64#10 pwrite64(journal 4@12820)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pread64(journal 8@13312)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pread64#1 pread64(journal) (pread64(6</tmp/woven-m2-t10-tyfqf_wq/cutlab/030-C5.n_python_strace_pread64_journal_8_13312_1/witness.db-journal>,  <unfinished ...>) = ?); intended pread64#1 pread64(journal 8@13312)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(journal)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fsync#1 sync(journal) (fsync(6</tmp/woven-m2-t10-tyfqf_wq/cutlab/031-C5.n_python_strace_sync_journal_1/witness.db-journal>) = ?); intended fsync#1 sync(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:openat(dir O_RDONLY|O_CLOEXEC)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at openat#1 openat(dir O_RDONLY|O_CLOEXEC) (openat(AT_FDCWD</tmp/tmp.orCtJ8ZfDV>, \"/tmp/woven-m2-t10-tyfqf_wq/cutlab/032-C5.n_python_strace_openat_dir_O_RDONLY_O_CLOEXEC_1\", O_RDONLY|O_CLOEXEC) = ?); intended openat#1 openat(dir O_RDONLY|O_CLOEXEC)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(dir)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fsync#1 sync(dir) (fsync(7</tmp/woven-m2-t10-tyfqf_wq/cutlab/033-C5.n_python_strace_sync_dir_1>) = ?); intended fsync#1 sync(dir)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:close(dir)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at close#1 close(dir) (close(7</tmp/woven-m2-t10-tyfqf_wq/cutlab/034-C5.n_python_strace_close_dir_1>) = ?); intended close#1 close(dir)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 12@0)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#11 pwrite64(journal 12@0) (pwrite64(6</tmp/woven-m2-t10-tyfqf_wq/cutlab/035-C5.n_python_strace_pwrite64_journal_12_0_1/witness.db-journal>, \"\\331\\325\\5\\371 \\241c\\327\\0\\0\\0\\3\", 12, 0) = ?); intended pwrite64#11 pwrite64(journal 12@0)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(journal)#2",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at fsync#2 sync(journal) (fsync(6</tmp/woven-m2-t10-tyfqf_wq/cutlab/036-C5.n_python_strace_sync_journal_2/witness.db-journal>) = ?); intended fsync#2 sync(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@0)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#1 pwrite64(db 4096@0) (pwrite64(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/037-C5.n_python_strace_pwrite64_db_4096_0_1/witness.db>, \"SQLite format 3\\0\\20\\0\\1\\1\\0@  \\0\\0\\0\\3\\0\\0\\0\\3\"..., 4096); intended pwrite64#1 pwrite64(db 4096@0)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@4096)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#2 pwrite64(db 4096@4096) (pwrite64(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/038-C5.n_python_strace_pwrite64_db_4096_4096_1/witness.db>, \"\\r\\0\\0\\0\\1\\17\\256\\0\\17\\256\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0); intended pwrite64#2 pwrite64(db 4096@4096)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@8192)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#3 pwrite64(db 4096@8192) (pwrite64(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/039-C5.n_python_strace_pwrite64_db_4096_8192_1/witness.db>, \"\\n\\0\\0\\0\\1\\17\\371\\0\\17\\371\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0); intended pwrite64#3 pwrite64(db 4096@8192)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(db)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at fsync#1 sync(db) (fsync(3</tmp/woven-m2-t10-tyfqf_wq/cutlab/040-C5.n_python_strace_sync_db_1/witness.db>) = ?); intended fsync#1 sync(db)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:close(journal)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at close#1 close(journal) (close(6</tmp/woven-m2-t10-tyfqf_wq/cutlab/041-C5.n_python_strace_close_journal_1/witness.db-journal>) = ?); intended close#1 close(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:unlink(journal)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at unlink#1 unlink(journal) (unlink(\"/tmp/woven-m2-t10-tyfqf_wq/cutlab/042-C5.n_python_strace_unlink_journal_1/witness.db-journal\") = ?); intended unlink#1 unlink(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   }
+  ]
+ },
+ "python3.12": {
+  "burst32": {
+   "python": {
+    "listen_overflows": 24,
+    "receipts": 32,
+    "silence": 0
+   },
+   "rust": {
+    "listen_overflows": 0,
+    "receipts": 32,
+    "silence": 0
+   }
+  },
+  "bursts": {
+   "competing": {
+    "python": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 58,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "reference_classes_not_seen_on_rust": 25,
+    "rust": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 55,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "rust_classes_not_seen_on_reference": 22
+   },
+   "conflicting": {
+    "python": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "reference_classes_not_seen_on_rust": 0,
+    "rust": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "rust_classes_not_seen_on_reference": 0
+   },
+   "identical": {
+    "python": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "reference_classes_not_seen_on_rust": 0,
+    "rust": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "rust_classes_not_seen_on_reference": 0
+   },
+   "queries": {
+    "python": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 66,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "reference_classes_not_seen_on_rust": 31,
+    "rust": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 66,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "rust_classes_not_seen_on_reference": 31
+   },
+   "separate": {
+    "python": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "reference_classes_not_seen_on_rust": 0,
+    "rust": {
+     "admissible": 140,
+     "bursts": 140,
+     "classes": 7,
+     "overflow_reruns": 0,
+     "silent_replies": 0,
+     "unexpected": 0
+    },
+    "rust_classes_not_seen_on_reference": 0
+   }
+  },
+  "ci0": [
+   {
+    "outcome": "mTLS witness quorum failed: 0 < 3",
+    "test": "attest_advance",
+    "witnesses": "nnnn"
+   },
+   {
+    "outcome": "mTLS witness quorum failed: 0 < 3",
+    "test": "attest_advance",
+    "witnesses": "nnnn"
+   },
+   {
+    "outcome": "mTLS witness quorum failed: 2 < 3",
+    "test": "attest_advance",
+    "witnesses": "prnn"
+   },
+   {
+    "outcome": "mTLS witness quorum failed: 2 < 3",
+    "test": "attest_advance",
+    "witnesses": "prnn"
+   },
+   {
+    "outcome": "backed",
+    "test": "attest_advance",
+    "witnesses": "prpn"
+   },
+   {
+    "outcome": "backed",
+    "test": "attest_advance",
+    "witnesses": "prpn"
+   },
+   {
+    "outcome": "target seq 0: mismatch, no repair sent",
+    "test": "verify_continuity",
+    "witnesses": "prnn"
+   },
+   {
+    "outcome": "target seq 1: mismatch, no repair sent",
+    "test": "verify_continuity",
+    "witnesses": "prnn"
+   },
+   {
+    "outcome": "repair sent to the witness at the registration only; start",
+    "test": "verify_continuity",
+    "witnesses": "prpn"
+   },
+   {
+    "outcome": "recorded target is the nothing-state itself (legacy): start",
+    "test": "verify_continuity",
+    "witnesses": "nnnn"
+   },
+   {
+    "outcome": "registered",
+    "test": "register_key",
+    "witnesses": "prpr"
+   },
+   {
+    "outcome": "bootstrap registration needs every witness: 3 of 4",
+    "test": "register_key",
+    "witnesses": "prpn"
+   },
+   {
+    "outcome": "bootstrap registration needs every witness: 0 of 4",
+    "test": "register_key",
+    "witnesses": "nnnn"
+   }
+  ],
+  "env": {
+   "openssl": "OpenSSL 3.0.13 30 Jan 2024",
+   "python": "3.12.3",
+   "python_sqlite": "3.45.1",
+   "rust_build": {
+    "ring": "0.17.14",
+    "rustls": "0.23.46",
+    "sqlite_source_id": "2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76",
+    "sqlite_version": "3.54.1"
+   }
+  },
+  "interleaving": [
+   {
+    "held_s": 1.0,
+    "order": [
+     0,
+     1
+    ],
+    "outcomes": [
+     "receipt",
+     "conflicting_equal_sequence_advance"
+    ],
+    "request2_reached_B0_early": false,
+    "second": "conflict"
+   },
+   {
+    "held_s": 1.0,
+    "order": [
+     0,
+     1
+    ],
+    "outcomes": [
+     "receipt",
+     "receipt"
+    ],
+    "request2_reached_B0_early": false,
+    "second": "higher"
+   },
+   {
+    "held_s": 1.0,
+    "order": [
+     0,
+     1
+    ],
+    "outcomes": [
+     "receipt",
+     "receipt"
+    ],
+    "request2_reached_B0_early": false,
+    "second": "query"
+   }
+  ],
+  "interop": [
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_alternating_five",
+    "to": "rust"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "rust",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_alternating_five",
+    "to": "python"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "a\"b\\c",
+       "0000000000000000000000000000000000000000000000000000000000014002"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_alternating_five",
+    "to": "rust"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "rust",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       2,
+       3,
+       0,
+       -1,
+       "blk_h1_rot|next_epoch=2",
+       "0000000000000000000000000000000000000000000000000000000000014003"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_alternating_five",
+    "to": "python"
+   },
+   {
+    "end": true,
+    "owners": [
+     "python",
+     "rust",
+     "python",
+     "rust",
+     "python"
+    ],
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       2,
+       3,
+       0,
+       -1,
+       "a\"b\\c",
+       "000000000000000000000000000000000000000000000000000000000000a003"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       2,
+       3,
+       0,
+       -1,
+       "blk_h1_rot|next_epoch=2",
+       "0000000000000000000000000000000000000000000000000000000000014003"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_alternating_five"
+   },
+   {
+    "fresh_connection_synchronous": 2,
+    "journal_mode": "delete",
+    "test": "test_durability_policy_does_not_travel"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_key_isolation",
+    "to": "rust"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "rust",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       2,
+       3,
+       0,
+       -1,
+       "a\"b\\c",
+       "000000000000000000000000000000000000000000000000000000000000a003"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_key_isolation",
+    "to": "python"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       2,
+       3,
+       0,
+       -1,
+       "a\"b\\c",
+       "000000000000000000000000000000000000000000000000000000000000a003"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "a\"b\\c",
+       "0000000000000000000000000000000000000000000000000000000000014002"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_key_isolation",
+    "to": "rust"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_pp",
+    "to": "python"
+   },
+   {
+    "end": true,
+    "owners": [
+     "python",
+     "python"
+    ],
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_pp"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "python",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_pr",
+    "to": "rust"
+   },
+   {
+    "end": true,
+    "owners": [
+     "python",
+     "rust"
+    ],
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "python"
+     }
+    },
+    "test": "test_pr"
+   },
+   {
+    "durability_of_writer": "synchronous=FULL (the reference)",
+    "from": "python",
+    "replay_byte_equal": true,
+    "test": "test_replay_after_cross_restart",
+    "to": "rust",
+    "writer": "python"
+   },
+   {
+    "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+    "from": "rust",
+    "replay_byte_equal": true,
+    "test": "test_replay_after_cross_restart",
+    "to": "python",
+    "writer": "rust"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "rust",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_rp",
+    "to": "python"
+   },
+   {
+    "end": true,
+    "owners": [
+     "rust",
+     "python"
+    ],
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=FULL (the reference)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "python"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_rp"
+   },
+   {
+    "format": {
+     "application_id": 0,
+     "magic": true,
+     "page_size": 4096,
+     "read_version": 1,
+     "schema_format": 4,
+     "text_encoding": 1,
+     "write_version": 1
+    },
+    "from": "rust",
+    "logical_equal": true,
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\u00e9",
+       "000000000000000000000000000000000000000000000000000000000000a001"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_rr",
+    "to": "rust"
+   },
+   {
+    "end": true,
+    "owners": [
+     "rust",
+     "rust"
+    ],
+    "rows": {
+     "A1": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       2,
+       2,
+       1,
+       "\ud83d\ude00x",
+       "000000000000000000000000000000000000000000000000000000000000a002"
+      ],
+      "writer": "rust"
+     },
+     "A2": {
+      "durability_of_writer": "synchronous=EXTRA plus the directory-sync barrier (spec 5 Durability)",
+      "state": [
+       1,
+       1,
+       1,
+       0,
+       "\ud83d\ude00x",
+       "0000000000000000000000000000000000000000000000000000000000014001"
+      ],
+      "writer": "rust"
+     }
+    },
+    "test": "test_rr"
+   }
+  ],
+  "interrupted": [
+   {
+    "case": "C4:barrier:B3",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "barrier B3 (rc -9)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C4:barrier:B4",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "barrier B4 (rc -9)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C4:strace:C4",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1) (fcntl(3</tmp/woven-m2-t10-v9jf9dir/cutlab/005-C4_rust_strace_C4/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_SET, l_start=1073741824, l_len=1}) = ?); intended fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:fcntl(db F_SETLK F_WRLCK 1073741824+1)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1) (fcntl(3</tmp/woven-m2-t10-v9jf9dir/cutlab/006-C5.n_rust_strace_fcntl_db_F_SETLK_F_WRLCK_1073741824_1_1/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_SET,); intended fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:fcntl(db F_SETLK F_WRLCK 1073741826+510)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#6 fcntl(db F_SETLK F_WRLCK 1073741826+510) (fcntl(3</tmp/woven-m2-t10-v9jf9dir/cutlab/007-C5.n_rust_strace_fcntl_db_F_SETLK_F_WRLCK_1073741826_510_1/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_SE); intended fcntl#6 fcntl(db F_SETLK F_WRLCK 1073741826+510)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4@8720)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#8 pwrite64(journal 4@8720) (pwrite64(7</tmp/woven-m2-t10-v9jf9dir/cutlab/008-C5.n_rust_strace_pwrite64_journal_4_8720_1/witness.db-journal>, \"\\0\\0\\0\\1\", 4, 8720) = ?); intended pwrite64#8 pwrite64(journal 4@8720)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4096@8724)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#9 pwrite64(journal 4096@8724) (pwrite64(7</tmp/woven-m2-t10-v9jf9dir/cutlab/009-C5.n_rust_strace_pwrite64_journal_4096_8724_1/witness.db-journal>, \"SQLite format 3\\0\\20\\0\\1\\1\\0@  \\0\\0\\0\\2\\0\\0); intended pwrite64#9 pwrite64(journal 4096@8724)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4@12820)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#10 pwrite64(journal 4@12820) (pwrite64(7</tmp/woven-m2-t10-v9jf9dir/cutlab/010-C5.n_rust_strace_pwrite64_journal_4_12820_1/witness.db-journal>, \"\\300\\v7\\356\", 4, 12820) = ?); intended pwrite64#10 pwrite64(journal 4@12820)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pread64(journal 8@13312)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pread64#1 pread64(journal) (pread64(7</tmp/woven-m2-t10-v9jf9dir/cutlab/011-C5.n_rust_strace_pread64_journal_8_13312_1/witness.db-journal>,  <unfinished ...>) = ?); intended pread64#1 pread64(journal 8@13312)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(journal)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fsync#1 sync(journal) (fsync(7</tmp/woven-m2-t10-v9jf9dir/cutlab/012-C5.n_rust_strace_sync_journal_1/witness.db-journal>) = ?); intended fsync#1 sync(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:openat(dir O_RDONLY|O_CLOEXEC)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at openat#1 openat(dir O_RDONLY|O_CLOEXEC) (openat(AT_FDCWD</tmp/tmp.orCtJ8ZfDV>, \"/tmp/woven-m2-t10-v9jf9dir/cutlab/013-C5.n_rust_strace_openat_dir_O_RDONLY_O_CLOEXEC_1\", O_RDONLY|O_CLOEXEC) = ?); intended openat#1 openat(dir O_RDONLY|O_CLOEXEC)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(dir)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fsync#1 sync(dir) (fsync(8</tmp/woven-m2-t10-v9jf9dir/cutlab/014-C5.n_rust_strace_sync_dir_1>) = ?); intended fsync#1 sync(dir)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:close(dir)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at close#1 close(dir) (close(8</tmp/woven-m2-t10-v9jf9dir/cutlab/015-C5.n_rust_strace_close_dir_1>) = ?); intended close#1 close(dir)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 12@0)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#11 pwrite64(journal 12@0) (pwrite64(7</tmp/woven-m2-t10-v9jf9dir/cutlab/016-C5.n_rust_strace_pwrite64_journal_12_0_1/witness.db-journal>, \"\\331\\325\\5\\371 \\241c\\327\\0\\0\\0\\3\", 12, 0) = ?); intended pwrite64#11 pwrite64(journal 12@0)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(journal)#2",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at fsync#2 sync(journal) (fsync(7</tmp/woven-m2-t10-v9jf9dir/cutlab/017-C5.n_rust_strace_sync_journal_2/witness.db-journal>) = ?); intended fsync#2 sync(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@0)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#1 pwrite64(db 4096@0) (pwrite64(3</tmp/woven-m2-t10-v9jf9dir/cutlab/018-C5.n_rust_strace_pwrite64_db_4096_0_1/witness.db>, \"SQLite format 3\\0\\20\\0\\1\\1\\0@  \\0\\0\\0\\3\\0\\0\\0\\3\"..., 4096, ); intended pwrite64#1 pwrite64(db 4096@0)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@4096)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#2 pwrite64(db 4096@4096) (pwrite64(3</tmp/woven-m2-t10-v9jf9dir/cutlab/019-C5.n_rust_strace_pwrite64_db_4096_4096_1/witness.db>, \"\\r\\0\\0\\0\\1\\17\\256\\0\\17\\256\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0); intended pwrite64#2 pwrite64(db 4096@4096)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@8192)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#3 pwrite64(db 4096@8192) (pwrite64(3</tmp/woven-m2-t10-v9jf9dir/cutlab/020-C5.n_rust_strace_pwrite64_db_4096_8192_1/witness.db>, \"\\n\\0\\0\\0\\1\\17\\371\\0\\17\\371\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0); intended pwrite64#3 pwrite64(db 4096@8192)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(db)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at fsync#1 sync(db) (fsync(3</tmp/woven-m2-t10-v9jf9dir/cutlab/021-C5.n_rust_strace_sync_db_1/witness.db>) = ?); intended fsync#1 sync(db)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:close(journal)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at close#1 close(journal) (close(7</tmp/woven-m2-t10-v9jf9dir/cutlab/022-C5.n_rust_strace_close_journal_1/witness.db-journal>) = ?); intended close#1 close(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:unlink(journal)#1",
+    "final_writer": "python",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "rust",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at unlink#1 unlink(journal) (unlink(\"/tmp/woven-m2-t10-v9jf9dir/cutlab/023-C5.n_rust_strace_unlink_journal_1/witness.db-journal\") = ?); intended unlink#1 unlink(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "python",
+    "state": "previous"
+   },
+   {
+    "case": "C4:strace:C4",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1) (fcntl(3</tmp/woven-m2-t10-v9jf9dir/cutlab/024-C4_python_strace_C4/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_SET, l_start=1073741824, l_len=1}) = ?); intended fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:fcntl(db F_SETLK F_WRLCK 1073741824+1)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1) (fcntl(3</tmp/woven-m2-t10-v9jf9dir/cutlab/025-C5.n_python_strace_fcntl_db_F_SETLK_F_WRLCK_1073741824_1_1/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_SE); intended fcntl#5 fcntl(db F_SETLK F_WRLCK 1073741824+1)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:fcntl(db F_SETLK F_WRLCK 1073741826+510)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fcntl#6 fcntl(db F_SETLK F_WRLCK 1073741826+510) (fcntl(3</tmp/woven-m2-t10-v9jf9dir/cutlab/026-C5.n_python_strace_fcntl_db_F_SETLK_F_WRLCK_1073741826_510_1/witness.db>, F_SETLK, {l_type=F_WRLCK, l_whence=SEEK_); intended fcntl#6 fcntl(db F_SETLK F_WRLCK 1073741826+510)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4@8720)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#8 pwrite64(journal 4@8720) (pwrite64(6</tmp/woven-m2-t10-v9jf9dir/cutlab/027-C5.n_python_strace_pwrite64_journal_4_8720_1/witness.db-journal>, \"\\0\\0\\0\\1\", 4, 8720) = ?); intended pwrite64#8 pwrite64(journal 4@8720)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4096@8724)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#9 pwrite64(journal 4096@8724) (pwrite64(6</tmp/woven-m2-t10-v9jf9dir/cutlab/028-C5.n_python_strace_pwrite64_journal_4096_8724_1/witness.db-journal>, \"SQLite format 3\\0\\20\\0\\1\\1\\0@  \\0\\0\\0\\2\\0); intended pwrite64#9 pwrite64(journal 4096@8724)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 4@12820)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#10 pwrite64(journal 4@12820) (pwrite64(6</tmp/woven-m2-t10-v9jf9dir/cutlab/029-C5.n_python_strace_pwrite64_journal_4_12820_1/witness.db-journal>, \"\\212Gi\\343\", 4, 12820) = ?); intended pwrite64#10 pwrite64(journal 4@12820)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pread64(journal 8@13312)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pread64#1 pread64(journal) (pread64(6</tmp/woven-m2-t10-v9jf9dir/cutlab/030-C5.n_python_strace_pread64_journal_8_13312_1/witness.db-journal>,  <unfinished ...>) = ?); intended pread64#1 pread64(journal 8@13312)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(journal)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fdatasync#1 sync(journal) (fdatasync(6</tmp/woven-m2-t10-v9jf9dir/cutlab/031-C5.n_python_strace_sync_journal_1/witness.db-journal>) = ?); intended fdatasync#1 sync(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:openat(dir O_RDONLY|O_CLOEXEC)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at openat#1 openat(dir O_RDONLY|O_CLOEXEC) (openat(AT_FDCWD</tmp/tmp.orCtJ8ZfDV>, \"/tmp/woven-m2-t10-v9jf9dir/cutlab/032-C5.n_python_strace_openat_dir_O_RDONLY_O_CLOEXEC_1\", O_RDONLY|O_CLOEXEC) = ?); intended openat#1 openat(dir O_RDONLY|O_CLOEXEC)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(dir)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at fdatasync#1 sync(dir) (fdatasync(7</tmp/woven-m2-t10-v9jf9dir/cutlab/033-C5.n_python_strace_sync_dir_1>) = ?); intended fdatasync#1 sync(dir)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:close(dir)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at close#1 close(dir) (close(7</tmp/woven-m2-t10-v9jf9dir/cutlab/034-C5.n_python_strace_close_dir_1>) = ?); intended close#1 close(dir)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(journal 12@0)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": true,
+    "journal_hot": false,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#11 pwrite64(journal 12@0) (pwrite64(6</tmp/woven-m2-t10-v9jf9dir/cutlab/035-C5.n_python_strace_pwrite64_journal_12_0_1/witness.db-journal>, \"\\331\\325\\5\\371 \\241c\\327\\0\\0\\0\\3\", 12, 0) = ?); intended pwrite64#11 pwrite64(journal 12@0)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(journal)#2",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at fdatasync#2 sync(journal) (fdatasync(6</tmp/woven-m2-t10-v9jf9dir/cutlab/036-C5.n_python_strace_sync_journal_2/witness.db-journal>) = ?); intended fdatasync#2 sync(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@0)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#1 pwrite64(db 4096@0) (pwrite64(3</tmp/woven-m2-t10-v9jf9dir/cutlab/037-C5.n_python_strace_pwrite64_db_4096_0_1/witness.db>, \"SQLite format 3\\0\\20\\0\\1\\1\\0@  \\0\\0\\0\\3\\0\\0\\0\\3\"..., 4096); intended pwrite64#1 pwrite64(db 4096@0)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@4096)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#2 pwrite64(db 4096@4096) (pwrite64(3</tmp/woven-m2-t10-v9jf9dir/cutlab/038-C5.n_python_strace_pwrite64_db_4096_4096_1/witness.db>, \"\\r\\0\\0\\0\\1\\17\\256\\0\\17\\256\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0); intended pwrite64#2 pwrite64(db 4096@4096)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:pwrite64(db 4096@8192)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at pwrite64#3 pwrite64(db 4096@8192) (pwrite64(3</tmp/woven-m2-t10-v9jf9dir/cutlab/039-C5.n_python_strace_pwrite64_db_4096_8192_1/witness.db>, \"\\n\\0\\0\\0\\1\\17\\371\\0\\17\\371\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0\\0); intended pwrite64#3 pwrite64(db 4096@8192)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:sync(db)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at fdatasync#1 sync(db) (fdatasync(3</tmp/woven-m2-t10-v9jf9dir/cutlab/040-C5.n_python_strace_sync_db_1/witness.db>) = ?); intended fdatasync#1 sync(db)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:close(journal)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at close#1 close(journal) (close(6</tmp/woven-m2-t10-v9jf9dir/cutlab/041-C5.n_python_strace_close_journal_1/witness.db-journal>) = ?); intended close#1 close(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   },
+   {
+    "case": "C5.n:strace:unlink(journal)#1",
+    "final_writer": "rust",
+    "integrity": [
+     "ok"
+    ],
+    "interrupted": "python",
+    "journal_after_recovery": false,
+    "journal_hot": true,
+    "journal_left": true,
+    "killed_at": "killed at unlink#1 unlink(journal) (unlink(\"/tmp/woven-m2-t10-v9jf9dir/cutlab/042-C5.n_python_strace_unlink_journal_1/witness.db-journal\") = ?); intended unlink#1 unlink(journal)",
+    "later": {
+     "query": "receipt",
+     "same": "receipt"
+    },
+    "recovered_by": "rust",
+    "state": "previous"
+   }
+  ]
+ }
+}
