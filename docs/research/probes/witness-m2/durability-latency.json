@@ -6,17 +6,18 @@
   "extra_barrier": "extra, then the barrier's directory open and sync_all",
   "store": "the Rust witness's Store::advance (EXTRA, barrier, mutex)"
  },
- "command": "WOVEN_LATENCY_OUT=<file> cargo test --locked --release -p woven-witness --test durability_latency -- --ignored --nocapture",
- "commit": "measured on the tree of 974913c plus tests/durability_latency.rs, which was committed unchanged in 0bdcd88 (review M5); the store code measured is that of a2df434 (EXTRA, the barrier, uncertain on a failed COMMIT)",
+ "command": "WOVEN_LATENCY_DIRS=<ext4 dir>:/dev/shm WOVEN_LATENCY_OUT=<file> cargo test --locked --release -p woven-witness --test durability_latency -- --ignored --nocapture (two runs, one after the other)",
+ "commit": "5b5c9bbf411ce2ad5e1475e4abca0d4f303edbc4, measured in a clean git worktree of that commit (git status --porcelain empty); the store code is that commit's (EXTRA, the barrier on the canonical path of the file SQLite opened, uncertain on a failed COMMIT or barrier)",
+ "replaces": "the Task 9 recording, which named an uncommitted tree (974913c plus tests/durability_latency.rs) and measured the store code of a2df434",
  "environment": {
   "kernel": "6.18.44-fc-v880",
   "cpus": 4,
   "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
   "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
-  "note": "another agent's TLC ran with 2 workers on these 4 CPUs"
+  "note": "nothing else ran on the machine during the two runs"
  },
  "filesystems": {
-  "/tmp": "ext4 on /dev/vda (a virtio disk of this VM; the repository is on the same filesystem; the crash suites ran here)",
+  "<scratch dir on the root filesystem>": "ext4 on /dev/vda (a virtio disk of this VM; the repository and the crash suites' temp dirs are on the same filesystem)",
   "/dev/shm": "tmpfs: fsync is a no-op, so this shows the CPU cost only"
  },
  "limits": "A VM's virtio disk: whether its flush reaches stable storage (an honest fsync) is not established here, so these are latencies, not durability evidence. Physical power-loss qualification is a deployment gate (spec 5).",
@@ -26,34 +27,34 @@
    "n_per_configuration": 1000,
    "results": [
     {
-     "dir": "/tmp",
+     "dir": "<scratch dir on the root filesystem>",
      "filesystem": "ext4 (/dev/vda on /)",
      "full": {
-      "p50_us": 1143,
-      "p95_us": 1977,
-      "p99_us": 3392,
-      "max_us": 7804,
+      "p50_us": 1195,
+      "p95_us": 2100,
+      "p99_us": 2721,
+      "max_us": 12587,
       "n": 1000
      },
      "extra": {
-      "p50_us": 1346,
-      "p95_us": 2057,
-      "p99_us": 3334,
-      "max_us": 22944,
+      "p50_us": 1284,
+      "p95_us": 2455,
+      "p99_us": 3520,
+      "max_us": 6250,
       "n": 1000
      },
      "extra_barrier": {
-      "p50_us": 1322,
-      "p95_us": 2342,
-      "p99_us": 3565,
-      "max_us": 6343,
+      "p50_us": 1294,
+      "p95_us": 2440,
+      "p99_us": 3283,
+      "max_us": 12195,
       "n": 1000
      },
      "store": {
-      "p50_us": 1354,
-      "p95_us": 2289,
-      "p99_us": 3478,
-      "max_us": 5975,
+      "p50_us": 1315,
+      "p95_us": 2269,
+      "p99_us": 3483,
+      "max_us": 26351,
       "n": 1000
      }
     },
@@ -61,71 +62,71 @@
      "dir": "/dev/shm",
      "filesystem": "tmpfs (tmpfs on /dev/shm)",
      "full": {
-      "p50_us": 43,
-      "p95_us": 66,
-      "p99_us": 101,
-      "max_us": 727,
+      "p50_us": 31,
+      "p95_us": 47,
+      "p99_us": 71,
+      "max_us": 637,
       "n": 1000
      },
      "extra": {
-      "p50_us": 41,
-      "p95_us": 64,
-      "p99_us": 93,
-      "max_us": 996,
+      "p50_us": 27,
+      "p95_us": 46,
+      "p99_us": 72,
+      "max_us": 578,
       "n": 1000
      },
      "extra_barrier": {
-      "p50_us": 41,
-      "p95_us": 68,
-      "p99_us": 92,
-      "max_us": 824,
+      "p50_us": 29,
+      "p95_us": 47,
+      "p99_us": 95,
+      "max_us": 757,
       "n": 1000
      },
      "store": {
-      "p50_us": 45,
-      "p95_us": 70,
+      "p50_us": 36,
+      "p95_us": 61,
       "p99_us": 102,
-      "max_us": 676,
+      "max_us": 750,
       "n": 1000
      }
     }
    ],
-   "uptime_before": "07:32:16 up  6:41,  0 user,  load average: 1.25, 1.49, 1.35",
-   "uptime_after": "07:32:37 up  6:41,  0 user,  load average: 2.26, 1.72, 1.43"
+   "uptime_before": "14:33:25 up 13:42,  0 user,  load average: 0.48, 0.35, 0.54",
+   "uptime_after": "14:34:31 up 13:43,  0 user,  load average: 1.66, 0.76, 0.67"
   },
   {
    "sqlite": "3.54.1",
    "n_per_configuration": 1000,
    "results": [
     {
-     "dir": "/tmp",
+     "dir": "<scratch dir on the root filesystem>",
      "filesystem": "ext4 (/dev/vda on /)",
      "full": {
-      "p50_us": 1069,
-      "p95_us": 2095,
-      "p99_us": 4503,
-      "max_us": 7231,
+      "p50_us": 1059,
+      "p95_us": 1973,
+      "p99_us": 3442,
+      "max_us": 6200,
       "n": 1000
      },
      "extra": {
-      "p50_us": 1227,
-      "p95_us": 2689,
-      "p99_us": 4339,
-      "max_us": 21968,
+      "p50_us": 1260,
+      "p95_us": 2392,
+      "p99_us": 3970,
+      "max_us": 9445,
       "n": 1000
      },
      "extra_barrier": {
-      "p50_us": 1228,
-      "p95_us": 2362,
-      "p99_us": 3521,
-      "max_us": 10115,
+      "p50_us": 1362,
+      "p95_us": 2387,
+      "p99_us": 3982,
+      "max_us": 13082,
       "n": 1000
      },
      "store": {
-      "p50_us": 1352,
-      "p95_us": 2510,
-      "p99_us": 6108,
-      "max_us": 48192,
+      "p50_us": 1450,
+      "p95_us": 2657,
+      "p99_us": 3755,
+      "max_us": 16904,
       "n": 1000
      }
     },
@@ -133,37 +134,37 @@
      "dir": "/dev/shm",
      "filesystem": "tmpfs (tmpfs on /dev/shm)",
      "full": {
-      "p50_us": 34,
-      "p95_us": 57,
-      "p99_us": 80,
-      "max_us": 1026,
+      "p50_us": 24,
+      "p95_us": 35,
+      "p99_us": 60,
+      "max_us": 557,
       "n": 1000
      },
      "extra": {
-      "p50_us": 35,
-      "p95_us": 57,
-      "p99_us": 81,
-      "max_us": 799,
+      "p50_us": 26,
+      "p95_us": 39,
+      "p99_us": 70,
+      "max_us": 821,
       "n": 1000
      },
      "extra_barrier": {
-      "p50_us": 36,
-      "p95_us": 56,
-      "p99_us": 82,
-      "max_us": 613,
+      "p50_us": 26,
+      "p95_us": 39,
+      "p99_us": 62,
+      "max_us": 795,
       "n": 1000
      },
      "store": {
-      "p50_us": 27,
+      "p50_us": 28,
       "p95_us": 40,
-      "p99_us": 62,
-      "max_us": 537,
+      "p99_us": 57,
+      "max_us": 1121,
       "n": 1000
      }
     }
    ],
-   "uptime_before": "07:32:53 up  6:41,  0 user,  load average: 1.98, 1.68, 1.42",
-   "uptime_after": "07:32:59 up  6:41,  0 user,  load average: 2.06, 1.71, 1.43"
+   "uptime_before": "14:34:31 up 13:43,  0 user,  load average: 1.66, 0.76, 0.67",
+   "uptime_after": "14:34:37 up 13:43,  0 user,  load average: 1.61, 0.76, 0.67"
   }
  ]
 }
