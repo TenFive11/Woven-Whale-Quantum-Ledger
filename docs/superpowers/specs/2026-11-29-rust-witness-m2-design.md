@@ -377,8 +377,9 @@ both libraries accept and the binding is identical; A1 to A12 check this.
     - R_power, ReceiptEmitted(k,x) ⟹ DurableCommit(k,x), holds only under these storage
       assumptions: an honest `fsync` on file and directory, a POSIX-conforming filesystem (ext4
       or xfs with default journaling), SQLite's unix VFS, and per-file-description error reporting
-      (Linux errseq: an fsync error reported once to another descriptor is not seen by a later
-      barrier). It is not demonstrated by SIGKILL.
+      and no ignored directory-sync error on SQLite's own descriptor (Linux reports a writeback error
+      once per file description, errseq, so the barrier's fresh descriptor cannot see an error that
+      SQLite received and ignored; this is a residual hazard, not a property we rely on). It is not demonstrated by SIGKILL.
       Physical power-loss qualification is a deployment gate.
   - **Fault model.** B_eff = B_Byzantine ∪ B_forgetful. The fence's intersection argument needs
     |B_eff| ≤ 1 for four witnesses at threshold three. Correlated power loss is a source of
