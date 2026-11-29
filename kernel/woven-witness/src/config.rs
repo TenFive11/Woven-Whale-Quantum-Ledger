@@ -159,7 +159,7 @@ fn path_field(root: &Value, key: &'static str) -> Result<PathBuf, ConfigError> {
 /// The keys of the top-level `pin_to_key` object in file order, repeats included (the last
 /// `pin_to_key` member wins, as in the reference). `text` has already parsed, so this only
 /// tracks nesting and reads string tokens.
-fn pin_keys_in_order(text: &str) -> Vec<PyStr> {
+fn pin_keys_in_order(text: &str) -> Option<Vec<PyStr>> {
     struct Frame {
         object: bool,
         expect_key: bool,
@@ -180,7 +180,7 @@ fn pin_keys_in_order(text: &str) -> Vec<PyStr> {
                 }
                 let Some(Value::Str(tok)) = text.get(start..=i).and_then(|t| pyjson::loads(t).ok())
                 else {
-                    return keys;
+                    return None;
                 };
                 if let Some(top) = stack.last_mut().filter(|f| f.object && f.expect_key) {
                     top.expect_key = false;
@@ -217,7 +217,46 @@ fn pin_keys_in_order(text: &str) -> Vec<PyStr> {
         }
         i += 1;
     }
-    keys
+    Some(keys)
+}
+
+/// Validates the entries (spec §12.2). M1's reader merges a repeated key as the reference does
+/// (first position, last value), so the duplicates and the entry numbers come from the scanned
+/// `keys`. Those are cross-checked against pyjson's `items`; any disagreement, or a scan that
+/// did not finish, fails closed.
+fn build_pins(
+    keys: Option<Vec<PyStr>>,
+    items: &[(PyStr, Value)],
+) -> Result<BTreeMap<String, String>, ConfigError> {
+    let bad = ConfigError::Invalid("pin_to_key");
+    let keys = keys.ok_or(bad)?;
+    let mut seen = HashSet::new();
+    for (index, k) in keys.iter().enumerate() {
+        let entry = |reason| ConfigError::PinEntry { index, reason };
+        let pin = pystr_to_string(k)
+            .filter(|p| is_pin(p))
+            .ok_or(entry(PinReason::Malformed))?;
+        if !seen.insert(pin) {
+            return Err(entry(PinReason::Duplicate));
+        }
+    }
+    // The scanned keys are now distinct: they equal pyjson's key set iff the counts agree and
+    // every pyjson key was scanned.
+    if keys.len() != items.len() || !items.iter().all(|(ik, _)| keys.contains(ik)) {
+        return Err(bad);
+    }
+    let mut pin_to_key = BTreeMap::new();
+    for (index, (k, v)) in items.iter().enumerate() {
+        let entry = |reason| ConfigError::PinEntry { index, reason };
+        let (Some(pin), Value::Str(v)) = (pystr_to_string(k), v) else {
+            return Err(entry(PinReason::BadKeyId));
+        };
+        let key_id = pystr_to_string(v)
+            .filter(|v| key_id_conforms(v))
+            .ok_or(entry(PinReason::BadKeyId))?;
+        pin_to_key.insert(pin, key_id);
+    }
+    Ok(pin_to_key)
 }
 
 pub fn load(path: &Path) -> Result<Config, ConfigError> {
@@ -245,31 +284,10 @@ pub fn load(path: &Path) -> Result<Config, ConfigError> {
             .ok_or(ConfigError::Invalid("seed_hex"))?,
         _ => return Err(ConfigError::Invalid("seed_hex")),
     };
-    let mut pin_to_key = BTreeMap::new();
-    match required(&root, "pin_to_key")? {
-        // M1's reader merges a repeated key as the reference does (first position, last
-        // value), so the duplicates and the entry numbers come from `pin_keys_in_order`
-        // (spec §12.2).
-        Value::Object(items) => {
-            let mut seen = HashSet::new();
-            for (index, k) in pin_keys_in_order(text).iter().enumerate() {
-                let entry = |reason| ConfigError::PinEntry { index, reason };
-                let pin = pystr_to_string(k)
-                    .filter(|p| is_pin(p))
-                    .ok_or(entry(PinReason::Malformed))?;
-                if !seen.insert(pin.clone()) {
-                    return Err(entry(PinReason::Duplicate));
-                }
-                let key_id = match items.iter().find(|(ik, _)| ik == k) {
-                    Some((_, Value::Str(v))) => pystr_to_string(v).filter(|v| key_id_conforms(v)),
-                    _ => None,
-                }
-                .ok_or(entry(PinReason::BadKeyId))?;
-                pin_to_key.insert(pin, key_id);
-            }
-        }
+    let pin_to_key = match required(&root, "pin_to_key")? {
+        Value::Object(items) => build_pins(pin_keys_in_order(text), items)?,
         _ => return Err(ConfigError::Invalid("pin_to_key")),
-    }
+    };
     Ok(Config {
         witness_id,
         port,
@@ -529,6 +547,63 @@ mod tests {
         // a repeated pin inside another object is not an entry of pin_to_key
         let extra = format!("\"other\": {{\"{PIN}\": 1, \"{PIN}\": 2}}");
         assert!(cfg_with(&[], &extra).is_ok());
+    }
+
+    #[test]
+    fn duplicate_is_reported_before_the_value_is_judged() {
+        for second in ["\"1abc\"", "5", "null"] {
+            let body = format!("{{\"{PIN}\": \"k1\", \"{PIN}\": {second}}}");
+            assert_eq!(
+                cfg_with(&[("pin_to_key", &body)], ""),
+                pin_entry(1, PinReason::Duplicate),
+                "{body}"
+            );
+        }
+    }
+
+    // `pin_keys_in_order` agrees with pyjson on every input tried (80,000 generated documents in
+    // review), so these fail-closed paths are not reachable through `load`. They are driven
+    // through the `build_pins` seam, which takes the scanner's result and pyjson's items.
+    fn items(pairs: &[(&str, &str)]) -> Vec<(PyStr, Value)> {
+        pairs
+            .iter()
+            .map(|(k, v)| (PyStr::from_str(k), Value::Str(PyStr::from_str(v))))
+            .collect()
+    }
+
+    fn scanned(keys: &[&str]) -> Option<Vec<PyStr>> {
+        Some(keys.iter().map(|k| PyStr::from_str(k)).collect())
+    }
+
+    #[test]
+    fn unfinished_scan_fails_closed() {
+        assert_eq!(
+            build_pins(None, &items(&[(PIN, "k1")])),
+            Err(ConfigError::Invalid("pin_to_key"))
+        );
+    }
+
+    #[test]
+    fn scan_that_disagrees_with_pyjson_fails_closed() {
+        let two = items(&[(PIN, "k1"), (PIN2, "k1")]);
+        // a truncated scan: PIN2 is never validated by the scanner
+        assert_eq!(
+            build_pins(scanned(&[PIN]), &two),
+            Err(ConfigError::Invalid("pin_to_key"))
+        );
+        // same count, but a key pyjson does not have
+        let other = "00".repeat(32);
+        assert_eq!(
+            build_pins(scanned(&[PIN, other.as_str()]), &two),
+            Err(ConfigError::Invalid("pin_to_key"))
+        );
+        // an extra scanned key
+        assert_eq!(
+            build_pins(scanned(&[PIN, PIN2]), &items(&[(PIN, "k1")])),
+            Err(ConfigError::Invalid("pin_to_key"))
+        );
+        // agreement is accepted
+        assert_eq!(build_pins(scanned(&[PIN, PIN2]), &two).unwrap().len(), 2);
     }
 
     #[test]
