@@ -182,14 +182,15 @@
       "layer": "graph",
       "item": "Gates are priced by undo, not confidence",
       "status": "enforced",
-      "mechanism": "No undo (push to main, force push, secrets): denied. Hard undo (force-with-lease, editing an existing check): asked. Merging: a human. Reversible work on a feature branch: allowed on green.",
+      "mechanism": "No undo (push to main, force push, secrets): denied. Hard undo (force-with-lease, editing an existing check): asked. Merging: a human. Reversible work on a feature branch: allowed on green. A credential in the tree or in any blob of the history fails CI (secret-scan workflow), since a pushed secret cannot be taken back.",
       "guide": "CLAUDE.md",
-      "files": [".claude/hooks/guard.mjs", ".claude/settings.json"],
+      "files": [".claude/hooks/guard.mjs", ".claude/settings.json", "scripts/secret-scan.mjs", ".github/workflows/secret-scan.yml"],
       "checks": [
         { "file": ".claude/hooks/test/hooks.test.mjs", "test": "denies explicit main/master targets in every refspec form" },
         { "file": ".claude/hooks/test/hooks.test.mjs", "test": "denies force pushes on any branch, and asks for --force-with-lease" },
         { "file": ".claude/hooks/test/hooks.test.mjs", "test": "denies Read, Grep and Edit on secrets files" },
-        { "file": "scripts/test/agents.test.mjs", "test": "the real allowlist has no wildcard rule" }
+        { "file": "scripts/test/agents.test.mjs", "test": "the real allowlist has no wildcard rule" },
+        { "file": "scripts/test/secret-scan.test.mjs", "test": "finds a secret that exists only in history, on any ref, with its commit" }
       ]
     },
     {

@@ -24,7 +24,7 @@ Dual-axis (Warp × Weft) BFT lock-transfer protocol: a React lock-desk app, TLA+
 
   Tool limits are tested in `scripts/test/agents.test.mjs`.
 
-- `scripts/`: test reporter and CI gate scripts, with tests in `scripts/test/`.
+- `scripts/`: test reporter, CI gate scripts and the credential scan (`scripts/secret-scan.mjs`), with tests in `scripts/test/`.
 - `.claude/state.json`: decisions, rejected approaches, open risks and next steps. It is loaded at session start.
 
 ## Task contract
@@ -58,7 +58,7 @@ The contract is gitignored and validated on every edit. Delete it when the task 
 - **Traces:** every call of the tools the guard watches (Bash, Read, Grep, Edit, Write, NotebookEdit: its matcher in `.claude/settings.json`; tool and file, never the command text), every edit check and every stop with its token use go to `.claude/traces.jsonl`. Other tools (Glob, agents, web, MCP) are not traced.
 - **Map:** `.claude/harness-map.json` lists each harness, loop and graph rule with the tests that enforce it, or why none can. `scripts/test/harness-map.test.mjs` fails if a mapped test or a path named here no longer exists.
 
-- **CI** (`.github/workflows/check.yml`): `npm run check`, the verification suites and the P5 loopback testnet (job `p5-testnet`) on every push. On a PR, `protected-checks` (its own PR-only workflow) fails if an existing check was edited, unless the PR has the `tests-approved` label.
+- **CI** (`.github/workflows/check.yml`): `npm run check`, the verification suites and the P5 loopback testnet (job `p5-testnet`) on every push. `.github/workflows/secret-scan.yml` scans the tree and every blob in the history for credentials. On a PR, `protected-checks` (its own PR-only workflow) fails if an existing check was edited, unless the PR has the `tests-approved` label.
 
 ## Review loop
 
