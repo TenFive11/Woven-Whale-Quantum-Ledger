@@ -13,7 +13,9 @@
 //! (before signing), B6 after signing (the permit released, nothing sent), B7 between the two
 //! halves of the receipt, BR before the `ROLLBACK` of a refusal or replay, and BQ inside
 //! AuthorizeReceipt, after the health check and before the `SigningPermit` is returned, with the
-//! store's mutex held (spec §12.7, Q6).
+//! store's mutex held (spec §12.7), and BS immediately before the Ed25519 signature of a
+//! receipt or QUERY answer is computed (server `signed`; with the permit held), where Q6 pauses
+//! (controller ruling, M2.1 Task 4).
 
 #[cfg(not(feature = "crash-barriers"))]
 #[inline(always)]

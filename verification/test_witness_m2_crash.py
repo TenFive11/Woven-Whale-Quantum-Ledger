@@ -859,7 +859,8 @@ class TestQuarantine(unittest.TestCase):
     the S7.barrier.once target). Quarantined(w) must then hold for the life of the process: no
     receipt and no signed QUERY answer (fresh, replay, any key), nothing written, one stderr line
     `woven-witness: quarantined: barrier`, the marker `<db>.quarantined`, and a restart refused
-    with exit 3 until an operator removes it. Q6 uses the crash-barriers build. A row's failure
+    with exit 3 until an operator removes it. Q6 uses the crash-barriers build, with connection A
+    paused at BS, immediately before its signature (controller ruling, M2.1 Task 4). A row's failure
     starts `VIOLATION:<tag>`: Q2 `quarantine_bypass`, Q6 `signed_after_quarantine`, the others
     their row name (`q3_replay_after_fault`, ...)."""
 
@@ -953,11 +954,12 @@ class TestQuarantine(unittest.TestCase):
         self.assertTrue(r.injected_ok, f"Q6: the fault was not injected where intended: {r.injected_at}")
         problems = []
         if r.line_while_paused:
-            problems.append("the quarantine line appeared while A held its signing permit at BQ")
+            problems.append("the quarantine line appeared while A was at BS, about to sign")
         if r.b_hits_while_paused:
-            problems.append(f"B reached {r.b_hits_while_paused} while A held its signing permit at BQ (the mutex)")
+            problems.append(f"B reached {r.b_hits_while_paused} while A was at BS, about to sign (A must hold "
+                            f"its signing permit, the mutex)")
         if r.a_reply_while_paused:
-            problems.append(f"A's reply arrived while A was paused at BQ: {r.a_reply_while_paused[:120]!r}")
+            problems.append(f"A's reply arrived while A was paused at BS: {r.a_reply_while_paused[:120]!r}")
         if r.line_at_a_receipt:
             problems.append("A's receipt arrived after the quarantine line appeared")
         if r.a_reply != _receipt(cuts.STATE_NEW):
@@ -966,8 +968,8 @@ class TestQuarantine(unittest.TestCase):
             problems.append("B never reached B0 after A's permit was dropped")
         if r.b_reply not in (None, cuts.STORAGE_ERROR):
             problems.append(f"B's reply: {r.b_reply!r}")
-        if any(h.endswith(".BQ.hit") for h in r.b_hits):
-            problems.append(f"B reached AuthorizeReceipt's BQ after its fault: {r.b_hits}")
+        if any(h.endswith((".BQ.hit", ".BS.hit")) for h in r.b_hits):
+            problems.append(f"B reached AuthorizeReceipt's BQ or the signature's BS after its fault: {r.b_hits}")
         if r.query is not None:
             problems.append(f"QUERY after the fault: {r.query!r}")
         if r.stderr != self.ONE_LINE or r.marker != "barrier":
