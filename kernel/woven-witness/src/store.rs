@@ -28,9 +28,18 @@
 //! - a store opens with a startup barrier (the same directory sync): failure quarantines, writes
 //!   the marker and refuses to start; a marker `<db_path>.quarantined` present at open refuses to
 //!   start, whatever it holds, before the database is opened;
-//! - a failed barrier, a `COMMIT` error, a failed `ROLLBACK`, or QUERY finding the connection not
-//!   in autocommit quarantines, under the mutex, once: one stderr line and a marker attempt;
+//! - a failed barrier, a `COMMIT` error, a failed `ROLLBACK` (also in `Tx::drop`), or QUERY
+//!   finding the connection not in autocommit quarantines, under the mutex, once: the marker is
+//!   attempted, then one stderr line. Both stderr writes ignore their errors, so a stderr that
+//!   cannot be written (EPIPE) can neither panic (release builds abort on panic) nor prevent
+//!   the marker. A synchronous readback that errs or mismatches at open quarantines too
+//!   (`Readback`: marker, line, exit 3);
+//! - a mutex poisoned by a thread that unwound while holding it (test builds only: the release
+//!   profile aborts on panic) quarantines (`Poisoned`) when it is next locked;
 //! - nothing leaves `Quarantined` within the process: no later sync, commit or replay clears it;
+//! - while quarantined, an ADVANCE returns silence before `BEGIN IMMEDIATE`: the database is not
+//!   touched (controller ruling, within §12.3's fail-closed intent), so a storage-rule refusal
+//!   (H11, H13) is silence too; refusals decided before the store (`classify`) are still sent;
 //! - the normative sequence (spec §12.5) is CommitSuccess → BarrierSuccess → AuthorizeReceipt →
 //!   Sign → Emit. AuthorizeReceipt checks `Healthy` under the mutex and returns a
 //!   `SigningPermit` that holds the mutex guard; the caller signs inside `SigningPermit::sign`
@@ -38,10 +47,9 @@
 //!   after the transition, and every request that would yield signed evidence while quarantined
 //!   (a fresh ADVANCE on any key, an exact replay, QUERY) ends in silence (H16). The request that
 //!   observes the fault keeps its reply (`storage_error` for a failed barrier, H14 otherwise).
-//!   Refusals carry no evidence and are still sent.
 
 use std::borrow::Cow;
-use std::io::Write as _;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -130,9 +138,10 @@ pub enum Reason {
     Rollback,
     /// QUERY found the connection inside a transaction (not in autocommit).
     QueryInTransaction,
-    /// A marker from an earlier run is present: what a start with a marker stands for.
-    /// `Store::open` reports it as `OpenError::MarkerPresent`, with the marker's path.
-    Marker,
+    /// The synchronous readback at open erred or did not read back `3`.
+    Readback,
+    /// The store's mutex was poisoned: a thread unwound while holding it (unwind builds only).
+    Poisoned,
 }
 
 impl Reason {
@@ -144,7 +153,8 @@ impl Reason {
             Reason::Commit => "commit",
             Reason::Rollback => "rollback",
             Reason::QueryInTransaction => "query_in_transaction",
-            Reason::Marker => "marker",
+            Reason::Readback => "readback",
+            Reason::Poisoned => "poisoned",
         }
     }
 }
@@ -170,8 +180,8 @@ pub enum OpenError {
     /// The directory of the file SQLite opened cannot be resolved (the durability barrier
     /// needs it).
     Directory,
-    /// The startup barrier failed: the store was quarantined (the stderr line is printed and
-    /// the marker attempted) and the witness exits 3.
+    /// The startup barrier failed, or the synchronous readback: the store was quarantined (the
+    /// marker attempted and the stderr line printed) and the witness exits 3.
     Quarantined(Reason),
     /// A quarantine marker is present (whatever it holds): operator recovery is required, and
     /// the witness exits 3. The database was not opened.
@@ -228,8 +238,8 @@ impl std::ops::Deref for Tx<'_> {
 
 impl Drop for Tx<'_> {
     fn drop(&mut self) {
-        if self.armed && !self.g.conn.is_autocommit() {
-            let _ = self.g.conn.execute_batch("ROLLBACK");
+        if self.armed && !self.g.conn.is_autocommit() && self.g.conn.execute_batch("ROLLBACK").is_err() {
+            quarantine_guarded(&mut self.g, Reason::Rollback, &mut std::io::stderr());
         }
     }
 }
@@ -319,11 +329,12 @@ fn sync_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::File::open(dir)?.sync_all() // guard:durability_barrier
 }
 
-/// What the store's mutex guards: the connection and the store's health, so the health cannot
-/// be read or written without the lock.
+/// What the store's mutex guards: the connection, the store's health (so the health cannot be
+/// read or written without the lock) and the marker's path, `<db_path>.quarantined`.
 struct Guarded {
     conn: Connection,
     health: Health,
+    marker: PathBuf,
 }
 
 /// The witness's one connection, behind the reference's `db_lock`.
@@ -333,8 +344,6 @@ pub struct Store {
     /// SQLite creates and unlinks the journal.
     dir: PathBuf,
     path: PathBuf,
-    /// `<db_path>.quarantined`, beside the configured path.
-    marker: PathBuf,
 }
 
 /// The reference's `except` branch: `ROLLBACK` if a transaction is open, then `storage_error`;
@@ -443,10 +452,15 @@ fn rfc3339_utc(secs: u64) -> String {
 }
 
 /// Creates the marker (`create_new`), writes `reason=<reason>\ntime=<RFC3339 UTC>\n`, syncs
-/// the file, then syncs its directory.
+/// the file, then syncs its directory. A marker that already exists (made by hand, say) counts
+/// as persisted: presence is what a restart checks.
 fn write_marker(marker: &Path, r: Reason) -> std::io::Result<()> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(marker)?;
+    let mut f = match std::fs::OpenOptions::new().write(true).create_new(true).open(marker) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok(()),
+        Err(e) => return Err(e),
+    };
     f.write_all(format!("reason={}\ntime={}\n", r.as_str(), rfc3339_utc(now)).as_bytes())?;
     f.sync_all()?;
     let dir = match marker.parent() {
@@ -456,19 +470,71 @@ fn write_marker(marker: &Path, r: Reason) -> std::io::Result<()> {
     sync_dir(dir)
 }
 
-/// The startup barrier the store opens with: the durability barrier's directory sync.
-type StartupBarrier = fn(&Path) -> std::io::Result<()>;
+/// The marker, then the stderr lines (spec §12.3), in that order, so a stderr that cannot be
+/// written never prevents the marker. Every write to `err` ignores its error: it cannot panic.
+fn report_quarantine(marker: &Path, r: Reason, err: &mut dyn Write) {
+    let persisted = write_marker(marker, r);
+    let _ = writeln!(err, "woven-witness: quarantined: {}", r.as_str());
+    if let Err(e) = persisted {
+        let _ = writeln!(err, "woven-witness: quarantine marker not persisted: {e}");
+    }
+}
+
+/// Enters `Quarantined(r)` (the caller holds the lock). The state is set first; on the
+/// transition only, which happens once per process, the marker and the line follow. Once
+/// quarantined, the first reason stays.
+fn quarantine_guarded(g: &mut Guarded, r: Reason, err: &mut dyn Write) {
+    if g.health != Health::Healthy {
+        return;
+    }
+    g.health = Health::Quarantined(r);
+    report_quarantine(&g.marker, r, err);
+}
+
+/// What `open` runs that a unit test can replace: the startup barrier, and the synchronous
+/// readback.
+#[derive(Clone, Copy)]
+struct OpenHooks {
+    startup: fn(&Path) -> std::io::Result<()>,
+    synchronous: fn(&Connection) -> rusqlite::Result<i64>,
+}
+
+impl OpenHooks {
+    const REAL: OpenHooks = OpenHooks { startup: sync_dir, synchronous: |c| pragma(c, "synchronous") };
+}
+
+/// The open up to the synchronous readback; a readback error or mismatch is
+/// `Quarantined(Readback)` (the caller reports it).
+fn open_conn(path: &Path, hooks: OpenHooks) -> Result<Connection, OpenError> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(sqlite_path(path), flags).map_err(|_| OpenError::Open)?;
+    conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
+        .map_err(|_| OpenError::Open)?;
+    conn.execute_batch(SCHEMA).map_err(|_| OpenError::Schema)?;
+    if !has_op_digest(&conn).map_err(|_| OpenError::Schema)? {
+        return Err(OpenError::NoOpDigest);
+    }
+    let journal: String = pragma(&conn, "journal_mode").map_err(|_| OpenError::Pragma("journal_mode"))?;
+    if journal != "delete" {
+        return Err(OpenError::Pragma("journal_mode"));
+    }
+    let sync: i64 = (hooks.synchronous)(&conn).map_err(|_| OpenError::Quarantined(Reason::Readback))?;
+    if sync != 3 { return Err(OpenError::Quarantined(Reason::Readback)); } // guard:sync_readback
+    Ok(conn)
+}
 
 impl Store {
     /// `open_witness_db`: the marker check (spec §12.3), the schema as one batch, the
-    /// `op_digest` check, the read-back of `journal_mode` and `synchronous`, then the startup
-    /// barrier.
+    /// `op_digest` check, the read-back of `journal_mode` and `synchronous` (a synchronous
+    /// readback error quarantines), then the startup barrier.
     pub fn open(path: &Path) -> Result<Store, OpenError> {
-        Store::open_with_barrier(path, sync_dir)
+        Store::open_with(path, OpenHooks::REAL)
     }
 
-    /// `open`, with the startup barrier given (a test seam; `open` passes the directory sync).
-    fn open_with_barrier(path: &Path, startup: StartupBarrier) -> Result<Store, OpenError> {
+    /// `open`, with its hooks given (a test seam; `open` passes the real ones).
+    fn open_with(path: &Path, hooks: OpenHooks) -> Result<Store, OpenError> {
         // Presence is what matters: anything at the marker's path, or a failure to tell (any
         // error but NotFound), refuses, before the database is opened.
         let marker = marker_path(path);
@@ -476,33 +542,24 @@ impl Store {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             _ => return Err(OpenError::MarkerPresent(marker)),
         }
-        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
-            | OpenFlags::SQLITE_OPEN_CREATE
-            | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-        let conn = Connection::open_with_flags(sqlite_path(path), flags).map_err(|_| OpenError::Open)?;
-        conn.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS))
-            .map_err(|_| OpenError::Open)?;
-        conn.execute_batch(SCHEMA).map_err(|_| OpenError::Schema)?;
-        if !has_op_digest(&conn).map_err(|_| OpenError::Schema)? {
-            return Err(OpenError::NoOpDigest);
-        }
-        let journal: String = pragma(&conn, "journal_mode").map_err(|_| OpenError::Pragma("journal_mode"))?;
-        if journal != "delete" {
-            return Err(OpenError::Pragma("journal_mode"));
-        }
-        let sync: i64 = pragma(&conn, "synchronous").map_err(|_| OpenError::Pragma("synchronous"))?;
-        if sync != 3 { return Err(OpenError::Pragma("synchronous")); } // guard:sync_readback
+        let conn = match open_conn(path, hooks) {
+            Ok(conn) => conn,
+            Err(OpenError::Quarantined(r)) => {
+                report_quarantine(&marker, r, &mut std::io::stderr());
+                return Err(OpenError::Quarantined(r));
+            }
+            Err(e) => return Err(e),
+        };
         let dir = resolved_dir(&conn).ok_or(OpenError::Directory)?;
         let store = Store {
-            inner: Mutex::new(Guarded { conn, health: Health::Healthy }),
+            inner: Mutex::new(Guarded { conn, health: Health::Healthy, marker }),
             dir,
             path: path.to_path_buf(),
-            marker,
         };
         // The previous process may have died between COMMIT and its barrier: the startup
         // barrier establishes what is stored, or the witness does not start.
-        if startup(&store.dir).is_err() {
-            let mut g = store.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        if (hooks.startup)(&store.dir).is_err() {
+            let mut g = store.lock();
             store.quarantine(&mut g, Reason::StartupBarrier);
             return Err(OpenError::Quarantined(Reason::StartupBarrier));
         }
@@ -513,23 +570,26 @@ impl Store {
         &self.path
     }
 
-    /// The store's health, under the mutex.
-    pub fn health(&self) -> Health {
-        self.inner.lock().unwrap_or_else(PoisonError::into_inner).health
+    /// The store's mutex. A poisoned mutex (a thread unwound while holding it; unwind builds
+    /// only) quarantines.
+    fn lock(&self) -> MutexGuard<'_, Guarded> {
+        self.inner.lock().unwrap_or_else(|poisoned: PoisonError<_>| {
+            let mut g = poisoned.into_inner();
+            self.quarantine(&mut g, Reason::Poisoned);
+            g
+        })
     }
 
-    /// Enters `Quarantined(r)` (the caller holds the lock). On the transition only, which
-    /// happens once per process: one stderr line, then the marker is attempted; a marker
-    /// failure goes to stderr and changes nothing. Once quarantined, the first reason stays.
+    /// The store's health, under the mutex.
+    pub fn health(&self) -> Health {
+        self.lock().health
+    }
+
+    /// Enters `Quarantined(r)` (the caller holds the lock): the state first, then, on the
+    /// transition only (once per process), the marker attempt and the stderr line. A marker
+    /// failure goes to stderr and changes nothing. No stderr write can panic.
     fn quarantine(&self, g: &mut Guarded, r: Reason) {
-        if g.health != Health::Healthy {
-            return;
-        }
-        g.health = Health::Quarantined(r);
-        eprintln!("woven-witness: quarantined: {}", r.as_str());
-        if let Err(e) = write_marker(&self.marker, r) {
-            eprintln!("woven-witness: quarantine marker not persisted: {e}");
-        }
+        quarantine_guarded(g, r, &mut std::io::stderr());
     }
 
     /// AuthorizeReceipt (spec §12.5): a permit, holding the mutex, only if the store is
@@ -562,7 +622,7 @@ impl Store {
 
     /// The connection's pragmas.
     pub fn settings(&self) -> rusqlite::Result<Settings> {
-        let g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        let g = self.lock();
         let conn: &Connection = &g.conn;
         Ok(Settings {
             journal_mode: pragma(conn, "journal_mode")?,
@@ -574,10 +634,12 @@ impl Store {
     }
 
     /// `witness_store_advance` up to the write (H10 to H14), under the mutex. Barriers B0 to B3
-    /// and BR; `PendingCommit::commit` hits B4. An exact replay is authorized here, after its
-    /// `ROLLBACK`: a permit while healthy, silence while quarantined.
+    /// and BR; `PendingCommit::commit` hits B4. While quarantined: silence, before `BEGIN
+    /// IMMEDIATE`, with nothing read or written. An exact replay is authorized here, after its
+    /// `ROLLBACK`.
     pub fn begin_advance(&self, kid: &str, f: &Fields) -> Decided<'_> {
-        let mut tx = Tx { g: self.inner.lock().unwrap_or_else(PoisonError::into_inner), armed: true }; // guard:serialize
+        let mut tx = Tx { g: self.lock(), armed: true }; // guard:serialize
+        if tx.g.health != Health::Healthy { return done(tx, Advance::Silence); } // guard:quarantine_before_begin
         hit("B0");
         if tx.execute_batch("BEGIN IMMEDIATE").is_err() {
             return done(tx, Advance::Silence);
@@ -646,7 +708,7 @@ impl Store {
     /// transaction is open on the connection (H14's failed `ROLLBACK` leaves one), which
     /// quarantines (final review m1, D3): nothing is read or signed from inside a transaction.
     pub fn query_permit(&self, kid: &str) -> Option<SigningPermit<'_>> {
-        let mut tx = Tx { g: self.inner.lock().unwrap_or_else(PoisonError::into_inner), armed: false };
+        let mut tx = Tx { g: self.lock(), armed: false };
         if !tx.is_autocommit() {
             self.quarantine(&mut tx.g, Reason::QueryInTransaction);
             return None;
@@ -709,10 +771,10 @@ mod tests {
         Fields { h: 1, seq, mr: 0, lr: -1, lv: PyStr::from_str("v"), digest: D1.to_string() }
     }
 
-    /// Final review m1: H14's failed `ROLLBACK` leaves a transaction open on the shared
+    /// Final review m1 and D3: H14's failed `ROLLBACK` leaves a transaction open on the shared
     /// connection (as in the reference). A QUERY must not read, and sign, from inside it: it is
-    /// refused (silence, as for any store error) and the store is poisoned for QUERY, even
-    /// after the transaction is closed.
+    /// refused (silence, as for any store error) and the store is quarantined
+    /// (`QueryInTransaction`), so QUERY and ADVANCE stay silent once the transaction is closed.
     #[test]
     fn query_refuses_inside_an_open_transaction() {
         let dir = scratch("m1-open");
@@ -737,7 +799,10 @@ mod tests {
             .conn
             .execute_batch("ROLLBACK")
             .expect("close it");
-        assert_eq!(store.query("k"), Err(()), "poisoned: still refused once it is closed");
+        assert_eq!(store.query("k"), Err(()), "quarantined: still refused once it is closed");
+        assert_eq!(health(&store), Health::Quarantined(Reason::QueryInTransaction));
+        assert_eq!(permitted(&store, "k", &fields(1)), Err(Advance::Silence), "exact replay");
+        assert_eq!(permitted(&store, "j", &fields(1)), Err(Advance::Silence), "fresh");
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -789,7 +854,8 @@ mod tests {
         assert_eq!(permitted(&store, "k", &fields(3)), Err(Advance::Silence), "a later sync does not clear it");
         assert_eq!(health(&store), Health::Quarantined(Reason::Barrier));
         store.dir = dir.join("no-such-dir");
-        assert_eq!(permitted(&store, "k", &fields(4)), Err(Advance::StorageError));
+        // Q7: the directory fails again; the store is not touched, the first reason stays.
+        assert_eq!(permitted(&store, "k", &fields(4)), Err(Advance::Silence));
         assert_eq!(health(&store), Health::Quarantined(Reason::Barrier), "repeated failures keep the first");
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
@@ -849,14 +915,14 @@ mod tests {
             Decided::Replay(_) => panic!("a replay permit after the fault"),
             Decided::Write(_) => panic!("a replay writes nothing"),
         }
-        // Refusals carry no evidence and are still sent.
-        assert_eq!(permitted(&store, "k", &Fields { h: 0, ..fields(0) }), Err(Advance::Refused("monotonic_regression")));
+        // A storage-rule refusal needs the database, which a quarantined store does not touch.
+        assert_eq!(permitted(&store, "k", &Fields { h: 0, ..fields(0) }), Err(Advance::Silence));
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Q4: a fresh ADVANCE for another key commits and passes its barrier, and still gets no
-    /// permit.
+    /// Q4: a fresh ADVANCE for another key, once the directory syncs again, gets no permit, and
+    /// writes nothing.
     #[test]
     fn other_key_after_fault_is_silent() {
         let dir = scratch("q-other");
@@ -866,7 +932,7 @@ mod tests {
         store.dir = real;
         assert_eq!(permitted(&store, "other", &fields(1)), Err(Advance::Silence));
         let g = store.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        assert_eq!(read_row(&g.conn, "other"), Ok(Some(wm1(1))), "written, without a receipt");
+        assert_eq!(read_row(&g.conn, "other"), Ok(None), "not written");
         drop(g);
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
@@ -919,13 +985,14 @@ mod tests {
     #[test]
     fn marker_write_failure_keeps_quarantine() {
         let dir = scratch("q-marker-fail");
-        let mut store = Store::open(&dir.join("w.db")).expect("open");
-        store.marker = dir.join("no-such-dir").join("w.db.quarantined");
+        let store = Store::open(&dir.join("w.db")).expect("open");
+        let marker = dir.join("no-such-dir").join("w.db.quarantined");
         let mut g = store.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        g.marker = marker.clone();
         store.quarantine(&mut g, Reason::Barrier);
         assert_eq!(g.health, Health::Quarantined(Reason::Barrier));
         drop(g);
-        assert!(!store.marker.exists());
+        assert!(!marker.exists());
         assert_eq!(query_row(&store, "k"), None);
         assert_eq!(permitted(&store, "k", &fields(1)), Err(Advance::Silence));
         drop(store);
@@ -972,7 +1039,7 @@ mod tests {
         let db = dir.join("w.db");
         let failing: fn(&Path) -> std::io::Result<()> = |_| Err(std::io::Error::from_raw_os_error(5));
         assert_eq!(
-            Store::open_with_barrier(&db, failing).err(),
+            Store::open_with(&db, OpenHooks { startup: failing, ..OpenHooks::REAL }).err(),
             Some(OpenError::Quarantined(Reason::StartupBarrier))
         );
         let text = std::fs::read_to_string(marker_of(&db)).expect("the marker");
@@ -1004,6 +1071,177 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The child half of the stderr tests: does nothing unless started with
+    /// `WOVEN_TEST_Q_MODE` and `WOVEN_TEST_Q_DIR`. Two faults (a failed barrier, then a failed
+    /// `ROLLBACK`) and a QUERY. Modes: `closed` (stderr is a pipe whose reader is gone: waits
+    /// until a write fails first), `once`, `unwritable` (the marker's directory does not exist),
+    /// `present` (a marker is created by hand after the open).
+    #[test]
+    fn quarantine_stderr_child() {
+        use std::io::Write;
+        let (Ok(mode), Ok(dir)) = (std::env::var("WOVEN_TEST_Q_MODE"), std::env::var("WOVEN_TEST_Q_DIR")) else {
+            return;
+        };
+        let dir = PathBuf::from(dir);
+        if mode == "closed" {
+            let until = std::time::Instant::now() + Duration::from_secs(10);
+            while std::io::stderr().write_all(b"probe\n").is_ok() {
+                assert!(std::time::Instant::now() < until, "stderr never closed");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        let db = dir.join("w.db");
+        let mut store = Store::open(&db).expect("open");
+        if mode == "unwritable" {
+            store.inner.lock().unwrap_or_else(PoisonError::into_inner).marker =
+                dir.join("no-such-dir").join("w.db.quarantined");
+        }
+        if mode == "present" {
+            std::fs::write(marker_of(&db), b"").expect("a marker made by hand");
+        }
+        let real = std::mem::replace(&mut store.dir, dir.join("no-such-dir"));
+        assert_eq!(permitted(&store, "k", &fields(1)), Err(Advance::StorageError));
+        store.dir = real;
+        {
+            let mut tx = Tx { g: store.inner.lock().unwrap_or_else(PoisonError::into_inner), armed: false };
+            assert!(!store.rollback(&mut tx), "a second fault");
+        }
+        assert_eq!(query_row(&store, "k"), None);
+        assert_eq!(health(&store), Health::Quarantined(Reason::Barrier));
+        assert_eq!(marker_of(&db).exists(), mode != "unwritable", "{mode}");
+    }
+
+    fn q_child(mode: &str, dir: &Path) -> std::process::Command {
+        let mut cmd = std::process::Command::new(std::env::current_exe().expect("test binary"));
+        cmd.args(["--exact", "store::tests::quarantine_stderr_child", "--nocapture", "--test-threads=1"])
+            .env("WOVEN_TEST_Q_MODE", mode)
+            .env("WOVEN_TEST_Q_DIR", dir)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null());
+        cmd
+    }
+
+    /// Review I1: a stderr that cannot be written (EPIPE: its reader is gone) cannot prevent
+    /// the marker, or kill the process.
+    #[test]
+    fn failing_stderr_cannot_prevent_the_marker() {
+        let dir = scratch("q-closed-stderr");
+        let mut child = q_child("closed", &dir).stderr(std::process::Stdio::piped()).spawn().expect("spawn");
+        drop(child.stderr.take());
+        let status = child.wait().expect("wait");
+        assert!(status.success(), "child: {status}");
+        assert!(marker_of(&dir.join("w.db")).exists(), "the marker was written");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Review m4 and m5: the exact runtime stderr lines, each printed once across two faults; a
+    /// marker that already exists counts as persisted.
+    #[test]
+    fn quarantine_lines_are_exact_and_printed_once() {
+        let q = "woven-witness: quarantined: barrier\n";
+        let cases = [
+            ("once", q.to_string()),
+            ("unwritable", format!("{q}woven-witness: quarantine marker not persisted: No such file or directory (os error 2)\n")),
+            ("present", q.to_string()),
+        ];
+        for (mode, want) in cases {
+            let dir = scratch("q-lines");
+            let out = q_child(mode, &dir).output().expect("run the child");
+            assert!(out.status.success(), "{mode}: {}", out.status);
+            assert_eq!(String::from_utf8_lossy(&out.stderr), want, "{mode}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// Controller ruling (spec §12.3, fail closed): while quarantined, an ADVANCE does not touch
+    /// the database. A new key's row stays absent, read back on an independent connection.
+    #[test]
+    fn quarantined_advance_writes_nothing() {
+        let dir = scratch("q-no-write");
+        let db = dir.join("w.db");
+        let mut store = Store::open(&db).expect("open");
+        let real = std::mem::replace(&mut store.dir, dir.join("no-such-dir"));
+        assert_eq!(permitted(&store, "k", &fields(1)), Err(Advance::StorageError), "the faulting request");
+        store.dir = real;
+        assert_eq!(permitted(&store, "fresh", &fields(1)), Err(Advance::Silence));
+        assert_eq!(permitted(&store, "k", &fields(2)), Err(Advance::Silence));
+        let c = Connection::open(&db).expect("an independent connection");
+        let rows = |kid: &str| -> i64 {
+            c.query_row("SELECT count(*) FROM watermarks WHERE key_id=?", [kid], |r| r.get(0)).expect("count")
+        };
+        assert_eq!(rows("fresh"), 0, "nothing written for the new key");
+        assert_eq!(read_row(&c, "k"), Ok(Some(wm1(1))), "the faulting commit's row, unchanged");
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Review m2: a `PendingCommit` dropped without `commit` (as on an unwind) rolls its write
+    /// back and leaves the connection in autocommit and the store healthy.
+    #[test]
+    fn dropped_pending_commit_rolls_back() {
+        let dir = scratch("q-dropped");
+        let db = dir.join("w.db");
+        let store = Store::open(&db).expect("open");
+        match store.begin_advance("k", &fields(1)) {
+            Decided::Write(pending) => drop(pending),
+            _ => panic!("expected a pending write"),
+        }
+        let g = store.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(g.conn.is_autocommit(), "rolled back");
+        assert_eq!(read_row(&g.conn, "k"), Ok(None));
+        assert_eq!(g.health, Health::Healthy);
+        drop(g);
+        assert_eq!(read_row(&Connection::open(&db).expect("open"), "k"), Ok(None));
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Spec §12.3 (review I2): an error from the synchronous readback at open, or a value other
+    /// than 3, quarantines: the marker, `Quarantined(Readback)` (exit 3), then the marker refuses.
+    #[test]
+    fn readback_failure_quarantines() {
+        type Readback = fn(&Connection) -> rusqlite::Result<i64>;
+        let cases: [(&str, Readback); 2] =
+            [("mismatch", |_| Ok(2)), ("error", |_| Err(rusqlite::Error::InvalidQuery))];
+        for (label, synchronous) in cases {
+            let dir = scratch("q-readback");
+            let db = dir.join("w.db");
+            assert_eq!(
+                Store::open_with(&db, OpenHooks { synchronous, ..OpenHooks::REAL }).err(),
+                Some(OpenError::Quarantined(Reason::Readback)),
+                "{label}"
+            );
+            let text = std::fs::read_to_string(marker_of(&db)).expect("the marker");
+            assert!(text.starts_with("reason=readback\ntime="), "{label}: {text:?}");
+            assert_eq!(Store::open(&db).err(), Some(OpenError::MarkerPresent(marker_of(&db))), "{label}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// Review m3: a mutex poisoned by a thread that unwound while holding it quarantines when it
+    /// is next locked (unwind builds only; the release profile aborts on panic).
+    #[test]
+    fn poisoned_lock_quarantines() {
+        let dir = scratch("q-poison");
+        let db = dir.join("w.db");
+        let store = Store::open(&db).expect("open");
+        assert_eq!(permitted(&store, "k", &fields(1)), Ok(wm1(1)));
+        let joined = std::thread::scope(|s| {
+            s.spawn(|| {
+                let _g = store.inner.lock();
+                panic!("unwind while holding the store's mutex");
+            })
+            .join()
+        });
+        assert!(joined.is_err() && store.inner.is_poisoned());
+        assert_eq!(store.health(), Health::Quarantined(Reason::Poisoned));
+        assert_eq!(permitted(&store, "k", &fields(1)), Err(Advance::Silence));
+        assert_eq!(query_row(&store, "k"), None);
+        assert!(marker_of(&db).exists());
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn reasons_are_snake_case() {
         let all = [
@@ -1012,7 +1250,8 @@ mod tests {
             (Reason::Commit, "commit"),
             (Reason::Rollback, "rollback"),
             (Reason::QueryInTransaction, "query_in_transaction"),
-            (Reason::Marker, "marker"),
+            (Reason::Readback, "readback"),
+            (Reason::Poisoned, "poisoned"),
         ];
         for (r, s) in all {
             assert_eq!(r.as_str(), s);
