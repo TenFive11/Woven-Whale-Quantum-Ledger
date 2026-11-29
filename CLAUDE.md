@@ -17,6 +17,7 @@ Dual-axis (Warp × Weft) BFT lock-transfer protocol: a React lock-desk app, TLA+
 - `src/routes/`: TanStack Start routes.
 - `formal/`: TLA+ specs. `formal/tlc/` holds the harness, configs and results.
 - `verification/`: stdlib-only gate suites.
+- `kernel/woven-witness/`: the Rust M2 witness (unanchored, pinned mTLS, SQLite); its harness is `verification/witness_m2/`, its suites `verification/test_witness_m2*.py`, its CI `.github/workflows/witness.yml`.
 - `.claude/hooks/`: enforced rules (below), with tests in `.claude/hooks/test/`.
 - `.claude/agents/`:
   - `untrusted-reader`: Read, Grep and Glob only; the only step that reads uploads or external material raw.

@@ -1,20 +1,23 @@
-# python3 -I kernel/mutants/run_witness_faults.py . <workdir>   (2026-11-29, tree at e1434ca plus this task's uncommitted changes; recorded before the commit that adds it)
+# python3 -I kernel/mutants/run_witness_faults.py <repo> <workdir>
+# commit fd9d860909e0170cfaecdf6ebb745de41657f355
+# git status --porcelain: clean
+# started 2026-11-29T13:09:26Z on 4 CPUs, 6.18.44-fc-v880
 unpatched copy
-  built in 158s
-  unpatched-0: TestCrashCuts.test_c4 -> ('passed', 1) in 2s (output: <workdir>/unpatched-0.out)
-  unpatched-1: TestAuthentication.test_a10 -> ('passed', 1) in 1s (output: <workdir>/unpatched-1.out)
-  unpatched-2: TestAuthentication.test_a11 -> ('passed', 1) in 2s (output: <workdir>/unpatched-2.out)
-  unpatched-3: TestConcurrency.test_conflicting_equal_seq_burst -> ('passed', 1) in 10s (output: <workdir>/unpatched-3.out)
-  unpatched-4: TestSyncAudit.test_sync_audit -> ('passed', 1) in 1s (output: <workdir>/unpatched-4.out)
-  unpatched-5: TestAcceptance.test_acc_python_client_rust_witness -> ('passed', 1) in 2s (output: <workdir>/unpatched-5.out)
-  unpatched-6: TestInterleaving.test_interleaving_paused_at_B2 -> ('passed', 1) in 4s (output: <workdir>/unpatched-6.out)
-  unpatched-7: TestSyncAudit.test_sync_audit TestDurability.test_s7 -> ('passed', 2) in 2s (output: <workdir>/unpatched-7.out)
+  built in 143s
+  unpatched-0: TestCrashCuts.test_c4 -> ('passed', 1) in 2s (output: <workdir>/faults/unpatched-0.out)
+  unpatched-1: TestAuthentication.test_a10 -> ('passed', 1) in 1s (output: <workdir>/faults/unpatched-1.out)
+  unpatched-2: TestAuthentication.test_a11 -> ('passed', 1) in 2s (output: <workdir>/faults/unpatched-2.out)
+  unpatched-3: TestConcurrency.test_conflicting_equal_seq_burst -> ('passed', 1) in 10s (output: <workdir>/faults/unpatched-3.out)
+  unpatched-4: TestSyncAudit.test_sync_audit -> ('passed', 1) in 1s (output: <workdir>/faults/unpatched-4.out)
+  unpatched-5: TestAcceptance.test_acc_python_client_rust_witness -> ('passed', 1) in 2s (output: <workdir>/faults/unpatched-5.out)
+  unpatched-6: TestInterleaving.test_interleaving_paused_at_B2 -> ('passed', 1) in 4s (output: <workdir>/faults/unpatched-6.out)
+  unpatched-7: TestSyncAudit.test_sync_audit TestDurability.test_s7 -> ('passed', 2) in 2s (output: <workdir>/faults/unpatched-7.out)
 
 fault receipt_before_commit
   guard:commit_then_sign -> Decided::Write(pending) => { if let Some(line) = receipt(&cfg, pending.watermark().clone()).response_line { let _ = s.send_all(&line, SOCKET_TIMEOUT); } let _ = pending.commit(); return } // guard:commit_then_sign
   intended: test_witness_m2_crash.py TestCrashCuts.test_c4, tag VIOLATION:receipt_without_commit
-  built in 137s
-  receipt_before_commit: TestCrashCuts.test_c4 -> ('failed', 3) in 2s (output: <workdir>/receipt_before_commit.out)
+  built in 141s
+  receipt_before_commit: TestCrashCuts.test_c4 -> ('failed', 3) in 2s (output: <workdir>/faults/receipt_before_commit.out)
     AssertionError: VIOLATION:receipt_without_commit: a receipt for A1 at (1, 2, 0, -1, 'Nil', '0000000000000000000000000000000000000000000000000000000000000002') was delivered, and that state is not committed (committed: [('A1', (1, 1, 0, -1, 
     AssertionError: VIOLATION:receipt_without_commit: a receipt for A1 at (1, 2, 0, -1, 'Nil', '0000000000000000000000000000000000000000000000000000000000000002') was delivered, and that state is not committed (committed: [('A1', (1, 1, 0, -1, 
   => CAUGHT (caught)
@@ -22,24 +25,24 @@ fault receipt_before_commit
 fault pin_unenforced
   guard:pin -> let Some(bound) = sh.pin_to_key.get(&pin).or_else(|| sh.pin_to_key.values().next()) else { let _ = s.send_all(UNAUTHORIZED_PIN_LINE, SOCKET_TIMEOUT); return }; // guard:pin
   intended: test_witness_m2_wire.py TestAuthentication.test_a10, tag VIOLATION:unregistered_pin_bound
-  built in 136s
-  pin_unenforced: TestAuthentication.test_a10 -> ('failed', 1) in 2s (output: <workdir>/pin_unenforced.out)
+  built in 140s
+  pin_unenforced: TestAuthentication.test_a10 -> ('failed', 1) in 2s (output: <workdir>/faults/pin_unenforced.out)
     : A10: recorded as accepted (TLS segmentation and unread-data termination (spec §4.4)), measured unexpected: ["VIOLATION:unregistered_pin_bound: an unregistered certificate's requests were served past H2 (reply {'ok': False, 'error': 'cross
   => CAUGHT (caught)
 
 fault cross_validator
   guard:key_binding -> let _ = &cfg.bound_key_id; // guard:key_binding
   intended: test_witness_m2_wire.py TestAuthentication.test_a11, tag VIOLATION:cross_validator_accepted
-  built in 142s
-  cross_validator: TestAuthentication.test_a11 -> ('failed', 1) in 2s (output: <workdir>/cross_validator.out)
+  built in 137s
+  cross_validator: TestAuthentication.test_a11 -> ('failed', 1) in 2s (output: <workdir>/faults/cross_validator.out)
     : A11: unexpected under OpenSSL 3.5.9 29 Sep 2026 (["VIOLATION:cross_validator_accepted: a request for another key was served past H7 (reply {'ok': True, 'v': 2, 'witness_id': 'w1', 'key_id': 'A1', 'height': 0, 'max_seq': 0, 'max_round': -1
   => CAUGHT (caught)
 
 fault equal_seq_accept
   guard:equal_seq -> if (h, seq) == (p.height, p.max_seq) { return Ok(Store::Write); } // guard:equal_seq
   intended: test_witness_m2_interop.py TestConcurrency.test_conflicting_equal_seq_burst, tag VIOLATION:two_accepted_at_one_seq
-  built in 137s
-  equal_seq_accept: TestConcurrency.test_conflicting_equal_seq_burst -> ('failed', 1) in 7s (output: <workdir>/equal_seq_accept.out)
+  built in 144s
+  equal_seq_accept: TestConcurrency.test_conflicting_equal_seq_burst -> ('failed', 1) in 8s (output: <workdir>/faults/equal_seq_accept.out)
     AssertionError: VIOLATION:two_accepted_at_one_seq: rust conflicting n=2 rep=0: receipts for different states at one (key, h, seq): [('A1', 1, 2, [(1, 2, 0, -1, 'blk_h1_rot|next_epoch=2', '0000000000000000000000000000000000000000000000000000
   => CAUGHT (caught)
 
@@ -47,16 +50,16 @@ fault sync_off
   guard:sync_full -> pub const PRAGMA_SYNC: &str = "PRAGMA synchronous=OFF;"; // guard:sync_full
   guard:sync_readback -> let _ = sync; // guard:sync_readback
   intended: test_witness_m2_crash.py TestSyncAudit.test_sync_audit, tag VIOLATION:commit_without_fsync
-  built in 139s
-  sync_off: TestSyncAudit.test_sync_audit -> ('failed', 1) in 1s (output: <workdir>/sync_off.out)
+  built in 144s
+  sync_off: TestSyncAudit.test_sync_audit -> ('failed', 1) in 1s (output: <workdir>/faults/sync_off.out)
     AssertionError: VIOLATION:commit_without_fsync: the journal is not synced after its last write and before the database is written
   => CAUGHT (caught)
 
 fault query_swap
   guard:query_row -> let w = row.cloned().map(|mut w| { std::mem::swap(&mut w.max_round, &mut w.lock_round); w }).unwrap_or_else(nothing_recorded); // guard:query_row
   intended: test_witness_m2.py TestAcceptance.test_acc_python_client_rust_witness, tag VIOLATION:query_mismatch
-  built in 144s
-  query_swap: TestAcceptance.test_acc_python_client_rust_witness -> ('failed', 1) in 2s (output: <workdir>/query_swap.out)
+  built in 141s
+  query_swap: TestAcceptance.test_acc_python_client_rust_witness -> ('failed', 1) in 2s (output: <workdir>/faults/query_swap.out)
     AssertionError: Lists differ: ['VIOLATION:query_mismatch: step 11 (query[18909 chars]n\''] != []
     'VIOLATION:query_mismatch: step 11 (query, A2): replies differ\n  request: {\'op\': \'QUERY\', \'key_id\': \'A2\'}\n  python:  b\'{"ok": true, "v": 2, "witness_id": "w1", "key_id": "A2", "height": 3, "max_seq": 2, "max_round": 3, "lock_roun
   => CAUGHT (caught)
@@ -65,8 +68,8 @@ fault lost_serialization
   guard:serialize -> let fresh: &'static Mutex<Guarded> = Box::leak(Box::new(Mutex::new(Guarded { conn: { let c = Connection::open(sqlite_path(&self.path)).expect("a second connection"); let _ = c.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS)); c }, uncertain: false }))); let mut tx = Tx { g: fresh.lock().unwrap_or_else(PoisonError::into_inner), armed: true }; let early = read_row(&tx, kid); // guard:serialize
   guard:read_in_tx -> let prior = match early { Ok(p) => p, Err(()) => { let a = fail(&tx); return done(tx, a) } }; // guard:read_in_tx
   intended: test_witness_m2_interop.py TestInterleaving.test_interleaving_paused_at_B2, tag VIOLATION:lost_serialization
-  built in 135s
-  lost_serialization: TestInterleaving.test_interleaving_paused_at_B2 -> ('failed', 1) in 2s (output: <workdir>/lost_serialization.out)
+  built in 140s
+  lost_serialization: TestInterleaving.test_interleaving_paused_at_B2 -> ('failed', 1) in 2s (output: <workdir>/faults/lost_serialization.out)
     AssertionError: VIOLATION:lost_serialization: request 2 (conflict) reached B0 (conn [3]) while request 1 (conn 2) held the store at B2
   => CAUGHT (caught)
 
@@ -74,8 +77,8 @@ fault extra_downgrade
   guard:sync_full -> pub const PRAGMA_SYNC: &str = "PRAGMA synchronous=FULL;"; // guard:sync_full
   guard:sync_readback -> if sync != 2 { return Err(OpenError::Pragma("synchronous")); } // guard:sync_readback
   intended: test_witness_m2_crash.py TestSyncAudit.test_sync_audit, tag VIOLATION:directory_sync_missing
-  built in 136s
-  extra_downgrade: TestSyncAudit.test_sync_audit -> ('failed', 1) in 1s (output: <workdir>/extra_downgrade.out)
+  built in 142s
+  extra_downgrade: TestSyncAudit.test_sync_audit -> ('failed', 1) in 1s (output: <workdir>/faults/extra_downgrade.out)
     raise AssertionError(fail + "VIOLATION:directory_sync_missing: SQLite did not sync the directory between the "
     AssertionError: VIOLATION:commit_without_fsync: VIOLATION:directory_sync_missing: SQLite did not sync the directory between the journal unlink and the end of the transaction (synchronous=EXTRA; FULL does not)
   => CAUGHT (caught)
@@ -83,8 +86,8 @@ fault extra_downgrade
 fault barrier_removed
   guard:durability_barrier -> let _ = dir; Ok(()) // guard:durability_barrier
   intended: test_witness_m2_crash.py TestSyncAudit.test_sync_audit TestDurability.test_s7, tag VIOLATION:receipt_without_durability_barrier
-  built in 136s
-  barrier_removed: TestSyncAudit.test_sync_audit TestDurability.test_s7 -> ('failed', 2) in 1s (output: <workdir>/barrier_removed.out)
+  built in 143s
+  barrier_removed: TestSyncAudit.test_sync_audit TestDurability.test_s7 -> ('failed', 2) in 1s (output: <workdir>/faults/barrier_removed.out)
     raise AssertionError(fail + "VIOLATION:receipt_without_durability_barrier: the directory is not synced between "
     AssertionError: VIOLATION:commit_without_fsync: VIOLATION:receipt_without_durability_barrier: the directory is not synced between the end of the transaction and the receipt (the durability barrier)
   => CAUGHT (caught)
@@ -101,5 +104,5 @@ extra_downgrade | ('passed', 1) | ('failed', 1) | yes
 barrier_removed | ('passed', 2) | ('failed', 2) | yes
 
 9 of 9 caught
-runtime: 1450s
-exit 0
+runtime: 1464s
+# exit status 0 after 1463 s

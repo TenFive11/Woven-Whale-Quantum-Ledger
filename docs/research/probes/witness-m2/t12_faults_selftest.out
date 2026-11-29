@@ -1,0 +1,10 @@
+# python3 -I kernel/mutants/test_run_witness_faults.py
+# commit fd9d860909e0170cfaecdf6ebb745de41657f355
+# git status --porcelain: clean
+# started 2026-11-29T13:09:25Z on 4 CPUs, 6.18.44-fc-v880
+...........................
+----------------------------------------------------------------------
+Ran 27 tests in 0.362s
+
+OK
+# exit status 0 after 1 s

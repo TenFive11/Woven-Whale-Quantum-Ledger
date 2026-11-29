@@ -93,9 +93,9 @@
       "layer": "loop",
       "item": "The check fails at least once on purpose",
       "status": "guide-only",
-      "reason": "Same as above: shown per task (failing-first output, mutants in the contract review), not by a hook. The offline package re-runs six recorded failing-first checks and accepts only their recorded assertion failures (scripts/package/failing-first.mjs), but only at a release.",
+      "reason": "Same as above: shown per task (failing-first output, mutants in the contract review), not by a hook. The offline package re-runs six recorded failing-first checks and accepts only their recorded assertion failures (scripts/package/failing-first.mjs), but only at a release. The kernel's planted faults fail on purpose: M1's seven mutants (kernel/mutants/run_mutants.py) and M2's nine witness faults (kernel/mutants/run_witness_faults.py, each caught only at its intended VIOLATION tag, with the unpatched tree passing the same tests), and the S1 TLC controls (formal/tlc/run_s1_controls.sh: must-fail controls must report their invariant violated). CI runs the last two in .github/workflows/witness.yml, but they are Python and TLC runs, not node:test tests, so this map cannot name them as checks; their self-tests are kernel/mutants/test_run_witness_faults.py.",
       "guide": "CLAUDE.md",
-      "files": [".claude/agents/contract-reviewer.md", "scripts/package/failing-first.mjs", "scripts/package/failing-first.json"],
+      "files": [".claude/agents/contract-reviewer.md", "scripts/package/failing-first.mjs", "scripts/package/failing-first.json", "kernel/mutants/run_mutants.py", "kernel/mutants/run_witness_faults.py", "kernel/mutants/test_run_witness_faults.py", "formal/tlc/run_s1_controls.sh", ".github/workflows/witness.yml"],
       "checks": []
     },
     {
