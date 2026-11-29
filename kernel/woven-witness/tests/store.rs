@@ -1,0 +1,538 @@
+//! Task 5: the SQLite store (spec §4.1 H10 to H16 and "Rows outside the parity domain", §5).
+//! Every test works in its own unique directory under `std::env::temp_dir()`, removed on drop.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use rusqlite::Connection;
+use woven_kernel::pyjson::PyStr;
+use woven_kernel::witness::advance::Watermark;
+use woven_kernel::witness::handler::Fields;
+use woven_witness::store::{Advance, OpenError, SCHEMA, Store};
+
+static SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// `sqlite_master.sql` of the table after Python's `open_witness_db` (system SQLite 3.53.1,
+/// recorded from `python3 -I` on 2026-11-29). SQLite stores the statement without `IF NOT EXISTS`
+/// and without the trailing semicolon.
+const PYTHON_MASTER_SQL: &str = "CREATE TABLE watermarks (\n    key_id      TEXT PRIMARY KEY,\n    height      INTEGER NOT NULL,\n    max_seq     INTEGER NOT NULL,\n    max_round   INTEGER NOT NULL,\n    lock_round  INTEGER NOT NULL,\n    lock_val    TEXT NOT NULL,\n    op_digest   TEXT NOT NULL\n)";
+
+const D1: &str = "1111111111111111111111111111111111111111111111111111111111111111";
+const D2: &str = "2222222222222222222222222222222222222222222222222222222222222222";
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> TempDir {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "woven-witness-store-{tag}-{}-{}-{nanos}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        TempDir(dir)
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(&self.0)
+            .expect("list temp dir")
+            .map(|e| e.expect("dir entry").file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        set_mode(&self.0, 0o755);
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn set_mode(p: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode));
+}
+
+fn fields(h: i64, seq: i64, mr: i64, lr: i64, lv: &str, digest: &str) -> Fields {
+    Fields {
+        h,
+        seq,
+        mr,
+        lr,
+        lv: PyStr::from_str(lv),
+        digest: digest.to_string(),
+    }
+}
+
+fn wm(h: i64, seq: i64, mr: i64, lr: i64, lv: &str, digest: &str) -> Watermark {
+    Watermark {
+        height: h,
+        max_seq: seq,
+        max_round: mr,
+        lock_round: lr,
+        lock_val: PyStr::from_str(lv),
+        op_digest: digest.to_string(),
+    }
+}
+
+fn open(dir: &TempDir) -> (Store, PathBuf) {
+    let path = dir.path("w.db");
+    let store = Store::open(&path).unwrap_or_else(|e| panic!("open {}: {e:?}", path.display()));
+    (store, path)
+}
+
+/// A second, independent connection, as another process would hold it.
+fn other(path: &Path) -> Connection {
+    Connection::open(path).expect("open a second connection")
+}
+
+/// The stored row as SQLite holds it, with the storage class of every column.
+type RawRow = (i64, i64, i64, i64, String, String, Vec<String>);
+
+fn raw_row(path: &Path, kid: &str) -> Option<RawRow> {
+    let c = other(path);
+    let mut stmt = c
+        .prepare(
+            "SELECT height, max_seq, max_round, lock_round, lock_val, op_digest, \
+             typeof(height), typeof(max_seq), typeof(max_round), typeof(lock_round), \
+             typeof(lock_val), typeof(op_digest) FROM watermarks WHERE key_id=?",
+        )
+        .expect("prepare");
+    let mut rows = stmt.query([kid]).expect("query");
+    let row = rows.next().expect("step")?;
+    Some((
+        row.get(0).expect("height"),
+        row.get(1).expect("max_seq"),
+        row.get(2).expect("max_round"),
+        row.get(3).expect("lock_round"),
+        row.get(4).expect("lock_val"),
+        row.get(5).expect("op_digest"),
+        (6..12).map(|i| row.get(i).expect("typeof")).collect(),
+    ))
+}
+
+/// Asserts the row equals `w`, stored as INTEGER ×4 and TEXT ×2.
+fn assert_row(path: &Path, kid: &str, w: &Watermark) {
+    let (h, seq, mr, lr, lv, d, types) =
+        raw_row(path, kid).unwrap_or_else(|| panic!("no row for {kid}"));
+    assert_eq!(
+        (h, seq, mr, lr, PyStr::from_str(&lv), d),
+        (
+            w.height,
+            w.max_seq,
+            w.max_round,
+            w.lock_round,
+            w.lock_val.clone(),
+            w.op_digest.clone()
+        ),
+        "row of {kid}"
+    );
+    assert_eq!(
+        types,
+        ["integer", "integer", "integer", "integer", "text", "text"],
+        "storage classes of {kid}"
+    );
+}
+
+fn count_rows(path: &Path) -> i64 {
+    other(path)
+        .query_row("SELECT count(*) FROM watermarks", [], |r| r.get(0))
+        .expect("count")
+}
+
+/// `WITNESS_SCHEMA = """…"""` in the pinned runner, by a delimiter scan.
+fn reference_schema() -> String {
+    let runner = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../verification/run_p5_multiheight_testnet.py");
+    let text = std::fs::read_to_string(&runner).expect("read the runner");
+    let open = "\nWITNESS_SCHEMA = \"\"\"";
+    let start = text.find(open).expect("WITNESS_SCHEMA in the runner") + open.len();
+    let len = text[start..].find("\"\"\"").expect("closing delimiter");
+    assert_eq!(
+        text.matches(open).count(),
+        1,
+        "WITNESS_SCHEMA is assigned once"
+    );
+    text[start..start + len].to_string()
+}
+
+#[test]
+fn schema_text_equals_reference() {
+    assert_eq!(SCHEMA, reference_schema());
+    let dir = TempDir::new("schema");
+    let (_store, path) = open(&dir);
+    let c = other(&path);
+    let mut stmt = c
+        .prepare("SELECT type, name, sql FROM sqlite_master ORDER BY name")
+        .expect("prepare");
+    let master: Vec<(String, String, Option<String>)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    assert_eq!(
+        master,
+        [
+            (
+                "index".to_string(),
+                "sqlite_autoindex_watermarks_1".to_string(),
+                None
+            ),
+            (
+                "table".to_string(),
+                "watermarks".to_string(),
+                Some(PYTHON_MASTER_SQL.to_string())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn open_is_idempotent_and_keeps_rows() {
+    let dir = TempDir::new("reopen");
+    let (store, path) = open(&dir);
+    let f = fields(3, 4, 1, 0, "v", D1);
+    assert_eq!(
+        store.advance("k", &f),
+        Advance::Committed(wm(3, 4, 1, 0, "v", D1))
+    );
+    drop(store);
+    let again = Store::open(&path).expect("reopen");
+    assert_eq!(again.query("k"), Ok(Some(wm(3, 4, 1, 0, "v", D1))));
+}
+
+#[test]
+fn open_refuses_db_without_op_digest() {
+    let dir = TempDir::new("nodigest");
+    let path = dir.path("old.db");
+    other(&path)
+        .execute_batch(
+            "CREATE TABLE watermarks (key_id TEXT PRIMARY KEY, height INTEGER NOT NULL, \
+             max_seq INTEGER NOT NULL, max_round INTEGER NOT NULL, lock_round INTEGER NOT NULL, \
+             lock_val TEXT NOT NULL);",
+        )
+        .expect("create a pre-protocol-2 table");
+    assert_eq!(Store::open(&path).err(), Some(OpenError::NoOpDigest));
+}
+
+/// True if this process can create a file in `dir` despite its mode (root, or
+/// CAP_DAC_OVERRIDE): then directory permissions do not bind it, and SQLite will not fail.
+fn ignores_dir_permissions(dir: &Path) -> bool {
+    let probe = dir.join("probe");
+    let created = std::fs::write(&probe, b"").is_ok();
+    let _ = std::fs::remove_file(&probe);
+    created
+}
+
+#[test]
+fn open_refuses_bad_locations() {
+    let dir = TempDir::new("badloc");
+
+    // A missing directory.
+    let missing = dir.path("missing").join("w.db");
+    assert_eq!(Store::open(&missing).err(), Some(OpenError::Open));
+    assert!(!dir.path("missing").exists());
+
+    // A path that is a directory.
+    let is_dir = dir.path("adir");
+    std::fs::create_dir(&is_dir).expect("mkdir");
+    assert_eq!(Store::open(&is_dir).err(), Some(OpenError::Open));
+    assert!(is_dir.is_dir());
+
+    // A read-only directory.
+    let ro = dir.path("ro");
+    std::fs::create_dir(&ro).expect("mkdir");
+    set_mode(&ro, 0o555);
+    let db = ro.join("w.db");
+    if ignores_dir_permissions(&ro) {
+        // Root: the mode does not bind, so the witness opens as Python's sqlite3 would.
+        println!("open_refuses_bad_locations: privileged process, read-only dir not enforced");
+        let store = Store::open(&db).expect("a privileged process opens in a 0555 dir");
+        drop(store);
+        assert!(db.exists());
+    } else {
+        assert!(Store::open(&db).is_err());
+        assert!(!db.exists());
+    }
+}
+
+#[test]
+fn file_prefixed_names_are_paths_not_uris() {
+    let dir = TempDir::new("uri");
+    // A file name that starts with "file:" names that file.
+    let path = dir.path("file:x.db");
+    let store = Store::open(&path).expect("open file:x.db");
+    drop(store);
+    assert_eq!(dir.names(), ["file:x.db"]);
+
+    // A relative path that starts with "file:" is relative to the working directory, as
+    // Python's sqlite3.connect (uri=False) takes it. As a URI it would name an absolute path:
+    // that file must not be created.
+    let target = dir.path("y.db");
+    let relative = PathBuf::from(format!("file:{}", target.display()));
+    assert!(Store::open(&relative).is_err());
+    assert!(!target.exists());
+    assert_eq!(dir.names(), ["file:x.db"]);
+}
+
+#[test]
+fn pragmas_read_back() {
+    let dir = TempDir::new("pragmas");
+    let (store, _path) = open(&dir);
+    let s = store.settings().expect("settings");
+    assert_eq!(s.journal_mode, "delete");
+    assert_eq!(s.synchronous, 2);
+    assert_eq!(s.busy_timeout, 5000);
+    // Recorded, not set: the bundled build (SQLITE_DEFAULT_FOREIGN_KEYS=1) enables foreign keys;
+    // Python's sqlite3 on system SQLite 3.53.1 reports 0 and 0. The schema has no foreign keys
+    // and no triggers, so neither setting changes what the witness does.
+    assert_eq!(s.foreign_keys, 1);
+    assert_eq!(s.recursive_triggers, 0);
+}
+
+#[test]
+fn advance_rules() {
+    let dir = TempDir::new("rules");
+    let (store, path) = open(&dir);
+    let lv = "lock \u{1F600} \"\\\u{e9}\n";
+    let f = fields(5, 7, 2, 1, lv, D1);
+    let w = wm(5, 7, 2, 1, lv, D1);
+
+    // Fresh.
+    assert_eq!(store.advance("ka", &f), Advance::Committed(w.clone()));
+    assert_row(&path, "ka", &w);
+
+    // The same again: a replay, with the row's (equal) watermark.
+    assert_eq!(store.advance("ka", &f), Advance::Replay(w.clone()));
+    assert_row(&path, "ka", &w);
+
+    // The same (h, seq) with another lock value, rounds or digest.
+    for g in [
+        fields(5, 7, 2, 1, "other", D1),
+        fields(5, 7, 3, 1, lv, D1),
+        fields(5, 7, 2, 0, lv, D1),
+        fields(5, 7, 2, 1, lv, D2),
+    ] {
+        assert_eq!(
+            store.advance("ka", &g),
+            Advance::Refused("conflicting_equal_sequence_advance")
+        );
+        assert_row(&path, "ka", &w);
+    }
+
+    // Lower seq, and lower height at a higher seq.
+    for g in [fields(5, 6, 9, 9, lv, D1), fields(4, 8, 2, 1, lv, D1)] {
+        assert_eq!(
+            store.advance("ka", &g),
+            Advance::Refused("monotonic_regression")
+        );
+        assert_row(&path, "ka", &w);
+    }
+
+    // Keys are isolated: another key starts fresh, below ka's watermark.
+    let g = fields(1, 1, -1, -1, "Nil", D2);
+    assert_eq!(
+        store.advance("kb", &g),
+        Advance::Committed(wm(1, 1, -1, -1, "Nil", D2))
+    );
+    assert_row(&path, "kb", &wm(1, 1, -1, -1, "Nil", D2));
+    assert_row(&path, "ka", &w);
+
+    // Forward on ka replaces its row, rounds may go down.
+    let up = fields(5, 8, 0, -1, "next", D2);
+    assert_eq!(
+        store.advance("ka", &up),
+        Advance::Committed(wm(5, 8, 0, -1, "next", D2))
+    );
+    assert_row(&path, "ka", &wm(5, 8, 0, -1, "next", D2));
+    assert_row(&path, "kb", &wm(1, 1, -1, -1, "Nil", D2));
+    assert_eq!(count_rows(&path), 2);
+
+    // QUERY reads what was stored, and nothing for an unknown key.
+    assert_eq!(store.query("ka"), Ok(Some(wm(5, 8, 0, -1, "next", D2))));
+    assert_eq!(store.query("kc"), Ok(None));
+}
+
+#[test]
+fn begin_advance_holds_the_write_until_commit() {
+    use woven_witness::store::Decided;
+    let dir = TempDir::new("pending");
+    let (store, path) = open(&dir);
+    let f = fields(2, 2, 0, -1, "v", D1);
+    match store.begin_advance("k", &f) {
+        Decided::Write(pending) => {
+            assert_eq!(pending.watermark(), &wm(2, 2, 0, -1, "v", D1));
+            assert_eq!(raw_row(&path, "k"), None, "not visible before COMMIT");
+            assert_eq!(pending.commit(), Advance::Committed(wm(2, 2, 0, -1, "v", D1)));
+        }
+        Decided::Done(a) => panic!("expected a pending write, got {a:?}"),
+    }
+    assert_row(&path, "k", &wm(2, 2, 0, -1, "v", D1));
+    match store.begin_advance("k", &f) {
+        Decided::Done(a) => assert_eq!(a, Advance::Replay(wm(2, 2, 0, -1, "v", D1))),
+        Decided::Write(_) => panic!("a replay writes nothing"),
+    }
+}
+
+#[test]
+fn begin_busy_is_silence() {
+    let dir = TempDir::new("busy");
+    let (store, path) = open(&dir);
+    let holder = other(&path);
+    holder.execute_batch("BEGIN EXCLUSIVE").expect("hold the lock");
+    let start = Instant::now();
+    let got = store.advance("k", &fields(1, 1, 0, -1, "v", D1));
+    let took = start.elapsed();
+    assert_eq!(got, Advance::Silence);
+    assert!(
+        took >= Duration::from_millis(4500) && took <= Duration::from_millis(5500),
+        "BEGIN IMMEDIATE gave up after {took:?}"
+    );
+    holder.execute_batch("ROLLBACK").expect("release");
+    // Nothing was left open: the next request is served.
+    assert_eq!(
+        store.advance("k", &fields(1, 1, 0, -1, "v", D1)),
+        Advance::Committed(wm(1, 1, 0, -1, "v", D1))
+    );
+}
+
+#[test]
+fn write_failure_is_storage_error() {
+    // RAISE(ABORT) and RAISE(FAIL) leave the transaction open (ROLLBACK, then storage_error);
+    // RAISE(ROLLBACK) ends it, so no ROLLBACK may be issued (in_transaction is false), and the
+    // result is still storage_error, as the reference measured on all three.
+    for mode in ["ABORT", "FAIL", "ROLLBACK"] {
+        let dir = TempDir::new("writefail");
+        let (store, path) = open(&dir);
+        let w = wm(1, 1, 0, -1, "v", D1);
+        assert_eq!(
+            store.advance("k", &fields(1, 1, 0, -1, "v", D1)),
+            Advance::Committed(w.clone())
+        );
+        other(&path)
+            .execute_batch(&format!(
+                "CREATE TRIGGER planted BEFORE INSERT ON watermarks \
+                 BEGIN SELECT RAISE({mode}, 'planted'); END;"
+            ))
+            .expect("plant the trigger");
+        assert_eq!(
+            store.advance("k", &fields(1, 2, 0, -1, "v", D1)),
+            Advance::StorageError,
+            "RAISE({mode})"
+        );
+        assert_row(&path, "k", &w);
+        other(&path)
+            .execute_batch("DROP TRIGGER planted;")
+            .expect("drop the trigger");
+        // The transaction was closed: the store serves the next request.
+        assert_eq!(
+            store.advance("k", &fields(1, 2, 0, -1, "v", D1)),
+            Advance::Committed(wm(1, 2, 0, -1, "v", D1)),
+            "after RAISE({mode})"
+        );
+    }
+}
+
+#[test]
+fn foreign_row_fails_closed() {
+    let dir = TempDir::new("foreign");
+    let (store, path) = open(&dir);
+    let c = other(&path);
+    // A TEXT height, a REAL max_round, a BLOB lock_val, a BLOB op_digest.
+    c.execute_batch(&format!(
+        "INSERT INTO watermarks VALUES ('kt', 'x', 1, 0, -1, 'v', '{D1}');\
+         INSERT INTO watermarks VALUES ('kr', 1, 1, 1.5, -1, 'v', '{D1}');\
+         INSERT INTO watermarks VALUES ('kb', 1, 1, 0, -1, X'00', '{D1}');\
+         INSERT INTO watermarks VALUES ('kd', 1, 1, 0, -1, 'v', X'00');"
+    ))
+    .expect("write foreign rows");
+    for kid in ["kt", "kr", "kb", "kd"] {
+        assert_eq!(store.query(kid), Err(()), "QUERY {kid}");
+        assert_eq!(
+            store.advance(kid, &fields(2, 2, 0, -1, "v", D1)),
+            Advance::StorageError,
+            "ADVANCE {kid}"
+        );
+    }
+    let typeof_height: String = c
+        .query_row(
+            "SELECT typeof(height) FROM watermarks WHERE key_id='kt'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("read back");
+    assert_eq!(typeof_height, "text", "the foreign row is unchanged");
+    assert_eq!(count_rows(&path), 4);
+    // Well-formed keys are still served.
+    assert_eq!(
+        store.advance("ok", &fields(2, 2, 0, -1, "v", D1)),
+        Advance::Committed(wm(2, 2, 0, -1, "v", D1))
+    );
+}
+
+/// The child half of `barrier_b2_blocks_until_go`: does nothing unless that test started this
+/// process with `WOVEN_TEST_STORE_DB` set.
+#[cfg(feature = "crash-barriers")]
+#[test]
+fn barrier_b2_child() {
+    let Ok(db) = std::env::var("WOVEN_TEST_STORE_DB") else {
+        return;
+    };
+    let store = Store::open(Path::new(&db)).expect("child open");
+    assert_eq!(
+        store.advance("k", &fields(1, 1, 0, -1, "v", D1)),
+        Advance::Committed(wm(1, 1, 0, -1, "v", D1))
+    );
+}
+
+/// B2 armed: the advance stops after the row read, writes `<dir>/0.B2.hit`, and completes once
+/// `<dir>/0.B2.go` exists. The armed process is a child, so the environment is never changed
+/// in this one.
+#[cfg(feature = "crash-barriers")]
+#[test]
+fn barrier_b2_blocks_until_go() {
+    use std::process::{Command, Stdio};
+    let dir = TempDir::new("barrier");
+    let bdir = dir.path("barriers");
+    std::fs::create_dir(&bdir).expect("mkdir");
+    let db = dir.path("w.db");
+    drop(Store::open(&db).expect("create the db"));
+    let mut child = Command::new(std::env::current_exe().expect("test binary"))
+        .args(["--exact", "barrier_b2_child", "--nocapture", "--test-threads=1"])
+        .env("WOVEN_TEST_STORE_DB", &db)
+        .env("WOVEN_BARRIER_DIR", &bdir)
+        .env("WOVEN_BARRIER_ARM", "B2")
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("spawn the child");
+    let hit = bdir.join("0.B2.hit");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !hit.exists() {
+        assert!(Instant::now() < deadline, "no B2 hit");
+        assert!(child.try_wait().expect("poll").is_none(), "child ended before B2");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(child.try_wait().expect("poll").is_none(), "B2 did not block");
+    assert_eq!(raw_row(&db, "k"), None, "nothing written at B2");
+    let names: Vec<String> = std::fs::read_dir(&bdir)
+        .expect("list")
+        .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["0.B2.hit"], "only the armed barrier is hit");
+    std::fs::write(bdir.join("0.B2.go"), b"").expect("release B2");
+    let status = child.wait().expect("wait");
+    assert!(status.success(), "child: {status}");
+    assert_row(&db, "k", &wm(1, 1, 0, -1, "v", D1));
+}
