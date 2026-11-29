@@ -1,0 +1,35 @@
+# python3 -I verification/refinement/test_s_a.py
+# commit fd9d860909e0170cfaecdf6ebb745de41657f355
+# git status --porcelain: clean
+# started 2026-11-29T14:03:28Z on 4 CPUs, 6.18.44-fc-v880
+test_rfc8032_section_7_1 (__main__.Ed25519Test.test_rfc8032_section_7_1) ... ok
+test_verifier_agrees_with_openssl_on_receipts (__main__.Ed25519Test.test_verifier_agrees_with_openssl_on_receipts)
+A second, separate verifier (the openssl CLI) on a few S_A receipt signatures. ... ok
+test_body_layout_is_r1_1_5 (__main__.EquationsTest.test_body_layout_is_r1_1_5) ... ok
+test_dec_rules (__main__.EquationsTest.test_dec_rules) ... ok
+test_esc (__main__.EquationsTest.test_esc) ... ok
+test_frame (__main__.EquationsTest.test_frame) ... ok
+test_lines (__main__.EquationsTest.test_lines) ... ok
+test_proto2_rounding (__main__.EquationsTest.test_proto2_rounding) ... ok
+test_store_rule_table (__main__.EquationsTest.test_store_rule_table) ... ok
+test_s_a_imports_only_hashlib_and_fractions (__main__.IndependenceTest.test_s_a_imports_only_hashlib_and_fractions) ... ok
+test_both_implementations_refine_s_a_on_all_vectors (__main__.MeasuredAgainstSATest.test_both_implementations_refine_s_a_on_all_vectors) ... s_a python-3.13.18: steps=32354 agree=23560 agree_python_only(PING/QUERY, Rust M1 not projected)=8792 out_of_domain=2 disagree=0 signatures_verified=36848
+  handwritten vectors=73 steps=76 agree=72 agree_python_only=2 out_of_domain=2 disagree=0
+  captured    vectors=136 steps=1660 agree=1368 agree_python_only=292 out_of_domain=0 disagree=0
+  mutated     vectors=8000 steps=30618 agree=22120 agree_python_only=8498 out_of_domain=0 disagree=0
+  out_of_domain by reason: {"D1: scan depth > 1000 (decision D2)": 2}
+  guards: {"G1": 35, "G2": 2854, "G3": 654, "G4": 2074, "G5.1": 340, "G5.2": 1993, "G6": 8138, "G7": 1379, "N1": 315, "N2": 215, "P1": 225, "W1": 4961, "W2": 9169}
+  escaped (silence): {"RecursionError": 1}
+ok
+test_accept_equal_seq_conflict (__main__.PlantedFaultTest.test_accept_equal_seq_conflict) ... planted accept_equal_seq_conflict: 5 disagreement(s), first hw-conflict-max_round step 0: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+ok
+test_drop_regression_check (__main__.PlantedFaultTest.test_drop_regression_check) ... planted no_regression_check: 3 disagreement(s), first hw-reg-height step 0: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+ok
+test_swap_lr_mr_in_body (__main__.PlantedFaultTest.test_swap_lr_mr_in_body) ... planted swap_lr_mr_in_body: 492 disagreement(s), first hw-adv-fresh step 0: python differs from S_A in evidence,line; rust differs from S_A in evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 97.941s
+
+OK
+# exit status 0 after 99 s

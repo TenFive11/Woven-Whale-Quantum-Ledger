@@ -1,10 +1,10 @@
-# Woven-Whale-Quantum-Ledger: the mathematics, current state (2026-11-28)
+# Woven-Whale-Quantum-Ledger: the mathematics, current state (2026-11-29)
 
 This document gathers in one place every formula, rule and theorem that the protocol and its
 tests rely on. For each one it states how far it is established, and it ends with the open
 items, each with an acceptance criterion.
 
-The code it describes is `verification/run_p5_multiheight_testnet.py` (P5, through change 37), the Rust kernel `kernel/` (milestone 1, §5.12)
+The code it describes is `verification/run_p5_multiheight_testnet.py` (P5, through change 37), the Rust kernel `kernel/` (milestone 1, §5.12) and the Rust witness `kernel/woven-witness` (milestone 2, §5.13)
 and the canonical TLA+ spec `formal/formal_p2_corrected/WovenP2_Core.tla`. Longer derivations
 stay where they were written: `rule-of-five-and-unasking.md` (RoF),
 `p5-timeouts-availability-registration.md` (TAR) and `formal/tlc/README.md` (TLC). Section
@@ -790,6 +790,115 @@ Design: `docs/superpowers/specs/2026-11-28-rust-kernel-design.md`. Evidence:
   under variable segmentation) is milestone 2; signature verification and its acceptance policy
   (O12), the anchored witness (protocol 3) and the signer and consensus transitions are later
   milestones. Constant-time behaviour of the Rust signer is not measured.
+
+**5.13 The Rust witness, milestone 2: invariant R, the transaction, the framing function and the
+serializability check (2026-11-29; Measured, with the statements below Argued from the code and
+the spec; nothing here is Proved).**
+
+Design: `docs/superpowers/specs/2026-11-29-rust-witness-m2-design.md` (spec below). Code:
+`kernel/woven-witness/src/{store,framing,server}.rs`. Evidence:
+`docs/research/probes/witness-m2/README.md`. The reference is the pinned runner of §5.12, run as
+a witness process (`--witness cfg`); the oracle is its unmodified client
+`PinnedMTLSWitnessClient`.
+
+- **State.** One witness `W` holds a database `D: Key → {⊥} ∪ Watermark` (§5.1; ⊥ is no row) and,
+  in Rust only, a flag `u ∈ {certain, uncertain}` (durability-uncertain, spec 5). A process
+  starts with `u = uncertain`. `S` is the store rule `T` of §5.12 (`store_rule`), with outcomes
+  `write`, `replay`, `refuse(e)`.
+- **Invariant R (spec 5).** For a key `k` and a state `x`:
+  `ReceiptEmitted(k, x) ⟹ ∃ t < t_emit : DurableCommit(k, x, t)`. For a replay the commit is the
+  earlier one that stored `x`. **The converse is deliberately not required**: a commit whose
+  receipt is lost (a crash after `COMMIT`, a dropped connection, a failed barrier) is legitimate
+  and is exercised (C6 to C8). R has two forms:
+  - **R_crash** (process crash): `DurableCommit` is "visible to every later open after a SIGKILL".
+    Measured by the SIGKILL matrix (C1 to C11, C3.n, C5.n) on both witnesses.
+  - **R_power** (power loss): `DurableCommit` is "on stable storage". It holds only under these
+    assumptions: an honest `fsync` on the file and on the directory; a POSIX-conforming
+    filesystem (ext4 or xfs with default journaling); SQLite's unix VFS; and no ignored
+    directory-sync error on SQLite's own descriptor (errseq reports a writeback error once per
+    file description, so the barrier's fresh descriptor cannot see an error SQLite received and
+    ignored: a residual hazard, not a property relied on). **Not demonstrated by SIGKILL.**
+    Physical power-loss qualification is a separate deployment gate. The reference's
+    `synchronous=FULL` with DELETE journaling does not sync the directory after the journal
+    unlink, so R_power can fail for the reference (recorded as a known limitation).
+- **The transaction as equations (spec 5, `store.rs`).** For an ADVANCE with fields `r` for key
+  `k`, let `w = D(k)` read inside `BEGIN IMMEDIATE`. The step maps `(w, r, u)` to
+  `(D'(k), reply, u')`, with `D'(j) = D(j)` for every `j ≠ k`:
+
+  | Case | `D'(k)` | reply | `u'` |
+  |---|---|---|---|
+  | `BEGIN IMMEDIATE` fails (busy past 5 s, I/O error; H10) | `w` | silence | `u` |
+  | a statement in the `try` fails before `COMMIT` returns (H14) | `w` (after `ROLLBACK`) | `storage_error`; silence if that `ROLLBACK` fails | `u` |
+  | `S(w, r) = refuse(e)` (H11, H13) | `w` (`ROLLBACK`) | refusal `e` | `u` |
+  | `S(w, r) = replay` (H12), barrier `B` ok or `u = certain` | `w` (`ROLLBACK`) | `receipt(w)` | `certain` |
+  | `S(w, r) = replay`, `u = uncertain` and `B` fails | `w` | `storage_error` | `uncertain` |
+  | `S(w, r) = write`, `COMMIT` fails | `w` or `r` (SQLite may fail after its commit point) | `storage_error` | `uncertain` |
+  | `S(w, r) = write`, `COMMIT` ok, `B` fails | `r` | `storage_error` | `uncertain` |
+  | `S(w, r) = write`, `COMMIT` ok, `B` ok (H15) | `r` | `receipt(r)`, signed after `B` | `certain` |
+
+  `B` is the durability barrier: open the directory of the file SQLite opened (canonical path),
+  `fsync` it, check the result. A QUERY for `k` maps `(w, u)` to `(w, receipt(w ?: (0, 0, −1, −1,
+  "Nil", "")), certain)` if `u = certain` or `B` succeeds, else to `(w, silence, uncertain)`; a
+  database error is silence (H16). The reference has no `u` and no `B`: its rows are the same
+  with `u` dropped and `B` always "ok", and its `COMMIT` runs at `synchronous=FULL`. Every row
+  that gives a receipt names a state that `COMMIT` has returned for, now (write) or earlier
+  (replay, QUERY), which is R's content at the level of the code (Argued; R_crash Measured).
+- **The framing function (spec 4.2).** A connection's plaintext arrives as TLS records
+  `ρ₁, ρ₂, …`. The reader's chunks are `c = min(4096, what is left of the current record)` at a
+  time: a record of `n` bytes gives `⌈n / 4096⌉` chunks of 4,096 bytes and one remainder (a
+  10,001-byte record gives 4096, 4096, 1809). Records with no application data are consumed and
+  reading continues. The frame is `F = c₁ ⋯ cᵢ` for the first `i` with
+  - `cᵢ` ends in `\n` (a newline ends the frame only at a chunk end: the end of a record, or a
+    4,096-byte boundary inside one, offsets 4095, 8191, …), or
+  - `|c₁ ⋯ cᵢ| ≥ 65,536` (so `|F| ≤ 65,535 + 4,096`), or
+  - the next read is EOF.
+
+  Bytes after the chunk that ends the frame are never read. A newline anywhere else stays in the
+  frame, and `json.loads` then fails with "Extra data": silence. EOF after `close_notify`: the
+  frame is processed and answered. EOF by a bare FIN (ragged): the frame is processed (an
+  ADVANCE commits) and the reply is withheld. **Deadlines:** the handshake has one 2 s deadline
+  over all its raw reads; each logical `recv` (one chunk) has its own 2 s deadline over the raw
+  reads it needs; each send has its own 2 s. So a client sending one whole record every 1.5 s is
+  answered (F8), and one record sent in four pieces 0.9 s apart times out at 2 s (F9).
+- **The serializability check (spec 8.6; `verification/witness_m2/history.py`).** A burst is
+  requests `q₁ … qₙ` (`n ≤ 8`) sent over simultaneous connections, with observed outcomes
+  `o₁ … oₙ` and the final rows `D_fin`, from prior rows `D₀`. The history is **admissible** iff
+  `∃ π ∈ Sym(n)` such that, with `D⁰ = D₀` and `(Dʲ, ôⱼ) = step(Dʲ⁻¹, q_{π(j)})` by `S` (and QUERY
+  reading `Dʲ⁻¹`), `ô_j = o_{π(j)}` for every `j` and `Dⁿ = D_fin`. The checker tries every `π`
+  (at most 8! = 40,320), so it is exact for this definition; silence is never explained. It is
+  tested on its own, including a non-admissible history that it must reject. It also checks the
+  local invariant `¬(Accepted(x) ∧ Accepted(y))` for `x ≠ y` at one `(k, h, seq)`, over receipts
+  with a non-empty digest (the nothing-state's empty digest backs nothing; CI-0). This is local to
+  one witness, not end-to-end safety. A Rust outcome class the reference's sample of runs did not
+  show is accepted only if the history is admissible, the local invariant holds and every receipt
+  names a committed state (spec 4.4, scheduling nondeterminism).
+- **Parity accounting (spec 9).** Every compared case is exact, accepted (a spec 4.4 row, with
+  `O_semantic` equal: authorization, decision, durable state and signed evidence; only
+  `O_transport` may differ: delivered bytes, alerts, termination) or unexpected:
+  `N_total = N_exact + N_accepted + N_unexpected`, and every gate requires `N_unexpected = 0`.
+- **Evidence (Measured, 2026-11-29, commit `fd9d860` on a clean worktree; the logs and the
+  gate table are in `probes/witness-m2/README.md`).** Written N_total = N_exact + N_accepted +
+  N_unexpected, under CPython 3.13.18 with OpenSSL 3.5.9, then CPython 3.12.3 with OpenSSL 3.0.13:
+
+  | What it checks | Suite | OpenSSL 3.5.9 | OpenSSL 3.0.13 |
+  |---|---|---|---|
+  | framing function and authentication (F1 to F74, A1 to A14) | wire | 88 = 44 + 44 + 0 | 88 = 39 + 49 + 0 |
+  | R_crash and the transaction under cuts (C1 to C11, C3.n, C5.n), storage faults S1 to S7, the sync audit | crash | 75 = 75 + 0 + 0 | 75 = 75 + 0 + 0 |
+  | the transaction across implementations (spec 8.5) | interop | 55 = 53 + 2 + 0 | 55 = 53 + 2 + 0 |
+  | the serializability check, five burst kinds of 140 and one burst of 32 | concurrency | 701 = 631 + 70 + 0 | 701 = 631 + 70 + 0 |
+  | the client's acceptance (T-ACC) and the H-rows (T-PAR: 69 hand-written, 2,000 mutated, 1,660 captured steps) | acceptance and parity | every reply byte-equal | every reply byte-equal |
+
+  The accepted cases are the rows of spec 4.4 (ragged EOF, segmentation, malformed-record
+  alerts, alert descriptions, leaf policy, invalid configs, durability, scheduling
+  nondeterminism); the concurrency split varies from run to run. Nine planted faults are each
+  caught at their intended violation (9 of 9), and M1's suite is unchanged and passes (7 of 7
+  mutants, 0 disagreements on 205,174 extended-run steps).
+
+- **Not established here.** No part of R, the transaction or the framing function is Proved;
+  R_power is not measured at all (no power-loss test); agreement is over the tested client
+  behaviour, the two OpenSSL builds (3.5.9 and 3.0.13), Linux and the configurations recorded,
+  not over every network environment; the anchored witness, signature-verification policy (M3)
+  and hardware anchoring (M5) are out of scope; production is NO-GO and O5.1 is on hold.
 
 ---
 

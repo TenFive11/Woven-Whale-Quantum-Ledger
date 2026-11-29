@@ -346,8 +346,17 @@ cross-round content of (3) at 4 × 4 rests on the written argument of section 6.
 
 The three must-fail `*_mutant` configs (two every-subset global, one local)
 are kept as controls to re-run on any change to the core or to J. They must
-fail; if one passes, the method has lost its sensitivity. Nothing runs them
-automatically yet.
+fail; if one passes, the method has lost its sensitivity.
+
+**The control runner (S1 re-review N6, Task 12 of milestone 2).** `formal/tlc/run_s1_controls.sh`
+runs every control of this table through `run_core.sh` with `WORKERS=1` and checks its exact
+outcome: the 11 must-fail configs must report their named invariant violated (`Error: Invariant
+<name> is violated`, non-zero exit) and must not report "No error has been found"; the 4
+must-pass configs (the blind spot `ind_global_2x1e_r1_J3_maxbyz_mutant` and the unmutated partners
+of the three `*_mutant` configs) must report "No error has been found" with exit 0. It exits
+non-zero on any mismatch. Its record on a committed, clean tree is `controls.out` (this
+directory; its header names the commit). CI runs it in `.github/workflows/witness.yml`, job
+`s1-controls`, with the same sha256-checked tla2tools v1.7.4.
 The other half of the over-the-bound control, "J stays inductive while (3)
 fails", now rests on the local model (Argued decomposition) only (5.3).
 Inductiveness does not use the fault bound; only obligation (3) does.
@@ -568,7 +577,9 @@ M9). All nine are addressed above.
 - N7: "written argument (Argued, not machine-checked)" replaces "written
   proof".
 - N6 (automatic runner for the controls) and N8 (`.claude/state.json`) are
-  handled outside this work package.
+  handled outside this work package: in milestone 2 Task 12, by
+  `formal/tlc/run_s1_controls.sh` (record `controls.out`, CI job `s1-controls`) and by the S1
+  status decision and the rejected all-Byzantine approach in `.claude/state.json`.
 
 ## 11. Log index
 

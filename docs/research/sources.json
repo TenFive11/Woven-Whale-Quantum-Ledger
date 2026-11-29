@@ -123,5 +123,15 @@
     "title": "Kernel milestone 1: the Rust witness kernel against the pinned Python handler; parity logs (Python 3.13 and 3.12), extended run, Rust mutants and lock-age record",
     "url": "docs/research/probes/kernel-m1/README.md",
     "kind": "repo"
+  },
+  "repo:witness-m2-2026-11-29": {
+    "title": "Milestone 2: the Rust witness against the pinned Python witness and client; the gate-by-gate evidence package with suite, fault, regression and build logs, each naming the commit it ran on",
+    "url": "docs/research/probes/witness-m2/README.md",
+    "kind": "repo"
+  },
+  "repo:research-m2-parallel-2026-11-29": {
+    "title": "The research packages run beside milestone 2: R1 refinement (docs/research/refinement/), A1/O13 availability CTMC, S1/O3 inductive invariant (docs/research/probes/s1-induction/) and L1/O2 liveness (docs/research/probes/l1-liveness/)",
+    "url": "docs/research/probes/s1-induction/README.md",
+    "kind": "repo"
   }
 }

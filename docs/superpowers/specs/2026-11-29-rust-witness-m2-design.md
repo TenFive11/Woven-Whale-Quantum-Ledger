@@ -627,16 +627,21 @@ copy. Each must be caught by its intended test and no other cause.
 
 | Fault | Patch | Caught by |
 | --- | --- | --- |
-| receipt before commit | send the receipt, then `COMMIT` | C6/C7 with R: a receipt for a state absent after recovery |
+| receipt before commit | send the receipt, then `COMMIT` | C4 with R (controller ruling for Task 11: the kill at B3/B4 and the strace C4 cut, where the receipt is already out): a receipt for a state absent after recovery, `VIOLATION:receipt_without_commit`; C7/C8 then have no send after COMMIT and fail with the same tag |
 | missing pin enforcement | an unknown pin is bound to the first key | A10 |
 | cross-validator bypass | skip the H7 check | A11 / T-PAR H7 vectors |
 | conflicting equal-seq acceptance | the conflict branch writes | T-PAR H13 and concurrency ¬(x ∧ y) |
 | disabled durable sync | `synchronous=OFF` after the read-back | the sync audit (§7) |
 | incorrect QUERY reconstruction | swap `max_round` and `lock_round` in the QUERY receipt | T-PAR QUERY and T-ACC restart |
 | lost serialization | the store runs outside the mutex, on a second connection | concurrency checker (non-admissible history or ¬(x ∧ y)) |
+| EXTRA downgraded to FULL (owner durability ruling, 2026-11-29) | `synchronous=FULL`, and the read-back accepts 2 | the sync audit: `VIOLATION:directory_sync_missing` |
+| durability barrier removed (owner durability ruling) | the barrier returns `Ok(())` without opening or syncing the directory | the sync audit and S7: `VIOLATION:receipt_without_durability_barrier` |
 
-The runner's self-tests prove that each patch applies and compiles, and that the unpatched tree
-passes the same tests.
+So there are 9 planted faults: the 7 above the ruling's rows and the 2 it adds. They are applied
+by `kernel/mutants/run_witness_faults.py`, which reuses the M1 runner's functions and leaves M1's
+runner (7 of 7) unchanged. The runner's self-tests prove that each patch applies and compiles,
+and that the unpatched tree passes the same tests. The record is run on a committed, clean tree
+and names its commit.
 
 ### 8.8 Regression (gate 11)
 
@@ -659,9 +664,10 @@ The whole M1 suite is rerun unchanged:
 | 7 | C1 to C11 (C3.n and C5.n per syscall), S1 to S6 and the sync audit |
 | 8 | §8.5 sequences |
 | 9 | §8.6 |
-| 10 | §8.7, 7 of 7 caught at their intended violation |
+| 10 | §8.7, 9 of 9 caught at their intended violation (the original 7 plus the 2 of the owner's durability ruling), recorded on a committed tree |
 | 11 | §8.8 |
 | 12 | evidence package (`docs/research/probes/witness-m2/`: build info, the measured reference tables, all results); maths §5.13: invariant R, the transaction as equations, the framing function, the serializability check; claims entries |
+| 13 | the parallel research packages R1, A1/O13, S1/O3 and L1/O2, each with its status in the repository's labels (contract `done_when`) |
 
 **Parity accounting (owner, 2026-11-29).** Every compared case is one of: exact (the observations
 are equal), accepted (a §4.4 row, with its semantic invariants checked) or unexpected. So
@@ -695,4 +701,6 @@ refusal is permitted; delivering an authenticated receipt is not.
   OpenSSL or SQLite build. Each measured outcome is recorded with its environment, and a rerun
   that differs fails the test rather than being absorbed.
 - **The `strace` cuts need ptrace in the container.** If CI lacks it, those cases run locally
-  and in the offline package only, and the evidence says so.
+  and in the offline package only, and the evidence says so. `.github/workflows/witness.yml`
+  lowers yama's `ptrace_scope` on the hosted VM and probes `strace -p`; where the attach is still
+  refused, the strace cases and the planted faults are skipped with the reason printed.
