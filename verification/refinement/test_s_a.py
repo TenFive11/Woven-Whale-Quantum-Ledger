@@ -513,7 +513,9 @@ Q_EVENTS = 150               # events per generated trace
 Q_REASONS = {"startup_barrier", "barrier", "commit", "rollback", "query_in_transaction", "readback", "poisoned"}
 Q_STORE_GUARDS = {"W1", "W2", "N1", "N2", "P1", "G6"}
 Q_FAULT_EVENTS = {"poisoned", "begin_fail", "select_fail", "insert_fail", "commit_err", "barrier_fail",
-                  "rollback_fail", "not_autocommit"}
+                  "rollback_fail", "not_autocommit", "crash_after_commit", "ploss_after_commit"}
+# §12.3's quarantine triggers that a request can observe (the start triggers are checked at start).
+Q_TRIGGERS = {"poisoned", "commit_err", "barrier_fail", "rollback_fail", "not_autocommit"}
 Q_STORE_EVENTS = {"begin", "begin_fail", "select", "select_fail", "insert", "insert_fail", "commit_ok", "commit_err",
                   "barrier_ok", "barrier_fail", "rollback_ok", "rollback_fail"}
 Q_SILENCE = ("silence",)
@@ -561,18 +563,60 @@ def q_violations(trace, cfg=Q_CFG):
         (replays), Authorize → Sign (QUERY), each authorization granted on a healthy store; emission later.
     R  a signed (k, u) is the committed and the durably established value of k (N₀: no row).
     LH a healthy store's committed state is durably established (X = D).
+    TX a healthy store's connection has no open transaction (R1c §5.3's lemma).
+    Q0 every quarantine trigger of §12.3 that a request observes on a healthy store quarantines it.
     I2pp one signed tuple per (k, h, s) with a digest in Dg, over the whole trace.
     REFINE the step against T_A, recomputed here: X' ∈ {X, X₂}; a receipt is T_A's with X' = X₂; any other
         answer is T_A's or unsigned (silence, storage_error); fault-free on a healthy store, exactly T_A.
+    RUN_REFINE R1c §4.8's simulation, built here from the records: an S_A state X_A with X_A = D after every
+        event; each signed receipt is the one S_A emits from X_A; an unconfirmed write (X ≠ D) is applied to
+        X_A when a start or a power loss confirms it, dropped when a power loss loses it, and never
+        pending on a healthy store.
+
+    The checker shares no transition code with S_Q, but it calls the same s_a.T_A, and Q2, Q3 and SEQ read
+    the events S_Q reports: an S_Q that acted without recording the event would not be seen (R1c §8).
     """
     out = []
     signed_in_epoch = {}          # epoch -> list of (k, u, line) signed and not yet emitted or lost
     quarantined_epochs = set()
     by_pair = {}
+    XA, saved = None, None        # RUN_REFINE: S_A's state, and the unconfirmed write (k, f)
     for i, rec in enumerate(trace):
         ev = rec["events"]
         ep = rec["epoch"]
         hb, ha = rec["H_before"], rec["H_after"]
+        if XA is None:
+            XA = dict(rec["D_before"])
+        if ha == ("Healthy",) and rec["T_after"] is not None:
+            out.append((i, "TX_open_while_healthy", rec["T_after"]))
+        if rec["kind"] == "request" and hb == ("Healthy",) and ha == ("Healthy",) and \
+                any(e[0] in Q_TRIGGERS for e in ev):
+            out.append((i, "Q0_fault_not_quarantined", [e for e in ev if e[0] in Q_TRIGGERS]))
+        if rec["kind"] == "request":
+            sg = [e for e in ev if e[0] == "sign"]
+            if sg:
+                XA2, _, oS = s_a.T_A(XA, rec["k"], rec["f"])
+                if oS != ("receipt", sg[0][1], sg[0][2]):
+                    out.append((i, "RUN_REFINE", ("signed receipt is not S_A's", sg[0][1:3], oS)))
+                XA = XA2
+            elif rec["X_after"] != rec["X_before"]:
+                if rec["D_after"] == rec["X_after"]:           # committed and confirmed at once
+                    XA = s_a.T_A(XA, rec["k"], rec["f"])[0]
+                elif saved is None:
+                    saved = (rec["k"], rec["f"])
+                else:
+                    out.append((i, "RUN_REFINE", "a second unconfirmed write"))
+        elif rec["kind"] in ("start", "power_loss") and saved is not None:
+            if rec["D_after"] != rec["D_before"]:
+                XA = s_a.T_A(XA, saved[0], saved[1])[0]        # confirmed: S_A takes the write
+                saved = None
+            elif rec["kind"] == "power_loss":
+                saved = None                                   # lost: S_A never took it
+        if XA != rec["D_after"]:
+            out.append((i, "RUN_REFINE", ("X_A != D", XA, rec["D_after"])))
+            XA = dict(rec["D_after"])
+        if saved is not None and ha == ("Healthy",):
+            out.append((i, "RUN_REFINE", "an unconfirmed write on a healthy store"))
         if rec["kind"] in ("request", "emit") and hb is not None and hb[0] == "Quarantined" and ha != hb:
             out.append((i, "Q1_stable", (hb, ha)))
         for e in ev:
@@ -654,7 +698,7 @@ def q_violations(trace, cfg=Q_CFG):
                 out.append((i, "Q4_marker_restart", ev))
             if ha == ("Healthy",) and rec["F_before"]:
                 out.append((i, "RA_restart_after_fault", ev))
-        if rec["kind"] in ("crash", "power_loss"):
+        if rec["kind"] in ("crash", "power_loss") or (rec["kind"] == "request" and ha is None):
             signed_in_epoch.pop(ep, None)       # lost lines: the converse of R is not required
         if ha == ("Healthy",) and rec["X_after"] != rec["D_after"]:
             out.append((i, "LH_healthy_established", (rec["X_after"], rec["D_after"])))
@@ -694,8 +738,8 @@ def q_request_frame(rnd, w):
 
 
 Q_FAULTS = ([{"begin": True}, {"read": True}, {"insert": True}, {"commit": "applied"}, {"commit": "not_applied"},
-             {"barrier": True}, {"barrier": True}, {"rollback": 1}, {"rollback": "always"}, {"query_in_tx": True},
-             {"poisoned": True}])
+             {"barrier": True}, {"barrier": True}, {"rollback": 1}, {"rollback": "always"}, {"poisoned": True},
+             {"crash_after_commit": True}, {"ploss_after_commit": "keep"}, {"ploss_after_commit": "lose"}])
 
 
 def q_faults(rnd):
@@ -703,7 +747,9 @@ def q_faults(rnd):
         return {}
     f = dict(rnd.choice(Q_FAULTS))
     if rnd.random() < 0.3:
-        f["marker"] = True
+        f["marker"] = rnd.choice((True, "partial"))
+    if f.get("commit") == "not_applied" and rnd.random() < 0.5:
+        f["rollback"] = rnd.choice((1, "always"))         # H14: COMMIT fails, then its ROLLBACK fails
     if rnd.random() < 0.15:
         f.update(rnd.choice(Q_FAULTS))
     return f
@@ -713,7 +759,7 @@ def q_start_faults(rnd):
     r = rnd.random()
     f = {"readback": True} if r < 0.05 else {"startup_barrier": True} if r < 0.10 else {}
     if f and rnd.random() < 0.4:
-        f["marker"] = True
+        f["marker"] = rnd.choice((True, "partial"))
     return f
 
 
@@ -765,6 +811,15 @@ def q_stats(trace):
         if rec["kind"] == "request":
             hb = rec["H_before"]
             c[("healthy:" if hb == ("Healthy",) else "quarantined:") + rec["guard"]] += 1
+            if hb != ("Healthy",) and rec["guard"] == "G6" and \
+                    any(e[0] in ("select", "select_fail") for e in rec["events"]):
+                c["quarantined_query_read"] += 1          # R1c finding F1 (0e7d408)
+            if rec["T_after"]:
+                c["open_tx_with_write"] += 1
+            elif rec["T_after"] is not None:
+                c["open_tx"] += 1
+            if rec["faults"].get("marker") == "partial" and ("marker", False) in rec["events"]:
+                c["marker_partial"] += 1
         if rec["kind"] == "power_loss" and rec["X_before"] != rec["D_before"]:
             c["power_loss_uncertain"] += 1
     return c
@@ -879,8 +934,85 @@ class QuarantineScenarioTest(unittest.TestCase):
             w, rec = sq.start(w, {}, dgq=False)
             self.assertIn(("exit3", "marker"), rec["events"])
 
+    def test_crash_between_commit_and_barrier(self):
+        """Review I3: a crash (or power loss) after COMMIT returns and before the barrier (store.rs 299-309).
+        No answer, no fault observed (F, M unchanged); the next start's barrier establishes the row."""
+        sq = self.sq
+        w = self.started()
+        w, tr = self.run_events([
+            self.req("w1", q_advance("w1", 1, 1)),
+            self.req("w1", q_advance("w1", 1, 2), {"crash_after_commit": True}),
+            lambda w: sq.start(w, {}, dgq=True),
+            self.req("w1", q_advance("w1", 1, 2)),
+        ], w)
+        rec = tr[1]
+        self.assertIsNone(rec["H_after"])
+        self.assertEqual(rec["obs"], Q_SILENCE)
+        self.assertEqual(rec["X_after"]["w1"][:2], (1, 2))
+        self.assertEqual(rec["D_after"]["w1"][:2], (1, 1))
+        self.assertFalse(rec["F_after"] or rec["M_after"])
+        names = [e[0] for e in rec["events"]]
+        self.assertIn("commit_ok", names)
+        self.assertNotIn("barrier_ok", names)
+        self.assertNotIn("sign", names)
+        self.assertEqual(tr[2]["H_after"], ("Healthy",), "no fault was observed: DG-Q does not block")
+        self.assertEqual(tr[2]["D_after"], tr[2]["X_after"])
+        self.assertEqual((tr[3]["guard"], tr[3]["obs"][0]), ("P1", "receipt"))
+        self.assertEqual(q_violations(tr), [])
+        for keep, want in (("keep", (1, 2)), ("lose", (1, 1))):
+            w2, tr2 = self.run_events([self.req("w1", q_advance("w1", 1, 1)),
+                                       self.req("w1", q_advance("w1", 1, 2), {"ploss_after_commit": keep})],
+                                      self.started())
+            self.assertEqual(w2.X["w1"][:2], want, keep)
+            self.assertEqual(w2.D, w2.X)
+            self.assertIsNone(w2.H)
+            self.assertEqual(q_violations(tr2), [], keep)
+
+    def test_failed_rollback_leaves_the_transaction_open(self):
+        """Review I1: a failed ROLLBACK leaves the connection inside its transaction (T). QUERY then stops
+        before any read (store.rs 712); ADVANCE stops before BEGIN; a crash ends the transaction."""
+        sq = self.sq
+        w = self.started()
+        w, tr = self.run_events([
+            self.req("w1", q_advance("w1", 1, 1)),
+            self.req("w1", q_advance("w1", 1, 1), {"read": True, "rollback": "always"}),
+            self.req("w1", q_query("w1")),
+            self.req("w1", q_advance("w1", 1, 2)),
+        ], w)
+        self.assertEqual(tr[1]["T_after"], {})
+        self.assertEqual(tr[1]["H_after"], ("Quarantined", "rollback"))
+        self.assertIn(("not_autocommit",), tr[2]["events"])
+        self.assertNotIn(("select",), tr[2]["events"])
+        self.assertEqual(tr[2]["obs"], Q_SILENCE)
+        self.assertEqual(tr[3]["obs"], Q_SILENCE)
+        self.assertEqual(q_violations(tr), [])
+        w, tr2 = self.run_events([self.req("w2", q_advance("w2", 1, 1), {"commit": "not_applied", "rollback": 1})],
+                                 self.started())
+        r = (1, 1, 0, -1, "Nil", Q_DIGESTS[0])
+        self.assertEqual(tr2[0]["T_after"], {"w2": r}, "H14: the uncommitted write stays in the open transaction")
+        self.assertEqual(tr2[0]["H_after"], ("Quarantined", "commit"))
+        self.assertNotIn("w2", w.X)
+        w, rec = sq.crash(w)
+        self.assertIsNone(w.T)
+        self.assertEqual(q_violations(tr2 + [rec]), [])
+
+    def test_partial_marker_refuses_restart(self):
+        """Review m4: the marker file was created but its write or sync failed. The code reports it not
+        persisted, yet the file is there, so a restart refuses (M' ∈ {M, true} on a marker fault)."""
+        sq = self.sq
+        w, tr = self.run_events([
+            self.req("w1", q_advance("w1", 1, 1), {"barrier": True, "marker": "partial"}),
+            sq.crash,
+            lambda w: sq.start(w, {}, dgq=False),
+        ], self.started())
+        self.assertIn(("marker", False), tr[0]["events"])
+        self.assertTrue(tr[0]["M_after"])
+        self.assertIn(("exit3", "marker"), tr[2]["events"])
+        self.assertEqual(q_violations(tr), [])
+
     def test_r1_6a_on_the_merged_store(self):
-        """R1.6a restated (R1c §4): a replay never changes X; it emits exactly receipt(k, v) or nothing."""
+        """R1.6a restated (R1c §4): a replay never changes X; it emits exactly receipt(k, v) or no signed
+        evidence."""
         sq = self.sq
         w = self.started()
         w, tr = self.run_events([
@@ -912,7 +1044,8 @@ class QuarantineScenarioTest(unittest.TestCase):
                  None,
                  lambda w: sq.start(w, {}, dgq=True),
                  self.req("w1", q_advance("w1", 1, 1, d=Q_DIGESTS[1]))]
-        for honest, want in ((True, []), (False, ["I2pp"])):
+        # R1c revision 1: the simulation check (RUN_REFINE) now also catches the lost acknowledged commit.
+        for honest, want in ((True, []), (False, ["RUN_REFINE", "I2pp"])):
             st = list(steps)
             st[2] = lambda w, honest=honest: sq.power_loss(w, honest=honest, keep=False)
             _, tr = self.run_events(st)
@@ -937,15 +1070,19 @@ class QuarantineGeneratedTest(unittest.TestCase):
         self.assertEqual(bad[:MAX_SHOWN], [])
         # Coverage: every reason, every fault, every store guard in both health states, emission after a
         # quarantine of a line signed before it (Q6), marker refusals, DG-Q blocks, uncertain power losses.
-        for r in Q_REASONS:
+        for r in Q_REASONS - {"query_in_transaction"}:
             self.assertGreater(stats["reason:" + r], 0, r)
+        # Review I1: with the open transaction T as state, QUERY meets one only after a failed ROLLBACK,
+        # which has already quarantined, so query_in_transaction is never the first reason (§5.3's lemma).
+        self.assertEqual(stats["reason:query_in_transaction"], 0)
         for e in Q_FAULT_EVENTS:
             self.assertGreater(stats[e], 0, e)
         for g in Q_STORE_GUARDS:
             self.assertGreater(stats["healthy:" + g], 0, g)
             self.assertGreater(stats["quarantined:" + g], 0, g)
         for c in ("emitted_after_quarantine", "dgq_blocks", "marker_not_persisted", "power_loss_uncertain",
-                  "stop_quarantined", "sign"):
+                  "stop_quarantined", "sign", "open_tx", "open_tx_with_write", "marker_partial",
+                  "quarantined_query_read"):
             self.assertGreater(stats[c], 0, c)
 
     def test_without_dgq_only_restart_authorization_fails(self):
@@ -965,6 +1102,79 @@ class QuarantineGeneratedTest(unittest.TestCase):
         self.assertGreater(stats["marker_present"], 0, "Q8: a persisted marker refuses the restart")
         self.assertGreater(ra, 0)
         self.assertEqual(set(names), {"RA_restart_after_fault"})
+
+    def test_dishonest_power_loss_generated(self):
+        """Review m2: generated runs in which every power loss violates R_power. Something breaks, only the
+        simulation (RUN_REFINE) and receipt uniqueness (I2pp), and never before the first such power loss."""
+        names = Counter()
+        for t in gen_all(self.sq, honest=False):
+            vs = q_violations(t)
+            names.update(v[1] for v in vs)
+            if vs:
+                first = min(i for i, rec in enumerate(t) if rec["kind"] == "power_loss")
+                self.assertGreaterEqual(vs[0][0], first)
+        print("s_q dishonest power loss: %s" % dict(names), file=sys.stderr)
+        self.assertGreater(names["RUN_REFINE"], 0)
+        self.assertGreater(names["I2pp"], 0)
+        self.assertLessEqual(set(names), {"RUN_REFINE", "I2pp"})
+
+    def test_query_health_first(self):
+        """Review I4, finding F1 at 0e7d408: a quarantined QUERY runs its SELECT (store.rs 716) before
+        AuthorizeReceipt refuses it. With health tested first (the M2.1 fix), no quarantined QUERY reads,
+        and every invariant still holds."""
+        sq = self.sq
+        base = Counter()
+        for t in gen_all(sq, traces=100):
+            base += q_stats(t)
+        self.assertGreater(base["quarantined_query_read"], 0)
+        fixed, bad = Counter(), []
+        with mock.patch.object(sq, "QUERY_HEALTH_FIRST", True):
+            for t in gen_all(sq, traces=100):
+                fixed += q_stats(t)
+                bad += q_violations(t)
+        print("s_q quarantined QUERY reads: at 0e7d408 %d, health first %d" % (
+            base["quarantined_query_read"], fixed["quarantined_query_read"]), file=sys.stderr)
+        self.assertEqual(fixed["quarantined_query_read"], 0)
+        self.assertEqual(bad[:MAX_SHOWN], [])
+
+    def test_negative_control_rollback_not_quarantined(self):
+        """Review I1 (the reviewer's mutant): a failed ROLLBACK does not quarantine. The connection is left
+        inside a transaction on a healthy store."""
+        sq = self.sq
+        orig = sq._quarantine
+
+        def skip_rollback(w, reason, ev, faults):
+            if reason != "rollback":
+                orig(w, reason, ev, faults)
+        names = self._mutant({"_quarantine": skip_rollback}, "TX_open_while_healthy")
+        self.assertGreater(names["Q0_fault_not_quarantined"], 0)
+
+    def test_negative_control_quarantined_query_signs(self):
+        """Review m6: AuthorizeReceipt ignores health, the check before BEGIN intact. QUERY has no other
+        health test, so a quarantined QUERY signs."""
+        sq = self.sq
+        orig = sq._authorize
+
+        def always(w, ev):
+            h = w.H
+            w.H = sq.HEALTHY
+            try:
+                return orig(w, ev)
+            finally:
+                w.H = h
+        self._mutant({"_authorize": always}, "Q2_sign_after_quarantine")
+
+    def test_negative_control_read_inside_open_transaction(self):
+        """Review I1, the D3 / final-review m1 hazard: neither a failed ROLLBACK nor a COMMIT error
+        quarantines, and QUERY does not check autocommit. A healthy QUERY reads the uncommitted write that
+        H14 left in the open transaction, and signs it."""
+        sq = self.sq
+        orig = sq._quarantine
+
+        def skip(w, reason, ev, faults):
+            if reason not in ("rollback", "commit"):
+                orig(w, reason, ev, faults)
+        self._mutant({"_quarantine": skip, "_autocommit_check": lambda w, ev, faults: True}, "R_receipt_durable")
 
     def _mutant(self, patches, expect, dgq=True):
         """Each mutant S_Q, over the generated sequences, must violate `expect`."""
