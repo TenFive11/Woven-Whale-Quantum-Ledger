@@ -1409,6 +1409,57 @@ def semantic_problems(case: str, py: Dict[str, Any], rs: Dict[str, Any]) -> list
     return out
 
 
+NOTHING_STATE = (0, 0, -1, -1, "Nil", "")
+# Where a receipt may be delivered, the key and the state it must state: the committed request for
+# the cases that commit adv(1) and answer it, the nothing-state for a fresh key's QUERY.
+EXPECTED_RECEIPTS = {**{c: ("A1", None) for c in ("F1", "F3", "F4", "F5", "F7", "F8")},
+                     "A7": ("Vcatrue", NOTHING_STATE), "A8": ("Vkeyenc", NOTHING_STATE), "A9": ("Vrsa", NOTHING_STATE)}
+
+
+def _witness_endpoint():
+    runner = rig.load_runner()
+    lc = runner._LIBCRYPTO
+    pub = (lc.public_key(SEED) if lc is not None else runner.ed25519_public_key(SEED)).hex()
+    return runner.WitnessEndpoint(witness_id=WITNESS_ID, host="127.0.0.1", port=0, ed25519_pub_hex=pub,
+                                  tls_cert_sha256="")
+
+
+def receipt_check(raw: Optional[bytes], kid: str, state: tuple) -> list:
+    """Why `raw` is not the receipt for `kid` at `state` from this witness (empty if it is):
+    the pinned client's own `parse_witness_reply` with signature verification against the
+    public key of SEED; witness_id, key_id and every watermark field; and the exact bytes the
+    reference's `sign_witness_receipt` gives (`json.dumps` default, then a newline)."""
+    runner = rig.load_runner()
+    got = runner.parse_witness_reply(raw or b"", _witness_endpoint(), True)
+    if got is None:
+        return ["the receipt does not verify (witness_id, protocol or Ed25519 signature)"]
+    out = []
+    want = {"witness_id": WITNESS_ID, "key_id": kid, "height": state[0], "max_seq": state[1],
+            "max_round": state[2], "lock_round": state[3], "lock_val": state[4], "op_digest": state[5]}
+    for k, v in want.items():
+        if got.get(k) != v or type(got.get(k)) is not type(v):
+            out.append(f"receipt {k} is {got.get(k)!r}, not {v!r}")
+    if raw != (json.dumps(runner.sign_witness_receipt(SEED, WITNESS_ID, kid, state)) + "\n").encode("utf-8"):
+        out.append("the receipt bytes are not the reference's for this state")
+    return out
+
+
+def receipt_problems(case: str, impl: str, o: Dict[str, Any]) -> list:
+    """Every receipt a case delivers is checked (review N4): only where one is expected, and
+    only exactly the expected signed receipt."""
+    raw = _reply_bytes(o.get("reply"))
+    if not is_receipt(raw):
+        return []
+    if case not in EXPECTED_RECEIPTS:
+        return [f"{case} {impl}: a receipt where none may be delivered"]
+    kid, state = EXPECTED_RECEIPTS[case]
+    if state is None:   # the case's own ADVANCE, which must be what the database holds afterwards
+        if o.get("committed") is not True:
+            return [f"{case} {impl}: a receipt for a request the database does not hold"]
+        state = row_of(adv(1))
+    return [f"{case} {impl}: {p}" for p in receipt_check(raw, kid, state)]
+
+
 def classify_recorded(case: str, py: Dict[str, Any], rs: Dict[str, Any], rec: Dict[str, Any], version: str):
     """The class of a live measurement against the recorded file, under OpenSSL `version`.
     Rust's behaviour does not depend on the client's Python, so Rust must equal the primary
@@ -1420,13 +1471,24 @@ def classify_recorded(case: str, py: Dict[str, Any], rs: Dict[str, Any], rec: Di
     primary = rec["env"]["openssl"]
     if not same(py, reference_for(rec, case, version)):
         return "unexpected", [f"{case}: the reference is not the {version} recording: {json.dumps(py)}"]
+    override = entry.get("by_openssl", {}).get(version)
+    if override is not None and "divergence" in entry:
+        # The ruling: under another OpenSSL only how an ENV_TERMINATION_CASES stream ends may
+        # differ from the primary recording; the alert bytes and everything else are the same.
+        # (A case without a divergence is held to this by the ENV branch below, against Rust.)
+        base = reference_part(entry)
+        if not (case in ENV_TERMINATION_CASES and version != primary
+                and _only_alerts_and_termination(override["reply"])
+                and alert_bytes(override["reply"]) == alert_bytes(base["reply"])
+                and _rest_equal(override, base, {"reply"})):
+            return "unexpected", [f"{case}: the {version} recording differs from {primary} beyond the termination"]
     expected_rust = entry["rust"] if "divergence" in entry else reference_part(entry)
     if not same(rs, expected_rust):
         return "unexpected", [f"{case}: Rust is not the {primary} recording: {json.dumps(rs)}"]
     if "divergence" in entry:
         return classify(case, py, rs)
     if same(py, rs):
-        return "exact", None
+        return classify(case, py, rs)
     if (version != primary and case in ENV_TERMINATION_CASES and version in entry.get("by_openssl", {})
             and alert_bytes(py["reply"]) == alert_bytes(rs["reply"]) and _shape_malformed(case, py, rs)
             and same({k: v for k, v in py.items() if k != "reply"}, {k: v for k, v in rs.items() if k != "reply"})):
@@ -1483,6 +1545,8 @@ def _shape_segmentation(case, py, rs):
         return (py["reply"] == rs["reply"] == H2_LINE_B64 and py["exchange_replies"] == 0
                 and type(n) is int and 0 <= n <= A10_EXCHANGES
                 and py["exchange_receipts"] == rs["exchange_receipts"] == 0
+                and all(type(o[k]) is int for o, k in ((py, "exchange_replies"), (py, "exchange_receipts"),
+                                                       (rs, "exchange_receipts")))
                 and _rest_equal(py, rs, {"exchange_replies"}))
     if case == "F4":
         # The reference's receipt is lost; Rust delivers exactly its receipt line; both commit.
@@ -1497,11 +1561,16 @@ def _shape_segmentation(case, py, rs):
     return False
 
 
+# The alert each side sends in the handshake, per case: OpenSSL's verify error 9 or 68 is
+# bad_certificate; rustls maps NotValidYet to certificate_expired and the SHA-1 signature
+# algorithm to decrypt_error.
+ALERT_PAIRS = {"A5": ("alert:bad_certificate", "alert:certificate_expired"),
+               "A14": ("alert:bad_certificate", "alert:decrypt_error")}
+
+
 def _shape_alerts(case, py, rs):
-    # Both reject in the handshake with an alert: OpenSSL's name against rustls's; all else equal.
-    return (_alert_name(py["reply"]) == "bad_certificate"
-            and _alert_name(rs["reply"]) in ("certificate_expired", "decrypt_error")
-            and py["reply"].split(":", 1)[0] == rs["reply"].split(":", 1)[0]
+    # Both reject in the handshake with exactly their case's alerts; all else equal.
+    return ((py["reply"], rs["reply"]) == ALERT_PAIRS.get(case)
             and not py["semantic"]["server_handshake"] and not rs["semantic"]["server_handshake"]
             and _rest_equal(py, rs, {"reply"}))
 
@@ -1528,12 +1597,29 @@ def _reference_config_ok(c) -> bool:
     return all(c[k] is None or _is_line(c[k]) for k in ("ping", "query")) and type(c["db_created"]) is bool
 
 
+# What the degraded reference answers per invalid config (spec 3.1): every serving config answers
+# PING; a QUERY receipt only where the bound key is "None" (key_id null, lemma D1) or "1A", for
+# the nothing-state; the 31-byte seed cannot sign.
+A13_QUERY_KEY = {"pin_value_None": "None", "pin_value_digit_first": "1A"}
+
+
+def _reference_config_answers(name, c) -> bool:
+    if not c["serves"]:
+        return c["ping"] is None and c["query"] is None
+    if _reply_bytes(c["ping"]) != (json.dumps({"ok": True, "witness_id": WITNESS_ID, "tls": "TLSv1.3"}) + "\n").encode():
+        return False
+    if name in A13_QUERY_KEY:
+        return c["query"] is not None and not receipt_check(_reply_bytes(c["query"]), A13_QUERY_KEY[name], NOTHING_STATE)
+    return c["query"] is None
+
+
 def _shape_configs(case, py, rs):
     # Start-up refusal: the five invalid configs on both sides; the reference starts degraded or
     # exits 1; Rust refuses each before serving or creating the database.
     return (case == "A13" and set(py) == set(rs) == {"configs"}
             and tuple(py["configs"]) == tuple(rs["configs"]) == A13_CONFIGS
             and all(_reference_config_ok(c) for c in py["configs"].values())
+            and all(_reference_config_answers(n, c) for n, c in py["configs"].items())
             and all(c == A13_FAIL_CLOSED for c in rs["configs"].values()))
 
 
@@ -1541,7 +1627,22 @@ def _shape_malformed(case, py, rs):
     # At most one alert and a FIN or an RST on each side; Rust closes no later than the reference
     # (F47 and F57: the reference waits for its 2 s deadline, Rust closes at once).
     return (_only_alerts_and_termination(py["reply"]) and _only_alerts_and_termination(rs["reply"])
+            and _alerts_fit_phase(case, py["reply"]) and _alerts_fit_phase(case, rs["reply"])
+            and _is_time(py["t_s"]) and _is_time(rs["t_s"])
             and rs["t_s"] <= py["t_s"] + TOLERANCE_S and _rest_equal(py, rs, {"reply", "t_s"}))
+
+
+def _is_time(t) -> bool:
+    return type(t) in (int, float) and t >= 0
+
+
+def _alerts_fit_phase(case, reply) -> bool:
+    """Before the handshake keys exist (a first record) an alert can only be plaintext; once
+    they exist (the "second" and "post" cases) it must be encrypted."""
+    if case not in MALFORMED_CASES:
+        return False
+    keyed = MALFORMED_CASES[case][1] in ("second", "post")
+    return all(t.startswith("enc:alert:") == keyed for t in reply.rsplit("/", 1)[0].split())
 
 
 # Each spec 4.4 row's predicate over O_transport: a case is accepted only if its difference has
@@ -1553,6 +1654,9 @@ ROW_SHAPES = {ROW_RAGGED: _shape_ragged, ROW_SEGMENTATION: _shape_segmentation, 
 def classify(case: str, py: Dict[str, Any], rs: Dict[str, Any]):
     """("exact", None), ("accepted", row) or ("unexpected", reasons). A case is accepted only if
     its row covers it, the difference has the row's shape (ROW_SHAPES) and O_semantic holds."""
+    problems = receipt_problems(case, "python", py) + receipt_problems(case, "rust", rs)
+    if problems:
+        return "unexpected", problems
     if same(py, rs):
         return "exact", None
     if case not in ACCEPTED:

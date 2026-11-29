@@ -103,7 +103,15 @@ class TestPerOpenSSL(unittest.TestCase):
 
 
 H2_LINE = "eyJvayI6ZmFsc2UsImVycm9yIjoidW5hdXRob3JpemVkX2NsaWVudF9waW4ifQo="   # the exact H2 bytes
-RECEIPT = "eyJvayI6IHRydWUsICJrZXlfaWQiOiAiQTEiLCAiaGVpZ2h0IjogMSwgIm1heF9zZXEiOiAxLCAic2lnX2hleCI6ICIwMCJ9Cg=="
+def _signed(kid, state) -> str:
+    """The reference's own receipt bytes for `kid` at `state`, signed with the fixed test seed."""
+    runner = rr.rig.load_runner()
+    return base64.b64encode((json.dumps(runner.sign_witness_receipt(rr.SEED, rr.WITNESS_ID, kid, state)) + "\n")
+                            .encode()).decode()
+
+
+ADV1 = rr.row_of(rr.adv(1))
+RECEIPT = _signed("A1", ADV1)          # F4's committed request
 
 
 def _sem(state="unchanged", receipt=False, hs=False, **extra):
@@ -206,7 +214,16 @@ def _line(obj) -> str:
 
 
 def _receipt(kid, h=0, seq=0):
-    return _line({"ok": True, "key_id": kid, "height": h, "max_seq": seq, "sig_hex": "00"})
+    """A genuinely signed receipt: the nothing-state for (0, 0), else (h, seq) with the rest of
+    the nothing-state."""
+    return _signed(kid, (h, seq) + rr.NOTHING_STATE[2:])
+
+
+def _tamper(reply, **fields) -> str:
+    """A receipt with `fields` changed and its signature kept."""
+    obj = json.loads(base64.b64decode(reply))
+    obj.update(fields)
+    return _line(obj)
 
 
 class _StubWitness:
@@ -306,13 +323,17 @@ class TestShapeControls(unittest.TestCase):
     def test_documented_shapes_are_accepted(self):
         ok = rr.classify
         self.assertEqual(ok("F4", _o("reset", _sem(["A1:1,1"], hs=True), True),
-                            _o(_receipt("A1", 1, 1), _sem(["A1:1,1"], receipt=True, hs=True), True))[0], "accepted")
+                            _o(RECEIPT, _sem(["A1:1,1"], receipt=True, hs=True), True))[0], "accepted")
         self.assertEqual(ok("A7", _o(_receipt("Vcatrue"), _sem(receipt=True, hs=True)),
                             _o("alert:certificate_unknown", _sem()))[0], "accepted")
         self.assertEqual(ok("A8", _o("alert:unsupported_certificate", _sem()),
                             _o(_receipt("Vkeyenc"), _sem(receipt=True, hs=True)))[0], "accepted")
-        py = {"configs": {n: {"rc": None, "serves": True, "ping": None, "query": None, "db_created": True}
-                          for n in rr.A13_CONFIGS}}
+        ping = _line({"ok": True, "witness_id": "w1", "tls": "TLSv1.3"})
+        deg = {"rc": None, "serves": True, "ping": ping, "query": None, "db_created": True}
+        py = {"configs": {"seed_31_bytes": deg, "pin_value_None": {**deg, "query": _receipt("None")},
+                          "pin_value_digit_first": {**deg, "query": _receipt("1A")},
+                          "port_not_an_int": dict(rr.A13_FAIL_CLOSED, db_created=True),
+                          "anchor_path_set": dict(rr.A13_FAIL_CLOSED)}}
         rs = {"configs": {n: dict(rr.A13_FAIL_CLOSED) for n in rr.A13_CONFIGS}}
         self.assertEqual(ok("A13", py, rs)[0], "accepted")
         self.assertEqual(ok("F47", _o("/eof", _sem(), t_s=2.0), _o("/reset", _sem()))[0], "accepted")
@@ -370,8 +391,173 @@ class TestShapeControls(unittest.TestCase):
         self.assertEqual(rr.classify_recorded("F26", {**ref, "reply": "15030300020216/timeout"}, rs, rec, v)[0],
                          "unexpected")
         self.assertEqual(rr.classify_recorded("F26", {**ref, "t_s": 2.0}, rs, rec, v)[0], "unexpected")
+        # A per-version recording may differ from the primary one only in the termination.
+        for change in ({"t_s": 2.0}, {"reply": "15030300020228/eof"}, {"reply": "/eof"}):
+            r = json.loads(json.dumps(rec))
+            r["cases"]["F35"]["by_openssl"][v] = {**r["cases"]["F35"]["by_openssl"][v], **change}
+            self.assertEqual(rr.classify_recorded("F35", rr.reference_for(r, "F35", v), r["cases"]["F35"]["rust"],
+                                                  r, v)[0], "unexpected", change)
         # A reference equal to Rust but not to its own recording is not exact.
         self.assertEqual(rr.classify_recorded("F26", dict(rs), rs, rec, v)[0], "unexpected")
+
+
+class TestReceiptControls(unittest.TestCase):
+    """Review N4: wherever a receipt is expected or permitted, it is verified (the pinned client's
+    signature check against the fixed seed's key) and must state exactly the expected state."""
+
+    def f4(self, reply):
+        return rr.classify("F4", _o("reset", _sem(["A1:1,1"], hs=True), True),
+                           _o(reply, _sem(["A1:1,1"], receipt=True, hs=True), True))[0]
+
+    def test_f4_receipt_must_be_the_committed_row(self):
+        self.assertEqual(self.f4(RECEIPT), "accepted")
+        for fields in ({"key_id": "A2"}, {"height": 9, "max_seq": 9}, {"witness_id": "w2"},
+                       {"lock_val": "X", "lock_round": 3}, {"op_digest": "ff" * 32}, {"sig_hex": "00"}, {"v": 1},
+                       {"max_round": 5}):
+            self.assertEqual(self.f4(_tamper(RECEIPT, **fields)), "unexpected", fields)
+        self.assertEqual(self.f4(_signed("A1", (9, 9) + ADV1[2:])), "unexpected", "a valid receipt for another state")
+
+    def test_leaf_query_receipt_must_be_the_nothing_state(self):
+        for case, kid in (("A7", "Vcatrue"), ("A8", "Vkeyenc")):
+            good = _receipt(kid)
+            for fields in ({"key_id": "Vother"}, {"height": 1, "max_seq": 1}, {"max_round": 5},
+                           {"lock_val": "X", "lock_round": 2}, {"op_digest": "ab" * 32}, {"witness_id": "w2"},
+                           {"sig_hex": "00"}):
+                bad = _tamper(good, **fields)
+                for reply, want in ((good, "accepted"), (bad, "unexpected")):
+                    acc = _o(reply, _sem(receipt=True, hs=True))
+                    rej = _o("alert:certificate_unknown" if case == "A7" else "alert:unsupported_certificate", _sem())
+                    py, rs = (acc, rej) if case == "A7" else (rej, acc)
+                    self.assertEqual(rr.classify(case, py, rs)[0], want, (case, fields, want))
+
+    def test_exact_cases_verify_receipts_too(self):
+        good = _o(RECEIPT, _sem(["A1:1,1"], receipt=True, hs=True), True)
+        self.assertEqual(rr.classify("F1", good, good)[0], "exact")
+        bad = _o(_tamper(RECEIPT, lock_val="X"), _sem(["A1:1,1"], receipt=True, hs=True), True)
+        self.assertEqual(rr.classify("F1", bad, bad)[0], "unexpected")
+        self.assertEqual(rr.classify("A11", good, good)[0], "unexpected", "a receipt where none may be delivered")
+        uncommitted = _o(RECEIPT, _sem(receipt=True, hs=True), False)
+        self.assertEqual(rr.classify("F1", uncommitted, uncommitted)[0], "unexpected")
+
+    def test_receipt_check_names_fields_and_bytes(self):
+        # A correctly signed receipt for another state: both the field comparison and the byte
+        # comparison report it.
+        other = base64.b64decode(_signed("A1", (9, 9) + ADV1[2:]))
+        got = rr.receipt_check(other, "A1", ADV1)
+        self.assertIn("receipt height is 9, not 1", got)
+        self.assertIn("the receipt bytes are not the reference's for this state", got)
+        # The same signed receipt, spelled differently (compact separators): only the bytes differ.
+        obj = json.loads(base64.b64decode(RECEIPT))
+        compact = (json.dumps(obj, separators=(",", ":")) + "\n").encode()
+        self.assertEqual(rr.receipt_check(compact, "A1", ADV1),
+                         ["the receipt bytes are not the reference's for this state"])
+
+    def test_receipt_check_uses_the_seed_key(self):
+        self.assertEqual(rr.receipt_check(base64.b64decode(RECEIPT), "A1", ADV1), [])
+        other = rr.rig.load_runner().sign_witness_receipt(bytes([0x22]) * 32, rr.WITNESS_ID, "A1", ADV1)
+        self.assertNotEqual(rr.receipt_check((json.dumps(other) + "\n").encode(), "A1", ADV1), [])
+
+
+class TestClauseControls(unittest.TestCase):
+    """Review N5 and N6: each shape clause, broken alone, turns one of these red. Shape
+    functions are called directly where a semantic check would also see the input."""
+
+    def test_f4_clauses(self):
+        py = _o("reset", _sem(["A1:1,1"], hs=True), True)
+        rs = _o(RECEIPT, _sem(["A1:1,1"], receipt=True, hs=True), True)
+        shape = rr._shape_segmentation
+        self.assertTrue(shape("F4", py, rs))
+        two = base64.b64encode(base64.b64decode(RECEIPT) + b'{"ok": true, "sig_hex": "00"}\n').decode()
+        self.assertFalse(shape("F4", py, {**rs, "reply": two}))                                    # one line
+        self.assertFalse(shape("F4", py, {**rs, "reply": base64.b64encode(base64.b64decode(RECEIPT)[:-1]).decode()}))
+        self.assertFalse(shape("F4", py, {**rs, "semantic": _sem(["A1:2,2"], receipt=True, hs=True)}))  # semantic rest
+        self.assertFalse(shape("F4", {**py, "semantic": _sem(["A1:1,1"], receipt=True, hs=True)}, rs))  # py no receipt
+        self.assertFalse(rr._is_line(two))
+
+    def test_a10_clauses(self):
+        base = dict(exchange_replies=0, exchange_receipts=0)
+        py = _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"), **base)
+        rs = _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"), **{**base, "exchange_replies": 20})
+        shape = rr._shape_segmentation
+        self.assertTrue(shape("A10", py, rs))
+        other = _line({"ok": False, "error": "unknown_op"})
+        self.assertFalse(shape("A10", {**py, "reply": other}, {**rs, "reply": other}))           # exactly H2
+        self.assertFalse(shape("A10", {**py, "exchange_replies": 3}, rs))                        # reference 0
+        self.assertFalse(shape("A10", py, {**rs, "exchange_replies": 21}))                       # upper bound
+        self.assertFalse(shape("A10", py, {**rs, "t_s": 2.0}))                                   # rest
+        self.assertFalse(shape("A10", {**py, "exchange_replies": False}, rs))                    # ints
+        self.assertFalse(shape("A10", {**py, "exchange_receipts": False}, {**rs, "exchange_receipts": False}))
+        self.assertFalse(shape("A10", py, {**rs, "exchange_replies": True}))                     # Rust's count an int
+
+    def test_alert_clauses(self):
+        shape = rr._shape_alerts
+        py, rs = _o("alert:bad_certificate", _sem()), _o("alert:certificate_expired", _sem())
+        self.assertTrue(shape("A5", py, rs))
+        self.assertFalse(shape("A5", {**py, "semantic": _sem(hs=True)}, {**rs, "semantic": _sem(hs=True)}))
+        self.assertFalse(shape("A5", py, {**rs, "reply": "handshake_failed:certificate_expired"}))
+        self.assertFalse(shape("A5", py, {**rs, "reply": "alert:decrypt_error"}))                 # A14's name
+        self.assertFalse(shape("A14", py, {**rs, "reply": "alert:certificate_expired"}))          # A5's name
+        self.assertTrue(shape("A14", py, {**rs, "reply": "alert:decrypt_error"}))
+
+    def test_leaf_clauses(self):
+        shape = rr._shape_leaf
+        acc = _o(_receipt("Vcatrue"), _sem(receipt=True, hs=True))
+        rej = _o("alert:certificate_unknown", _sem())
+        self.assertTrue(shape("A7", acc, rej))
+        two = base64.b64encode(base64.b64decode(acc["reply"]) + b"x\n").decode()
+        self.assertFalse(shape("A7", {**acc, "reply": two}, rej))                                 # one line
+        self.assertFalse(shape("A7", acc, {**rej, "semantic": _sem(receipt=True)}))              # rejecting receipt
+        self.assertFalse(shape("A7", acc, {**rej, "reply": "alert:bad_certificate"}))            # its alert
+        self.assertFalse(shape("A7", {**acc, "semantic": _sem(["X:1,1"], receipt=True, hs=True)}, rej))  # semantic rest
+        self.assertEqual(rr.classify("A7", acc, {**rej, "reply": "alert:bad_certificate"})[0], "unexpected")
+
+    def test_config_clauses(self):
+        deg = {"rc": None, "serves": True, "ping": None, "query": None, "db_created": True}
+        self.assertTrue(rr._reference_config_ok(deg))
+        self.assertFalse(rr._reference_config_ok({**deg, "serves": False}))                      # rc/serves link
+        self.assertFalse(rr._reference_config_ok({**deg, "ping": "x"}))                          # ping a line
+        self.assertFalse(rr._reference_config_ok({**deg, "query": "x"}))                         # query a line
+        rs = {"configs": {n: dict(rr.A13_FAIL_CLOSED) for n in rr.A13_CONFIGS}}
+        ping = _line({"ok": True, "witness_id": "w1", "tls": "TLSv1.3"})
+        py = {"configs": {
+            "seed_31_bytes": {**deg, "ping": ping},
+            "pin_value_None": {**deg, "ping": ping, "query": _receipt("None")},
+            "pin_value_digit_first": {**deg, "ping": ping, "query": _receipt("1A")},
+            "port_not_an_int": dict(rr.A13_FAIL_CLOSED, db_created=True),
+            "anchor_path_set": dict(rr.A13_FAIL_CLOSED)}}
+        self.assertEqual(rr.classify("A13", py, rs), ("accepted", rr.ROW_INVALID))
+        self.assertEqual(rr.classify("A13", {**py, "x": 1}, rs)[0], "unexpected")                # configs only
+        bad = json.loads(json.dumps(py))
+        bad["configs"]["seed_31_bytes"] = {**rr.A13_FAIL_CLOSED, "rc": 2}
+        self.assertEqual(rr.classify("A13", bad, rs)[0], "unexpected")                           # rc None or 1
+        bad["configs"]["seed_31_bytes"] = {**py["configs"]["seed_31_bytes"], "db_created": 1}
+        self.assertEqual(rr.classify("A13", bad, rs)[0], "unexpected")                           # db_created bool
+        drop = lambda o: {"configs": {n: c for n, c in o["configs"].items() if n != "seed_31_bytes"}}  # noqa: E731
+        self.assertEqual(rr.classify("A13", drop(py), drop(rs))[0], "unexpected")                # all five configs
+        bad = json.loads(json.dumps(py))
+        bad["configs"]["seed_31_bytes"]["query"] = _receipt("A1")
+        self.assertEqual(rr.classify("A13", bad, rs)[0], "unexpected")                           # no receipt there
+        bad = json.loads(json.dumps(py))
+        bad["configs"]["pin_value_None"]["query"] = _tamper(_receipt("None"), max_round=5)
+        self.assertEqual(rr.classify("A13", bad, rs)[0], "unexpected")
+
+    def test_malformed_clauses(self):
+        py = _o("15030300020232/eof", _sem())
+        self.assertEqual(rr.classify("F31", py, _o("/reset", _sem()))[0], "accepted")
+        self.assertEqual(rr.classify("F25", _o("15030300020216/reset", _sem()),
+                                     _o("1503010002020a/eof", _sem(), committed=True))[0], "unexpected")   # rest
+        self.assertEqual(rr.classify("F31", py, _o("/reset", _sem(), t_s=None))[0], "unexpected")
+        self.assertEqual(rr.classify("F31", py, _o("/reset", _sem(), t_s=-5))[0], "unexpected")
+        post = _o("enc:alert:record_overflow/reset", _sem(hs=True))
+        self.assertEqual(rr.classify("F71", post, _o("15030300020216/reset", _sem(hs=True)))[0], "unexpected")
+        self.assertEqual(rr.classify("F64", _o("enc:alert:unexpected_message/reset", _sem()),
+                                     _o("1503030002020a/eof", _sem()))[0], "unexpected")
+        self.assertEqual(rr.classify("F31", py, _o("enc:alert:decode_error/reset", _sem()))[0], "unexpected")
+
+    def test_ragged_rest(self):
+        py = _o("alert:decode_error", _sem(["A1:1,1"], hs=True), True)
+        self.assertEqual(rr.classify("F2", py, _o(None, _sem(["A1:1,1"], hs=True), True))[0], "accepted")
+        self.assertEqual(rr.classify("F2", py, _o(None, _sem(["A1:1,1"], hs=True), True, t_s=2.0))[0], "unexpected")
 
 
 def _tls_pair():
@@ -549,6 +735,7 @@ class TestProcesses(unittest.TestCase):
 def load_tests(loader, tests, pattern):
     suite = unittest.TestSuite()
     for case in (TestPerOpenSSL, TestClassificationControls, TestCheckControls, TestShapeControls,
+                 TestReceiptControls, TestClauseControls,
                  TestRecordedFile, TestFraming, TestAuthentication, TestAccounting, TestTls, TestProcesses):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
