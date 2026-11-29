@@ -496,6 +496,561 @@ class PlantedFaultTest(unittest.TestCase):
         self.assertTrue(all("evidence" in d["why"] or "signature" in d["why"] for d in m.disagree))
 
 
+# ---------------------------------------------------------------- R1c: S_Q, the quarantined store over S_A
+#
+# docs/research/refinement/r1c-quarantined-store.md. S_Q (verification/refinement/s_q.py) adds the
+# health H, the marker M, the process and fault events to S_A. The checker below reads only the
+# trace records S_Q returns, and recomputes T_A itself; it shares no code with S_Q's transitions.
+
+import random  # noqa: E402
+
+Q_CFG = s_a.Config("wit-q", bytes(range(32)))
+Q_KEYS = ("w1", "w2")
+Q_DIGESTS = ("aa" * 32, "bb" * 32)
+Q_SEED = 20261129
+Q_TRACES = 400               # generated traces per configuration
+Q_EVENTS = 150               # events per generated trace
+Q_REASONS = {"startup_barrier", "barrier", "commit", "rollback", "query_in_transaction", "readback", "poisoned"}
+Q_STORE_GUARDS = {"W1", "W2", "N1", "N2", "P1", "G6"}
+Q_FAULT_EVENTS = {"poisoned", "begin_fail", "select_fail", "insert_fail", "commit_err", "barrier_fail",
+                  "rollback_fail", "not_autocommit"}
+Q_STORE_EVENTS = {"begin", "begin_fail", "select", "select_fail", "insert", "insert_fail", "commit_ok", "commit_err",
+                  "barrier_ok", "barrier_fail", "rollback_ok", "rollback_fail"}
+Q_SILENCE = ("silence",)
+Q_STORAGE_ERROR = ("refusal", "storage_error")
+
+
+def _sq():
+    import s_q  # noqa: E402  (imported here: R1c's tests were written before s_q.py existed)
+    return s_q
+
+
+def q_frame(obj) -> bytes:
+    return (json.dumps(obj) + "\n").encode("ascii")
+
+
+def q_advance(k, h, s, mr=0, d=Q_DIGESTS[0], key_id=None):
+    return q_frame({"op": "ADVANCE", "v": 2, "key_id": k if key_id is None else key_id, "height": h, "seq": s,
+                    "max_round": mr, "lock_round": -1, "lock_val": "Nil", "op_digest": d})
+
+
+def q_query(k):
+    return q_frame({"op": "QUERY", "key_id": k, "nonce": "n"})
+
+
+def _kind(e):
+    return e[0]
+
+
+def _idx(events, name, start=0):
+    for i in range(start, len(events)):
+        if events[i][0] == name:
+            return i
+    return None
+
+
+def q_violations(trace, cfg=Q_CFG):
+    """The R1c invariants over one trace, from its records alone. Returns [(record index, name, detail)].
+
+    Q1 stable: within a process a quarantined H stays quarantined, with its first reason.
+    Q2 no signature in a process at or after its first quarantine event.
+    Q3 a request on a quarantined store writes nothing and runs no ADVANCE statement.
+    Q4 a start with the marker present does not run.
+    RA a start that runs has no observed, unrecovered fault (needs DG-Q: not discharged by code).
+    SEQ §12.5: CommitSuccess → BarrierSuccess → AuthorizeReceipt → Sign (writes), ROLLBACK → Authorize → Sign
+        (replays), Authorize → Sign (QUERY), each authorization granted on a healthy store; emission later.
+    R  a signed (k, u) is the committed and the durably established value of k (N₀: no row).
+    LH a healthy store's committed state is durably established (X = D).
+    I2pp one signed tuple per (k, h, s) with a digest in Dg, over the whole trace.
+    REFINE the step against T_A, recomputed here: X' ∈ {X, X₂}; a receipt is T_A's with X' = X₂; any other
+        answer is T_A's or unsigned (silence, storage_error); fault-free on a healthy store, exactly T_A.
+    """
+    out = []
+    signed_in_epoch = {}          # epoch -> list of (k, u, line) signed and not yet emitted or lost
+    quarantined_epochs = set()
+    by_pair = {}
+    for i, rec in enumerate(trace):
+        ev = rec["events"]
+        ep = rec["epoch"]
+        hb, ha = rec["H_before"], rec["H_after"]
+        if rec["kind"] in ("request", "emit") and hb is not None and hb[0] == "Quarantined" and ha != hb:
+            out.append((i, "Q1_stable", (hb, ha)))
+        for e in ev:
+            if e[0] == "quarantine":
+                quarantined_epochs.add(ep)
+            if e[0] == "sign" and ep in quarantined_epochs:
+                out.append((i, "Q2_sign_after_quarantine", e))
+        if rec["kind"] == "request":
+            k, f = rec["k"], rec["f"]
+            X2, g, oA = s_a.T_A(rec["X_before"], k, f)
+            obs = rec["obs"]
+            if hb is not None and hb[0] == "Quarantined":
+                if rec["X_after"] != rec["X_before"] or rec["D_after"] != rec["D_before"]:
+                    out.append((i, "Q3_quarantined_write", g))
+                if g != "G6" and any(e[0] in Q_STORE_EVENTS for e in ev):
+                    out.append((i, "Q3_quarantined_write", [e for e in ev if e[0] in Q_STORE_EVENTS]))
+            if rec["guard"] != g:
+                out.append((i, "REFINE", ("guard", rec["guard"], g)))
+            if rec["X_after"] not in (rec["X_before"], X2):
+                out.append((i, "REFINE", ("state", rec["X_after"])))
+            if obs[0] == "receipt" and (obs != oA or rec["X_after"] != X2):
+                out.append((i, "REFINE", ("receipt", obs, oA)))
+            if obs != oA and obs not in (Q_SILENCE, Q_STORAGE_ERROR):
+                out.append((i, "REFINE", ("answer", obs, oA)))
+            fired = any(e[0] in Q_FAULT_EVENTS for e in ev)
+            if hb == ("Healthy",) and not fired and (obs != oA or rec["X_after"] != X2):
+                out.append((i, "REFINE", ("fault-free", obs, oA)))
+            if g not in Q_STORE_GUARDS and (obs != oA or rec["X_after"] != rec["X_before"] or ha != hb):
+                out.append((i, "REFINE", ("store-free", g, obs, oA)))
+            signs = [j for j, e in enumerate(ev) if e[0] == "sign"]
+            if (obs[0] == "receipt") != (len(signs) == 1) or len(signs) > 1:
+                out.append((i, "SEQ_12_5", ("receipt without exactly one signature", obs, signs)))
+            if any(e[0] == "emit" for e in ev):
+                out.append((i, "SEQ_12_5", "emitted inside the critical section"))
+            for j in signs:
+                a = _idx(ev, "authorize")
+                if a is None or a > j or not ev[a][1] or ev[a][2] != ("Healthy",) or \
+                        any(e[0] == "quarantine" for e in ev[a:j]):
+                    out.append((i, "SEQ_12_5", ("sign without a healthy authorization", ev)))
+                    continue
+                need = {"W1": ("commit_ok", "barrier_ok"), "W2": ("commit_ok", "barrier_ok"),
+                        "P1": ("rollback_ok",), "G6": ()}.get(g)
+                if need is None:
+                    out.append((i, "SEQ_12_5", ("signed on guard", g)))
+                    continue
+                pos, last = 0, -1
+                for name in need:
+                    p = _idx(ev, name, pos)
+                    if p is None or p < last or p > a:
+                        out.append((i, "SEQ_12_5", ("order", g, ev)))
+                        break
+                    last, pos = p, p + 1
+        for e in ev:
+            if e[0] == "sign":
+                _, k, u, line = e
+                X, D = rec["X_after"], rec["D_after"]
+                if u == s_a.N0:
+                    if k in X or k in D:
+                        out.append((i, "R_receipt_durable", ("N0 over a row", k)))
+                elif X.get(k) != u or D.get(k) != u:
+                    out.append((i, "R_receipt_durable", (k, u, X.get(k), D.get(k))))
+                want = s_a.semantic(cfg, k, "G6" if u == s_a.N0 else "P1", ("receipt", k, u), None)["line"]
+                if line != want:
+                    out.append((i, "R1_6a_bytes", (k, u)))
+                if s_a.in_V(u):
+                    prev = by_pair.setdefault((k, u[0], u[1]), u)
+                    if prev != u:
+                        out.append((i, "I2pp", (k, prev, u)))
+                signed_in_epoch.setdefault(ep, []).append((k, u, line))
+            elif e[0] == "emit":
+                _, k, u, line = e
+                pend = signed_in_epoch.get(ep, [])
+                if (k, u, line) in pend:
+                    pend.remove((k, u, line))
+                else:
+                    out.append((i, "SEQ_12_5", ("emitted unsigned", k, u)))
+        if rec["kind"] == "start":
+            if rec["M_before"] and ha is not None:
+                out.append((i, "Q4_marker_restart", ev))
+            if ha == ("Healthy",) and rec["F_before"]:
+                out.append((i, "RA_restart_after_fault", ev))
+        if rec["kind"] in ("crash", "power_loss"):
+            signed_in_epoch.pop(ep, None)       # lost lines: the converse of R is not required
+        if ha == ("Healthy",) and rec["X_after"] != rec["D_after"]:
+            out.append((i, "LH_healthy_established", (rec["X_after"], rec["D_after"])))
+    return out
+
+
+def q_request_frame(rnd, w):
+    """A request for a random key: mostly ADVANCE near the key's committed watermark (replays, conflicts,
+    regressions, writes), and QUERY, PING, a spoofed key, a bad request, an unknown op, an unknown pin."""
+    k = rnd.choice(Q_KEYS)
+    r = rnd.random()
+    if r < 0.03:
+        return None, q_frame({"op": "PING"})
+    if r < 0.18:
+        return k, q_query(k)
+    if r < 0.21:
+        return k, q_frame({"op": "PING"})
+    if r < 0.24:
+        return k, q_advance(k, 1, 1, key_id="someone-else")
+    if r < 0.27:
+        return k, q_advance(k, -1, 1)
+    if r < 0.30:
+        return k, q_frame({"op": "SEED", "key_id": k})
+    v = w.X.get(k)
+    if v is None:
+        return k, q_advance(k, rnd.randrange(0, 3), rnd.randrange(0, 3), rnd.randrange(2), rnd.choice(Q_DIGESTS))
+    h, s, mr, _, _, d = v
+    c = rnd.random()
+    if c < 0.25:
+        return k, q_advance(k, h, s, mr, d)                                    # exact replay
+    if c < 0.35:
+        return k, q_advance(k, h, s, 1 - mr, d)                                # equal-sequence conflict
+    if c < 0.45 and (h or s):
+        return k, q_advance(k, h - 1 if h else h, s if h else s - 1, mr, d)    # regression
+    dh, ds = rnd.choice(((1, 0), (0, 1), (1, 1)))
+    return k, q_advance(k, min(h + dh, 4), min(s + ds, 4), rnd.randrange(2), rnd.choice(Q_DIGESTS))
+
+
+Q_FAULTS = ([{"begin": True}, {"read": True}, {"insert": True}, {"commit": "applied"}, {"commit": "not_applied"},
+             {"barrier": True}, {"barrier": True}, {"rollback": 1}, {"rollback": "always"}, {"query_in_tx": True},
+             {"poisoned": True}])
+
+
+def q_faults(rnd):
+    if rnd.random() >= 0.25:
+        return {}
+    f = dict(rnd.choice(Q_FAULTS))
+    if rnd.random() < 0.3:
+        f["marker"] = True
+    if rnd.random() < 0.15:
+        f.update(rnd.choice(Q_FAULTS))
+    return f
+
+
+def q_start_faults(rnd):
+    r = rnd.random()
+    f = {"readback": True} if r < 0.05 else {"startup_barrier": True} if r < 0.10 else {}
+    if f and rnd.random() < 0.4:
+        f["marker"] = True
+    return f
+
+
+def gen_trace(sq, seed, n=Q_EVENTS, dgq=True, honest=True):
+    """One generated run of S_Q: requests with random faults, emissions, crashes, power losses, operator
+    recoveries and starts (with startup faults)."""
+    rnd = random.Random(seed)
+    w = sq.initial()
+    trace = []
+    for _ in range(n):
+        if w.H is None:
+            if (w.M or w.F) and rnd.random() < 0.5:
+                w, rec = sq.recover(w)
+            else:
+                w, rec = sq.start(w, q_start_faults(rnd), dgq=dgq)
+        else:
+            r = rnd.random()
+            if r < 0.04:
+                w, rec = sq.crash(w)
+            elif r < 0.06:
+                w, rec = sq.power_loss(w, honest=honest, keep=rnd.random() < 0.5)
+            elif r < 0.22 and w.pending:
+                w, rec = sq.emit(w)
+            else:
+                k, f = q_request_frame(rnd, w)
+                w, rec = sq.request(w, Q_CFG, k, f, q_faults(rnd))
+        trace.append(rec)
+    return trace
+
+
+def q_stats(trace):
+    c = Counter()
+    quarantined = False
+    for rec in trace:
+        if rec["kind"] == "start":
+            quarantined = False
+        for e in rec["events"]:
+            if e[0] == "quarantine":
+                c["reason:" + e[1]] += 1
+                quarantined = True
+            elif e[0] in Q_FAULT_EVENTS or e[0] in ("sign", "emit", "stop_quarantined", "marker_present",
+                                                     "dgq_blocks"):
+                c[e[0]] += 1
+            elif e[0] == "marker":
+                c["marker_persisted" if e[1] else "marker_not_persisted"] += 1
+            if e[0] == "emit" and quarantined:
+                c["emitted_after_quarantine"] += 1
+        c["kind:" + rec["kind"]] += 1
+        if rec["kind"] == "request":
+            hb = rec["H_before"]
+            c[("healthy:" if hb == ("Healthy",) else "quarantined:") + rec["guard"]] += 1
+        if rec["kind"] == "power_loss" and rec["X_before"] != rec["D_before"]:
+            c["power_loss_uncertain"] += 1
+    return c
+
+
+def gen_all(sq, dgq=True, honest=True, traces=Q_TRACES, seed=Q_SEED):
+    return [gen_trace(sq, seed + i, dgq=dgq, honest=honest) for i in range(traces)]
+
+
+class QuarantineScenarioTest(unittest.TestCase):
+    """S_Q against spec §12.3 and §12.4's rows Q1-Q8, at the model level."""
+
+    def setUp(self):
+        self.sq = _sq()
+
+    def run_events(self, steps, w=None):
+        sq = self.sq
+        w = sq.initial() if w is None else w
+        trace = []
+        for st in steps:
+            w, rec = st(w)
+            trace.append(rec)
+        return w, trace
+
+    def started(self):
+        w, rec = self.sq.start(self.sq.initial(), {}, dgq=True)
+        self.assertEqual(w.H, ("Healthy",))
+        return w
+
+    def req(self, k, f, faults=None):
+        return lambda w: self.sq.request(w, Q_CFG, k, f, faults or {})
+
+    def test_q1_to_q7(self):
+        sq = self.sq
+        w = self.started()
+        w, tr = self.run_events([
+            self.req("w1", q_advance("w1", 1, 1)),                          # 0 healthy write
+            self.req("w1", q_advance("w1", 1, 2), {"barrier": True}),        # 1 Q1: the faulting request
+            self.req("w1", q_advance("w1", 1, 3)),                          # 2 Q2: a later sync would succeed
+            self.req("w1", q_advance("w1", 1, 2)),                          # 3 Q3: exact replay of the row
+            self.req("w2", q_advance("w2", 5, 5)),                          # 4 Q4: another key
+            self.req("w1", q_query("w1")),                                  # 5 Q5: QUERY
+            self.req("w1", q_advance("w1", 1, 4), {"commit": "applied"}),   # 6 Q7: another failure
+            self.req("w1", q_advance("w1", 0, 0)),                          # 7 a storage-rule refusal
+            self.req("w1", q_advance("w1", 1, 1, key_id="w2")),             # 8 refused before the store
+            self.req("w1", q_frame({"op": "PING"})),                        # 9 PING
+        ], w)
+        self.assertEqual(tr[0]["obs"][0], "receipt")
+        self.assertEqual(tr[1]["obs"], Q_STORAGE_ERROR)
+        self.assertNotIn("sign", [e[0] for e in tr[1]["events"]])
+        self.assertEqual(tr[1]["H_after"], ("Quarantined", "barrier"))
+        self.assertEqual(tr[1]["X_after"]["w1"][:2], (1, 2), "the commit is visible, not established")
+        self.assertNotEqual(tr[1]["D_after"].get("w1"), tr[1]["X_after"]["w1"])
+        for i in (2, 3, 4, 5, 6, 7):
+            self.assertEqual(tr[i]["obs"], Q_SILENCE, i)
+            self.assertEqual(tr[i]["X_after"], tr[i]["X_before"], i)
+            self.assertEqual(tr[i]["H_after"], ("Quarantined", "barrier"), i)   # Q7: the first reason stays
+        self.assertNotIn("w2", tr[4]["X_after"])
+        self.assertEqual(tr[8]["obs"], ("refusal", "cross_validator_spoof_refused"))
+        self.assertEqual(tr[9]["obs"], ("ping",))
+        self.assertEqual(q_violations(tr), [])
+        self.assertTrue(w.M and w.F)
+
+    def test_q6_signed_before_emitted_after(self):
+        w = self.started()
+        w, tr = self.run_events([
+            self.req("w1", q_advance("w1", 1, 1)),
+            self.req("w2", q_advance("w2", 1, 1), {"barrier": True}),
+            self.sq.emit,
+        ], w)
+        self.assertEqual(tr[2]["events"][0][0], "emit")
+        self.assertEqual(tr[2]["events"][0][1:3], ("w1", (1, 1, 0, -1, "Nil", Q_DIGESTS[0])))
+        self.assertEqual(q_violations(tr), [])
+
+    def test_q8_restart(self):
+        sq = self.sq
+        w = self.started()
+        w, tr = self.run_events([
+            self.req("w1", q_advance("w1", 1, 1), {"barrier": True}),
+            sq.crash,
+            lambda w: sq.start(w, {}, dgq=False),          # the marker refuses, with or without DG-Q
+            sq.recover,
+            lambda w: sq.start(w, {}, dgq=False),
+            self.req("w1", q_advance("w1", 1, 1)),          # the visible row, established at start
+        ], w)
+        self.assertIsNone(tr[2]["H_after"])
+        self.assertIn(("exit3", "marker"), tr[2]["events"])
+        self.assertEqual(tr[4]["H_after"], ("Healthy",))
+        self.assertEqual(tr[5]["obs"][0], "receipt")
+        self.assertEqual(q_violations(tr), [])
+
+    def test_marker_not_persisted_needs_dgq(self):
+        sq = self.sq
+        w = self.started()
+        steps = [self.req("w1", q_advance("w1", 1, 1), {"barrier": True, "marker": True}), sq.crash]
+        w1, tr = self.run_events(steps + [lambda w: sq.start(w, {}, dgq=False)], w)
+        self.assertEqual(tr[-1]["H_after"], ("Healthy",), "no marker: the code lets it start")
+        self.assertEqual([v[1] for v in q_violations(tr)], ["RA_restart_after_fault"])
+        w2, tr2 = self.run_events(steps + [lambda w: sq.start(w, {}, dgq=True)], w)
+        self.assertIsNone(tr2[-1]["H_after"], "DG-Q: the supervisor does not restart it")
+        self.assertIn(("dgq_blocks",), tr2[-1]["events"])
+        self.assertEqual(q_violations(tr2), [])
+
+    def test_startup_faults(self):
+        sq = self.sq
+        for fault, reason in (("readback", "readback"), ("startup_barrier", "startup_barrier")):
+            w, rec = sq.start(sq.initial(), {fault: True}, dgq=True)
+            self.assertIsNone(w.H)
+            self.assertIn(("quarantine", reason), rec["events"])
+            self.assertIn(("exit3", reason), rec["events"])
+            self.assertTrue(w.M and w.F)
+            w, rec = sq.start(w, {}, dgq=False)
+            self.assertIn(("exit3", "marker"), rec["events"])
+
+    def test_r1_6a_on_the_merged_store(self):
+        """R1.6a restated (R1c §4): a replay never changes X; it emits exactly receipt(k, v) or nothing."""
+        sq = self.sq
+        w = self.started()
+        w, tr = self.run_events([
+            self.req("w1", q_advance("w1", 2, 3)),
+            self.req("w1", q_advance("w1", 2, 3)),                            # healthy replay
+            self.req("w1", q_advance("w1", 2, 3), {"rollback": 1}),           # its ROLLBACK fails once
+        ], w)
+        line = lambda rec: [e[3] for e in rec["events"] if e[0] == "sign"]   # noqa: E731
+        self.assertEqual(tr[1]["guard"], "P1")
+        self.assertEqual(line(tr[0]), line(tr[1]), "identical bytes")
+        self.assertEqual(tr[2]["obs"], Q_STORAGE_ERROR)
+        self.assertEqual(tr[2]["H_after"], ("Quarantined", "rollback"))
+        for rec in tr[1:]:
+            self.assertEqual(rec["X_after"], rec["X_before"])
+        w, tr2 = self.run_events([self.req("w1", q_advance("w1", 2, 3))], w)  # replay while quarantined
+        self.assertEqual(tr2[0]["obs"], Q_SILENCE)
+        w3 = self.started()
+        w3, tr3 = self.run_events([self.req("w1", q_advance("w1", 2, 3)),
+                                   self.req("w1", q_advance("w1", 2, 3), {"rollback": "always"})], w3)
+        self.assertEqual(tr3[1]["obs"], Q_SILENCE)
+        self.assertEqual(q_violations(tr + tr2), [])
+
+    def test_dishonest_power_loss_breaks_receipt_uniqueness(self):
+        """R_power is not discharged by code: a power loss that loses an acknowledged commit lets the
+        witness sign two tuples at one (k, h, s)."""
+        sq = self.sq
+        steps = [lambda w: sq.start(w, {}, dgq=True),
+                 self.req("w1", q_advance("w1", 1, 1, d=Q_DIGESTS[0])),
+                 None,
+                 lambda w: sq.start(w, {}, dgq=True),
+                 self.req("w1", q_advance("w1", 1, 1, d=Q_DIGESTS[1]))]
+        for honest, want in ((True, []), (False, ["I2pp"])):
+            st = list(steps)
+            st[2] = lambda w, honest=honest: sq.power_loss(w, honest=honest, keep=False)
+            _, tr = self.run_events(st)
+            self.assertEqual([v[1] for v in q_violations(tr)], want, honest)
+
+
+class QuarantineGeneratedTest(unittest.TestCase):
+    """The R1c invariants over generated fault sequences, and the negative controls."""
+
+    def setUp(self):
+        self.sq = _sq()
+
+    def test_invariants_hold_over_generated_faults(self):
+        traces = gen_all(self.sq)
+        bad, stats = [], Counter()
+        for t in traces:
+            bad += q_violations(t)
+            stats += q_stats(t)
+        print("s_q generated: traces=%d events=%d violations=%d\n  %s" % (
+            len(traces), sum(len(t) for t in traces), len(bad), json.dumps(dict(sorted(stats.items())))),
+            file=sys.stderr)
+        self.assertEqual(bad[:MAX_SHOWN], [])
+        # Coverage: every reason, every fault, every store guard in both health states, emission after a
+        # quarantine of a line signed before it (Q6), marker refusals, DG-Q blocks, uncertain power losses.
+        for r in Q_REASONS:
+            self.assertGreater(stats["reason:" + r], 0, r)
+        for e in Q_FAULT_EVENTS:
+            self.assertGreater(stats[e], 0, e)
+        for g in Q_STORE_GUARDS:
+            self.assertGreater(stats["healthy:" + g], 0, g)
+            self.assertGreater(stats["quarantined:" + g], 0, g)
+        for c in ("emitted_after_quarantine", "dgq_blocks", "marker_not_persisted", "power_loss_uncertain",
+                  "stop_quarantined", "sign"):
+            self.assertGreater(stats[c], 0, c)
+
+    def test_without_dgq_only_restart_authorization_fails(self):
+        """Without DG-Q the only invariant that fails is RA, and only after a marker that was not persisted."""
+        names, ra, stats = Counter(), 0, Counter()
+        for t in gen_all(self.sq, dgq=False):
+            stats += q_stats(t)
+            for i, name, _ in q_violations(t):
+                names[name] += 1
+                if name == "RA_restart_after_fault":
+                    ra += 1
+                    since = [e for rec in t[:i] for e in rec["events"]]
+                    last = max([j for j, e in enumerate(since) if e[0] == "recovered"], default=-1)
+                    self.assertIn(("marker", False), since[last + 1:], i)
+        print("s_q without DG-Q: %s; marker refusals at start: %d" % (dict(names), stats["marker_present"]),
+              file=sys.stderr)
+        self.assertGreater(stats["marker_present"], 0, "Q8: a persisted marker refuses the restart")
+        self.assertGreater(ra, 0)
+        self.assertEqual(set(names), {"RA_restart_after_fault"})
+
+    def _mutant(self, patches, expect, dgq=True):
+        """Each mutant S_Q, over the generated sequences, must violate `expect`."""
+        sq = self.sq
+        with mock.patch.multiple(sq, **patches):
+            names = Counter(v[1] for t in gen_all(sq, dgq=dgq, traces=150) for v in q_violations(t))
+        print("s_q mutant %s: %s" % ("+".join(sorted(patches)), dict(names)), file=sys.stderr)
+        self.assertGreater(names[expect], 0, dict(names))
+        return names
+
+    def test_negative_control_retry_clears_quarantine(self):
+        """The required control (spec §12.7 quarantine_bypass): a retried barrier that succeeds clears H."""
+        sq = self.sq
+
+        def retry_clears(w, ev, faults):
+            if w.H != sq.HEALTHY:
+                if faults.get("barrier"):
+                    ev.append(("barrier_fail",))
+                    return False
+                ev.append(("barrier_ok",))
+                w.H = sq.HEALTHY
+                return True
+            return True
+        names = self._mutant({"_store_gate": retry_clears}, "Q1_stable")
+        self.assertGreater(names["Q2_sign_after_quarantine"], 0)
+
+    def test_negative_control_no_check_before_begin(self):
+        self._mutant({"_store_gate": lambda w, ev, faults: True}, "Q3_quarantined_write")
+
+    def test_negative_control_authorize_ignores_health(self):
+        sq = self.sq
+        orig = sq._authorize
+
+        def always(w, ev):
+            h = w.H
+            w.H = sq.HEALTHY
+            try:
+                return orig(w, ev)
+            finally:
+                w.H = h
+        self._mutant({"_store_gate": lambda w, ev, faults: True, "_authorize": always}, "Q2_sign_after_quarantine")
+
+    def test_negative_control_signed_after_quarantine(self):
+        """Spec §12.7 signed_after_quarantine: the signature is computed at emission, after the permit."""
+        sq = self.sq
+
+        def defer(w, ev, k, u, cfg):
+            w.pending.append((k, u, None))
+
+        def sign_at_emit(w, ev, item, cfg):
+            k, u, _ = item
+            line = sq.receipt_line(cfg, k, u)
+            ev.append(("sign", k, u, line))
+            ev.append(("emit", k, u, line))
+        self._mutant({"_sign_under_permit": defer, "_emit_line": sign_at_emit}, "Q2_sign_after_quarantine")
+
+    def test_negative_control_restart_ignores_marker(self):
+        """Without DG-Q (under DG-Q, as modelled, the supervisor never starts a witness with a known fault,
+        so the marker is not consulted): the code's marker is then the only refusal."""
+        self._mutant({"_marker_refuses": lambda w: False}, "Q4_marker_restart", dgq=False)
+
+    def test_negative_control_commit_error_not_quarantined(self):
+        """L-H is what lets a healthy replay sign without a barrier: a COMMIT error that does not quarantine
+        leaves a healthy store with a committed but unestablished row."""
+        sq = self.sq
+        orig = sq._quarantine
+
+        def skip_commit(w, reason, ev, faults):
+            if reason != "commit":
+                orig(w, reason, ev, faults)
+        names = self._mutant({"_quarantine": skip_commit}, "LH_healthy_established")
+        self.assertGreater(names["R_receipt_durable"], 0)
+
+
+class QuarantineIndependenceTest(unittest.TestCase):
+    def test_s_q_imports_only_s_a(self):
+        tree = ast.parse((HERE / "s_q.py").read_text(encoding="utf-8"))
+        names = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names |= {a.name.split(".")[0] for a in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                names.add((node.module or "").split(".")[0])
+        self.assertEqual(names, {"s_a"})
+
+
 if __name__ == "__main__":
     if not __debug__:
         sys.exit("never run with -O: the checks are asserts")

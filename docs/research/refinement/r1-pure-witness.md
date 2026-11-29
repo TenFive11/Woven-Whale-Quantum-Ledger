@@ -2,7 +2,10 @@
 
 Research work package R1 (owner-authorised 2026-11-29). Written 2026-11-29. No code, test or
 kernel file is changed by this work. R1b (2026-11-29, §8) adds an executable `S_A` and a test in
-`verification/refinement/`; it changes no implementation file.
+`verification/refinement/`; it changes no implementation file. **R1c** (2026-11-29,
+`r1c-quarantined-store.md`) adds a layer `S_Q` over `S_A` for the merged store at `0e7d408`
+(health, quarantine, the marker, process events), restates R1.5 and R1.6a there, and adds the
+executable `s_q.py` with its tests. This document's own statements and pins are unchanged.
 
 **Pins.**
 - Python reference: `verification/run_p5_multiheight_testnet.py`, sha256
@@ -62,7 +65,7 @@ argument, tested, but neither proved in full nor model-checked) and **Open**.
 | R1.3 | Authorisation (the pin guard, the key binding, D1) | **Argued.** The key-binding guard is **Proved** given C1 (the D1 lemma); that `str(key_id)` raises nothing is **Measured**. The pin guard is Argued and rests on C3, C6 and A-SHA | §3.3 |
 | R1.4 | Transition correspondence (protocol check, `storable`, the store rule) | **Argued.** The store-rule lemma is **Proved** on abstract values. The step through SQLite rests on assumption S-SQL | §3.4 |
 | R1.5 | A rejection preserves state | **Proved**, under E1 and S-SQL | §3.5 |
-| R1.6a | An exact replay leaves state unchanged and, within one implementation, repeats the identical bytes | **Proved**, under E1, S-SQL, S-TX, A-Ed's determinism and the exact-type premise of G5.2, for the pure transition (Rust pinned at `2f4f9db`); on the merged store the bytes half holds only when the store is certain or the barrier succeeds | §3.6 |
+| R1.6a | An exact replay leaves state unchanged and, within one implementation, repeats the identical bytes | **Proved**, under E1, S-SQL, S-TX, A-Ed's determinism and the exact-type premise of G5.2, for the pure transition (Rust pinned at `2f4f9db`). For the merged store at `0e7d408`, see R1c's R1.6a-Q: **Proved** at `S_Q` (a replay never changes state and emits exactly `receipt(k, v)` or no signed evidence, the receipt iff the store is healthy and its `ROLLBACK` succeeds) and **Argued** at the code | §3.6; R1c §4.9 |
 | R1.6b | The repeated receipt equals `S_A`'s `receipt(k, v)` | **Argued.** It rests on R1.7's encoder lemma | §3.6 |
 | R1.7 | Observation correspondence over `O_semantic` (signed evidence: canonical JSON, `ensure_ascii`, Ed25519; and the decision lines) | **Argued and Measured against `S_A` (8,209 vectors; §8).** Python and R-M1 equal `S_A`'s decision, post-state, `B`, `σ` and `L` on 23,560 steps; Python alone equals it on 8,792 PING and QUERY steps, which R-M1 does not project (§2.2). `S_A`'s `E`, `B`, `L` and RFC 8032 signer are its own, and every receipt signature (36,848 checks) verifies on `S_A`'s `B` under the witness key. A-Ed stays an assumption beyond these inputs. Separately, **Measured (P⇄R agreement, R-M1 only):** byte-equal on every compared receipt, and three Ed25519 backends identical. `O_transport` differences are permitted only as M2 §4.4 rows (§1.9) | §3.7 |
 | R1.8 | Integer domain and overflow (the storable bound `< 2^63` against `i64`) | **Proved** | §3.8 |
@@ -770,6 +773,12 @@ answers `storage_error`, not the identical receipt bytes (maths §5.13, the repl
 the merged tree the bytes half of R1.6a holds only when the store is certain or the barrier
 succeeds. The state half, `X' = X`, holds on every branch. The Rust line citations above
 are refreshed at R1's next revision, not here.
+
+**Superseded on the merged store by R1c §4.9.** At `0e7d408` the flag `u` is replaced by the
+store's health (spec §12.3). A replay runs no barrier. It is signed iff the store is `Healthy`
+and its `ROLLBACK` succeeds, and R1c's lemma L-H (`Healthy ⟹` every committed row is
+established) is why that is sound. Otherwise it signs nothing. R1.6a-Q is **Proved** at `S_Q` and
+**Argued** at the code.
 
 **R1.6b: the repeated receipt equals `S_A`'s `receipt(k, v)`.** **Argued.** It is R1.6a composed
 with R1.7's encoder lemma, which says each implementation's writers compute `E`, `B` and `L`.
