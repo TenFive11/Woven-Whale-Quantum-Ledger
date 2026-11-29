@@ -744,6 +744,36 @@ def fence_loss_stats(m: FenceModel, pi: Mapping[FenceLumped, Fraction]) -> Dict[
     return {"frequency": freq, "mean_loss": (1 - a) / freq, "mean_available": a / freq}  # type: ignore[operator]
 
 
+def fence_max_b_jump(m: FenceModel) -> int:
+    """The largest increase of |B_eff| in one transition of the full chain."""
+    states, rows = fence_full_generator(m)
+    return max((fence_totals(states[j])[3] - fence_totals(s)[3]
+                for i, s in enumerate(states) for j in rows[i] if j != i), default=0)
+
+
+def fence_budget_stats(m: FenceModel, pi: Mapping[FenceLumped, Fraction]) -> Dict[str, Fraction]:
+    """Exact, on the lumped chain: P(|B_eff| >= 2), the steady-state frequency of exceedance
+    events (transitions from |B_eff| <= 1 to >= 2), and the mean time from all Up to the first
+    exceedance."""
+    states, rows = fence_lumped_generator(m)
+    p = sum((pi[s] for s in states if fence_budget_exceeded(s)), Fraction(0))
+    freq = Fraction(0)
+    for i, row in enumerate(rows):
+        if not fence_budget_exceeded(states[i]):
+            freq += pi[states[i]] * sum((r for j, r in row.items() if fence_budget_exceeded(states[j])), Fraction(0))
+    ok = [i for i, s in enumerate(states) if not fence_budget_exceeded(s)]
+    pos = {i: n for n, i in enumerate(ok)}
+    mat = [[Fraction(0)] * len(ok) for _ in ok]
+    for n, i in enumerate(ok):
+        for j, r in rows[i].items():
+            if j in pos:
+                mat[n][pos[j]] = -r
+    start = next(i for i, s in enumerate(states) if fence_totals(s)[0] == len(WITNESSES))
+    t = _solve_linear(mat, [Fraction(1)] * len(ok)) if freq else None
+    return {"P_exceeded": p, "frequency": freq,
+            "mean_time_to_exceed": t[pos[start]] if t else None}  # type: ignore[dict-item]
+
+
 def fence_closed_form_independent(m: FenceModel) -> Dict[str, Fraction]:
     """No shocks and no B: each witness is an independent chain on {U, D, Q} with
     p_U = 1/z, p_D = (lam/mu)/z, p_Q = (theta/mu_q)/z, z = 1 + lam/mu + theta/mu_q;
@@ -760,15 +790,16 @@ def fence_closed_form_independent(m: FenceModel) -> Dict[str, Fraction]:
 
 
 def fence_mttf_closed_form(m: FenceModel) -> Fraction:
-    """Mean time to loss of threshold from all Up, when B is unreachable before the loss and
-    every shock has at least 2 members (so any shock from an available state loses the
-    threshold). With a = 3(lam + theta) + L and L the total shock rate:
+    """Mean time to loss of threshold from all Up, when B is unreachable before the loss
+    (beta = q_leak = 0) and every shock has at least 2 members and hits Up members (hits U, or
+    U and D; target Q or B), so any shock from an available state loses the threshold. With
+    a = 3(lam + theta) + L and L the total shock rate:
       T = (1 + 4 lam/(mu + a) + 4 theta/(mu_q + a))
           / (4(lam + theta) + L - 4 lam mu/(mu + a) - 4 theta mu_q/(mu_q + a))."""
     if m.beta or m.q_leak:
         raise ValueError("closed form needs beta = q_leak = 0")
     live = [s for s in m.shocks if s.rate]
-    if any(len(s.members) < 2 or s.hits != ("U",) for s in live):
+    if any(len(s.members) < 2 or "U" not in s.hits or not set(s.hits) <= {"U", "D"} for s in live):
         raise ValueError("closed form needs every shock to hit at least 2 Up members")
     lam, mu, th, mq = (Fraction(x) for x in (m.lam, m.mu, m.theta, m.mu_q))
     big = sum((Fraction(s.rate) for s in live), Fraction(0))
@@ -801,9 +832,21 @@ def fence_report() -> Dict[str, object]:
                      "frac_Q": float(meas["frac_Q"]), "frac_D": float(meas["frac_D"]),  # type: ignore[arg-type]
                      "U_quarantine_only_share": float(meas["U_quarantine_only"] / meas["U"]),  # type: ignore[operator]
                      "U_crash_only_share": float(meas["U_crash_only"] / meas["U"])})  # type: ignore[operator]
+    silent = []
+    for layout in ("shared", "split", "singletons"):
+        m = FenceModel(lam=lam, mu=mu, mu_b=Fraction(1, 72),
+                       shocks=layout_shocks(layout, Fraction(1, 10 ** 5), target="B"))
+        st = fence_budget_stats(m, solve_fence_lumped_exact(m))
+        silent.append({"layout": layout, "P_exceeded": float(st["P_exceeded"]),
+                       "events_per_year": float(st["frequency"] * 8760),
+                       "mean_time_to_exceed_years": float(st["mean_time_to_exceed"] / 8760),  # type: ignore[operator]
+                       "max_one_event_jump": fence_max_b_jump(m)})
     return {"parameters": "illustrative, not measured: crash MTTF 990 h, restart 10 h; observed "
                           "storage fault 1 per 8760 h per witness; operator recovery 24 h or 72 h; "
-                          "lc per storage class, per hour; beta = q_leak = 0", "rows": rows}
+                          "lc per storage class, per hour; beta = q_leak = 0", "rows": rows,
+            "silent_loss_parameters": "illustrative, not measured: shock to B (silent loss of "
+                                      "acknowledged state) 1e-5 per class per hour, removal from "
+                                      "B_eff 72 h, theta = 0", "silent_loss": silent}
 
 
 # ---------------------------------------------------------------------------------------------
@@ -889,6 +932,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"{r['case']:<38} A={r['A']:.12f} down={r['down_h_per_year']:.5g} h/yr "
               f"MTTF={r['mttf_h']:.5g} h losses/yr={r['losses_per_year']:.4g} mean={r['mean_loss_h']:.4g} h "
               f"fracQ={r['frac_Q']:.4f} Q-only={r['U_quarantine_only_share']:.4f} D-only={r['U_crash_only_share']:.4f}")
+    print("\n|B_eff| >= 2 under correlated silent loss: " + str(fr["silent_loss_parameters"]))
+    for r in fr["silent_loss"]:  # type: ignore[attr-defined]
+        print(f"{r['layout']:<11} P={r['P_exceeded']:.4e} events/yr={r['events_per_year']:.4e} "
+              f"mean time to first={r['mean_time_to_exceed_years']:.4g} yr max jump={r['max_one_event_jump']}")
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
             json.dump(rep, fh, indent=2)

@@ -301,6 +301,7 @@ class FenceStateSpaceTest(unittest.TestCase):
         self.assertEqual(len(c.fence_lumped_generator(fence(layout="shared"))[0]), 15)
         self.assertEqual(len(c.fence_lumped_generator(fence(layout="split"))[0]), 36)
         self.assertEqual(len(c.fence_lumped_generator(fence(layout="split", beta=Fraction(1, 10 ** 5)))[0]), 100)
+        self.assertEqual(len(c.fence_lumped_generator(fence(layout="shared", beta=Fraction(1, 10 ** 5)))[0]), 35)
         self.assertEqual(c.fence_classes(fence(layout="shared")), (("f1", "f2", "f3", "f4"),))
         self.assertEqual(c.fence_classes(fence(layout="split")), (("f1", "f2"), ("f3", "f4")))
         self.assertEqual(c.fence_classes(fence()), (("f1", "f2", "f3", "f4"),))
@@ -542,6 +543,77 @@ class FenceSafetyTest(unittest.TestCase):
         ix = {s: i for i, s in enumerate(states)}
         self.assertEqual(rows[ix["UUUU"]][ix["BBUU"]], LC)
         self.assertTrue(c.fence_budget_exceeded("BBUU"))
+
+
+LCB = Fraction(1, 10 ** 5)    # common-cause silent loss of acknowledged state, per class (-> B)
+MUB = Fraction(1, 72)         # removal from B_eff (re-enrolment)
+
+
+def silent(layout: str, lcb: Fraction = LCB) -> c.FenceModel:
+    return c.FenceModel(lam=LAM, mu=MU, mu_b=MUB, shocks=c.layout_shocks(layout, lcb, target="B"))
+
+
+class FenceSilentLossTest(unittest.TestCase):
+    """Correlated silent loss of acknowledged state (shock target B), review item I1."""
+
+    def test_largest_one_event_jump_in_b_eff(self) -> None:
+        """One event raises |B_eff| by at most the class size: 1 on singletons (so from
+        |B_eff| = 0 no single event exceeds the budget), 2 on 2 + 2, 4 shared."""
+        self.assertEqual(c.fence_max_b_jump(silent("singletons")), 1)
+        self.assertEqual(c.fence_max_b_jump(silent("split")), 2)
+        self.assertEqual(c.fence_max_b_jump(silent("shared")), 4)
+        self.assertEqual(c.fence_max_b_jump(fence(layout="shared")), 0)   # quarantine shocks: none
+
+    def test_singleton_exceedance_closed_form(self) -> None:
+        """Singletons: independent witnesses on {U, D, B}, p_U = 1/z, p_B = (lcb/mu_b)/z,
+        z = 1 + lam/mu + lcb/mu_b. Exceedance needs one B and a second U -> B:
+        frequency = 12 lcb p_B p_U (1 - p_B)^2, P(|B_eff| >= 2) = 1 - (1-p_B)^4 - 4 p_B (1-p_B)^3."""
+        m = silent("singletons")
+        st = c.fence_budget_stats(m, c.solve_fence_lumped_exact(m))
+        z = 1 + LAM / MU + LCB / MUB
+        p_u, p_b = 1 / z, (LCB / MUB) / z
+        self.assertEqual(st["frequency"], 12 * LCB * p_b * p_u * (1 - p_b) ** 2)
+        self.assertEqual(st["P_exceeded"], 1 - (1 - p_b) ** 4 - 4 * p_b * (1 - p_b) ** 3)
+
+    def test_exceedance_order_in_the_shock_rate(self) -> None:
+        """Shared and 2 + 2: first order, frequency/lcb -> sum over classes of P0(#U(C) >= 2)
+        with P0 the crash-only law (u = mu/(lam + mu)). Singletons: second order."""
+        u = MU / (LAM + MU)
+        limit = {"split": 2 * u ** 2, "shared": 1 - (1 - u) ** 4 - 4 * u * (1 - u) ** 3}
+        small = Fraction(1, 10 ** 8)
+        for layout, want in limit.items():
+            m = silent(layout, small)
+            r = c.fence_budget_stats(m, c.solve_fence_lumped_exact(m))["frequency"] / small
+            self.assertLess(abs(r - want) / want, Fraction(1, 10 ** 4), layout)
+        m = silent("singletons", small)
+        r = c.fence_budget_stats(m, c.solve_fence_lumped_exact(m))["frequency"] / small
+        self.assertLess(r, Fraction(1, 10 ** 5))
+
+    def test_exceedance_numbers_and_time_to_exceed(self) -> None:
+        """Illustrative rates (lcb = 1e-5 per class per hour, 72 h re-enrolment): events per year
+        as recomputed independently in the review (0.17, 0.088, 7.4e-4); the mean time to the
+        first exceedance from all Up is shortest for 2 + 2 and longest for singletons."""
+        want = {"split": (0.17, 7.1e-4), "shared": (0.088, 7.7e-4), "singletons": (7.4e-4, 3.0e-6)}
+        t = {}
+        for layout, (per_year, p) in want.items():
+            m = silent(layout)
+            st = c.fence_budget_stats(m, c.solve_fence_lumped_exact(m))
+            self.assertAlmostEqual(float(st["frequency"] * 8760) / per_year, 1, delta=0.03, msg=layout)
+            self.assertAlmostEqual(float(st["P_exceeded"]) / p, 1, delta=0.03, msg=layout)
+            t[layout] = st["mean_time_to_exceed"]
+        self.assertLess(t["split"], t["shared"])
+        self.assertLess(t["shared"], t["singletons"])
+
+
+class FenceMttfGuardTest(unittest.TestCase):
+    def test_closed_form_holds_when_shocks_also_hit_down(self) -> None:
+        """Lemma 6.6.3's hypothesis (every shock from an available state loses the threshold)
+        also holds with hits = (U, D); the guard must accept it (review m5)."""
+        sh = tuple(c.StorageShock(s.name, s.members, s.rate, "Q", ("U", "D"))
+                   for s in c.layout_shocks("shared", LC))
+        m = c.FenceModel(lam=LAM, mu=MU, theta=THETA, mu_q=MUQ, shocks=sh)
+        self.assertEqual(c.fence_mttf_closed_form(m), c.fence_mean_time_to_loss(m))
+        self.assertEqual(c.fence_mttf_closed_form(m), c.fence_mttf_closed_form(fence(layout="shared")))
 
 
 class FenceNegativeControlTest(unittest.TestCase):
