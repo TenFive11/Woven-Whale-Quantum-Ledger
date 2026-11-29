@@ -84,8 +84,10 @@ python3 -I check_lock_age.py Cargo.lock   # then append the output to the lock-a
 
 ## Trusted computing base
 
-The witness is memory-safe Rust on top of native code and `unsafe` Rust that it trusts. It is
-not entirely memory-safe. What it trusts:
+First-party code is safe Rust (`#![forbid(unsafe_code)]`). The witness as a whole is not
+memory-safe by construction: it also includes `unsafe` Rust in its dependencies and native code
+(the bundled SQLite C amalgamation, and `ring`'s C and assembly), which it trusts. What it
+trusts:
 
 - **First-party Rust** (`woven-kernel`, `woven-diff`, `woven-witness`): every crate root is
   `#![forbid(unsafe_code)]`, checked by `woven-witness/tests/policy.rs`.
@@ -190,9 +192,10 @@ three cargo commands above from `kernel/`, the mutant runner's tests, then the p
 temp directory against the release binary.
 
 `.github/workflows/witness.yml` (M2): job `witness-m2` builds the release and crash-barriers
-binaries, runs `cargo test --locked -p woven-witness`, the `verification/witness_m2` suites from
-`$RUNNER_TEMP`, the refinement oracle, the availability CTMC and the fault runner's tests; job
-`witness-faults` runs the nine planted faults; job `s1-controls` runs
-`formal/tlc/run_s1_controls.sh`. A ptrace probe skips the `strace` cases, with the reason
-printed, where the runner refuses `strace -p`; their evidence is then the local run in
+binaries, runs `cargo test --locked -p woven-witness` (as the runner user), the
+`verification/witness_m2` suites from `$RUNNER_TEMP` (as root: S2 drops the bounding set with
+`setpriv`, which needs CAP_SETPCAP), the refinement oracle, the availability CTMC and the fault
+runner's tests; job `witness-faults` runs the nine planted faults (as root); job
+`s1-controls` runs `formal/tlc/run_s1_controls.sh`. A ptrace probe skips the `strace` cases,
+with a `::warning::` line, where `strace -p` is refused; their evidence is then the local run in
 `docs/research/probes/witness-m2/README.md`.

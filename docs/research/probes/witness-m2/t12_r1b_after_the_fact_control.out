@@ -1,0 +1,88 @@
+# R1b after-the-fact mutation control, NOT TDD RED: verification/refinement/test_s_a.py run on a temp copy of verification/ (git archive of the commit below) whose s_a.py has one planted break; the repository's s_a.py is not changed
+# commit 5b5c9bbf411ce2ad5e1475e4abca0d4f303edbc4 (the copy's source; git archive, so the working tree is not involved)
+# started 2026-11-29T14:31:23Z on 4 CPUs, 6.18.44-fc-v880
+# KERNEL_DIFF_BIN=kernel/target/release/woven-diff (built from this commit) python3 -I <copy>/verification/refinement/test_s_a.py
+# the planted break (diff of the copy's s_a.py against the commit's):
+#   --- /dev/fd/63	2026-11-29 14:31:23.865764535 +0000
+#   +++ <copy>/verification/refinement/s_a.py	2026-11-29 14:31:23.857366884 +0000
+#   @@ -532,8 +532,10 @@
+#                return X2, branch, ("receipt", k, r)
+#            if branch == "N1":
+#                return X, branch, ("refusal", "monotonic_regression")
+#   -        if branch == "N2":
+#   -            return X, branch, ("refusal", "conflicting_equal_sequence_advance")
+#   +        if branch == "N2":                              # PLANTED: the equal-seq conflict rule dropped
+#   +            X2 = dict(X)
+#   +            X2[k] = r
+#   +            return X2, branch, ("receipt", k, r)
+#            return X, branch, ("receipt", k, v)            # P1
+#        if is_str(op, "QUERY"):
+#            v = X.get(k, BOTTOM)
+test_rfc8032_section_7_1 (__main__.Ed25519Test.test_rfc8032_section_7_1) ... ok
+test_verifier_agrees_with_openssl_on_receipts (__main__.Ed25519Test.test_verifier_agrees_with_openssl_on_receipts)
+A second, separate verifier (the openssl CLI) on a few S_A receipt signatures. ... ok
+test_body_layout_is_r1_1_5 (__main__.EquationsTest.test_body_layout_is_r1_1_5) ... ok
+test_dec_rules (__main__.EquationsTest.test_dec_rules) ... ok
+test_esc (__main__.EquationsTest.test_esc) ... ok
+test_frame (__main__.EquationsTest.test_frame) ... ok
+test_lines (__main__.EquationsTest.test_lines) ... ok
+test_proto2_rounding (__main__.EquationsTest.test_proto2_rounding) ... ok
+test_store_rule_table (__main__.EquationsTest.test_store_rule_table) ... ok
+test_s_a_imports_only_hashlib_and_fractions (__main__.IndependenceTest.test_s_a_imports_only_hashlib_and_fractions) ... ok
+test_both_implementations_refine_s_a_on_all_vectors (__main__.MeasuredAgainstSATest.test_both_implementations_refine_s_a_on_all_vectors) ... s_a python-3.13.18: steps=32354 agree=23313 agree_python_only(PING/QUERY, Rust M1 not projected)=8780 out_of_domain=2 disagree=259 signatures_verified=36837
+  handwritten vectors=73 steps=76 agree=67 agree_python_only=2 out_of_domain=2 disagree=5
+  captured    vectors=136 steps=1660 agree=1368 agree_python_only=292 out_of_domain=0 disagree=0
+  mutated     vectors=8000 steps=30618 agree=21878 agree_python_only=8486 out_of_domain=0 disagree=254
+  out_of_domain by reason: {"D1: scan depth > 1000 (decision D2)": 2}
+  guards: {"G1": 35, "G2": 2854, "G3": 654, "G4": 2074, "G5.1": 340, "G5.2": 1993, "G6": 8138, "G7": 1379, "N1": 315, "N2": 210, "P1": 230, "W1": 4961, "W2": 9169}
+  escaped (silence): {"RecursionError": 1}
+FAIL
+test_accept_equal_seq_conflict (__main__.PlantedFaultTest.test_accept_equal_seq_conflict) ... planted accept_equal_seq_conflict: 5 disagreement(s), first hw-conflict-max_round step 0: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+ok
+test_drop_regression_check (__main__.PlantedFaultTest.test_drop_regression_check) ... planted no_regression_check: 8 disagreement(s), first hw-conflict-max_round step 0: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+ok
+test_swap_lr_mr_in_body (__main__.PlantedFaultTest.test_swap_lr_mr_in_body) ... planted swap_lr_mr_in_body: 497 disagreement(s), first hw-adv-fresh step 0: python differs from S_A in evidence,line; rust differs from S_A in evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+ok
+
+======================================================================
+FAIL: test_both_implementations_refine_s_a_on_all_vectors (__main__.MeasuredAgainstSATest.test_both_implementations_refine_s_a_on_all_vectors)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<copy>/verification/refinement/test_s_a.py", line 440, in test_both_implementations_refine_s_a_on_all_vectors
+    check_clean(total, {v["id"]: v for v in vs})
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<copy>/verification/refinement/test_s_a.py", line 292, in check_clean
+    assert not m.disagree, failure_text(m, by_id)
+           ^^^^^^^^^^^^^^
+AssertionError: 259 disagreement(s) with S_A
+DISAGREE hw-conflict-max_round step 0: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+  vector: {"bound_key_id":"w1","id":"hw-conflict-max_round","initial":{"height":1,"lock_round":-1,"lock_val":"Nil","max_round":0,"max_seq":3,"op_digest":"abababababababababababababababababababababababababababababababab"},"provenance":{"note":"equal (height, seq), different max_round: conflict"},"seed_hex":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f","source":"handwritten","steps":[{"request_b64":"eyJvcCI6IkFEVkFOQ0UiLCJ2IjoyLCJrZXlfaWQiOiJ3MSIsImhlaWdodCI6MSwic2VxIjozLCJtYXhfcm91bmQiOjEsImxvY2tfcm91bmQiOi0xLCJsb2NrX3ZhbCI6Ik5pbCIsIm9wX2RpZ2VzdCI6ImFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWIifQo="}],"witness_id":"wit1"}
+  s_a:   {'authorization': ('w1', 'bound'), 'decision': ('receipt',), 'state': (1, 3, 1, -1, 'Nil', 'abababababababababababababababababababababababababababababababab'), 'evidence': (b'{"d":"abababababababababababababababababababababababababababababababab","h":1,"k":"w1","lr":-1,"lv":"Nil","mr":1,"seq":3,"v":2,"w":"wit1"}', '0f03117f27858031030a8337248ca2c0868d8d85db4693fc34b1f03ad853fb29b5b5c17fa1f73cdda6cf0311c9180b7f32dcdce823e034251778e4d6d0873b0c'), 'line': b'{"ok": true, "v": 2, "witness_id": "wit1", "key_id": "w1", "height": 1, "max_seq": 3, "max_round": 1, "lock_round": -1, "lock_val": "Nil", "op_digest": "abababababababababababababababababababababababababababababababab", "sig_hex": "0f03117f27858031030a8337248ca2c0868d8d85db4693fc34b1f03ad853fb29b5b5c17fa1f73cdda6cf0311c9180b7f32dcdce823e034251778e4d6d0873b0c"}\n'}
+  python: {'authorization': ('w1', 'bound'), 'decision': ('refusal', 'conflicting_equal_sequence_advance'), 'state': (1, 3, 0, -1, 'Nil', 'abababababababababababababababababababababababababababababababab'), 'evidence': None, 'line': b'{"ok": false, "error": "conflicting_equal_sequence_advance"}\n'}
+  rust:  {'authorization': ('w1', 'bound'), 'decision': ('refusal', 'conflicting_equal_sequence_advance'), 'state': (1, 3, 0, -1, 'Nil', 'abababababababababababababababababababababababababababababababab'), 'evidence': None, 'line': b'{"ok": false, "error": "conflicting_equal_sequence_advance"}\n'}
+DISAGREE hw-conflict-lock_round step 0: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+  vector: {"bound_key_id":"w1","id":"hw-conflict-lock_round","initial":{"height":1,"lock_round":-1,"lock_val":"Nil","max_round":0,"max_seq":3,"op_digest":"abababababababababababababababababababababababababababababababab"},"provenance":{"note":"equal (height, seq), different lock_round: conflict"},"seed_hex":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f","source":"handwritten","steps":[{"request_b64":"eyJvcCI6IkFEVkFOQ0UiLCJ2IjoyLCJrZXlfaWQiOiJ3MSIsImhlaWdodCI6MSwic2VxIjozLCJtYXhfcm91bmQiOjAsImxvY2tfcm91bmQiOjAsImxvY2tfdmFsIjoiTmlsIiwib3BfZGlnZXN0IjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiJ9Cg=="}],"witness_id":"wit1"}
+  s_a:   {'authorization': ('w1', 'bound'), 'decision': ('receipt',), 'state': (1, 3, 0, 0, 'Nil', 'abababababababababababababababababababababababababababababababab'), 'evidence': (b'{"d":"abababababababababababababababababababababababababababababababab","h":1,"k":"w1","lr":0,"lv":"Nil","mr":0,"seq":3,"v":2,"w":"wit1"}', '52b0544004d44eece0b5934b494960b2b828cba4758f113d9d98305a261a8a30aba237ac11af131daa670898e1a4f449f8c092a97a0cedfa313501f967ce270f'), 'line': b'{"ok": true, "v": 2, "witness_id": "wit1", "key_id": "w1", "height": 1, "max_seq": 3, "max_round": 0, "lock_round": 0, "lock_val": "Nil", "op_digest": "abababababababababababababababababababababababababababababababab", "sig_hex": "52b0544004d44eece0b5934b494960b2b828cba4758f113d9d98305a261a8a30aba237ac11af131daa670898e1a4f449f8c092a97a0cedfa313501f967ce270f"}\n'}
+  python: {'authorization': ('w1', 'bound'), 'decision': ('refusal', 'conflicting_equal_sequence_advance'), 'state': (1, 3, 0, -1, 'Nil', 'abababababababababababababababababababababababababababababababab'), 'evidence': None, 'line': b'{"ok": false, "error": "conflicting_equal_sequence_advance"}\n'}
+  rust:  {'authorization': ('w1', 'bound'), 'decision': ('refusal', 'conflicting_equal_sequence_advance'), 'state': (1, 3, 0, -1, 'Nil', 'abababababababababababababababababababababababababababababababab'), 'evidence': None, 'line': b'{"ok": false, "error": "conflicting_equal_sequence_advance"}\n'}
+DISAGREE hw-conflict-lock_val step 0: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+  vector: {"bound_key_id":"w1","id":"hw-conflict-lock_val","initial":{"height":1,"lock_round":-1,"lock_val":"Nil","max_round":0,"max_seq":3,"op_digest":"abababababababababababababababababababababababababababababababab"},"provenance":{"note":"equal (height, seq), different lock_val: conflict"},"seed_hex":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f","source":"handwritten","steps":[{"request_b64":"eyJvcCI6IkFEVkFOQ0UiLCJ2IjoyLCJrZXlfaWQiOiJ3MSIsImhlaWdodCI6MSwic2VxIjozLCJtYXhfcm91bmQiOjAsImxvY2tfcm91bmQiOi0xLCJsb2NrX3ZhbCI6Ik90aGVyIiwib3BfZGlnZXN0IjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiJ9Cg=="}],"witness_id":"wit1"}
+  s_a:   {'authorization': ('w1', 'bound'), 'decision': ('receipt',), 'state': (1, 3, 0, -1, 'Other', 'abababababababababababababababababababababababababababababababab'), 'evidence': (b'{"d":"abababababababababababababababababababababababababababababababab","h":1,"k":"w1","lr":-1,"lv":"Other","mr":0,"seq":3,"v":2,"w":"wit1"}', '2f4ee074d9cd753a9de4b79181f2e2b63ade1f16f8046984195e4ee9b7f03df89ce7e892f2bebbc775e27423624daf78065d550bfe463ba8c254fe5134424c07'), 'line': b'{"ok": true, "v": 2, "witness_id": "wit1", "key_id": "w1", "height": 1, "max_seq": 3, "max_round": 0, "lock_round": -1, "lock_val": "Other", "op_digest": "abababababababababababababababababababababababababababababababab", "sig_hex": "2f4ee074d9cd753a9de4b79181f2e2b63ade1f16f8046984195e4ee9b7f03df89ce7e892f2bebbc775e27423624daf78065d550bfe463ba8c254fe5134424c07"}\n'}
+  python: {'authorization': ('w1', 'bound'), 'decision': ('refusal', 'conflicting_equal_sequence_advance'), 'state': (1, 3, 0, -1, 'Nil', 'abababababababababababababababababababababababababababababababab'), 'evidence': None, 'line': b'{"ok": false, "error": "conflicting_equal_sequence_advance"}\n'}
+  rust:  {'authorization': ('w1', 'bound'), 'decision': ('refusal', 'conflicting_equal_sequence_advance'), 'state': (1, 3, 0, -1, 'Nil', 'abababababababababababababababababababababababababababababababab'), 'evidence': None, 'line': b'{"ok": false, "error": "conflicting_equal_sequence_advance"}\n'}
+DISAGREE hw-conflict-op_digest step 0: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+  vector: {"bound_key_id":"w1","id":"hw-conflict-op_digest","initial":{"height":1,"lock_round":-1,"lock_val":"Nil","max_round":0,"max_seq":3,"op_digest":"abababababababababababababababababababababababababababababababab"},"provenance":{"note":"equal (height, seq), different op_digest: conflict"},"seed_hex":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f","source":"handwritten","steps":[{"request_b64":"eyJvcCI6IkFEVkFOQ0UiLCJ2IjoyLCJrZXlfaWQiOiJ3MSIsImhlaWdodCI6MSwic2VxIjozLCJtYXhfcm91bmQiOjAsImxvY2tfcm91bmQiOi0xLCJsb2NrX3ZhbCI6Ik5pbCIsIm9wX2RpZ2VzdCI6ImNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2RjZGNkY2QifQo="}],"witness_id":"wit1"}
+  s_a:   {'authorization': ('w1', 'bound'), 'decision': ('receipt',), 'state': (1, 3, 0, -1, 'Nil', 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd'), 'evidence': (b'{"d":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd","h":1,"k":"w1","lr":-1,"lv":"Nil","mr":0,"seq":3,"v":2,"w":"wit1"}', 'a82cdc00e83bb4ffdc39c81b46094afe1862e1ab39f587929c01b5412874d29ba212e71fb26ee6e71061df4026fd6468e03c0fd21575e1055d4f969e1ad7a507'), 'line': b'{"ok": true, "v": 2, "witness_id": "wit1", "key_id": "w1", "height": 1, "max_seq": 3, "max_round": 0, "lock_round": -1, "lock_val": "Nil", "op_digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd", "sig_hex": "a82cdc00e83bb4ffdc39c81b46094afe1862e1ab39f587929c01b5412874d29ba212e71fb26ee6e71061df4026fd6468e03c0fd21575e1055d4f969e1ad7a507"}\n'}
+  python: {'authorization': ('w1', 'bound'), 'decision': ('refusal', 'conflicting_equal_sequence_advance'), 'state': (1, 3, 0, -1, 'Nil', 'abababababababababababababababababababababababababababababababab'), 'evidence': None, 'line': b'{"ok": false, "error": "conflicting_equal_sequence_advance"}\n'}
+  rust:  {'authorization': ('w1', 'bound'), 'decision': ('refusal', 'conflicting_equal_sequence_advance'), 'state': (1, 3, 0, -1, 'Nil', 'abababababababababababababababababababababababababababababababab'), 'evidence': None, 'line': b'{"ok": false, "error": "conflicting_equal_sequence_advance"}\n'}
+DISAGREE hw-nfc-nfd-conflict step 1: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+  vector: {"bound_key_id":"w1","id":"hw-nfc-nfd-conflict","initial":null,"provenance":{"note":"U+00E9 and e+U+0301 are different lock values: no normalisation, so a conflict"},"seed_hex":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f","source":"handwritten","steps":[{"request_b64":"eyJvcCI6IkFEVkFOQ0UiLCJ2IjoyLCJrZXlfaWQiOiJ3MSIsImhlaWdodCI6MSwic2VxIjozLCJtYXhfcm91bmQiOjAsImxvY2tfcm91bmQiOi0xLCJsb2NrX3ZhbCI6Ilx1MDBlOSIsIm9wX2RpZ2VzdCI6ImFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWIifQo="},{"request_b64":"eyJvcCI6IkFEVkFOQ0UiLCJ2IjoyLCJrZXlfaWQiOiJ3MSIsImhlaWdodCI6MSwic2VxIjozLCJtYXhfcm91bmQiOjAsImxvY2tfcm91bmQiOi0xLCJsb2NrX3ZhbCI6ImVcdTAzMDEiLCJvcF9kaWdlc3QiOiJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiIn0K"}],"witness_id":"wit1"}
+  s_a:   {'authorization': ('w1', 'bound'), 'decision': ('receipt',), 'state': (1, 3, 0, -1, 'é', 'abababababababababababababababababababababababababababababababab'), 'evidence': (b'{"d":"abababababababababababababababababababababababababababababababab","h":1,"k":"w1","lr":-1,"lv":"e\\u0301","mr":0,"seq":3,"v":2,"w":"wit1"}', 'f9c11eee1c3aca03e374132694064f84d8944b29ad9affdd5a90017834f73ad1b27201ed1a04dc657f6e6797fbc43f5eddcbfe51257add5d337909f5a60fe204'), 'line': b'{"ok": true, "v": 2, "witness_id": "wit1", "key_id": "w1", "height": 1, "max_seq": 3, "max_round": 0, "lock_round": -1, "lock_val": "e\\u0301", "op_digest": "abababababababababababababababababababababababababababababababab", "sig_hex": "f9c11eee1c3aca03e374132694064f84d8944b29ad9affdd5a90017834f73ad1b27201ed1a04dc657f6e6797fbc43f5eddcbfe51257add5d337909f5a60fe204"}\n'}
+  python: {'authorization': ('w1', 'bound'), 'decision': ('refusal', 'conflicting_equal_sequence_advance'), 'state': (1, 3, 0, -1, 'é', 'abababababababababababababababababababababababababababababababab'), 'evidence': None, 'line': b'{"ok": false, "error": "conflicting_equal_sequence_advance"}\n'}
+  rust:  {'authorization': ('w1', 'bound'), 'decision': ('refusal', 'conflicting_equal_sequence_advance'), 'state': (1, 3, 0, -1, 'é', 'abababababababababababababababababababababababababababababababab'), 'evidence': None, 'line': b'{"ok": false, "error": "conflicting_equal_sequence_advance"}\n'}
+
+----------------------------------------------------------------------
+Ran 14 tests in 91.480s
+
+FAILED (failures=1)
+# exit status 1 after 92 s

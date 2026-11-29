@@ -11,11 +11,19 @@ name: witness
 # environment recorded in verification/witness_m2/reference_outcomes.json; an unrecorded or
 # changed reference outcome fails the run by design (spec 11) and is never re-recorded here.
 #
+# Root: the Python suites and the planted-fault runner run as root (sudo), as every local
+# recording did. S2 starts the witness under `setpriv --inh-caps=-all --bounding-set=-all`, which
+# needs CAP_SETPCAP and fails as the runner user ("apply bounding set: Operation not permitted").
+# `cargo test` stays as the runner user: as root, three store tests re-run their test binary as
+# uid 65534, which then has to traverse the checkout. sudo resets the environment, so the
+# variables the suites read are passed with --preserve-env, and PATH (which sudo's secure_path
+# replaces) with `env`.
+#
 # strace: the crash cuts, storage faults and kill cases attach to a running witness
-# (`strace -p`). The probe step below lowers yama's ptrace_scope on this throwaway VM and then
-# checks that an attach works. If it is still refused, PTRACE_REFUSED holds the reason; every
-# strace case is then skipped with that reason printed, and only the cases that need no strace
-# run. The strace cases' evidence is the local run recorded in
+# (`strace -p`). The probe step lowers yama's ptrace_scope on this throwaway VM and then checks,
+# as root like the suites, that an attach works. If it is still refused, PTRACE_REFUSED holds the
+# reason; every strace case is then skipped with a ::warning:: line, and only the cases that need
+# no strace run. The strace cases' evidence is then the local run recorded in
 # docs/research/probes/witness-m2/README.md.
 on:
   push:
@@ -29,6 +37,9 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  SUITE_ENV: WOVEN_WITNESS_BIN,WOVEN_WITNESS_BARRIER_BIN,PTRACE_REFUSED,WOVEN_M2_SEED,WOVEN_M2_BURST_REPS,WOVEN_ED25519_BACKEND,WOVEN_P5_TIME_SCALE
 
 jobs:
   witness-m2:
@@ -50,37 +61,39 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y strace
           strace -V | head -1
-      - name: ptrace probe (strace attach to a running process)
+      - name: ptrace probe (strace attach to a running process, as root)
         run: |
           echo "ptrace_scope before: $(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo n/a)"
           sudo sysctl -w kernel.yama.ptrace_scope=0 || true
-          sleep 60 & target=$!
           err="$RUNNER_TEMP/ptrace-probe.err"
-          strace -o /dev/null -p "$target" 2>"$err" & tracer=$!
-          for _ in $(seq 50); do
-            grep -q attached "$err" && break
-            kill -0 "$tracer" 2>/dev/null || break
-            sleep 0.1
-          done
+          sudo bash -c '
+            sleep 60 & target=$!
+            strace -o /dev/null -p "$target" 2>"$1" & tracer=$!
+            for _ in $(seq 50); do
+              grep -q attached "$1" && break
+              kill -0 "$tracer" 2>/dev/null || break
+              sleep 0.1
+            done
+            kill "$tracer" "$target" 2>/dev/null || true
+            wait 2>/dev/null || true
+            chmod a+r "$1"' probe "$err"
           if grep -q attached "$err"; then
             echo "ptrace: strace attaches; the strace cases run"
           else
             reason="$(tr '\n' ' ' <"$err")"
             echo "PTRACE_REFUSED=strace -p: ${reason:-no attach within 5 s}" >>"$GITHUB_ENV"
-            echo "ptrace refused (${reason:-no attach within 5 s}); the strace cases will be skipped"
+            echo "::warning::ptrace refused (${reason:-no attach within 5 s}); the strace cases will be skipped"
           fi
-          kill "$tracer" "$target" 2>/dev/null || true
-          wait 2>/dev/null || true
       - name: Release build (locked)
         working-directory: kernel
         run: cargo build --locked --release
       - name: Crash-barriers test build (locked, its own target directory)
         working-directory: kernel
         run: cargo build --locked --release -p woven-witness --features crash-barriers --target-dir target/barriers
-      - name: woven-witness tests (locked)
+      - name: woven-witness tests (locked, as the runner user)
         working-directory: kernel
         run: cargo test --locked -p woven-witness
-      - name: Milestone 2 suites (pinned Python reference against the Rust witness)
+      - name: Milestone 2 suites (pinned Python reference against the Rust witness, as root)
         env:
           WOVEN_WITNESS_BIN: ${{ github.workspace }}/kernel/target/release/woven-witness
           WOVEN_WITNESS_BARRIER_BIN: ${{ github.workspace }}/kernel/target/barriers/release/woven-witness
@@ -89,7 +102,7 @@ jobs:
           python3 --version
           python3 -c 'import ssl, sqlite3; print(ssl.OPENSSL_VERSION, "sqlite", sqlite3.sqlite_version)'
           v="$GITHUB_WORKSPACE/verification"
-          suite() { python3 -I -W error::ResourceWarning "$@"; }
+          suite() { sudo --preserve-env="$SUITE_ENV" env "PATH=$PATH" python3 -I -W error::ResourceWarning "$@"; }
           suite "$v/test_witness_m2_frozen.py"
           suite "$v/witness_m2/test_history.py"
           suite "$v/test_witness_m2.py"
@@ -98,9 +111,7 @@ jobs:
             suite "$v/test_witness_m2_crash.py"
             suite "$v/test_witness_m2_interop.py"
           else
-            echo "SKIPPED (${PTRACE_REFUSED}): crash TestTrace TestCrashCuts TestStorage TestSyncAudit"
-            echo "  TestDurability TestDurabilityPaths TestKill TestAccounting; interop TestInterop"
-            echo "  TestInterruptedThenOther. They ran locally: docs/research/probes/witness-m2/README.md."
+            echo "::warning::SKIPPED (${PTRACE_REFUSED}): crash TestTrace TestCrashCuts TestStorage TestSyncAudit TestDurability TestDurabilityPaths TestKill TestAccounting; interop TestInterop TestInterruptedThenOther. They ran locally: docs/research/probes/witness-m2/README.md."
             suite "$v/test_witness_m2_crash.py" TestRControls TestRecoveredControls TestCutVerifyControls \
               TestSyncAuditControls TestClassifyControls TestDriftControls TestRecorded TestProcesses
             suite "$v/test_witness_m2_interop.py" TestConcurrency TestBurstControls TestInterleaving TestCI0 \
@@ -122,7 +133,10 @@ jobs:
   witness-faults:
     # The nine planted faults (spec 8.7 and the durability ruling), each caught by its intended
     # test at its intended violation. Ten copies of kernel/ are built twice each at two jobs
-    # (about 25 minutes measured locally), so this job has its own time limit.
+    # (about 25 minutes measured locally), so this job has its own time limit. The runner runs
+    # as root (its intended tests include S7 and the sync audit, as root locally); cargo inside it
+    # then uses the runner user's toolchain and crate cache through PATH, CARGO_HOME and
+    # RUSTUP_HOME.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -142,36 +156,39 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y strace
           strace -V | head -1
-      - name: ptrace probe (strace attach to a running process)
+      - name: ptrace probe (strace attach to a running process, as root)
         run: |
           echo "ptrace_scope before: $(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo n/a)"
           sudo sysctl -w kernel.yama.ptrace_scope=0 || true
-          sleep 60 & target=$!
           err="$RUNNER_TEMP/ptrace-probe.err"
-          strace -o /dev/null -p "$target" 2>"$err" & tracer=$!
-          for _ in $(seq 50); do
-            grep -q attached "$err" && break
-            kill -0 "$tracer" 2>/dev/null || break
-            sleep 0.1
-          done
+          sudo bash -c '
+            sleep 60 & target=$!
+            strace -o /dev/null -p "$target" 2>"$1" & tracer=$!
+            for _ in $(seq 50); do
+              grep -q attached "$1" && break
+              kill -0 "$tracer" 2>/dev/null || break
+              sleep 0.1
+            done
+            kill "$tracer" "$target" 2>/dev/null || true
+            wait 2>/dev/null || true
+            chmod a+r "$1"' probe "$err"
           if grep -q attached "$err"; then
             echo "ptrace: strace attaches; the planted faults run"
           else
             reason="$(tr '\n' ' ' <"$err")"
             echo "PTRACE_REFUSED=strace -p: ${reason:-no attach within 5 s}" >>"$GITHUB_ENV"
-            echo "ptrace refused (${reason:-no attach within 5 s}); the planted faults will be skipped"
+            echo "::warning::ptrace refused (${reason:-no attach within 5 s}); the planted faults will be skipped"
           fi
-          kill "$tracer" "$target" 2>/dev/null || true
-          wait 2>/dev/null || true
-      - name: Nine planted faults (run_witness_faults.py)
+      - name: Nine planted faults (run_witness_faults.py, as root)
         run: |
           if [ -n "${PTRACE_REFUSED:-}" ]; then
-            echo "SKIPPED (${PTRACE_REFUSED}): four of the nine intended tests need strace. The 9-of-9 record"
-            echo "  on a committed tree is docs/research/probes/witness-m2/witness_faults.out."
+            echo "::warning::SKIPPED (${PTRACE_REFUSED}): no planted fault ran (four of the nine intended tests need strace). The 9-of-9 record on a committed tree is docs/research/probes/witness-m2/witness_faults.out."
             exit 0
           fi
           cd "$RUNNER_TEMP"
-          python3 -I "$GITHUB_WORKSPACE/kernel/mutants/run_witness_faults.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/faults"
+          sudo --preserve-env="$SUITE_ENV" env "PATH=$PATH" "HOME=$HOME" \
+            "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+            python3 -I "$GITHUB_WORKSPACE/kernel/mutants/run_witness_faults.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/faults"
 
   s1-controls:
     # The S1/O3 permanent controls (docs/research/probes/s1-induction/README.md, 5.6): each
