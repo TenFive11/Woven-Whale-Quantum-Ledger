@@ -220,7 +220,9 @@ class TestAdmissible(unittest.TestCase):
 
     def test_exhaustive_against_brute_force(self):
         """On random small histories, admissible() agrees with a direct check of every
-        permutation written independently here."""
+        permutation written here. This is independent of admissible()'s enumeration, not of
+        the rule: it calls history.store_rule, which test_equals_the_reference_store checks
+        against the pinned runner."""
         rng = random.Random(0xB0B)
         verdicts = {True: 0, False: 0}
         for _ in range(300):

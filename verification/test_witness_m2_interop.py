@@ -83,8 +83,40 @@ NOTHING = history.NOTHING
 RUN_ROOT = None
 PKI = None
 RESULTS = {"interop": [], "interrupted": [], "bursts": {}, "burst32": {}, "interleaving": [], "ci0": [],
-           "env": {}}
+           "env": {}, "accounting": {}}
 _N = itertools.count()
+ROW_DURABILITY = "Durability (spec 4.4): Rust synchronous=EXTRA plus the directory-sync barrier, the reference FULL"
+ROW_BACKLOG = "Listen backlog 128 against 5 (spec 4.4)"
+# Spec 9 for interop: every compared hand-over, cross-recovery and policy observation.
+INTEROP = {"exact": [], "accepted": [], "unexpected": []}
+
+
+@contextlib.contextmanager
+def compared(name: str, accepted: str = None):
+    """Classifies one comparison (spec 9): exact if every check in the block holds, accepted
+    (with its spec 4.4 row) if the block holds and the only difference is that row's, else
+    unexpected (and the failure is raised)."""
+    try:
+        yield
+    except AssertionError as e:
+        INTEROP["unexpected"].append({"name": name, "why": str(e)[:400]})
+        raise
+    if accepted:
+        INTEROP["accepted"].append({"name": name, "row": accepted})
+    else:
+        INTEROP["exact"].append(name)
+
+
+def three_way(exact: int, accepted: int, unexpected: int, **named) -> dict:
+    out = {"N_exact": exact, "N_accepted": accepted, **named, "N_unexpected": unexpected}
+    out["N_total"] = sum(out.values())
+    return out
+
+
+def account_line(what: str, t: dict) -> str:
+    rest = "".join(f" {k}={v}" for k, v in t.items() if k not in ("N_total", "N_exact", "N_accepted", "N_unexpected"))
+    return (f"T10 {what}: N_total={t['N_total']} N_exact={t['N_exact']} N_accepted={t['N_accepted']}{rest} "
+            f"N_unexpected={t['N_unexpected']}")
 
 
 def setUpModule():
@@ -96,6 +128,13 @@ def setUpModule():
 
 
 def tearDownModule():
+    t = three_way(len(INTEROP["exact"]), len(INTEROP["accepted"]), len(INTEROP["unexpected"]))
+    RESULTS["accounting"]["interop"] = dict(t, exact=INTEROP["exact"], accepted=INTEROP["accepted"],
+                                            unexpected=INTEROP["unexpected"])
+    lines = [account_line("interop", t)]
+    for kind, a in sorted(RESULTS["accounting"].get("concurrency", {}).items()):
+        lines.append(account_line(f"concurrency {kind} (Rust against the reference)", a["three_way"]))
+    print("\n".join(lines), flush=True)
     out = os.environ.get("WOVEN_M2_T10_OUT")
     if out:
         Path(out).write_text(json.dumps(RESULTS, indent=1, sort_keys=True, default=str) + "\n", encoding="utf-8")
@@ -187,12 +226,12 @@ class Shared:
         self.handovers = []
         self.starts = 0
 
-    def start(self, impl: str):
+    def start(self, impl: str, strace=None):
         self.case.assertIsNone(self.w, "two owners at once")
         cfg = rig.write_cfg(self.d / f"cfg{self.starts}.json", PKI, WITNESS_ID, port=rig.free_port(), db_path=self.db,
                             seed=SEED)
         self.starts += 1
-        self.w = rig.start(impl, cfg, pki=PKI, vid="A1")
+        self.w = rig.start(impl, cfg, pki=PKI, vid="A1", strace=strace)
         self.case.addCleanup(self.w.kill)
         self.owner = impl
         return self.w
@@ -263,16 +302,17 @@ class Shared:
     def handover(self, impl: str, test: str):
         """Stop the owner (if any), take the logical view, start `impl`, compare, check behaviour."""
         prev = self.owner
-        if self.w is not None:
-            self.stop()
-        view0 = dbview.logical(self.db)
-        self.check_logical(view0, f"{test}: after {prev} stopped")
-        self.start(impl)
-        view1 = dbview.logical(self.db)
-        where = f"{test}: {prev} -> {impl}"
-        self.case.assertEqual(view1, view0, f"{where}: the logical state changed at the hand-over")
-        self.check_logical(view1, where)
-        self.behaviour(where)
+        where = f"{test}: {prev} -> {impl} (hand-over {len(self.handovers) + 1})"
+        with compared(where):
+            if self.w is not None:
+                self.stop()
+            view0 = dbview.logical(self.db)
+            self.check_logical(view0, f"{test}: after {prev} stopped")
+            self.start(impl)
+            view1 = dbview.logical(self.db)
+            self.case.assertEqual(view1, view0, f"{where}: the logical state changed at the hand-over")
+            self.check_logical(view1, where)
+            self.behaviour(where)
         rec = {"test": test, "from": prev, "to": impl, "logical_equal": True, "format": file_format(self.db),
                "rows": {k: {"state": list(st), "writer": w, "durability_of_writer": POLICY[w]}
                         for k, (w, st) in sorted(self.writers.items())}}
@@ -330,18 +370,19 @@ class TestInterop(unittest.TestCase):
     def test_replay_after_cross_restart(self):
         for a, b in (("python", "rust"), ("rust", "python")):
             s = Shared(self, f"replay-{a}-{b}")
-            s.start(a)
-            st = s.write("A1")
-            first = s.receipts[("A1", st)]
-            q1 = s.ex({"op": "QUERY", "key_id": "A1"})
-            s.stop()
-            before = dbview.logical(s.db)
-            s.start(b)
-            again = s.ex(_adv("A1", st))
-            self.assertEqual(again, first, f"{a} -> {b}: the replay is not byte-equal")
-            self.assertEqual(s.ex({"op": "QUERY", "key_id": "A1"}), q1, f"{a} -> {b}: QUERY")
-            self.assertEqual(dbview.logical(s.db), before, f"{a} -> {b}: the replay changed the database")
-            s.stop()
+            with compared(f"test_replay_after_cross_restart: {a} -> {b}"):
+                s.start(a)
+                st = s.write("A1")
+                first = s.receipts[("A1", st)]
+                q1 = s.ex({"op": "QUERY", "key_id": "A1"})
+                s.stop()
+                before = dbview.logical(s.db)
+                s.start(b)
+                again = s.ex(_adv("A1", st))
+                self.assertEqual(again, first, f"{a} -> {b}: the replay is not byte-equal")
+                self.assertEqual(s.ex({"op": "QUERY", "key_id": "A1"}), q1, f"{a} -> {b}: QUERY")
+                self.assertEqual(dbview.logical(s.db), before, f"{a} -> {b}: the replay changed the database")
+                s.stop()
             RESULTS["interop"].append({"test": "test_replay_after_cross_restart", "from": a, "to": b,
                                        "replay_byte_equal": True, "writer": a, "durability_of_writer": POLICY[a]})
 
@@ -363,20 +404,66 @@ class TestInterop(unittest.TestCase):
         s.stop()
 
     def test_durability_policy_does_not_travel(self):
-        """The file holds no synchronous setting: a new connection to a file Rust wrote gets its
-        own build's default (FULL, 2), so the reference, which also sets FULL itself, commits
-        its later transactions under FULL (spec 5 Durability, Interop)."""
-        s = Shared(self, "policy")
-        s.start("rust")
-        s.write("A1")
-        s.stop()
-        with contextlib.closing(sqlite3.connect(s.db, isolation_level=None)) as conn:
-            sync = conn.execute("PRAGMA synchronous").fetchone()[0]
-            jm = conn.execute("PRAGMA journal_mode").fetchone()[0]
-        self.assertEqual(sync, 2)
-        self.assertEqual(jm, "delete")
-        RESULTS["interop"].append({"test": "test_durability_policy_does_not_travel", "fresh_connection_synchronous": sync,
-                                   "journal_mode": jm})
+        """Spec 5 Durability, Interop: the policy is the committing witness's, not the file's.
+        One implementation writes the file; the other reopens it under strace and commits one
+        ADVANCE; Task 9's sync audit reads that commit.
+        - The reference reopening a Rust-written file commits as FULL: no directory sync between
+          the journal unlink and the receipt, so `audit_sync` fails on the directory.
+        - Rust reopening a reference-written file commits as EXTRA with the barrier: SQLite's
+          directory sync and the barrier's, both after the unlink; `audit_sync` passes.
+        The receipts and the rows are the same (O_semantic), so each is an accepted comparison
+        under the spec 4.4 Durability row."""
+        for writer, reopener in (("rust", "python"), ("python", "rust")):
+            name = f"test_durability_policy_does_not_travel: {writer} wrote, {reopener} reopened and committed"
+            with compared(name, accepted=ROW_DURABILITY):
+                s = Shared(self, f"policy-{writer}-{reopener}")
+                s.start(writer)
+                s.write("A1")
+                s.stop()
+                out = s.d / "reopen.strace"
+                s.start(reopener, strace=["-f", "-yy", "-o", str(out), "-e", "trace=" + ",".join(cuts.AUDIT_TRACE)])
+                st = s.write("A1")
+                reply = s.receipts[("A1", st)]
+                s.stop()
+                text = out.read_text(encoding="utf-8", errors="replace")
+                pairs = cuts.post_unlink_dir_syncs(text, s.db)
+                if reopener == "python":
+                    self.assertEqual(pairs, [], f"{name}: the reference synced the directory after the unlink")
+                    with self.assertRaises(AssertionError) as cm:
+                        cuts.audit_sync(text, s.db, receipt_len=cuts.receipt_record_len(reply))
+                    self.assertTrue(str(cm.exception).startswith("VIOLATION:commit_without_fsync"), str(cm.exception))
+                    self.assertIn("directory", str(cm.exception))
+                    policy = "FULL: no directory sync after the journal unlink"
+                else:
+                    self.assertEqual(len(pairs), 2, f"{name}: {pairs}")
+                    cuts.audit_sync(text, s.db, receipt_len=cuts.receipt_record_len(reply))
+                    policy = "EXTRA plus barrier: 2 directory syncs after the journal unlink"
+                s.check_logical(dbview.logical(s.db), name)
+            RESULTS["interop"].append({"test": "test_durability_policy_does_not_travel", "writer": writer,
+                                       "reopened_by": reopener, "post_unlink_dir_syncs": len(pairs),
+                                       "observed_policy_of_reopener": policy, "classified": "accepted",
+                                       "row": ROW_DURABILITY})
+
+
+OTHER_KID = "A2"
+OTHER_STATE = (1, 5, 0, -1, "é", "%064x" % 0xA2)
+CUT_ROWS = {cuts.KID: cuts.STATE_PREV, OTHER_KID: OTHER_STATE}
+CONFLICT_PREV = dict(cuts.PREV, op_digest="%064x" % 0xC0FFEE)
+
+
+def cross_later(state: str):
+    """The requests after a cross-implementation recovery: QUERY; then, on the recovered
+    previous row, the exact replay, a conflict at its (h, seq), a regression and a QUERY of the
+    second key; then the cut request again (stored fresh), and on a new row its conflict."""
+    yield "query", {"op": "QUERY", "key_id": cuts.KID}
+    if state == "previous":
+        yield "replay_prev", cuts.PREV
+        yield "conflict_prev", CONFLICT_PREV
+        yield "regression", cuts.REGRESS
+        yield "query_other", {"op": "QUERY", "key_id": OTHER_KID}
+    yield "same", cuts.NEW
+    if state == "new":
+        yield "conflict", cuts.CONFLICT
 
 
 class TestInterruptedThenOther(unittest.TestCase):
@@ -391,8 +478,12 @@ class TestInterruptedThenOther(unittest.TestCase):
         cls.lab.close()
 
     def run_case(self, impl, case, other):
-        rec = cuts.cut(impl, case, self.lab, recover_with=other)
         where = f"{case.key} on {impl}, recovered by {other}"
+        with compared(f"interrupted {where}"):
+            return self._run_case(impl, case, other, where)
+
+    def _run_case(self, impl, case, other, where):
+        rec = cuts.cut(impl, case, self.lab, recover_with=other, rows=CUT_ROWS, later=cross_later)
         self.assertEqual(rec.recovered_by, other)
         self.assertTrue(rec.cut_verified, f"{where}: the cut is not verified: {rec.killed_at}")
         self.assertEqual(rec.state, "previous", f"{where}: recovered {rec.recovered_rows}")
@@ -410,6 +501,18 @@ class TestInterruptedThenOther(unittest.TestCase):
                          f"after recovery {rec.journal_after_recovery}")
         self.assertFalse(rec.journal_at_end, f"{where}: a journal is left after the recovering witness's write")
         self.assertEqual(rec.later_problems(), [], where)
+        # Spec 8.5's behaviour set on the recovered file, as for every other hand-over, before
+        # the recovering witness stores the request fresh.
+        self.assertEqual(rec.recovered_rows, CUT_ROWS, f"{where}: recovered rows")
+        self.assertEqual(rec.later.get("replay_prev"), cuts.receipt_bytes(cuts.KID, cuts.STATE_PREV),
+                         f"{where}: the exact replay of the recovered row is not byte-equal")
+        self.assertEqual(outcome_of(rec.later.get("replay_prev")), ("receipt", cuts.KID, cuts.STATE_PREV), where)
+        self.assertEqual(rec.later.get("conflict_prev"), REFUSAL_CONFLICT, f"{where}: conflict at the recovered (h, seq)")
+        self.assertEqual(rec.later.get("regression"), REFUSAL_REGRESSION, f"{where}: regression")
+        self.assertEqual(rec.later.get("query_other"), cuts.receipt_bytes(OTHER_KID, OTHER_STATE),
+                         f"{where}: QUERY of the second key")
+        self.assertEqual(rec.final_rows, {cuts.KID: cuts.STATE_NEW, OTHER_KID: OTHER_STATE},
+                         f"{where}: key isolation (the second key's row changed) or the fresh write is missing")
         rec.check_R()
         RESULTS["interrupted"].append({"case": case.key, "interrupted": impl, "recovered_by": other,
                                        "killed_at": rec.killed_at, "journal_left": rec.journal_left,
@@ -478,10 +581,13 @@ class BurstWitness:
         n = len(requests)
         go = threading.Barrier(n)
         replies = [None] * n
+        self.intervals = [None] * n     # (start, end) of each exchange, for the overlap check
 
         def one(i):
             go.wait()
+            t0 = time.monotonic()
             replies[i] = client.exchange(self.runner, PKI, requests[i]["key_id"], self.ep, requests[i])
+            self.intervals[i] = (t0, time.monotonic())
 
         ts = [threading.Thread(target=one, args=(i,), daemon=True) for i in range(n)]
         for t in ts:
@@ -557,6 +663,35 @@ def committed_by(order, requests, prior):
     return out
 
 
+def max_in_flight(intervals) -> int:
+    """The largest number of exchanges in flight at one instant."""
+    events = sorted([(a, 1) for a, _ in intervals] + [(b, -1) for _, b in intervals], key=lambda e: (e[0], e[1]))
+    cur = best = 0
+    for _, d in events:
+        cur += d
+        best = max(best, cur)
+    return best
+
+
+OVERLAP_MIN = 0.5     # the share of bursts with every exchange in flight at once
+
+
+def overlap_problem(per_burst) -> str:
+    """Why the bursts [(n, max in flight)] do not show concurrent requests, or "". A harness
+    that sent a burst's requests one after another would leave every burst at 1."""
+    full = sum(1 for n, m in per_burst if m == n)
+    if not per_burst or full < OVERLAP_MIN * len(per_burst):
+        return (f"VIOLATION:bursts_not_concurrent: {full} of {len(per_burst)} bursts had all requests in "
+                f"flight at once (at least {OVERLAP_MIN:.0%} required)")
+    if any(m < 2 for n, m in per_burst):
+        return f"VIOLATION:bursts_not_concurrent: a burst ran one request at a time: {per_burst}"
+    return ""
+
+
+def _jsonable(x):
+    return json.loads(json.dumps(x))
+
+
 class Accounting:
     def __init__(self):
         self.bursts = 0
@@ -564,12 +699,16 @@ class Accounting:
         self.unexpected = []
         self.overflow_reruns = 0
         self.classes = collections.Counter()
+        self.examples = {}      # class -> the first burst that showed it, as stored in the evidence
+        self.overlap = []       # (n, max in flight) per burst
         self.silence = 0
 
     def as_dict(self):
+        full = sum(1 for n, m in self.overlap if m == n)
         return {"bursts": self.bursts, "admissible": self.admissible, "unexpected": len(self.unexpected),
                 "overflow_reruns": self.overflow_reruns, "silent_replies": self.silence,
-                "classes": len(self.classes)}
+                "classes": len(self.classes), "bursts_all_in_flight": full,
+                "min_in_flight": min((m for _, m in self.overlap), default=0)}
 
 
 def run_bursts(case, kind: str, impl: str, *, reps: int = REPS, on_burst=None) -> Accounting:
@@ -603,7 +742,11 @@ def run_bursts(case, kind: str, impl: str, *, reps: int = REPS, on_burst=None) -
                 acc.unexpected.append(str(e))
                 continue
             acc.admissible += 1
-            acc.classes[burst_class(reqs, outs, prior)] += 1
+            acc.overlap.append((n, max_in_flight(bw.intervals)))
+            cls = burst_class(reqs, outs, prior)
+            acc.classes[cls] += 1
+            acc.examples.setdefault(cls, _jsonable({"requests": reqs, "outcomes": outs, "prior": prior,
+                                                    "final": final, "order": order, "where": where}))
             if on_burst is not None:
                 on_burst(reqs, replies, outs, order, prior, acc)
             # nothing outside the burst's keys changed
@@ -624,8 +767,18 @@ class TestConcurrency(unittest.TestCase):
             accs[impl] = run_bursts(self, kind, impl, on_burst=on_burst)
         ref, rs = accs["python"], accs["rust"]
         RESULTS["bursts"][kind] = {impl: a.as_dict() for impl, a in accs.items()}
-        RESULTS["bursts"][kind]["rust_classes_not_seen_on_reference"] = len(set(rs.classes) - set(ref.classes))
-        RESULTS["bursts"][kind]["reference_classes_not_seen_on_rust"] = len(set(ref.classes) - set(rs.classes))
+        only_rust = self.only(rs, ref, "Rust")
+        only_ref = self.only(ref, rs, "the reference")
+        n_unseen = sum(e["count"] for e in only_rust)
+        t = three_way(rs.admissible - n_unseen, 0, len(rs.unexpected), N_admissible_not_seen_on_reference=n_unseen)
+        self.assertEqual(t["N_total"], rs.bursts)
+        RESULTS["accounting"].setdefault("concurrency", {})[kind] = {
+            "three_way": t, "reference_bursts_admissible": f"{ref.admissible} of {ref.bursts}",
+            "note": "exact: a Rust burst whose outcome class the reference also showed in this run; "
+                    "admissible_not_seen_on_reference: a Rust burst whose class the reference did not show, each "
+                    "class listed below with one example history that the checker admits (no spec 4.4 row is "
+                    "involved, so none is counted as accepted or as exact)",
+            "classes_only_on_rust": only_rust, "classes_only_on_reference": only_ref}
         # The reference is the oracle: a reference history the checker cannot explain is a stop.
         self.assertEqual(ref.unexpected, [], "STOP: the reference produced a history the checker does not admit: "
                          + (ref.unexpected[0] if ref.unexpected else ""))
@@ -635,7 +788,21 @@ class TestConcurrency(unittest.TestCase):
             self.assertEqual(a.bursts, len(SIZES) * REPS, impl)
             self.assertEqual(a.admissible, a.bursts, impl)
             self.assertEqual(a.silence, 0, f"{impl}: silent replies without a listen-queue overflow")
+            problem = overlap_problem(a.overlap)
+            self.assertEqual(problem, "", f"{impl} {kind}: {problem}")
         return accs
+
+    def only(self, a: Accounting, b: Accounting, who: str):
+        """The outcome classes `a` showed and `b` did not, each with one example history. The
+        example is re-checked from its stored (JSON) form: `admissible` must accept it."""
+        out = []
+        for cls in sorted(set(a.classes) - set(b.classes)):
+            ex = a.examples[cls]
+            order = history.admissible(ex["requests"], ex["outcomes"], ex["final"], ex["prior"])
+            self.assertIsNotNone(order, f"a class only {who} showed is not admissible from its stored example: {cls}")
+            out.append({"class": list(cls), "count": a.classes[cls], "checker": "admissible", "checker_order": order,
+                        "example": ex})
+        return out
 
     def test_identical_burst(self):
         accs = self.both("identical")
@@ -688,8 +855,42 @@ class TestConcurrency(unittest.TestCase):
             self.assertTrue(all(o == ("receipt", "A1", _state(p)) for o in outs if o[0] == "receipt"))
             self.assertEqual(bw.rows()["A1"], _state(p))
             RESULTS["burst32"][impl] = {"receipts": kinds["receipt"], "silence": kinds["silence"],
-                                        "listen_overflows": None if ov0 is None else ov1[0] - ov0[0]}
+                                        "listen_overflows": None if ov0 is None else ov1[0] - ov0[0],
+                                        "max_in_flight": max_in_flight(bw.intervals)}
             bw.w.stop()
+        # Spec 9: Rust against the reference. Every reply that arrived is the receipt on both;
+        # Rust silent anywhere is unexpected; the reference silent only (its backlog of 5) is
+        # the spec 4.4 backlog row.
+        py, rs = RESULTS["burst32"]["python"], RESULTS["burst32"]["rust"]
+        if rs["silence"]:
+            t = three_way(0, 0, 1)
+        elif py["silence"]:
+            t = three_way(0, 1, 0)
+        else:
+            t = three_way(1, 0, 0)
+        RESULTS["accounting"].setdefault("concurrency", {})["burst32"] = {
+            "three_way": t, "row_if_accepted": ROW_BACKLOG, "classes_only_on_rust": [], "classes_only_on_reference": []}
+        self.assertEqual(t["N_unexpected"], 0, f"burst of 32: {RESULTS['burst32']}")
+
+
+class TestBurstControls(unittest.TestCase):
+    """The overlap measure and the accounting helpers, on fabricated data."""
+
+    def test_max_in_flight(self):
+        self.assertEqual(max_in_flight([(0, 1), (2, 3), (4, 5)]), 1)          # one after another
+        self.assertEqual(max_in_flight([(0, 5), (1, 6), (2, 7)]), 3)          # all at once
+        self.assertEqual(max_in_flight([(0, 2), (1, 3), (2.5, 4)]), 2)
+        self.assertEqual(max_in_flight([(0, 1), (1, 2)]), 1)                  # touching is not overlapping
+
+    def test_serialized_bursts_fail_the_overlap_check(self):
+        self.assertTrue(overlap_problem([(n, 1) for n in SIZES]).startswith("VIOLATION:bursts_not_concurrent"))
+        self.assertTrue(overlap_problem([(4, 4), (4, 1)]).startswith("VIOLATION:bursts_not_concurrent"))
+        self.assertEqual(overlap_problem([(4, 4), (4, 3), (8, 8)]), "")
+
+    def test_three_way(self):
+        t = three_way(5, 2, 0, N_admissible_not_seen_on_reference=3)
+        self.assertEqual(t["N_total"], 10)
+        self.assertIn("N_unexpected=0", account_line("x", t))
 
 
 class _Hold:
@@ -1029,7 +1230,8 @@ class TestProcesses(unittest.TestCase):
 
 def load_tests(loader, tests, pattern):
     suite = unittest.TestSuite()
-    for case in (TestInterop, TestInterruptedThenOther, TestConcurrency, TestInterleaving, TestCI0, TestProcesses):
+    for case in (TestInterop, TestInterruptedThenOther, TestBurstControls, TestConcurrency, TestInterleaving, TestCI0,
+                 TestProcesses):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
 
