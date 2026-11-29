@@ -3,7 +3,7 @@ name: witness
 # Rust witness, milestone 2 (docs/superpowers/specs/2026-11-29-rust-witness-m2-design.md, sections
 # 8 and 11): the release and crash-barriers builds, the woven-witness tests, the four witness_m2
 # suites against the pinned, unmodified Python reference, the refinement oracle (R1b), the
-# availability CTMC (A1/O13) and the twelve planted faults; and the S1/O3 permanent TLC controls.
+# availability CTMC (A1/O13) and the sixteen planted faults; and the S1/O3 permanent TLC controls.
 # check.yml and kernel.yml are unchanged; the M1 kernel suite stays in kernel.yml.
 #
 # The suites run from $RUNNER_TEMP with `python3 -I`, never with -O (their checks are asserts).
@@ -184,10 +184,10 @@ jobs:
           exit 1
 
   witness-faults:
-    # The twelve planted faults (spec 8.7, the durability ruling and spec 12.7, M2.1 Task 4), each
-    # caught by its intended test at its intended violation. Thirteen copies of kernel/ are built
-    # twice each at two jobs (the nine-fault run took about 25 minutes locally), so this job has
-    # its own time limit. The runner runs
+    # The sixteen planted faults (spec 8.7, the durability ruling and spec 12.7, M2.1 Task 4 and
+    # its review), each caught by its intended test at its intended violation. Seventeen copies of
+    # kernel/ are built twice each at two jobs (thirteen took 1760 s locally), so this job has its
+    # own time limit. The runner runs
     # as root (its intended tests include S7 and the sync audit, as root locally); cargo inside it
     # then uses the runner user's toolchain and crate cache through PATH, CARGO_HOME and
     # RUSTUP_HOME.
@@ -240,11 +240,11 @@ jobs:
               exit 1
             fi
           fi
-      - name: Twelve planted faults (run_witness_faults.py, as root)
+      - name: Sixteen planted faults (run_witness_faults.py, as root)
         run: |
           if [ -n "${PTRACE_REFUSED:-}" ]; then
             # Reached only with WITNESS_ALLOW_PTRACE_SKIP 'true': otherwise the probe failed the job.
-            echo "::warning::SKIPPED (${PTRACE_REFUSED}): no planted fault ran (the intended tests of seven of the twelve need strace). The 12-of-12 record on a committed tree is docs/research/probes/witness-m2/m2_1_witness_faults.out."
+            echo "::warning::SKIPPED (${PTRACE_REFUSED}): no planted fault ran (the intended tests of eleven of the sixteen need strace). The 16-of-16 record on a committed tree is docs/research/probes/witness-m2/m2_1_witness_faults.out."
             exit 0
           fi
           cd "$RUNNER_TEMP"

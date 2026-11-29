@@ -166,9 +166,7 @@ fn handle(sh: &Shared, sock: TcpStream) {
         Request::SeedOp => Some(refusal_line("unknown_op")),
         Request::Query => {
             let Some(permit) = sh.store.query_permit(bound) else { return };
-            let line = permit.sign(|| signed(|| query_receipt(&cfg, permit.row())));
-            drop(permit);
-            line
+            sign_query(&cfg, permit)
         }
         Request::Advance(fields) => match sh.store.begin_advance(bound, &fields) {
             Decided::Write(pending) => {
@@ -180,7 +178,7 @@ fn handle(sh: &Shared, sock: TcpStream) {
                 let _ = send_receipt(&mut s, &line);
                 return;
             }
-            Decided::Replay(permit) => sign_receipt(&cfg, permit),
+            Decided::Replay(permit) => sign_receipt(&cfg, permit), // guard:sign_replay
             Decided::Done(a) => return send_unsigned(&mut s, a),
         },
     };
@@ -194,6 +192,12 @@ fn handle(sh: &Shared, sock: TcpStream) {
 fn sign_receipt(cfg: &WitnessConfig, permit: SigningPermit<'_>) -> Option<Vec<u8>> {
     let w = permit.row().cloned()?;
     permit.sign(|| signed(|| receipt(cfg, w))) // guard:sign_receipt
+}
+
+/// Sign: the QUERY answer for the permit's row, computed while the permit is held; the permit
+/// is consumed, so it is released before the caller sends the line.
+fn sign_query(cfg: &WitnessConfig, permit: SigningPermit<'_>) -> Option<Vec<u8>> {
+    permit.sign(|| signed(|| query_receipt(cfg, permit.row()))) // guard:sign_query
 }
 
 /// The signed line of `step` (a receipt or a QUERY answer, which computes the Ed25519

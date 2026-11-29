@@ -23,26 +23,30 @@ def _marker_lines(text, marker):
 
 
 class TheFaults(unittest.TestCase):
-    # M2.1 Task 4: the 9 of spec 8.7, re-anchored to the spec 12.5 markers, quarantine_bypass
-    # (spec 12.7), and the two forms of signed_after_quarantine (controller ruling): 12.
+    # M2.1 Task 4: the 9 of spec 8.7 (the durability ones on the spec 12.5 markers),
+    # quarantine_bypass (spec 12.7), and the signing race (controller ruling 1 and the Task 4
+    # review, I1 to I3): released at AuthorizeReceipt (decoy permit), re-locked without a re-check
+    # (window spanning BQ), checked at Emit, signed outside the permit on the shared receipt
+    # path, on the replay arm only and on the QUERY arm: 16.
     NAMES = ["receipt_before_commit", "pin_unenforced", "cross_validator", "equal_seq_accept", "sync_off",
              "query_swap", "lost_serialization", "extra_downgrade", "barrier_removed", "quarantine_bypass",
-             "signed_after_quarantine", "signed_outside_permit"]
+             "released_at_authorize", "relocked_without_recheck", "checked_at_emit", "signed_outside_permit",
+             "replay_signed_outside_permit", "query_signed_outside_permit"]
+    SIGNING = NAMES[10:]
 
-    def test_twelve_faults_with_distinct_names(self):
+    def test_sixteen_faults_with_distinct_names(self):
         self.assertEqual([f.name for f in wf.FAULTS], self.NAMES)
         for f in wf.FAULTS:
             self.assertTrue(f.tag.startswith("VIOLATION:"), f.name)
             self.assertTrue(f.edits, f.name)
             self.assertEqual(len({m for m, _ in f.edits}), len(f.edits), f"{f.name}: a marker edited twice")
 
-    def test_tags_are_distinct_but_for_the_two_signing_forms(self):
+    def test_tags_are_distinct_but_for_the_signing_race(self):
         by_tag = {}
         for f in wf.FAULTS:
             by_tag.setdefault(f.tag, []).append(f.name)
         shared = {t: n for t, n in by_tag.items() if len(n) > 1}
-        self.assertEqual(shared, {"VIOLATION:signed_after_quarantine": ["signed_after_quarantine",
-                                                                       "signed_outside_permit"]})
+        self.assertEqual(shared, {"VIOLATION:signed_after_quarantine": self.SIGNING})
         self.assertEqual(len(by_tag), 11)
 
     def test_the_spec_12_markers_anchor_the_faults(self):
@@ -51,29 +55,68 @@ class TheFaults(unittest.TestCase):
         self.assertEqual(markers["barrier_removed"], ["durability_barrier"])
         self.assertEqual(markers["quarantine_bypass"],
                          ["authorize_receipt", "quarantine_before_begin", "quarantine_before_read"])
-        self.assertEqual(markers["signed_after_quarantine"], ["sign_committed"])
+        # ruling 1's form 1 and the review's I2 class are both at AuthorizeReceipt itself
+        self.assertEqual(markers["released_at_authorize"], ["authorize_receipt"])
+        self.assertEqual(markers["relocked_without_recheck"], ["authorize_receipt"])
+        self.assertEqual(markers["checked_at_emit"], ["sign_committed"])
         self.assertEqual(markers["signed_outside_permit"], ["sign_receipt"])
+        self.assertEqual(markers["replay_signed_outside_permit"], ["sign_replay"])
+        self.assertEqual(markers["query_signed_outside_permit"], ["sign_query"])
         self.assertFalse(any("commit_then_sign" in m for ms in markers.values() for m in ms), "retired (spec 12.5)")
 
     def test_the_new_faults_are_caught_where_spec_12_says(self):
-        q2 = (wf.CRASH, ("TestQuarantine.test_q2_later_sync_succeeds",))
-        q6 = (wf.CRASH, ("TestQuarantine.test_q6_concurrent_after_fault",))
+        def q(name):
+            return (wf.CRASH, (f"TestQuarantine.{name}",))
         self.assertEqual((wf.fault("quarantine_bypass").test_id, wf.fault("quarantine_bypass").tag),
-                         (q2, "VIOLATION:quarantine_bypass"))
-        for name in ("signed_after_quarantine", "signed_outside_permit"):
-            self.assertEqual((wf.fault(name).test_id, wf.fault(name).tag), (q6, "VIOLATION:signed_after_quarantine"))
+                         (q("test_q2_later_sync_succeeds"), "VIOLATION:quarantine_bypass"))
+        want = {"released_at_authorize": "test_q6b_concurrent_at_sign",
+                "relocked_without_recheck": "test_q6a_concurrent_at_authorize",
+                "checked_at_emit": "test_q6b_concurrent_at_sign",
+                "signed_outside_permit": "test_q6b_concurrent_at_sign",
+                "replay_signed_outside_permit": "test_q6c_replay_concurrent_at_sign",
+                "query_signed_outside_permit": "test_q6d_query_concurrent_at_sign"}
+        for name, test in want.items():
+            with self.subTest(fault=name):
+                self.assertEqual((wf.fault(name).test_id, wf.fault(name).tag),
+                                 (q(test), "VIOLATION:signed_after_quarantine"))
         self.assertEqual(wf.fault("receipt_before_commit").test_id, (wf.CRASH, ("TestCrashCuts.test_c4",)))
 
-    def test_the_signing_faults_sign_through_bs(self):
-        """Both forms still compute the signature with the server's `signed`, the function that
-        hits BS, so Q6 pauses A at its signature wherever the fault puts it; and neither keeps
-        the signature inside `SigningPermit::sign`."""
-        for name in ("signed_after_quarantine", "signed_outside_permit"):
+    def test_the_store_side_forms(self):
+        """released_at_authorize releases the store's mutex and returns a permit on a leaked
+        decoy mutex (the lost_serialization technique); relocked_without_recheck releases, hits
+        BQ inside the window, and re-locks the store's mutex with no second health check."""
+        (_, dec), = wf.fault("released_at_authorize").edits
+        self.assertIn("drop(tx)", dec)
+        self.assertIn("Box::leak", dec)
+        self.assertNotIn("self.lock()", dec)
+        (_, rel), = wf.fault("relocked_without_recheck").edits
+        self.assertLess(rel.index("drop(tx)"), rel.index('hit("BQ")'))
+        self.assertLess(rel.index('hit("BQ")'), rel.index("self.lock()"))
+        self.assertEqual(rel.count("Health::Healthy"), 1, "one health check, before the release")
+
+    def test_the_server_side_forms_sign_through_bs(self):
+        """Every server-side form still computes the signature with the server's `signed`, the
+        function that hits BS, so Q6 pauses A at its signature wherever the fault puts it; and
+        none keeps the signature inside `SigningPermit::sign`."""
+        for name in ("checked_at_emit", "signed_outside_permit", "replay_signed_outside_permit",
+                     "query_signed_outside_permit"):
             for _, replacement in wf.fault(name).edits:
                 with self.subTest(fault=name):
                     self.assertIn("signed(||", replacement)
                     self.assertNotIn(".sign(", replacement)
                     self.assertIn("drop(permit)", replacement)
+
+    def test_every_signed_line_in_the_server_goes_through_bs(self):
+        """Review m3: every `receipt(` and `query_receipt(` call in server.rs (outside comments) is
+        made inside `signed(|| ...)`, so BS is hit before every signature the server computes."""
+        src = (REPO / "kernel" / "woven-witness" / "src" / "server.rs").read_text(encoding="utf-8")
+        calls = 0
+        for line in src.splitlines():
+            code = line.split("//")[0]
+            for m in __import__("re").finditer(r"(?<![A-Za-z_])(query_receipt|receipt)\(", code):
+                calls += 1
+                self.assertTrue(code[:m.start()].rstrip().endswith("signed(||"), line)
+        self.assertGreaterEqual(calls, 2)   # the QUERY answer and the receipt (the import list has no call)
 
     def test_each_marker_is_located_exactly_once(self):
         files = _sources()
