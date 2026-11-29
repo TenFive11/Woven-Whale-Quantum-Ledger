@@ -1,0 +1,1553 @@
+{
+ "env": {
+  "python": "3.13.18",
+  "openssl": "OpenSSL 3.5.9 29 Sep 2026",
+  "sqlite": "3.53.1",
+  "load_before": {
+   "loadavg_1_5_15": [
+    0.81,
+    1.02,
+    0.74
+   ],
+   "cpus": 4
+  },
+  "load_after": {
+   "loadavg_1_5_15": [
+    1.08,
+    1.05,
+    0.77
+   ],
+   "cpus": 4
+  }
+ },
+ "accounting": {
+  "exact": 44,
+  "accepted": 44,
+  "unexpected": 0,
+  "total": 88
+ },
+ "cases": {
+  "F1": {
+   "reply": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIkExIiwgImhlaWdodCI6IDEsICJtYXhfc2VxIjogMSwgIm1heF9yb3VuZCI6IDAsICJsb2NrX3JvdW5kIjogLTEsICJsb2NrX3ZhbCI6ICJOaWwiLCAib3BfZGlnZXN0IjogIjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCAic2lnX2hleCI6ICJkZGFiZTQ5YTMyNDRmYjY1YjJhZDY0MTdkOWIyZDNjM2ZhZmYyYWEyYTM5Zjc5OTk4MTAwN2MxYzQ3OTIwZTBlNGZmOTAwYmNkMTI4NGIxZDM5YjE3YTYyZmE1OGNkNjQwMTI1OTljYjYwODg5NWJiYTQzNzc5MjY2NDk0MjEwMSJ9Cg==",
+   "committed": true,
+   "t_s": 0.0,
+   "semantic": {
+    "state": [
+     "A1:1,1"
+    ],
+    "receipt": true,
+    "server_handshake": true
+   }
+  },
+  "F2": {
+   "reply": "alert:decode_error",
+   "committed": true,
+   "t_s": 0.0,
+   "semantic": {
+    "state": [
+     "A1:1,1"
+    ],
+    "receipt": false,
+    "server_handshake": true
+   },
+   "divergence": "Ragged EOF (spec \u00a74.4)",
+   "rust": {
+    "reply": null,
+    "committed": true,
+    "t_s": 0.0,
+    "semantic": {
+     "state": [
+      "A1:1,1"
+     ],
+     "receipt": false,
+     "server_handshake": true
+    }
+   }
+  },
+  "F3": {
+   "reply": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIkExIiwgImhlaWdodCI6IDEsICJtYXhfc2VxIjogMSwgIm1heF9yb3VuZCI6IDAsICJsb2NrX3JvdW5kIjogLTEsICJsb2NrX3ZhbCI6ICJOaWwiLCAib3BfZGlnZXN0IjogIjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCAic2lnX2hleCI6ICJkZGFiZTQ5YTMyNDRmYjY1YjJhZDY0MTdkOWIyZDNjM2ZhZmYyYWEyYTM5Zjc5OTk4MTAwN2MxYzQ3OTIwZTBlNGZmOTAwYmNkMTI4NGIxZDM5YjE3YTYyZmE1OGNkNjQwMTI1OTljYjYwODg5NWJiYTQzNzc5MjY2NDk0MjEwMSJ9Cg==",
+   "committed": true,
+   "t_s": 0.0,
+   "semantic": {
+    "state": [
+     "A1:1,1"
+    ],
+    "receipt": true,
+    "server_handshake": true
+   }
+  },
+  "F4": {
+   "reply": "reset",
+   "committed": true,
+   "t_s": 0.0,
+   "semantic": {
+    "state": [
+     "A1:1,1"
+    ],
+    "receipt": false,
+    "server_handshake": true
+   },
+   "divergence": "TLS segmentation and unread-data termination (spec \u00a74.4)",
+   "rust": {
+    "reply": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIkExIiwgImhlaWdodCI6IDEsICJtYXhfc2VxIjogMSwgIm1heF9yb3VuZCI6IDAsICJsb2NrX3JvdW5kIjogLTEsICJsb2NrX3ZhbCI6ICJOaWwiLCAib3BfZGlnZXN0IjogIjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCAic2lnX2hleCI6ICJkZGFiZTQ5YTMyNDRmYjY1YjJhZDY0MTdkOWIyZDNjM2ZhZmYyYWEyYTM5Zjc5OTk4MTAwN2MxYzQ3OTIwZTBlNGZmOTAwYmNkMTI4NGIxZDM5YjE3YTYyZmE1OGNkNjQwMTI1OTljYjYwODg5NWJiYTQzNzc5MjY2NDk0MjEwMSJ9Cg==",
+    "committed": true,
+    "t_s": 0.0,
+    "semantic": {
+     "state": [
+      "A1:1,1"
+     ],
+     "receipt": true,
+     "server_handshake": true
+    }
+   }
+  },
+  "F5": {
+   "reply": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIkExIiwgImhlaWdodCI6IDEsICJtYXhfc2VxIjogMSwgIm1heF9yb3VuZCI6IDAsICJsb2NrX3JvdW5kIjogLTEsICJsb2NrX3ZhbCI6ICJOaWwiLCAib3BfZGlnZXN0IjogIjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCAic2lnX2hleCI6ICJkZGFiZTQ5YTMyNDRmYjY1YjJhZDY0MTdkOWIyZDNjM2ZhZmYyYWEyYTM5Zjc5OTk4MTAwN2MxYzQ3OTIwZTBlNGZmOTAwYmNkMTI4NGIxZDM5YjE3YTYyZmE1OGNkNjQwMTI1OTljYjYwODg5NWJiYTQzNzc5MjY2NDk0MjEwMSJ9Cg==",
+   "committed": true,
+   "t_s": 0.0,
+   "semantic": {
+    "state": [
+     "A1:1,1"
+    ],
+    "receipt": true,
+    "server_handshake": true
+   }
+  },
+  "F6": {
+   "reply": null,
+   "committed": false,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   }
+  },
+  "F7": {
+   "reply": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIkExIiwgImhlaWdodCI6IDEsICJtYXhfc2VxIjogMSwgIm1heF9yb3VuZCI6IDAsICJsb2NrX3JvdW5kIjogLTEsICJsb2NrX3ZhbCI6ICJOaWwiLCAib3BfZGlnZXN0IjogIjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCAic2lnX2hleCI6ICJkZGFiZTQ5YTMyNDRmYjY1YjJhZDY0MTdkOWIyZDNjM2ZhZmYyYWEyYTM5Zjc5OTk4MTAwN2MxYzQ3OTIwZTBlNGZmOTAwYmNkMTI4NGIxZDM5YjE3YTYyZmE1OGNkNjQwMTI1OTljYjYwODg5NWJiYTQzNzc5MjY2NDk0MjEwMSJ9Cg==",
+   "committed": true,
+   "t_s": 0.0,
+   "semantic": {
+    "state": [
+     "A1:1,1"
+    ],
+    "receipt": true,
+    "server_handshake": true
+   }
+  },
+  "F8": {
+   "reply": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIkExIiwgImhlaWdodCI6IDEsICJtYXhfc2VxIjogMSwgIm1heF9yb3VuZCI6IDAsICJsb2NrX3JvdW5kIjogLTEsICJsb2NrX3ZhbCI6ICJOaWwiLCAib3BfZGlnZXN0IjogIjAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCAic2lnX2hleCI6ICJkZGFiZTQ5YTMyNDRmYjY1YjJhZDY0MTdkOWIyZDNjM2ZhZmYyYWEyYTM5Zjc5OTk4MTAwN2MxYzQ3OTIwZTBlNGZmOTAwYmNkMTI4NGIxZDM5YjE3YTYyZmE1OGNkNjQwMTI1OTljYjYwODg5NWJiYTQzNzc5MjY2NDk0MjEwMSJ9Cg==",
+   "committed": true,
+   "t_s": 0.01,
+   "semantic": {
+    "state": [
+     "A1:1,1"
+    ],
+    "receipt": true,
+    "server_handshake": true
+   }
+  },
+  "F9": {
+   "reply": null,
+   "committed": false,
+   "t_s": 0.2,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   }
+  },
+  "F10": {
+   "reply": "handshake_failed:eof",
+   "committed": null,
+   "t_s": 0.2,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F11": {
+   "reply": null,
+   "committed": null,
+   "t_s": 2.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   }
+  },
+  "F12": {
+   "reply": "alert:decode_error",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   },
+   "divergence": "Ragged EOF (spec \u00a74.4)",
+   "rust": {
+    "reply": null,
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": true
+    }
+   }
+  },
+  "F13": {
+   "reply": null,
+   "committed": false,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   }
+  },
+  "F14": {
+   "reply": "alert:decode_error",
+   "committed": true,
+   "t_s": 0.0,
+   "semantic": {
+    "state": [
+     "A1:1,1"
+    ],
+    "receipt": false,
+    "server_handshake": true
+   },
+   "divergence": "Ragged EOF (spec \u00a74.4)",
+   "rust": {
+    "reply": null,
+    "committed": true,
+    "t_s": 0.0,
+    "semantic": {
+     "state": [
+      "A1:1,1"
+     ],
+     "receipt": false,
+     "server_handshake": true
+    }
+   }
+  },
+  "F15": {
+   "reply": "reset",
+   "committed": false,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   }
+  },
+  "F16": {
+   "reply": "alert:record_overflow",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F17": {
+   "reply": "reset",
+   "committed": false,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   },
+   "divergence": "TLS segmentation and unread-data termination (spec \u00a74.4)",
+   "rust": {
+    "reply": "alert:decode_error",
+    "committed": false,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": true
+    }
+   }
+  },
+  "F18": {
+   "reply": "alert:record_overflow",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F19": {
+   "reply": "server_hello",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F20": {
+   "reply": "reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F21": {
+   "reply": "1503010002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F22": {
+   "reply": "1503010002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F23": {
+   "reply": "1503010002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F24": {
+   "reply": "1503010002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F25": {
+   "reply": "15030300020216/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "1503010002020a/eof",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F26": {
+   "reply": "15030300020216/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F27": {
+   "reply": "15030300020216/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F28": {
+   "reply": "/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F29": {
+   "reply": "1503010002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F30": {
+   "reply": "1503030002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F31": {
+   "reply": "15030300020232/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F32": {
+   "reply": "15030300020232/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "1503010002020a/eof",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F33": {
+   "reply": "15030300020232/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F34": {
+   "reply": "15030300020232/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F35": {
+   "reply": "15030300020216/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F36": {
+   "reply": "15030300020216/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F37": {
+   "reply": "1503020002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F38": {
+   "reply": "15030300020246/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F39": {
+   "reply": "1503030002022f/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F40": {
+   "reply": "15030300020246/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F41": {
+   "reply": "15030300020246/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F42": {
+   "reply": "15030300020246/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F43": {
+   "reply": "15030300020246/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F44": {
+   "reply": "15030300020246/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F45": {
+   "reply": "15030300020246/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F46": {
+   "reply": "15030300020232/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F47": {
+   "reply": "/eof",
+   "committed": null,
+   "t_s": 2.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F48": {
+   "reply": "15030300020246/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F49": {
+   "reply": "15030300020246/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F50": {
+   "reply": "/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F51": {
+   "reply": "15030300020232/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F52": {
+   "reply": "15030300020246/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F53": {
+   "reply": "1503030002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F54": {
+   "reply": "1503030002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F55": {
+   "reply": "1503030002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F56": {
+   "reply": "1503030002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F57": {
+   "reply": "/eof",
+   "committed": null,
+   "t_s": 2.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "15030300020232/eof",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F58": {
+   "reply": "1503030002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F59": {
+   "reply": "1503030002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F60": {
+   "reply": "15030300020216/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F61": {
+   "reply": "15030300020216/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F62": {
+   "reply": "1503030002020a/eof",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F63": {
+   "reply": "15030300020216/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "F64": {
+   "reply": "enc:alert:unexpected_message/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "enc:alert:bad_record_mac/eof",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F65": {
+   "reply": "enc:alert:unexpected_message/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "enc:alert:bad_record_mac/eof",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F66": {
+   "reply": "enc:alert:unexpected_message/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "enc:alert:bad_record_mac/eof",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F67": {
+   "reply": "enc:alert:unexpected_message/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F68": {
+   "reply": "enc:alert:unexpected_message/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F69": {
+   "reply": "enc:alert:unexpected_message/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F70": {
+   "reply": "enc:alert:unexpected_message/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "F71": {
+   "reply": "enc:alert:record_overflow/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": true
+    }
+   }
+  },
+  "F72": {
+   "reply": "enc:alert:record_overflow/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": true
+    }
+   }
+  },
+  "F73": {
+   "reply": "enc:alert:record_overflow/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": true
+    }
+   }
+  },
+  "F74": {
+   "reply": "enc:alert:record_overflow/reset",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   },
+   "divergence": "Malformed-record alerts (spec \u00a74.4)",
+   "rust": {
+    "reply": "enc:alert:decode_error/reset",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": true
+    }
+   }
+  },
+  "A1": {
+   "reply": "alert:certificate_required",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "A2": {
+   "reply": "alert:unknown_ca",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "A3": {
+   "reply": "alert:unknown_ca",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "A4": {
+   "reply": "alert:certificate_expired",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "A5": {
+   "reply": "alert:bad_certificate",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Alert descriptions on certificate rejection (spec \u00a74.4)",
+   "rust": {
+    "reply": "alert:certificate_expired",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  },
+  "A6": {
+   "reply": "alert:unsupported_certificate",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "A7": {
+   "reply": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIlZjYXRydWUiLCAiaGVpZ2h0IjogMCwgIm1heF9zZXEiOiAwLCAibWF4X3JvdW5kIjogLTEsICJsb2NrX3JvdW5kIjogLTEsICJsb2NrX3ZhbCI6ICJOaWwiLCAib3BfZGlnZXN0IjogIiIsICJzaWdfaGV4IjogIjVjNzQ0MDZiMWUzZjc3YmI3OTI3ZDIzY2ZjZTg1OTE3MmIwNWU1M2Q4NDkyNDk5NmUwMWFmYmFmYzI5ODdiZGZkMjU2MDQxZWE0ODNkNTUyNmNjNTA3NTIwOTY1ZTBkNWRjN2EwYzczN2I5NDk5YzlmMzY1YzM1YjViOGI0ODA2In0K",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": true,
+    "server_handshake": true
+   },
+   "divergence": "Leaf policy (spec \u00a74.4)",
+   "rust": {
+    "reply": "alert:certificate_unknown",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   },
+   "policy": {
+    "certificate_profile": {
+     "extensions": [
+      "X509v3 Basic Constraints: critical",
+      "CA:TRUE",
+      "X509v3 Key Usage:",
+      "Digital Signature",
+      "X509v3 Extended Key Usage:",
+      "TLS Web Server Authentication, TLS Web Client Authentication",
+      "X509v3 Subject Alternative Name:",
+      "IP Address:127.0.0.1"
+     ],
+     "public_key": "id-ecPublicKey",
+     "signature": "ecdsa-with-SHA256"
+    },
+    "openssl": {
+     "accepted": true,
+     "verify_code": null,
+     "verify_message": null,
+     "reason": null
+    },
+    "webpki": {
+     "accepted": false,
+     "error": "webpki::Error::CaUsedAsEndEntity (\"A CA certificate is being used as an end-entity certificate.\")",
+     "source": "rustls-webpki 0.103.17 src/verify_cert.rs: (Role::EndEntity, true, _) => Err(Error::CaUsedAsEndEntity); rustls 0.23.46 src/webpki/mod.rs pki_error maps it to CertificateError::Other, and src/error.rs maps Other(..) to AlertDescription::CertificateUnknown",
+     "alert": "certificate_unknown"
+    },
+    "rationale": "RFC 5280 4.2.1.9: cA=TRUE asserts that the key may sign certificates. A leaf that is also a CA could issue certificates that chain to the trust anchor, so the standard verifier refuses to accept a CA certificate as an end entity (role separation). OpenSSL's sslclient purpose check does not refuse cA=TRUE on the leaf.",
+    "compatibility": "Rejected by Rust, accepted by the reference: a client leaf issued with basicConstraints cA=TRUE (for example a self-made CA reused as a client certificate, or a misissued profile) that chains to ca_crt. Only such a certificate whose pin is registered changes the outcome from a bound key (reference) to a handshake alert (Rust); unregistered, it gets H2 from the reference and an alert from Rust. The rig issues only CA:FALSE leaves."
+   }
+  },
+  "A8": {
+   "reply": "alert:unsupported_certificate",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Leaf policy (spec \u00a74.4)",
+   "rust": {
+    "reply": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIlZrZXllbmMiLCAiaGVpZ2h0IjogMCwgIm1heF9zZXEiOiAwLCAibWF4X3JvdW5kIjogLTEsICJsb2NrX3JvdW5kIjogLTEsICJsb2NrX3ZhbCI6ICJOaWwiLCAib3BfZGlnZXN0IjogIiIsICJzaWdfaGV4IjogIjVjY2U2NDUwNjBmZWZjZmI1NzQ4NGQwOWIzMTQ5ZjZkZDhiNTgwMTRkOWZlNjRiYWQzNzg0ZGRjYTA5OWUxZGQ2ZTJiZTBkM2FiYzIzZTE5NGJjZWMyMDFkMzJkNTEzYjA2MzFmYjY3YTFlMTcwZjg2NzE5NTJhODk0ZTg5YTAzIn0K",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": true,
+     "server_handshake": true
+    }
+   },
+   "policy": {
+    "certificate_profile": {
+     "extensions": [
+      "X509v3 Basic Constraints:",
+      "CA:FALSE",
+      "X509v3 Key Usage:",
+      "Key Encipherment",
+      "X509v3 Extended Key Usage:",
+      "TLS Web Server Authentication, TLS Web Client Authentication",
+      "X509v3 Subject Alternative Name:",
+      "IP Address:127.0.0.1"
+     ],
+     "public_key": "id-ecPublicKey",
+     "signature": "ecdsa-with-SHA256"
+    },
+    "openssl": {
+     "accepted": false,
+     "verify_code": 26,
+     "verify_message": "unsuitable certificate purpose",
+     "reason": "CERTIFICATE_VERIFY_FAILED"
+    },
+    "webpki": {
+     "accepted": true,
+     "error": null,
+     "source": "rustls-webpki 0.103.17 parses keyUsage (src/cert.rs) but reads it only for an issuer (src/verify_cert.rs issuer_key_usage, for CRL signing); an end entity's keyUsage is not checked. Proof of possession is the TLS 1.3 CertificateVerify signature.",
+     "alert": null
+    },
+    "rationale": "RFC 5280 4.2.1.3: a key whose keyUsage omits digitalSignature should not make signatures. OpenSSL's sslclient purpose requires digitalSignature or keyAgreement when keyUsage is present. webpki deliberately enforces EKU, not keyUsage, for end entities; the handshake signature still proves possession of the key.",
+    "compatibility": "Accepted by Rust, rejected by the reference: a client leaf that chains to ca_crt whose keyUsage is present and has neither digitalSignature nor keyAgreement (for example keyEncipherment only, a common RSA server-certificate profile). If its pin is registered, Rust binds the key where the reference gives a handshake alert; unregistered, Rust gives H2 where the reference gives an alert. The rig issues only digitalSignature leaves."
+   }
+  },
+  "A9": {
+   "reply": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIlZyc2EiLCAiaGVpZ2h0IjogMCwgIm1heF9zZXEiOiAwLCAibWF4X3JvdW5kIjogLTEsICJsb2NrX3JvdW5kIjogLTEsICJsb2NrX3ZhbCI6ICJOaWwiLCAib3BfZGlnZXN0IjogIiIsICJzaWdfaGV4IjogIjBmYWVhYzY3OGFiZmY2ZTU3NTUyYjM2MWU0NzUxYTI1YjVjOTg1N2U3ZTc1OTAxYzQyY2IwYWMxMGQ3MmY5YmE1NWZhOTMwNzM2Yjc1ZGZlNjNlYzViZWMwNzYyNjliNjNkNjVlZWYxY2NkNGJmZTdlNzM0N2Q5MmYyZTU3ZjA0In0K",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": true,
+    "server_handshake": true
+   }
+  },
+  "A10": {
+   "reply": "eyJvayI6ZmFsc2UsImVycm9yIjoidW5hdXRob3JpemVkX2NsaWVudF9waW4ifQo=",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true,
+    "exchange_state": "unchanged"
+   },
+   "exchange_replies": 0,
+   "exchange_receipts": 0,
+   "divergence": "TLS segmentation and unread-data termination (spec \u00a74.4)",
+   "rust": {
+    "reply": "eyJvayI6ZmFsc2UsImVycm9yIjoidW5hdXRob3JpemVkX2NsaWVudF9waW4ifQo=",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": true,
+     "exchange_state": "unchanged"
+    },
+    "exchange_replies": 20,
+    "exchange_receipts": 0
+   }
+  },
+  "A11": {
+   "reply": "eyJvayI6IGZhbHNlLCAiZXJyb3IiOiAiY3Jvc3NfdmFsaWRhdG9yX3Nwb29mX3JlZnVzZWQifQo=",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": true
+   }
+  },
+  "A12": {
+   "reply": "handshake_failed:protocol_version",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   }
+  },
+  "A13": {
+   "configs": {
+    "seed_31_bytes": {
+     "rc": null,
+     "serves": true,
+     "ping": "eyJvayI6IHRydWUsICJ3aXRuZXNzX2lkIjogIncxIiwgInRscyI6ICJUTFN2MS4zIn0K",
+     "query": null,
+     "db_created": true
+    },
+    "pin_value_None": {
+     "rc": null,
+     "serves": true,
+     "ping": "eyJvayI6IHRydWUsICJ3aXRuZXNzX2lkIjogIncxIiwgInRscyI6ICJUTFN2MS4zIn0K",
+     "query": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIk5vbmUiLCAiaGVpZ2h0IjogMCwgIm1heF9zZXEiOiAwLCAibWF4X3JvdW5kIjogLTEsICJsb2NrX3JvdW5kIjogLTEsICJsb2NrX3ZhbCI6ICJOaWwiLCAib3BfZGlnZXN0IjogIiIsICJzaWdfaGV4IjogImM4YmVlODg2MjBiOTUwODY5NDUwMDU4NzY4MjQ2YTRlZTU1M2RhOWFlZGEzNzU4ZTE2MmUzN2I1MDRiMThhYTgyZWQ0YmFmZWJkYzhjYWM2NGEzNjJmMDVlODM2NGVhZDk5NTVhM2RmNjZkY2Q1YWQwMDkyMzg0MThmNDU5YzA3In0K",
+     "db_created": true
+    },
+    "pin_value_digit_first": {
+     "rc": null,
+     "serves": true,
+     "ping": "eyJvayI6IHRydWUsICJ3aXRuZXNzX2lkIjogIncxIiwgInRscyI6ICJUTFN2MS4zIn0K",
+     "query": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAidzEiLCAia2V5X2lkIjogIjFBIiwgImhlaWdodCI6IDAsICJtYXhfc2VxIjogMCwgIm1heF9yb3VuZCI6IC0xLCAibG9ja19yb3VuZCI6IC0xLCAibG9ja192YWwiOiAiTmlsIiwgIm9wX2RpZ2VzdCI6ICIiLCAic2lnX2hleCI6ICIyYTI3ZDc2ZDdkMTkzZjA2NTYyODUxN2ViYjNkYmUxZjk0ZjIzNTU2ZGNhMTIxOGVlOTBiNWIzNjM4OGEwOTY4YWYyMzEzZGI5MTY2MDRmZTE0MDczOGRmNmZjNzM5ODJjYjEzODRmMjY0YWZhMGU5ZWUzY2Y5YWMwMGJhNjEwNyJ9Cg==",
+     "db_created": true
+    },
+    "port_not_an_int": {
+     "rc": 1,
+     "serves": false,
+     "ping": null,
+     "query": null,
+     "db_created": true
+    },
+    "anchor_path_set": {
+     "rc": 1,
+     "serves": false,
+     "ping": null,
+     "query": null,
+     "db_created": false
+    }
+   },
+   "divergence": "Invalid configs (spec \u00a74.4)",
+   "rust": {
+    "configs": {
+     "seed_31_bytes": {
+      "rc": 1,
+      "serves": false,
+      "ping": null,
+      "query": null,
+      "db_created": false
+     },
+     "pin_value_None": {
+      "rc": 1,
+      "serves": false,
+      "ping": null,
+      "query": null,
+      "db_created": false
+     },
+     "pin_value_digit_first": {
+      "rc": 1,
+      "serves": false,
+      "ping": null,
+      "query": null,
+      "db_created": false
+     },
+     "port_not_an_int": {
+      "rc": 1,
+      "serves": false,
+      "ping": null,
+      "query": null,
+      "db_created": false
+     },
+     "anchor_path_set": {
+      "rc": 1,
+      "serves": false,
+      "ping": null,
+      "query": null,
+      "db_created": false
+     }
+    }
+   }
+  },
+  "A14": {
+   "reply": "alert:bad_certificate",
+   "committed": null,
+   "t_s": 0.0,
+   "semantic": {
+    "state": "unchanged",
+    "receipt": false,
+    "server_handshake": false
+   },
+   "divergence": "Alert descriptions on certificate rejection (spec \u00a74.4)",
+   "rust": {
+    "reply": "alert:decrypt_error",
+    "committed": null,
+    "t_s": 0.0,
+    "semantic": {
+     "state": "unchanged",
+     "receipt": false,
+     "server_handshake": false
+    }
+   }
+  }
+ },
+ "tls": {
+  "python": {
+   "group": "X25519MLKEM768",
+   "hrr": false,
+   "tickets": 2
+  },
+  "rust": {
+   "group": "x25519",
+   "hrr": false,
+   "tickets": 2
+  }
+ }
+}
