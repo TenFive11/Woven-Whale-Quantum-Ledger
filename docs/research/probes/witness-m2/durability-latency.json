@@ -1,0 +1,169 @@
+{
+ "what": "commit latency per ADVANCE, BEGIN IMMEDIATE to the last durable step, N = 1000 per configuration and directory (spec 5 Latency)",
+ "configurations": {
+  "full": "the reference's statements on a connection with the reference's schema (synchronous=FULL)",
+  "extra": "the same with the Rust schema (synchronous=EXTRA)",
+  "extra_barrier": "extra, then the barrier's directory open and sync_all",
+  "store": "the Rust witness's Store::advance (EXTRA, barrier, mutex)"
+ },
+ "command": "WOVEN_LATENCY_OUT=<file> cargo test --locked --release -p woven-witness --test durability_latency -- --ignored --nocapture",
+ "commit": "974913c4b478125566c8378e80fa11cfe397cb1e",
+ "environment": {
+  "kernel": "6.18.44-fc-v880",
+  "cpus": 4,
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+  "note": "another agent's TLC ran with 2 workers on these 4 CPUs"
+ },
+ "filesystems": {
+  "/tmp": "ext4 on /dev/vda (a virtio disk of this VM; the repository is on the same filesystem; the crash suites ran here)",
+  "/dev/shm": "tmpfs: fsync is a no-op, so this shows the CPU cost only"
+ },
+ "limits": "A VM's virtio disk: whether its flush reaches stable storage (an honest fsync) is not established here, so these are latencies, not durability evidence. Physical power-loss qualification is a deployment gate (spec 5).",
+ "runs": [
+  {
+   "sqlite": "3.54.1",
+   "n_per_configuration": 1000,
+   "results": [
+    {
+     "dir": "/tmp",
+     "filesystem": "ext4 (/dev/vda on /)",
+     "full": {
+      "p50_us": 1143,
+      "p95_us": 1977,
+      "p99_us": 3392,
+      "max_us": 7804,
+      "n": 1000
+     },
+     "extra": {
+      "p50_us": 1346,
+      "p95_us": 2057,
+      "p99_us": 3334,
+      "max_us": 22944,
+      "n": 1000
+     },
+     "extra_barrier": {
+      "p50_us": 1322,
+      "p95_us": 2342,
+      "p99_us": 3565,
+      "max_us": 6343,
+      "n": 1000
+     },
+     "store": {
+      "p50_us": 1354,
+      "p95_us": 2289,
+      "p99_us": 3478,
+      "max_us": 5975,
+      "n": 1000
+     }
+    },
+    {
+     "dir": "/dev/shm",
+     "filesystem": "tmpfs (tmpfs on /dev/shm)",
+     "full": {
+      "p50_us": 43,
+      "p95_us": 66,
+      "p99_us": 101,
+      "max_us": 727,
+      "n": 1000
+     },
+     "extra": {
+      "p50_us": 41,
+      "p95_us": 64,
+      "p99_us": 93,
+      "max_us": 996,
+      "n": 1000
+     },
+     "extra_barrier": {
+      "p50_us": 41,
+      "p95_us": 68,
+      "p99_us": 92,
+      "max_us": 824,
+      "n": 1000
+     },
+     "store": {
+      "p50_us": 45,
+      "p95_us": 70,
+      "p99_us": 102,
+      "max_us": 676,
+      "n": 1000
+     }
+    }
+   ],
+   "uptime_before": "07:32:16 up  6:41,  0 user,  load average: 1.25, 1.49, 1.35",
+   "uptime_after": "07:32:37 up  6:41,  0 user,  load average: 2.26, 1.72, 1.43"
+  },
+  {
+   "sqlite": "3.54.1",
+   "n_per_configuration": 1000,
+   "results": [
+    {
+     "dir": "/tmp",
+     "filesystem": "ext4 (/dev/vda on /)",
+     "full": {
+      "p50_us": 1069,
+      "p95_us": 2095,
+      "p99_us": 4503,
+      "max_us": 7231,
+      "n": 1000
+     },
+     "extra": {
+      "p50_us": 1227,
+      "p95_us": 2689,
+      "p99_us": 4339,
+      "max_us": 21968,
+      "n": 1000
+     },
+     "extra_barrier": {
+      "p50_us": 1228,
+      "p95_us": 2362,
+      "p99_us": 3521,
+      "max_us": 10115,
+      "n": 1000
+     },
+     "store": {
+      "p50_us": 1352,
+      "p95_us": 2510,
+      "p99_us": 6108,
+      "max_us": 48192,
+      "n": 1000
+     }
+    },
+    {
+     "dir": "/dev/shm",
+     "filesystem": "tmpfs (tmpfs on /dev/shm)",
+     "full": {
+      "p50_us": 34,
+      "p95_us": 57,
+      "p99_us": 80,
+      "max_us": 1026,
+      "n": 1000
+     },
+     "extra": {
+      "p50_us": 35,
+      "p95_us": 57,
+      "p99_us": 81,
+      "max_us": 799,
+      "n": 1000
+     },
+     "extra_barrier": {
+      "p50_us": 36,
+      "p95_us": 56,
+      "p99_us": 82,
+      "max_us": 613,
+      "n": 1000
+     },
+     "store": {
+      "p50_us": 27,
+      "p95_us": 40,
+      "p99_us": 62,
+      "max_us": 537,
+      "n": 1000
+     }
+    }
+   ],
+   "uptime_before": "07:32:53 up  6:41,  0 user,  load average: 1.98, 1.68, 1.42",
+   "uptime_after": "07:32:59 up  6:41,  0 user,  load average: 2.06, 1.71, 1.43"
+  }
+ ]
+}
