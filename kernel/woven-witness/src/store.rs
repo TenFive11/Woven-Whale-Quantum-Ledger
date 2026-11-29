@@ -13,6 +13,11 @@
 //! Rows outside the parity domain (a storage class other than INTEGER ×4 and TEXT ×2) fail
 //! closed: `storage_error` on ADVANCE, an error (silence) on QUERY.
 //!
+//! One strengthening on QUERY (final review m1): the reference reads even while H14's failed
+//! `ROLLBACK` has left a transaction open, so it could sign a row that never commits. Here QUERY
+//! is refused (silence, H16) whenever the connection is not in autocommit or a `ROLLBACK` has
+//! failed before, and stays refused for the life of the process.
+//!
 //! Durability (owner ruling 2026-11-29, spec §5 "Durability"; an accepted durability-strengthening
 //! divergence from the reference's `FULL`, spec §4.4):
 //! - the schema sets `synchronous=EXTRA`, and the open reads back `3` or refuses to start;
@@ -34,6 +39,7 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -183,6 +189,7 @@ pub struct PendingCommit<'a> {
     tx: Tx<'a>,
     watermark: Watermark,
     dir: &'a Path,
+    poisoned: &'a AtomicBool,
 }
 
 impl PendingCommit<'_> {
@@ -205,7 +212,14 @@ impl PendingCommit<'_> {
         let result = match self.tx.execute_batch("COMMIT") {
             Ok(()) if self.tx.g.after_commit(self.dir) => Advance::Committed(self.watermark.clone()),
             Ok(()) => Advance::StorageError,
-            Err(_) => fail(&self.tx),
+            Err(_) => {
+                let a = fail(&self.tx);
+                if a == Advance::Silence {
+                    // Its ROLLBACK failed: QUERY is refused from now on (final review m1).
+                    self.poisoned.store(true, Ordering::Relaxed);
+                }
+                a
+            }
         };
         self.tx.armed = false;
         result
@@ -262,6 +276,16 @@ pub struct Store {
     /// SQLite creates and unlinks the journal.
     dir: PathBuf,
     path: PathBuf,
+    /// QUERY poison (final review m1): set once a `ROLLBACK` has failed or QUERY has found a
+    /// transaction open on the connection, never cleared, so QUERY refuses for the rest of the
+    /// process's life. ADVANCE is unaffected: after H14's failed `ROLLBACK` its `BEGIN
+    /// IMMEDIATE` fails inside the open transaction, which is silence, as in the reference.
+    /// It is written and read only while `inner` is locked (the lock orders it; `Relaxed`
+    /// suffices). It sits beside `Guarded`, not in it, so that `Guarded`, `Tx`, `fail` and
+    /// `done` keep the shapes the planted faults patch against. A `ROLLBACK` that fails in
+    /// `Tx::drop` (an unwind, test builds only) leaves the transaction open, which QUERY's
+    /// autocommit check then finds.
+    poisoned: AtomicBool,
 }
 
 /// The reference's `except` branch: `ROLLBACK` if a transaction is open, then `storage_error`;
@@ -368,11 +392,35 @@ impl Store {
         let dir = resolved_dir(&conn).ok_or(OpenError::Directory)?;
         // A store starts uncertain: the previous process may have died between COMMIT and its
         // barrier.
-        Ok(Store { inner: Mutex::new(Guarded { conn, uncertain: true }), dir, path: path.to_path_buf() })
+        Ok(Store {
+            inner: Mutex::new(Guarded { conn, uncertain: true }),
+            dir,
+            path: path.to_path_buf(),
+            poisoned: AtomicBool::new(false),
+        })
     }
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// `ROLLBACK` on the store's connection (the caller holds the lock); a failure poisons
+    /// QUERY.
+    fn rollback(&self, conn: &Connection) -> bool {
+        let ok = conn.execute_batch("ROLLBACK").is_ok();
+        if !ok {
+            self.poisoned.store(true, Ordering::Relaxed);
+        }
+        ok
+    }
+
+    /// `fail`; if its `ROLLBACK` fails (silence, H14), QUERY is poisoned.
+    fn fail_closed(&self, conn: &Connection) -> Advance {
+        let a = fail(conn);
+        if a == Advance::Silence {
+            self.poisoned.store(true, Ordering::Relaxed);
+        }
+        a
     }
 
     /// The connection's pragmas.
@@ -397,7 +445,7 @@ impl Store {
             return done(tx, Advance::Silence);
         }
         hit("B1");
-        let prior = match read_row(&tx, kid) { Ok(p) => p, Err(()) => { let a = fail(&tx); return done(tx, a) } }; // guard:read_in_tx
+        let prior = match read_row(&tx, kid) { Ok(p) => p, Err(()) => { let a = self.fail_closed(&tx); return done(tx, a) } }; // guard:read_in_tx
         hit("B2");
         let rule = store_rule(prior.as_ref(), f);
         let outcome = match (rule, prior) {
@@ -405,13 +453,13 @@ impl Store {
             (Ok(Rule::Replay), Some(row)) => Advance::Replay(row),
             // store_rule replays only onto a row; fail closed rather than panic.
             (Ok(Rule::Replay), None) => {
-                let a = fail(&tx);
+                let a = self.fail_closed(&tx);
                 return done(tx, a);
             }
             (Ok(Rule::Write), _) => {
                 let w = fields_watermark(f);
                 let Some(lv) = lock_val_text(&w.lock_val) else {
-                    let a = fail(&tx);
+                    let a = self.fail_closed(&tx);
                     return done(tx, a);
                 };
                 let written = tx.execute(
@@ -419,16 +467,16 @@ impl Store {
                     params![kid, w.height, w.max_seq, w.max_round, w.lock_round, lv, w.op_digest],
                 );
                 if written.is_err() {
-                    let a = fail(&tx);
+                    let a = self.fail_closed(&tx);
                     return done(tx, a);
                 }
                 hit("B3");
-                return Decided::Write(PendingCommit { tx, watermark: w, dir: &self.dir });
+                return Decided::Write(PendingCommit { tx, watermark: w, dir: &self.dir, poisoned: &self.poisoned });
             }
         };
         hit("BR");
-        if tx.execute_batch("ROLLBACK").is_err() {
-            let a = fail(&tx);
+        if !self.rollback(&tx) {
+            let a = self.fail_closed(&tx);
             return done(tx, a);
         }
         // An exact replay is a receipt path: while uncertain, the barrier must succeed first.
@@ -447,12 +495,17 @@ impl Store {
     }
 
     /// H16: the key's row under the mutex, outside a transaction. `Err` (silence) on any
-    /// database error, on a row outside the parity domain, and while the store is
-    /// durability-uncertain and the barrier, run again, fails.
+    /// database error, on a row outside the parity domain, while the store is
+    /// durability-uncertain and the barrier, run again, fails, and (final review m1) whenever
+    /// a transaction is open on the connection (H14's failed `ROLLBACK` leaves one) or a
+    /// `ROLLBACK` has failed before: nothing is read or signed from inside a transaction.
     #[allow(clippy::result_unit_err)] // the interface is fixed: every error is the same silence
     pub fn query(&self, kid: &str) -> Result<Option<Watermark>, ()> {
         let mut g = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        if !g.established(&self.dir) {
+        if !g.conn.is_autocommit() {
+            self.poisoned.store(true, Ordering::Relaxed);
+        }
+        if self.poisoned.load(Ordering::Relaxed) || !g.established(&self.dir) {
             return Err(());
         }
         read_row(&g.conn, kid)
@@ -552,6 +605,59 @@ mod tests {
             .expect("run the child");
         let _ = std::fs::remove_dir_all(&dir);
         assert!(status.success(), "child: {status}");
+    }
+
+    /// Final review m1: H14's failed `ROLLBACK` leaves a transaction open on the shared
+    /// connection (as in the reference). A QUERY must not read, and sign, from inside it: it is
+    /// refused (silence, as for any store error) and the store is poisoned for QUERY, even
+    /// after the transaction is closed.
+    #[test]
+    fn query_refuses_inside_an_open_transaction() {
+        let dir = scratch("m1-open");
+        let store = Store::open(&dir.join("w.db")).expect("open");
+        assert!(matches!(store.advance("k", &fields(1)), Advance::Committed(_)));
+        // The state H14 leaves when its ROLLBACK fails: an open transaction holding a write
+        // that may never commit.
+        store
+            .inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .conn
+            .execute_batch(&format!(
+                "BEGIN; INSERT OR REPLACE INTO watermarks VALUES ('k', 9, 9, 0, -1, 'v', '{D1}');"
+            ))
+            .expect("open a transaction with an uncommitted write");
+        assert_eq!(store.query("k"), Err(()), "no read, and no receipt, inside an open transaction");
+        store
+            .inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .conn
+            .execute_batch("ROLLBACK")
+            .expect("close it");
+        assert_eq!(store.query("k"), Err(()), "poisoned: still refused once it is closed");
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// m1, the other half: any failed `ROLLBACK` poisons the store for QUERY, even where the
+    /// connection is back in autocommit. (`ROLLBACK` with no transaction open fails, which is
+    /// the one failure a test can cause on demand.) ADVANCE is unchanged.
+    #[test]
+    fn a_failed_rollback_poisons_query() {
+        let dir = scratch("m1-rollback");
+        let store = Store::open(&dir.join("w.db")).expect("open");
+        assert!(matches!(store.advance("k", &fields(1)), Advance::Committed(_)));
+        assert!(store.query("k").is_ok());
+        {
+            let g = store.inner.lock().unwrap_or_else(PoisonError::into_inner);
+            assert!(!store.rollback(&g.conn), "ROLLBACK outside a transaction fails");
+            assert!(g.conn.is_autocommit());
+        }
+        assert_eq!(store.query("k"), Err(()), "poisoned by the failed ROLLBACK");
+        assert!(matches!(store.advance("k", &fields(1)), Advance::Replay(_)), "ADVANCE as before");
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The flag is set by `commit` and cleared by a successful barrier (both builds).
