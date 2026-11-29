@@ -7,7 +7,7 @@
   "store": "the Rust witness's Store::advance (EXTRA, barrier, mutex)"
  },
  "command": "WOVEN_LATENCY_OUT=<file> cargo test --locked --release -p woven-witness --test durability_latency -- --ignored --nocapture",
- "commit": "974913c4b478125566c8378e80fa11cfe397cb1e",
+ "commit": "measured on the tree of 974913c plus tests/durability_latency.rs, which was committed unchanged in 0bdcd88 (review M5); the store code measured is that of a2df434 (EXTRA, the barrier, uncertain on a failed COMMIT)",
  "environment": {
   "kernel": "6.18.44-fc-v880",
   "cpus": 4,

@@ -61,6 +61,9 @@ impl fmt::Display for StartError {
             StartError::Open(OpenError::Pragma(p)) => {
                 write!(f, "db_path: PRAGMA {p} did not read back as set")
             }
+            StartError::Open(OpenError::Directory) => {
+                write!(f, "db_path: the database's directory cannot be resolved")
+            }
             StartError::Tls(e) => write!(f, "{e}"),
             StartError::Bind(e) => write!(f, "bind 127.0.0.1: {e}"),
         }
