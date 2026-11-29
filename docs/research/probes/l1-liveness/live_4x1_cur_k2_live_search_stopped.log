@@ -1,0 +1,37 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 83 and seed -6921011028705642963 with 2 workers on 4 cores with 3040MB heap and 64MB offheap memory [pid: 25373] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.wEMyztUMIV/WovenP2_LiveMC.tla
+Parsing file /tmp/tmp.wEMyztUMIV/WovenP2_Live.tla
+Parsing file /tmp/tmp.wEMyztUMIV/WovenP2_Core.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Live
+Semantic processing of module WovenP2_LiveMC
+Starting... (2026-11-29 09:25:58)
+Warning: Declaring state or action constraints during liveness checking is dangerous: Please read section 14.3.5 on page 247 of Specifying Systems (https://lamport.azurewebsites.net/tla/book.html) and optionally the discussion at https://discuss.tlapl.us/msg00994.html for more details.
+(Use the -nowarning option to disable this warning.)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-29 09:25:59.
+Progress(9) at 2026-11-29 09:26:02: 20,899 states generated (20,899 s/min), 3,735 distinct states found (3,735 ds/min), 611 states left on queue.
+Progress(31) at 2026-11-29 09:27:02: 231,011 states generated (210,112 s/min), 64,513 distinct states found (60,778 ds/min), 35,512 states left on queue.
+Progress(32) at 2026-11-29 09:28:02: 438,681 states generated (207,670 s/min), 122,393 distinct states found (57,880 ds/min), 64,268 states left on queue.
+Progress(32) at 2026-11-29 09:29:02: 652,933 states generated (214,252 s/min), 184,664 distinct states found (62,271 ds/min), 95,104 states left on queue.
+Progress(33) at 2026-11-29 09:30:02: 881,256 states generated (228,323 s/min), 244,303 distinct states found (59,639 ds/min), 117,529 states left on queue.
+Progress(33) at 2026-11-29 09:31:02: 1,108,698 states generated (227,442 s/min), 308,024 distinct states found (63,721 ds/min), 143,690 states left on queue.
+Progress(33) at 2026-11-29 09:32:02: 1,329,005 states generated (220,307 s/min), 368,465 distinct states found (60,441 ds/min), 167,147 states left on queue.
+Progress(34) at 2026-11-29 09:33:02: 1,555,112 states generated (226,107 s/min), 425,371 distinct states found (56,906 ds/min), 182,272 states left on queue.
+
+real	7m28.218s
+user	14m44.262s
+sys	0m3.985s
+[stopped by hand at 09:33 after 7 min: about 60,000 distinct states per minute in liveness mode, so the run could not finish within 60 min; replaced by the _adv config]
