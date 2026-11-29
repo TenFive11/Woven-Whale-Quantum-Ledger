@@ -1,0 +1,584 @@
+"""Milestone 2 crash-cut, storage-fault and durable-sync suite (spec 5, 7, 8.4; gate 7).
+
+Invariant R (owner, spec 5): ReceiptEmitted(k,x) => exists t < t_emit: DurableCommit(k,x,t). The
+converse is deliberately not required: a commit whose receipt is lost (C6 to C8) is legitimate
+and exercised here.
+
+Mechanisms (`verification/witness_m2/cuts.py`):
+- Rust, statement boundaries: the crash-barriers test build ($WOVEN_WITNESS_BARRIER_BIN), barrier
+  `Bn` armed, SIGKILL once `<conn>.Bn.hit` exists. That build sends a receipt in two records, so
+  it is never compared on the wire.
+- Both, statement boundaries and every syscall inside the INSERT (C3.n) and the COMMIT (C5.n):
+  `strace -e inject=<syscall>:signal=KILL:when=N` attached to the release binary
+  ($WOVEN_WITNESS_BIN) or the reference after start-up, one connection per process. The
+  statements are located by syscall signature (cuts.WINDOWS); on Rust, the barrier markers of
+  one traced ADVANCE confirm the signatures.
+- Storage faults S1 to S6: strace error injection (ENOSPC, EIO, EACCES), permissions with every
+  capability dropped (S2), and a second process holding a lock (S3, S6).
+
+After every cut: `integrity_check` is ok, a second independent open sees the same logical state,
+the recovered row is the spec 7 table's, the later behaviour matches it (QUERY, the same request,
+the conflict), and R holds over every receipt the client received, checked against the states
+committed after recovery (failure messages start `VIOLATION:receipt_without_commit`). Rust's
+recovered logical state (`dbview.logical`) and later replies must equal the reference's for the
+same cut; the parity accounting (spec 9) prints N_exact, N_accepted and N_unexpected, and
+N_unexpected must be 0. The reference's C and S outcomes are recorded per environment in
+`reference_outcomes.json` ("storage"); a changed reference outcome fails.
+
+A SIGKILL is evidence for a process crash only. It is not evidence for power loss, a torn sector
+or a lying flush.
+
+Run from a temp dir, never with -O:
+    cd "$(mktemp -d)" && WOVEN_WITNESS_BIN=<repo>/kernel/target/release/woven-witness \\
+        WOVEN_WITNESS_BARRIER_BIN=<repo>/kernel/target-barriers/release/woven-witness \\
+        python3 -I -W error::ResourceWarning <repo>/verification/test_witness_m2_crash.py
+Stdlib only. Certificates and keys are generated at test time in a temp dir.
+"""
+import json
+import shutil
+import sqlite3
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "verification"))
+
+from witness_m2 import cuts  # noqa: E402
+from witness_m2 import record_reference as rr  # noqa: E402
+
+RUN_ROOT = None
+LAB = None
+ACCOUNT = {"exact": [], "accepted": [], "unexpected": []}
+_PY = {}   # the reference's outcome per cut key, for the Rust comparison
+
+
+def setUpModule():
+    global RUN_ROOT, LAB
+    RUN_ROOT = Path(tempfile.mkdtemp(prefix="woven-m2-t9-"))
+    LAB = cuts.open_lab(RUN_ROOT / "lab")
+
+
+def tearDownModule():
+    if LAB is not None:
+        LAB.close()
+    if RUN_ROOT is not None:
+        shutil.rmtree(RUN_ROOT, ignore_errors=True)
+
+
+def _receipt(state, kid="A1"):
+    return cuts.receipt_bytes(kid, state)
+
+
+# ----------------------------------------------------------------------------- controls
+
+
+class TestRControls(unittest.TestCase):
+    """check_R itself, on fabricated receipts and no witness."""
+
+    def test_receipt_for_committed_state_passes(self):
+        cuts.check_R([_receipt(cuts.STATE_NEW)], {("A1", cuts.STATE_PREV), ("A1", cuts.STATE_NEW)})
+
+    def test_receipt_for_uncommitted_state_fires(self):
+        with self.assertRaises(AssertionError) as cm:
+            cuts.check_R([_receipt(cuts.STATE_NEW)], {("A1", cuts.STATE_PREV)})
+        self.assertTrue(str(cm.exception).startswith("VIOLATION:receipt_without_commit"), str(cm.exception))
+
+    def test_receipt_for_another_key_fires(self):
+        with self.assertRaises(AssertionError) as cm:
+            cuts.check_R([_receipt(cuts.STATE_PREV, kid="A2")], {("A1", cuts.STATE_PREV)})
+        self.assertTrue(str(cm.exception).startswith("VIOLATION:receipt_without_commit"))
+
+    def test_partial_lines_and_refusals_are_not_receipts(self):
+        full = _receipt(cuts.STATE_NEW)
+        cuts.check_R([full[:len(full) // 2], b'{"ok": false, "error": "storage_error"}\n', None, b""],
+                     {("A1", cuts.STATE_PREV)})
+
+    def test_unverifiable_receipt_fails(self):
+        obj = json.loads(_receipt(cuts.STATE_PREV))
+        obj["sig_hex"] = "00" * 64
+        with self.assertRaises(AssertionError) as cm:
+            cuts.check_R([(json.dumps(obj) + "\n").encode()], {("A1", cuts.STATE_PREV)})
+        self.assertIn("does not verify", str(cm.exception))
+
+    def test_cut_receipts_are_checked_against_recovery_not_the_final_state(self):
+        # A receipt sent before the commit and lost to the crash, then the same request stored
+        # fresh afterwards: the final database holds the state, the recovered one does not.
+        rec = cuts.Recovered.fabricated(reply=_receipt(cuts.STATE_NEW), recovered_rows={"A1": cuts.STATE_PREV},
+                                        final_rows={"A1": cuts.STATE_NEW})
+        with self.assertRaises(AssertionError) as cm:
+            rec.check_R()
+        self.assertTrue(str(cm.exception).startswith("VIOLATION:receipt_without_commit"))
+
+
+class TestRecoveredControls(unittest.TestCase):
+    """Spec 7 step 3 on fabricated recoveries: each later-behaviour check fires when broken."""
+
+    NEW_R = _receipt(cuts.STATE_NEW)
+    PREV_R = _receipt(cuts.STATE_PREV)
+
+    def rec(self, row, later, *, reply=b"", how="kill", kind="advance", mechanism="strace", barrier=None,
+            final=None):
+        case = cuts.Case("Cx", mechanism, "x", kind, ("previous", "new"), "Cx", barrier=barrier, how=how)
+        r = cuts.Recovered(case, "fabricated")
+        r.recovered_rows = {"A1": row}
+        r.final_rows = {"A1": final or cuts.STATE_NEW}
+        r.later, r.reply = later, reply
+        return r
+
+    def good_new(self, **over):
+        return {"query": self.NEW_R, "same": self.NEW_R, "conflict": cuts.REFUSAL_CONFLICT, **over}
+
+    def test_good_recoveries_pass(self):
+        self.assertEqual(self.rec(cuts.STATE_NEW, self.good_new()).later_problems(), [])
+        self.assertEqual(self.rec(cuts.STATE_PREV, {"query": self.PREV_R, "same": self.NEW_R}).later_problems(), [])
+        self.assertEqual(self.rec(cuts.STATE_PREV, {"query": self.PREV_R, "same": self.PREV_R}, kind="replay",
+                                  final=cuts.STATE_PREV).later_problems(), [])
+        self.assertEqual(self.rec(cuts.STATE_PREV, {"query": self.PREV_R, "same": cuts.REFUSAL_REGRESSION},
+                                  kind="regression", final=cuts.STATE_PREV).later_problems(), [])
+
+    def test_replay_not_byte_identical_fires(self):
+        other = self.NEW_R.replace(b'"v": 2', b'"v":  2')
+        self.assertTrue(self.rec(cuts.STATE_NEW, self.good_new(same=other)).later_problems())
+
+    def test_conflict_not_refused_fires(self):
+        self.assertTrue(self.rec(cuts.STATE_NEW, self.good_new(conflict=self.NEW_R)).later_problems())
+
+    def test_query_not_the_recovered_state_fires(self):
+        self.assertTrue(self.rec(cuts.STATE_NEW, self.good_new(query=self.PREV_R)).later_problems())
+
+    def test_previous_not_stored_fresh_fires(self):
+        self.assertTrue(self.rec(cuts.STATE_PREV, {"query": self.PREV_R, "same": self.NEW_R},
+                                 final=cuts.STATE_PREV).later_problems())
+
+    def test_bytes_before_the_cut_fire(self):
+        self.assertTrue(self.rec(cuts.STATE_NEW, self.good_new(), reply=self.NEW_R).later_problems())
+
+    def test_c8_needs_a_partial_line(self):
+        b7 = dict(mechanism="barrier", barrier="B7")
+        self.assertEqual(self.rec(cuts.STATE_NEW, self.good_new(), reply=self.NEW_R[:100], **b7).later_problems(), [])
+        self.assertTrue(self.rec(cuts.STATE_NEW, self.good_new(), reply=self.NEW_R, **b7).later_problems())
+        self.assertTrue(self.rec(cuts.STATE_NEW, self.good_new(), reply=b"", **b7).later_problems())
+
+    def test_c9_needs_the_whole_receipt(self):
+        self.assertTrue(self.rec(cuts.STATE_NEW, self.good_new(), reply=self.NEW_R[:-1], how="after_receipt")
+                        .later_problems())
+
+
+class TestCutVerifyControls(unittest.TestCase):
+    """A cut counts only where the injection log shows the intended call stopped: a kill at
+    another call, or at the right call with another ordinal, is not verified."""
+
+    DB = Path("/r/case/witness.db")
+    LOG = ("7  fsync(6</r/case/witness.db-journal>) = 0\n"
+           "7  fsync(6</r/case/witness.db-journal>) = ?\n"
+           "7  +++ killed by SIGKILL +++\n")
+
+    def want(self, n, role="journal"):
+        line = f"fsync(6</r/case/witness.db{'-journal' if role == 'journal' else ''}>) = 0"
+        c = cuts.Syscall(7, 0, "fsync", line, role, str(self.DB) + ("-journal" if role == "journal" else ""))
+        c.n = n
+        return c
+
+    def test_intended_kill_is_verified(self):
+        self.assertTrue(cuts._verify_kill(self.LOG, self.DB, self.want(2))[0])
+
+    def test_other_ordinal_or_file_is_not(self):
+        self.assertFalse(cuts._verify_kill(self.LOG, self.DB, self.want(1))[0])
+        self.assertFalse(cuts._verify_kill(self.LOG, self.DB, self.want(2, role="db"))[0])
+
+    def test_no_kill_is_not(self):
+        self.assertFalse(cuts._verify_kill(self.LOG.replace("= ?", "= 0").replace("+++ killed by SIGKILL +++",
+                                                                                 "+++ exited with 0 +++"),
+                                           self.DB, self.want(2))[0])
+
+    def test_held_exit_is_verified_only_if_delayed_and_last(self):
+        held = "7  fsync(6</r/case/witness.db-journal>) = 0\n7  fsync(6</r/case/witness.db-journal>) = 0 (DELAYED)\n"
+        self.assertTrue(cuts._verify_exit(held, self.DB, self.want(2))[0])
+        self.assertFalse(cuts._verify_exit(held.replace(" (DELAYED)", ""), self.DB, self.want(2))[0])
+        self.assertFalse(cuts._verify_exit(held + "7  fsync(6</r/case/witness.db-journal>) = 0\n", self.DB,
+                                           self.want(2))[0])
+
+    def test_windows_need_every_signature(self):
+        text = ("7  fcntl(3</r/case/witness.db>, F_SETLK, {l_type=F_RDLCK, l_whence=SEEK_SET, l_start=1073741824, "
+                "l_len=1}) = 0\n7  pread64(3</r/case/witness.db>, \"\"..., 4096, 4096) = 4096\n")
+        calls = cuts.handler_thread(cuts.parse_strace(text, self.DB))
+        with self.assertRaises(RuntimeError):
+            cuts.windows(calls, "advance")   # no RESERVED lock: BEGIN IMMEDIATE cannot be located
+
+
+GOOD_TRACE = """\
+101   openat(AT_FDCWD</cwd>, "{d}/witness.db-journal", O_RDWR|O_CREAT|O_NOFOLLOW|O_CLOEXEC, 0644) = 6<{d}/witness.db-journal>
+101   pwrite64(6<{d}/witness.db-journal>, "\\0\\0"..., 512, 0) = 512
+101   pwrite64(6<{d}/witness.db-journal>, "\\r\\0"..., 4096, 516) = 4096
+101   fsync(6<{d}/witness.db-journal>) = 0
+101   openat(AT_FDCWD</cwd>, "{d}", O_RDONLY|O_CLOEXEC) = 7<{d}>
+101   fsync(7<{d}>) = 0
+101   pwrite64(6<{d}/witness.db-journal>, "\\331\\325"..., 12, 0) = 12
+101   fsync(6<{d}/witness.db-journal>) = 0
+101   pwrite64(3<{d}/witness.db>, "SQLite"..., 4096, 0) = 4096
+101   pwrite64(3<{d}/witness.db>, "\\r\\0"..., 4096, 4096) = 4096
+101   fsync(3<{d}/witness.db>) = 0
+101   unlink("{d}/witness.db-journal") = 0
+101   write(5<TCP:[127.0.0.1:1->127.0.0.1:2]>, "\\27\\3\\3"..., 383) = 383
+101   +++ exited with 0 +++
+"""
+
+
+class TestSyncAuditControls(unittest.TestCase):
+    """The sync audit's checker on synthetic traces: each order the spec forbids fires."""
+
+    D = "/r/case"
+
+    def audit(self, text):
+        cuts.audit_sync(text.format(d=self.D), Path(self.D) / "witness.db")
+
+    def fires(self, text):
+        with self.assertRaises(AssertionError) as cm:
+            self.audit(text)
+        self.assertTrue(str(cm.exception).startswith("VIOLATION:commit_without_fsync"), str(cm.exception))
+
+    def test_good_order_passes(self):
+        self.audit(GOOD_TRACE)
+
+    def test_fdatasync_counts_as_a_sync(self):
+        self.audit(GOOD_TRACE.replace("fsync(", "fdatasync("))
+
+    def test_unlink_before_db_fsync_fires(self):
+        lines = GOOD_TRACE.splitlines(keepends=True)
+        i = next(k for k, line in enumerate(lines) if "fsync(3<" in line)
+        j = next(k for k, line in enumerate(lines) if "unlink(" in line)
+        lines[i], lines[j] = lines[j], lines[i]
+        self.fires("".join(lines))
+
+    def test_db_written_before_journal_sync_fires(self):
+        self.fires("".join(line for line in GOOD_TRACE.splitlines(keepends=True)
+                           if "fsync(6<" not in line and "fsync(7<" not in line))
+
+    def test_no_sync_at_all_fires(self):   # the planted fault "disabled durable sync"
+        self.fires("".join(line for line in GOOD_TRACE.splitlines(keepends=True) if "fsync(" not in line))
+
+    def test_receipt_before_unlink_fires(self):
+        lines = GOOD_TRACE.splitlines(keepends=True)
+        i = next(k for k, line in enumerate(lines) if "write(5<" in line)
+        lines.insert(3, lines.pop(i))
+        self.fires("".join(lines))
+
+    def test_no_commit_fires(self):
+        self.fires("101   write(5<TCP:[127.0.0.1:1->127.0.0.1:2]>, \"x\", 1) = 1\n")
+
+
+class TestClassifyControls(unittest.TestCase):
+    """The parity comparison of two recovered cuts: equal is exact; any difference in the
+    recovered logical state or a later reply is unexpected (no spec 4.4 row covers storage)."""
+
+    def o(self, **kw):
+        base = {"state": "previous", "logical_sha256": "a" * 64, "reply": None,
+                "later": {"query": "q", "same": "s"}}
+        base.update(kw)
+        return base
+
+    def test_equal_is_exact(self):
+        self.assertEqual(cuts.classify(self.o(), self.o()), ("exact", None))
+
+    def test_other_state_is_unexpected(self):
+        self.assertEqual(cuts.classify(self.o(), self.o(state="new", logical_sha256="b" * 64))[0], "unexpected")
+
+    def test_other_logical_view_is_unexpected(self):
+        self.assertEqual(cuts.classify(self.o(), self.o(logical_sha256="b" * 64))[0], "unexpected")
+
+    def test_other_later_reply_is_unexpected(self):
+        self.assertEqual(cuts.classify(self.o(), self.o(later={"query": "q", "same": "t"}))[0], "unexpected")
+
+    def test_other_client_reply_is_unexpected_on_the_wire(self):
+        self.assertEqual(cuts.classify(self.o(), self.o(reply="eA=="))[0], "unexpected")
+        self.assertEqual(cuts.classify(self.o(), self.o(reply="eA=="), wire=False), ("exact", None))
+
+    def test_storage_outcomes(self):
+        s = {"reply": "eA==", "t_s": 5.0, "query_live": None, "state": {"A1": "previous"}, "integrity": ["ok"],
+             "journal_left": False, "query_restart": "q", "retry": "r"}
+        self.assertEqual(cuts.classify_storage(s, dict(s, t_s=5.6)), ("exact", None))
+        self.assertEqual(cuts.classify_storage(s, dict(s, t_s=6.0))[0], "unexpected")
+        self.assertEqual(cuts.classify_storage(s, dict(s, reply=None))[0], "unexpected")
+        self.assertEqual(cuts.classify_storage(s, dict(s, journal_left=True))[0], "unexpected")
+
+
+# ----------------------------------------------------------------------------- traces
+
+
+class TestTrace(unittest.TestCase):
+    """trace_advance: the INSERT and COMMIT syscalls of one ADVANCE, numbered per name in the
+    handler thread; on Rust the barrier markers of the test build confirm the signatures."""
+
+    def test_trace_advance(self):
+        for impl in ("python", "rust"):
+            with self.subTest(impl=impl):
+                calls = cuts.trace_advance(impl, LAB)
+                ins = [c for c in calls if c.window == "INSERT"]
+                com = [c for c in calls if c.window == "COMMIT"]
+                self.assertTrue(any(c.name == "openat" and c.role == "journal" for c in ins))
+                self.assertGreaterEqual(sum(c.name == "pwrite64" and c.role == "journal" for c in ins), 2)
+                labels = [c.base for c in com]
+                for want in ("sync(journal)", "sync(dir)", "sync(db)", "unlink(journal)"):
+                    self.assertIn(want, labels)
+                self.assertTrue(any(c.name == "openat" and c.role == "dir" for c in com))
+                self.assertTrue(any(c.name == "fcntl" and "F_WRLCK" in c.base for c in com))
+                self.assertTrue(any(c.name == "pwrite64" and c.role == "db" for c in com))
+                self.assertFalse(any(c.name == "write" and c.role in ("db", "journal") for c in calls))
+                for c in calls:   # numbering: the c.n-th call of that name in the thread
+                    self.assertGreaterEqual(c.n, 1)
+
+    def test_rust_markers_confirm_the_signatures(self):
+        cuts.marker_check(LAB)   # raises if a barrier marker is not where the signature puts it
+
+
+# ----------------------------------------------------------------------------- crash cuts
+
+
+def _account(key, cls, why):
+    ACCOUNT[cls].append(key)
+    return cls, why
+
+
+class _CutTest(unittest.TestCase):
+    maxDiff = None
+
+    def check_one(self, rec):
+        """Spec 7 steps 1 to 4 on one recovered cut."""
+        where = f"{rec.case.name} {rec.impl} {rec.case.mechanism} {rec.case.label}"
+        self.assertTrue(rec.cut_verified, f"{where}: the cut did not happen where intended: {rec.killed_at}")
+        self.assertEqual(rec.logical["integrity_check"], ["ok"], where)
+        self.assertEqual(rec.logical, rec.logical2, f"{where}: a second open sees another state")
+        self.assertIn(rec.state, rec.case.expected, f"{where}: recovered {rec.state}, expected {rec.case.expected}")
+        for problem in rec.later_problems():
+            self.fail(f"{where}: {problem}")
+        rec.check_R()
+
+    def parity(self, py, rs, wire=True):
+        key = f"{rs.case.name}:{rs.case.mechanism}:{rs.case.label}"
+        cls, why = _account(key, *cuts.classify(py.outcome(), rs.outcome(), wire=wire))
+        self.assertEqual(cls, "exact", f"{key}: {why}")
+
+    def run_case(self, name):
+        """Every mechanism of case `name` on both witnesses; Rust is compared with the reference
+        cut at the same statement or syscall label (or, where the label exists on one side only,
+        with the reference's cut of the same class)."""
+        py_cases = cuts.matrix("python", LAB, name)
+        rs_cases = cuts.matrix("rust", LAB, name)
+        self.assertTrue(py_cases and rs_cases, f"{name}: no cuts")
+        rec_env = cuts.recorded_env(cuts.recorded())
+        py_by = {}
+        for case in py_cases:
+            with self.subTest(impl="python", mechanism=case.mechanism, label=case.label):
+                rec = cuts.cut("python", case, LAB)
+                self.check_one(rec)
+                got = rec.outcome()
+                py_by.setdefault(case.klass, rec)
+                py_by[(case.mechanism, case.label)] = rec
+                want = rec_env["cases"].get(case.key)
+                self.assertIsNotNone(want, f"{case.key}: no reference outcome recorded for {cuts.env_key()}")
+                cls, why = cuts.classify(want, got)
+                self.assertEqual(cls, "exact", f"{case.key}: the reference is not the recording: {why}")
+        for case in rs_cases:
+            with self.subTest(impl="rust", mechanism=case.mechanism, label=case.label):
+                rec = cuts.cut("rust", case, LAB)
+                self.check_one(rec)
+                py = py_by.get(("strace", case.label)) if case.mechanism == "strace" else None
+                if py is None:
+                    py = py_by.get(case.klass)
+                self.assertIsNotNone(py, f"{name} {case.label}: no reference cut of class {case.klass}")
+                self.parity(py, rec, wire=case.mechanism == "strace" and py.case.label == case.label)
+
+
+class TestCrashCuts(_CutTest):
+    def test_c1(self):
+        self.run_case("C1")
+
+    def test_c2(self):
+        self.run_case("C2")
+
+    def test_c3(self):
+        self.run_case("C3")
+
+    def test_c3_n(self):
+        self.run_case("C3.n")
+
+    def test_c4(self):
+        self.run_case("C4")
+
+    def test_c5_n(self):
+        self.run_case("C5.n")
+
+    def test_c6(self):
+        self.run_case("C6")
+
+    def test_c7(self):
+        self.run_case("C7")
+
+    def test_c8(self):
+        self.run_case("C8")
+
+    def test_c9(self):
+        self.run_case("C9")
+
+    def test_c10(self):
+        self.run_case("C10")
+
+    def test_c11(self):
+        self.run_case("C11")
+
+
+# ----------------------------------------------------------------------------- storage faults
+
+
+class TestStorage(unittest.TestCase):
+    """S1 to S6: the reference equals its recording for this environment, Rust equals the
+    primary recording, and no receipt names an uncommitted state on either side."""
+
+    maxDiff = None
+
+    def run_s(self, prefix):
+        rec = cuts.recorded()
+        mine = cuts.recorded_env(rec)
+        primary = rec["storage"]["environments"][rec["storage"]["primary"]]
+        names = [n for n in cuts.storage_cases("python", LAB) if n.split(".")[0] == prefix]
+        self.assertTrue(names, prefix)
+        for name in names:
+            with self.subTest(case=name):
+                py = cuts.storage_case("python", name, LAB)
+                self.assertIn(name, mine["cases"], f"{name}: no reference outcome recorded for {cuts.env_key()}")
+                cls, why = cuts.classify_storage(mine["cases"][name], py.outcome)
+                self.assertEqual(cls, "exact", f"{name}: the reference is not the recording: {why}")
+                py.check_R()
+        for name in [n for n in cuts.storage_cases("rust", LAB) if n.split(".")[0] == prefix]:
+            with self.subTest(case=name, impl="rust"):
+                rs = cuts.storage_case("rust", name, LAB)
+                rs.check_R()
+                want = primary["cases"].get(name)
+                self.assertIsNotNone(want, f"{name}: Rust cut with no primary reference recording")
+                cls, why = _account(f"{name}:storage", *cuts.classify_storage(want, rs.outcome))
+                self.assertEqual(cls, "exact", f"{name}: Rust differs from the reference: {why}")
+
+    def test_s1(self):
+        self.run_s("S1")
+
+    def test_s2(self):
+        self.run_s("S2")
+
+    def test_s3(self):
+        self.run_s("S3")
+
+    def test_s4(self):
+        self.run_s("S4")
+
+    def test_s5(self):
+        self.run_s("S5")
+
+    def test_s6(self):
+        self.run_s("S6")
+
+
+class TestSyncAudit(unittest.TestCase):
+    def test_sync_audit(self):
+        """Spec 7: one ADVANCE under `strace -f -e trace=pwrite64,write,sendto,fsync,fdatasync,
+        unlink,openat`; the journal is synced before the database is written, the database
+        before the journal is unlinked, and the receipt goes to the socket after the unlink."""
+        for impl in ("python", "rust"):
+            with self.subTest(impl=impl):
+                text, db, reply = cuts.sync_trace(impl, LAB)
+                self.assertEqual(reply, cuts.receipt_bytes("A1", cuts.STATE_NEW))
+                cuts.audit_sync(text, db)
+
+
+class TestKill(unittest.TestCase):
+    def test_kill_with_open_connections(self):
+        """Review Focus 5: SIGKILL with three connections mid-request (one inside COMMIT's first
+        sync, two waiting for the store's lock). On restart no receipt names an uncommitted
+        state, integrity_check is ok and service resumes; Rust recovers as the reference does."""
+        got = {}
+        for impl in ("python", "rust"):
+            with self.subTest(impl=impl):
+                k = cuts.kill_with_open_connections(impl, LAB)
+                k.check_R()
+                self.assertEqual(k.logical["integrity_check"], ["ok"])
+                self.assertEqual(k.logical, k.logical2)
+                self.assertEqual(k.state, {"A1": "previous", "A2": "absent"}, impl)
+                self.assertEqual(k.open_at_kill, 3, f"{impl}: not three connections mid-request at the kill")
+                for problem in k.resume_problems():
+                    self.fail(f"{impl}: {problem}")
+                got[impl] = k.outcome()
+        cls, why = _account("kill_with_open_connections", *cuts.classify(got["python"], got["rust"]))
+        self.assertEqual(cls, "exact", why)
+
+
+# ----------------------------------------------------------------------------- recording
+
+
+class TestRecorded(unittest.TestCase):
+    def test_this_environment_is_recorded(self):
+        rec = cuts.recorded()
+        self.assertIn("storage", rec)
+        st = rec["storage"]
+        self.assertIn(st["primary"], st["environments"])
+        self.assertIn(cuts.env_key(), st["environments"], f"no C/S reference outcomes for {cuts.env_key()}")
+        env = st["environments"][cuts.env_key()]
+        self.assertEqual(env["env"]["sqlite"], sqlite3.sqlite_version)
+        self.assertEqual(env["accounting"]["N_unexpected"], 0)
+        for s in ("S1", "S2", "S3", "S4", "S5", "S6"):
+            self.assertTrue(any(k.split(".")[0] == s for k in env["cases"]), s)
+        for c in ("C1", "C2", "C3", "C4", "C6", "C7", "C8", "C9", "C10", "C11"):
+            self.assertIn(f"{c}:strace:{c}", env["cases"])
+        self.assertTrue(any(k.startswith("C3.n:") for k in env["cases"]))
+        self.assertTrue(any(k.startswith("C5.n:") for k in env["cases"]))
+        self.assertIn("process crash only", st["limit"])
+
+    def test_recorded_receipts_name_committed_states(self):
+        """R over the recording itself: every receipt the recorded client got is for a state the
+        recorded recovery holds (or the prior one)."""
+        for key, envd in cuts.recorded()["storage"]["environments"].items():
+            for name, o in envd["cases"].items():
+                with self.subTest(env=key, case=name):
+                    cuts.check_recorded_R(name, o)
+
+
+# ----------------------------------------------------------------------------- accounting
+
+
+class TestAccounting(unittest.TestCase):
+    def test_accounting(self):
+        n = {k: len(v) for k, v in ACCOUNT.items()}
+        total = sum(n.values())
+        print(f"\nT9 parity: N_total={total} N_exact={n['exact']} N_accepted={n['accepted']} "
+              f"N_unexpected={n['unexpected']}", file=sys.stderr)
+        self.assertEqual(total, n["exact"] + n["accepted"] + n["unexpected"])
+        self.assertEqual(n["unexpected"], 0, ACCOUNT["unexpected"])
+
+
+class TestProcesses(unittest.TestCase):
+    def test_no_leftover_processes(self):
+        mine = str(RUN_ROOT)
+        left = []
+        for d in Path("/proc").iterdir():
+            if not d.name.isdigit():
+                continue
+            try:
+                argv = (d / "cmdline").read_bytes().split(b"\0")
+            except OSError:
+                continue
+            if any(mine.encode() in a for a in argv):
+                left.append((d.name, [a.decode("utf-8", "replace") for a in argv if a]))
+        self.assertEqual(left, [], "witness, strace or holder processes of this run are still alive")
+
+
+def load_tests(loader, tests, pattern):
+    suite = unittest.TestSuite()
+    for case in (TestRControls, TestRecoveredControls, TestCutVerifyControls, TestSyncAuditControls,
+                 TestClassifyControls, TestRecorded, TestTrace, TestCrashCuts, TestStorage, TestSyncAudit, TestKill,
+                 TestAccounting, TestProcesses):
+        suite.addTests(loader.loadTestsFromTestCase(case))
+    return suite
+
+
+if __name__ == "__main__":
+    unittest.main()

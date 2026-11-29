@@ -237,22 +237,31 @@ class WitnessProc:
             self._signal(signal.SIGKILL)
 
 
-def argv_for(impl: str, cfg) -> list:
+def argv_for(impl: str, cfg, rust_bin=None) -> list:
+    """The witness command line; `rust_bin` replaces $WOVEN_WITNESS_BIN (the crash-barriers test
+    build of Task 9 is started this way)."""
     if impl == "python":
+        if rust_bin is not None:
+            raise ValueError("rust_bin is for the Rust witness")
         _checked_bytes()   # the child reads the file itself: check what it will run
         return [sys.executable, "-I", str(RUNNER), "--witness", str(cfg)]
     if impl == "rust":
-        return [str(rust_binary()), "--witness", str(cfg)]
+        return [str(rust_bin if rust_bin is not None else rust_binary()), "--witness", str(cfg)]
     raise ValueError(f"impl is one of {IMPLS}")
 
 
 def start(impl: str, cfg, *, env: Optional[Dict[str, str]] = None, strace=None, pki: Optional[Pki] = None,
-          vid: Optional[str] = None, timeout: float = 10.0, wait: bool = True) -> WitnessProc:
+          vid: Optional[str] = None, timeout: float = 10.0, wait: bool = True, rust_bin=None,
+          wrap=None) -> WitnessProc:
     """Launches a witness on config file `cfg` and, with `wait`, waits until it answers (see
     `WitnessProc.wait_ready`). `env` adds to this process's environment. `strace`, a list of
-    strace options, runs it as `strace <options> -- <argv>`."""
+    strace options, runs it as `strace <options> -- <argv>`. `wrap`, a command that execs its
+    arguments in the same process (e.g. `setpriv ... --`), is put in front of the witness's argv.
+    `rust_bin` replaces $WOVEN_WITNESS_BIN."""
     cfg = Path(cfg)
-    argv = argv_for(impl, cfg)
+    argv = argv_for(impl, cfg, rust_bin)
+    if wrap is not None:
+        argv = [*wrap, *argv]
     if strace is not None:
         argv = ["strace", *strace, "--", *argv]
     stem = cfg.with_suffix("")
