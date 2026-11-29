@@ -1087,6 +1087,218 @@ is the probability of exceeding the one-round product threshold (§2.2) under th
 distribution, not the probability of a conflicting commit; the compromise rates need their own
 evidence.
 
+**6.6 Storage-fault quarantine and correlated storage faults (O13, owner ruling 2026-11-29;
+`availability_ctmc.py` section "Witness fence with storage-fault quarantine", tests
+`test_availability_ctmc.py` classes `Fence*`).** This extends the fence term of §6.5 with the
+witness state of the M2 spec §12.3. **Every rate here is a model parameter, not a measured
+value.** No storage-fault, operator-recovery or common-cause rate has been measured for any
+deployment.
+
+*Per-witness states.* Each of the 4 witnesses is in one of four states:
+- `U`: up and healthy.
+- `D`: crashed. It restarts by itself at rate `μ` (crash at `λ`).
+- `Q`: quarantined after an *observed* storage fault, at rate `θ` independently or through a shock
+  (below). The witness is reachable but emits no authoritative evidence (spec §12.3). Only
+  operator recovery takes it out, at rate `μ_q`; automatic restart never does (the marker and
+  DG-Q). A crash while quarantined is not modelled separately: the process stays out until the
+  operator acts.
+- `B`: in `B_eff = B_Byzantine ∪ B_forgetful` (spec §5). This state is optional. It is entered at
+  `β`, left at `μ_b`, and also reached from `Q` at `q_leak`, which models a quarantined witness
+  restarted without recovery (DG-Q not enforced). With `β = q_leak = 0` and no shock targeting
+  `B` it is unreachable.
+
+The predicates, with `#X(s)` the number of witnesses in state `X`:
+
+```
+available(s)        ⟺ #U(s) ≥ 3            (D, Q and B all count against the threshold)
+budget_exceeded(s)  ⟺ #B(s) ≥ 2  (|B_eff| > 1, the fence's intersection bound, spec §5)
+```
+
+Quarantine counts as unavailable and never as unsafe: `Q` is not in `B_eff`. Counting `B` as
+unavailable is the conservative choice for liveness, since a Byzantine witness may withhold.
+
+*Correlated storage faults.* A storage class `C` is a set of witnesses that share storage. The
+shock `S(C, λ_c)` fires at rate `λ_c`, and in **one** event every member of `C` that is in `U` moves
+to `Q`, so `k = #U(C)` witnesses are quarantined at once. A shock that moves nobody is a
+self-loop. A `D` member is not hit, because quarantine is entered on an observed fault and a
+stopped process observes none. This is **Argued**, and it understates a persistent fault: that
+member's startup barrier would quarantine it on restart. The code supports `hits = ("U", "D")`,
+which is not reported here. Layouts:
+- `shared`: one class of all 4, total shock rate `L = λ_c`.
+- `split`: classes `{f1, f2}` and `{f3, f4}`, each at `λ_c`, so `L = 2λ_c`.
+- `singletons`: a check case. A shock on a class of one is an independent fault.
+
+A shock with target `B` (a silent loss of acknowledged state, for example correlated power loss
+under a lying `fsync`) is also supported.
+
+*Generator.* The full chain has the states `s ∈ {U, D, Q, B}⁴` reachable from `UUUU`: 81 without
+`B`, 256 with it.
+
+```
+Q[s, s(i: U→D)] = λ    Q[s, s(i: D→U)] = μ     Q[s, s(i: U→Q)] = θ    Q[s, s(i: Q→U)] = μ_q
+Q[s, s(i: U→B)] = β    Q[s, s(i: B→U)] = μ_b   Q[s, s(i: Q→B)] = q_leak
+Q[s, s(C: U→Q)] += λ_c   for each class C whose shock moves someone
+```
+
+Coinciding transitions add. From `DUUU` in `split`, the `{f1, f2}` shock and `f2`'s own fault both
+lead to `DQUU`, at rate `λ_c + θ`. All repair rates are positive, so every reachable state returns
+to `UUUU`: the chain is irreducible on its reachable set and `π` is unique.
+
+*Lemma 6.6.1 (lumpability; Proved, checked exactly).* Take the classes to be the coarsest
+partition in which every shock's member set is a union of blocks. The partition of full states
+by per-class counts `(u, d, q, b)` is then strongly lumpable. The count is 15 lumped states for
+`shared` without `B`, 36 for `split`, and 35 and 100 with `B`. *Proof.* The proof of Lemma 6.5.1
+carries over. Permutations within each class preserve every rate and map every shock onto
+itself, and the orbits are the blocks. ∎ `check_fence_lumpable` verifies Dynkin's condition
+exactly on the full generator. Two further exact checks:
+- Without `B`, the lumped GTH law equals the aggregated 81-state GTH law.
+- With `B` (256 states; exact GTH is too slow), the lifted lumped law, uniform within blocks as
+  the symmetry requires, satisfies `πQ = 0` exactly on the full generator. The lifted law of a
+  mutant chain fails that check.
+
+*Lemma 6.6.2 (independent witnesses; Proved).* With no shock and no `B`, each witness is an
+independent chain on `{U, D, Q}`, and `Q` is the Kronecker sum of these chains. Local balance
+gives
+
+```
+p_U = 1/z,   p_D = (λ/μ)/z,   p_Q = (θ/μ_q)/z,   z = 1 + λ/μ + θ/μ_q
+A_fence = 4 p_U³ − 3 p_U⁴                         (§6.5's axis formula with u = p_U)
+```
+
+With `θ = 0` this is exactly the fence term `A_F` of the 125-state A1 chain (tested:
+0.99940797 at `u = 0.99`). If the witness chain shares no transition with the validators,
+`A_system = A_W A_E A_fence`, again by the Kronecker sum. The A1 site shocks `(w_i, e_i, f_i)`
+have not been combined with quarantine (Open).
+
+*Unavailability, attributed.* `U = 1 − A`. Two decompositions are used.
+
+```
+exclusive:     U = U_crash_only + U_quarantine_only + U_mixed
+               U_crash_only      = P(#U ≤ 2, every non-Up witness in D)
+               U_quarantine_only = P(#U ≤ 2, every non-Up witness in Q)
+proportional:  share_X = Σ_{#U(s) ≤ 2} π(s) · #X(s)/(4 − #U(s)),   frac_X = share_X / U,
+               frac_D + frac_Q + frac_B = 1
+```
+
+The proportional attribution is a convention, not a causal identity. *Proved* (independent
+case): given `#U = u`, the non-Up witnesses are independently `Q` with probability
+`p_Q/(p_D + p_Q)`. Hence
+
+```
+frac_Q = (θ/μ_q) / (λ/μ + θ/μ_q)
+U_crash_only = Σ_{k=2}^{4} C(4, k) p_D^k p_U^{4−k}
+U_quarantine_only = Σ_{k=2}^{4} C(4, k) p_Q^k p_U^{4−k}
+```
+
+These hold exactly in the tests. With shocks there is no closed form; the exact lumped solve is
+the reference.
+
+*Lemma 6.6.3 (mean time to loss of threshold; Proved).* `T` is the mean time from `UUUU` to the
+first state with `#U ≤ 2`, with `B` unreachable before the loss (`β = q_leak = 0`) and every shock
+class of at least 2 members. Then every shock from an available state loses the threshold:
+- from `UUUU` it moves at least 2;
+- from a state with one non-Up witness it moves at least one of the remaining Up witnesses.
+
+First-step analysis on `S4`, `S3D` and `S3Q` gives
+
+```
+a = 3(λ + θ) + L
+T = (1 + 4λ/(μ + a) + 4θ/(μ_q + a)) / (4(λ + θ) + L − 4λμ/(μ + a) − 4θμ_q/(μ_q + a))
+```
+
+In the tests this equals the exact hitting time on the lumped and on the full chain, for no shock,
+`shared` (`L = λ_c`) and `split` (`L = 2λ_c`). Only `L` enters, so `shared` at `λ_c` and `split` at
+`λ_c/2` per class have the same `T` (3875.25 h, below). In the general case `T` comes from the exact
+linear system `(−Q_TT) T = 1` over the available states (`fence_mean_time_to_loss`). `T` counts
+*any* loss, however brief.
+
+*Lemma 6.6.4 (other closed forms; Proved).*
+- `shared` with `λ = 0`: the number quarantined is Lemma 6.5.4's chain with `(θ, μ_q, λ_c)`.
+  Tested: equal as rationals to `group_availability_with_total_shock`.
+- `split`: the two classes share no transition, so `π̂(k_A, k_B) = π̂_A(k_A) π̂_B(k_B)`. Tested
+  exactly. With `λ = 0`, each class is the 3-state cut recursion
+  `π₁ = π₀(2θ + λ_c)/μ_q` and `π₂ = (π₁θ + λ_c(π₀ + π₁))/(2μ_q)`, and
+  `A = π₀^A(π₀^B + π₁^B) + π₁^A π₀^B`. Tested exactly.
+- `singletons` at `λ_c` is the same chain as independent faults at `θ + λ_c`. Tested exactly,
+  for both `A` and `T`.
+
+*Limiting cases.*
+- `λ_c → 0` recovers the independent model. At `λ_c = 0` the result is exact equality (Proved).
+  `π` is a rational function of the rates, by the Markov chain tree theorem, on a reachable set
+  that does not change while `θ > 0`, so it is continuous at `λ_c = 0` (Proved). Measured: the
+  gap `A(0) − A(λ_c)` is positive and decreasing for `λ_c = 10⁻⁵ … 10⁻⁸`, and `gap/λ_c` settles to
+  within 1 %. `T` is within 10⁻³ of `T(λ_c = 0)` at `λ_c = 10⁻⁹`.
+- `μ_q → ∞` recovers the model without quarantine, for **availability**. `A → 4u³ − 3u⁴` with
+  `u = μ/(λ + μ)`. Measured for `μ_q = 10² … 10⁶`, without shocks, `shared` and `split`: the gap is
+  positive and decreasing, and `gap · μ_q` settles to within 1 %, so the gap is `Θ(1/μ_q)`. This is
+  Measured, not Proved.
+- `T` does **not** return to the crash-only value as `μ_q → ∞`, because a shock, or a fault
+  while another witness is down, still drops the count below 3, if only for a vanishing time.
+  The limit is Lemma 6.6.3 with the `μ_q` terms taken to their limit:
+  `T_∞ = (1 + 4λ/(μ + a))/(4λ + L − 4λμ/(μ + a))`. Measured to 10⁻⁶ at `μ_q = 10⁹`. A mean time to
+  a loss *lasting longer than τ* would be the operational quantity; it is Open.
+- Monotonicity: `A` decreases in `λ_c` and increases in `μ_q`. This is Measured on a grid only.
+  The coupling of Lemma 6.5.3 does not carry over, because `D` and `Q` repair at different
+  rates.
+
+*Safety budget (Proved under the stated model; the DG-Q dependence is Argued).*
+- `budget_exceeded` never counts `Q`. This is checked on all 256 states: `QQQQ` is unavailable
+  and not over budget.
+- With `β = q_leak = 0` and no shock targeting `B`, the `B` states are unreachable, so
+  `P(|B_eff| ≥ 2) = 0` exactly for every `θ`, `λ_c` and `μ_q`, while `U > 0`.
+- That holds only while DG-Q holds. With `q_leak > 0`, quarantine feeds `B_eff`, and
+  `P(|B_eff| ≥ 2) > 0`.
+- A `B`-target shock on a 2-member class takes `|B_eff|` from 0 to 2 in one event. So a correlated
+  silent loss of acknowledged state across a shared storage class of two or more defeats the
+  budget at once, which an observed fault, ending in quarantine, does not.
+
+*Negative controls (Measured).* Three planted errors are each caught.
+- `shock_per_member` counts a common cause as one event per member. It breaks lumpability
+  against the full chain, `T ≠` Lemma 6.6.3 and `π̂` changes.
+- `quarantine_auto_restart` takes `Q → U` at `μ`. It breaks lumpability and `A ≠` Lemma 6.6.2.
+- `quarantine_in_budget` counts `Q` in `B_eff`. It makes `P(|B_eff| ≥ 2) > 0` where it must be 0.
+
+An unknown mutant name is refused.
+
+*Results (Measured: exact lumped solutions; the parameters are illustrative assumptions, not an
+SLA).* Crash MTTF 990 h and restart 10 h as in §6.5; an observed storage fault once per
+8,760 h per witness (`θ = 1/8760 h⁻¹`); operator recovery `1/μ_q` of 24 h or 72 h, per witness and
+in parallel; `λ_c` per class per hour; `β = q_leak = 0`. `python3 -I verification/availability_ctmc.py`
+prints the table.
+
+| Case | 1/μ_q | A_fence (threshold 3) | Down h/yr | T (h) | Losses/yr | Mean loss | frac_Q | Q-only / D-only share of U |
+|---|---|---|---|---|---|---|---|---|
+| no quarantine (`θ = 0`) | — | 0.999407970000 | 5.186 | 8745 | 1.03 | 5.03 h | 0 | 0 / 1 |
+| independent | 24 h | 0.999051843041 | 8.306 | 6320 | 1.44 | 5.76 h | 0.2134 (= 99/464) | 0.045 / 0.618 |
+| shared, `λ_c = 10⁻⁵` | 24 h | 0.998786989582 | 10.63 | 5945 | 1.54 | 6.92 h | 0.3815 | 0.245 / 0.483 |
+| shared, `λ_c = 10⁻⁴` | 24 h | 0.996407691017 | 31.47 | 3875 | 2.38 | 13.3 h | 0.7803 | 0.718 / 0.162 |
+| shared, `λ_c = 10⁻³` | 24 h | 0.973041657104 | 236.2 | 865 | 10.5 | 22.4 h | 0.9569 | 0.928 / 0.021 |
+| split, `λ_c = 10⁻⁵` per class | 24 h | 0.998798665119 | 10.52 | 5612 | 1.63 | 6.46 h | 0.3719 | 0.230 / 0.487 |
+| split, `λ_c = 10⁻⁴` per class | 24 h | 0.996519845950 | 30.49 | 2794 | 3.31 | 9.21 h | 0.7607 | 0.684 / 0.167 |
+| split, `λ_c = 10⁻³` per class | 24 h | 0.973733814002 | 230.1 | 464 | 19.7 | 11.7 h | 0.9403 | 0.896 / 0.021 |
+| independent | 72 h | 0.998104299155 | 16.61 | 4820 | 2.01 | 8.25 h | 0.4486 | 0.200 / 0.302 |
+| shared, `λ_c = 10⁻⁴` | 72 h | 0.990142215350 | 86.35 | 3259 | 3.05 | 28.3 h | 0.8821 | 0.817 / 0.057 |
+| split, `λ_c = 10⁻⁴` per class | 72 h | 0.990374342127 | 84.32 | 2461 | 4.10 | 20.6 h | 0.8668 | 0.787 / 0.058 |
+
+At the same total shock rate, `split` is better than `shared` in `A` and equal in `T`. At
+`L = 10⁻⁴`, `split` (`λ_c = 5·10⁻⁵` per class) gives `A = 0.997785902213`, against 0.996407691017 for
+`shared`, with `T = 3875.25 h` for both. At `L = 10⁻³` the figures are 0.986389696542 against
+0.973041657104. At the same rate *per class*, `split` has about the same `A` but twice as many
+losses of threshold, each shorter. Which layout is better therefore depends on how the shock
+rate scales with the number of classes, and that is a deployment fact nobody has measured.
+Across the table, quarantine accounts for over a third of the unavailability (`frac_Q > 1/3`) from
+`λ_c = 10⁻⁵` h⁻¹ per class. From `λ_c = 10⁻⁴` it dominates (`frac_Q > 3/4`), and `1/μ_q` is then the
+lever.
+
+*Assumptions not tested (Open unless stated).*
+- Holding times are exponential, and operator recovery especially is unlikely to be. Steady-state
+  `A` is not insensitive to that here.
+- The 4 recoveries after a shared shock run in parallel, each at `μ_q`. One operator recovering
+  witnesses one at a time is a different, slower chain, not modelled.
+- `λ`, `θ`, `λ_c`, `μ_q` and `β` are assumptions.
+- Three witnesses `U` is still not three witnesses backing one authenticated target (§5.5).
+- The `B` rates are not compromise evidence (§6.5's three-state note applies).
+
 ---
 
 ## 7. Cryptography
@@ -1181,7 +1393,7 @@ in this repository.
 | O10 | Late-lock gap (RoF §5.1, end) | A failing timing check first; then a wait before proposing or leaving a round, or a re-send of the lock certificate | engineering |
 | O11 | **Done (change 33, 2026-11-25).** One pinned TLS connection per peer: C1 p50 607–673 ms before, 325–392 ms after. The A/B re-run with a k = 4 arm (90 runs): no adaptive arm significantly different from fixed (smallest p = 0.3095) | Remaining: a multi-host measurement (O7) | — |
 | O12 | The two Ed25519 backends accept different inputs (§7.1): OpenSSL accepts non-canonical encodings of the identity key that the Python code rejects | One strict, versioned policy for both, applied to validator, witness, certificate and roster paths: exact lengths; canonical `y < p` for `A` and `R`; `x = 0` only with sign bit 0; `S < L`; `A` and `R` in the prime-order subgroup and not the identity; duplicate roster keys refused; full admission for any uncached key. The pinned provider fails closed when absent or not the approved build. Negative controls for all 8 torsion points, mixed-order points, non-canonical and negative-zero encodings, lengths and `S ≥ L`; RFC 8032 vectors and the 200 derived keys still pass on both. Not a claim of constant time or key custody (PR #3 Track B, queued behind PR #2) | engineering |
-| O13 | **Done in part (research A1, 2026-11-29; §6.5).** `availability_ctmc.py`: a CTMC over the 4,096 failed-sets of 4 Warp, 4 Weft and 4 shared witnesses, with failure and repair rates per group, the fence term (3 of 4) and common-cause shocks (whole groups, symmetric families, and site lists `(w_i, e_i)` and `(w_i, e_i, f_i)` between validators and witnesses). Exact steady state (Fraction) on the 125-state lumped chain whenever the shocks are symmetric (lumpability Proved, Lemma 6.5.1, and checked exactly); the full chain solved numerically for asymmetric shocks with residual `‖πQ‖∞ ≤ 10⁻¹⁴ q_max` enforced and cross-checked against the exact solution to 1.6e-15. Independent closed form `A_W A_E A_F` Proved and reproduced exactly (15.549339090345335 h/yr at `u = 0.99`); monotonicity in `γ` Proved; outage frequency and mean duration exact. Structural (crash/repair) availability only. Remaining: correlated parameters estimated from real failure data (all rates in §6.5 are illustrative, not an SLA); compromise transitions (the three-state {HonestUp, Down, Compromised} model is an interface only, 531,441 states or 3,375 lumped); an exact solution for the asymmetric site shocks (a lumping by site); witness availability is not witness agreement on one target (§5.5). Original entry: availability omits repair times; the fence's own term is static only (§9) | A continuous-time Markov model with failure and repair rates per axis, the fence term (3 of 4) included, and common-cause faults between validators and witnesses; exact steady state | engineering |
+| O13 | **Done in part (research A1, 2026-11-29; §6.5).** `availability_ctmc.py`: a CTMC over the 4,096 failed-sets of 4 Warp, 4 Weft and 4 shared witnesses, with failure and repair rates per group, the fence term (3 of 4) and common-cause shocks (whole groups, symmetric families, and site lists `(w_i, e_i)` and `(w_i, e_i, f_i)` between validators and witnesses). Exact steady state (Fraction) on the 125-state lumped chain whenever the shocks are symmetric (lumpability Proved, Lemma 6.5.1, and checked exactly); the full chain solved numerically for asymmetric shocks with residual `‖πQ‖∞ ≤ 10⁻¹⁴ q_max` enforced and cross-checked against the exact solution to 1.6e-15. Independent closed form `A_W A_E A_F` Proved and reproduced exactly (15.549339090345335 h/yr at `u = 0.99`); monotonicity in `γ` Proved; outage frequency and mean duration exact. Structural (crash/repair) availability only. **Quarantine and correlated storage faults (owner ruling, 2026-11-29; §6.6):** per-witness states `U`, `D` (restart `μ`), `Q` (observed storage fault; operator recovery `μ_q` only) and optional `B` (`B_eff`); `Q` counts against the threshold, never against `|B_eff| ≤ 1`. A storage-class shock `λ_c` quarantines every Up member of the class in one event, for the `shared` (4) and `split` (2 + 2) layouts. Lumpability Proved and checked exactly; the independent closed form `p_U = 1/(1 + λ/μ + θ/μ_q)`, `frac_Q = (θ/μ_q)/(λ/μ + θ/μ_q)` and the mean time to loss of threshold (Lemma 6.6.3) Proved and reproduced exactly; the limits `λ_c → 0` (Proved continuous, rate Measured) and `μ_q → ∞` for availability (Measured, gap `Θ(1/μ_q)`); the mean time to the first loss does not return to the crash-only value as `μ_q → ∞` (momentary losses). `P(|B_eff| ≥ 2) = 0` exactly from quarantine alone, conditional on DG-Q (a leak `Q → B` breaks it). Three planted generator or predicate errors caught. Illustrative only (all rates assumptions): at MTTR_q 24 h, `θ = 1/8760` h⁻¹ and `λ_c = 10⁻⁴` h⁻¹, `A_fence = 0.99641` (shared) and `0.99652` (split), against 0.99941 without quarantine; `frac_Q` 0.78 and 0.76. Remaining for §6.6: measured storage-fault, operator and common-cause rates; non-exponential and serial operator recovery; shocks that also catch Down members on restart (supported, not reported); a time-to-loss lasting longer than τ; combining quarantine with the validator-witness site shocks. Remaining: correlated parameters estimated from real failure data (all rates in §6.5 are illustrative, not an SLA); compromise transitions (the three-state {HonestUp, Down, Compromised} model is an interface only, 531,441 states or 3,375 lumped); an exact solution for the asymmetric site shocks (a lumping by site); witness availability is not witness agreement on one target (§5.5). Original entry: availability omits repair times; the fence's own term is static only (§9) | A continuous-time Markov model with failure and repair rates per axis, the fence term (3 of 4) included, and common-cause faults between validators and witnesses; exact steady state | engineering |
 | O14 | Witness ADVANCE requests are authenticated by TLS pin only (D5) | Requests signed with the validator key as in rev 3; a negative control | engineering |
 | O15 | Per-axis threshold signatures (from the CPC review); optional | If adopted: a commit certificate carries one aggregate signature per axis from a vetted library; a verifier accepts it iff the signer set holds at least Q_A of axis A, and refuses forged, duplicate and short sets (negative controls); the certificate byte size and latency are measured against the current 6+ Ed25519 signatures. It needs a dependency outside the stdlib-only suites | owner (decision) |
 | O16 | Deployment rule from §6 | Written deployment requirement: axes as independent trust domains (no shared administrators, custody, update roots or crash domains), each axis spread over crash domains | owner |
