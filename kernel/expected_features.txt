@@ -1,0 +1,150 @@
+bitflags feature "default"
+bitflags v2.13.2
+block-buffer feature "default"
+block-buffer v0.12.1
+cc feature "default"
+cc v1.11.2
+cc v1.11.2 (*)
+cfg-if feature "default"
+cfg-if feature "default" (*)
+cfg-if v1.0.5
+const-oid feature "default"
+const-oid v0.10.3
+cpufeatures feature "default"
+cpufeatures feature "default" (*)
+cpufeatures v0.3.1
+crypto-common feature "default"
+crypto-common v0.2.2
+curve25519-dalek feature "digest"
+curve25519-dalek feature "precomputed-tables"
+curve25519-dalek feature "zeroize"
+curve25519-dalek v5.0.0
+curve25519-dalek v5.0.0 (*)
+curve25519-dalek-derive feature "default"
+curve25519-dalek-derive v0.1.1 (proc-macro)
+digest feature "alloc"
+digest feature "block-api"
+digest feature "block-api" (*)
+digest feature "default"
+digest feature "oid"
+digest v0.11.3
+digest v0.11.3 (*)
+ed25519 v3.0.0
+ed25519-dalek feature "default"
+ed25519-dalek feature "fast"
+ed25519-dalek feature "zeroize"
+ed25519-dalek v3.0.0
+ed25519-dalek v3.0.0 (*)
+fallible-iterator feature "alloc"
+fallible-iterator feature "default"
+fallible-iterator v0.3.0
+fallible-streaming-iterator feature "default"
+fallible-streaming-iterator v0.1.9
+find-msvc-tools feature "default"
+find-msvc-tools v0.1.15
+getrandom feature "default"
+getrandom v0.2.17
+hybrid-array feature "default"
+hybrid-array feature "default" (*)
+hybrid-array v0.4.15
+libc v0.2.191
+libsqlite3-sys feature "bundled"
+libsqlite3-sys feature "bundled_bindings"
+libsqlite3-sys feature "bundled_bindings" (*)
+libsqlite3-sys feature "cc"
+libsqlite3-sys feature "default"
+libsqlite3-sys feature "min_sqlite_version_3_45_3"
+libsqlite3-sys feature "pkg-config"
+libsqlite3-sys feature "vcpkg"
+libsqlite3-sys v0.39.1
+libsqlite3-sys v0.39.1 (*)
+once_cell feature "alloc"
+once_cell feature "alloc" (*)
+once_cell feature "race"
+once_cell feature "race" (*)
+once_cell feature "std"
+once_cell v1.21.4
+pkg-config feature "default"
+pkg-config v0.3.34
+proc-macro2 feature "default"
+proc-macro2 feature "proc-macro"
+proc-macro2 feature "proc-macro" (*)
+proc-macro2 v1.0.107
+proc-macro2 v1.0.107 (*)
+quote feature "default"
+quote feature "proc-macro"
+quote feature "proc-macro" (*)
+quote v1.0.47
+quote v1.0.47 (*)
+ring feature "alloc"
+ring feature "alloc" (*)
+ring feature "default"
+ring feature "dev_urandom_fallback"
+ring v0.17.14
+ring v0.17.14 (*)
+rusqlite feature "bundled"
+rusqlite feature "modern_sqlite"
+rusqlite v0.41.1
+rusqlite v0.41.1 (*)
+rustc_version feature "default"
+rustc_version v0.4.1
+rustls feature "ring"
+rustls feature "std"
+rustls v0.23.46
+rustls v0.23.46 (*)
+rustls-pki-types feature "alloc"
+rustls-pki-types feature "alloc" (*)
+rustls-pki-types feature "default"
+rustls-pki-types feature "std"
+rustls-pki-types feature "std" (*)
+rustls-pki-types v1.16.0
+rustls-pki-types v1.16.0 (*)
+rustls-webpki feature "alloc"
+rustls-webpki feature "alloc" (*)
+rustls-webpki feature "ring"
+rustls-webpki feature "std"
+rustls-webpki v0.103.17
+rustls-webpki v0.103.17 (*)
+semver feature "default"
+semver feature "std"
+semver v1.0.28
+sha2 feature "alloc"
+sha2 feature "default"
+sha2 feature "oid"
+sha2 v0.11.1
+sha2 v0.11.1 (*)
+shlex feature "default"
+shlex feature "std"
+shlex v2.0.1
+signature v3.0.0
+smallvec feature "default"
+smallvec v1.16.5
+subtle feature "const-generics"
+subtle v2.6.1
+syn feature "clone-impls"
+syn feature "default"
+syn feature "derive"
+syn feature "full"
+syn feature "parsing"
+syn feature "printing"
+syn feature "proc-macro"
+syn v2.0.119
+syn v2.0.119 (*)
+typenum feature "const-generics"
+typenum feature "default"
+typenum v1.20.1
+unicode-ident feature "default"
+unicode-ident feature "default" (*)
+unicode-ident v1.0.27
+untrusted feature "default"
+untrusted feature "default" (*)
+untrusted v0.9.0
+vcpkg feature "default"
+vcpkg v0.2.15
+woven-kernel feature "default"
+woven-kernel v0.1.0 (<kernel>/woven-kernel)
+woven-witness v0.1.0 (<kernel>/woven-witness)
+zeroize feature "alloc"
+zeroize feature "default"
+zeroize feature "default" (*)
+zeroize v1.9.1
