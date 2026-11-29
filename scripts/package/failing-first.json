@@ -1,0 +1,132 @@
+{
+  "about": "The expected failure of each failing-first check in verify.sh: the test file of the package's commit, copied onto the commit before its change, must fail there with exactly these assertion failures, and for no other reason. Counts and test names come from the recorded logs named in each entry (docs/research/probes/failing-first/, made with run.sh there, checked against the before-logs of each change). failing-first.mjs applies them; it rejects any other failure, any error not listed, and always rejects import, dependency and infrastructure errors.",
+  "checks": {
+    "registration_test_fails_on_e7e881d": {
+      "commit": "e7e881d",
+      "file": "verification/test_p5_registration.py",
+      "runner": "unittest",
+      "ran": 12,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 9,
+      "failed": ["RegistrationRestartTest.test_the_registration_tests_ran"],
+      "errored": [],
+      "log": "docs/research/probes/failing-first/registration.e7e881d.out",
+      "before_log": null,
+      "note": "No before-log was recorded for change 31; this run is the first record. Bootstrap registration is missing, so 9 tests skip and the sentinel fails."
+    },
+    "exact_target_test_fails_on_ebc0016": {
+      "commit": "ebc0016",
+      "file": "verification/test_p5_exact_target.py",
+      "runner": "unittest",
+      "ran": 22,
+      "failures": 11,
+      "errors": 2,
+      "skipped": 0,
+      "failed": [
+        "DiagnosticTest.test_a_wait_carries_the_exact_counts",
+        "DiagnosticTest.test_a_witness_that_refused_the_repair_counts_as_silent",
+        "DiagnosticTest.test_every_retry_logs_it_and_giving_up_authorises_nothing",
+        "ExactTargetTableTest.test_a_repair_that_gets_no_exact_receipt_does_not_start",
+        "ExactTargetTableTest.test_an_honest_partial_pending_write_waits",
+        "ExactTargetTableTest.test_mixed_recorded_and_journalled_states_are_not_added",
+        "ExactTargetTableTest.test_the_journalled_state_is_preferred_when_both_have_two",
+        "ExactTargetTableTest.test_two_exact_journalled_holders_bring_the_recorded_one_up",
+        "RealProcessTest.test_a_node_logs_the_diagnostic_on_each_retry",
+        "RealProcessTest.test_an_exact_pending_pair_brings_the_third_witness_up",
+        "RealProcessTest.test_an_honest_partial_pending_write_waits_until_a_witness_answers"
+      ],
+      "errored": [
+        { "test": "DiagnosticTest.test_the_signer_keeps_the_diagnostic", "exception": "AttributeError" },
+        { "test": "DiagnosticTest.test_zero_counts_and_no_journal_are_reported", "exception": "TypeError" }
+      ],
+      "log": "docs/research/probes/failing-first/exact_target.ebc0016.out",
+      "before_log": "docs/research/probes/exact-target/test_p5_exact_target.before.out",
+      "note": "The before-log (21 tests, failures=10, errors=2) predates test_a_witness_that_refused_the_repair_counts_as_silent, which also fails here. The two errors are in the before-log too: the change's own interface is missing (AttributeError: no ExactTargetWait; TypeError on its absent result), not an import or dependency error."
+    },
+    "harness_map_test_fails_on_913f8ec": {
+      "commit": "913f8ec",
+      "file": "scripts/test/harness-map.test.mjs",
+      "runner": "node-tap",
+      "tests": 7,
+      "pass": 2,
+      "fail": 5,
+      "failed": [
+        { "name": "harness map > every repository path CLAUDE.md names exists", "code": "ERR_ASSERTION" },
+        { "name": "harness map > CLAUDE.md stays a map", "code": "ERR_ASSERTION" },
+        { "name": "harness map > every checklist item is mapped, and every link points at something real", "code": "ENOENT" },
+        { "name": "harness map > the traced tools CLAUDE.md names are exactly the guard's matcher", "code": "ERR_ASSERTION" },
+        { "name": "harness map > reports a missing item, a vanished test and an unexplained gap (negative control)", "code": "ENOENT" }
+      ],
+      "log": "docs/research/probes/failing-first/harness_map.913f8ec.out",
+      "before_log": "docs/research/probes/harness-map/before.out",
+      "note": "The same five harness-map tests fail in the before-log (which also ran hooks.test.mjs, with the repository's reporter). The two ENOENT failures are the map itself, .claude/harness-map.json, absent at 913f8ec."
+    },
+    "witness_anchor_test_fails_on_5c3fb93": {
+      "commit": "5c3fb93",
+      "file": "verification/test_p5_witness_anchor.py",
+      "runner": "unittest",
+      "ran": 43,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 42,
+      "failed": ["SentinelTest.test_the_anchor_tests_ran"],
+      "errored": [],
+      "log": "docs/research/probes/failing-first/witness_anchor.5c3fb93.out",
+      "before_log": "docs/research/probes/witness-anchor/test_p5_witness_anchor.before.out",
+      "note": "Identical to the before-log: no WitnessAnchor, so 42 tests skip and the sentinel fails."
+    },
+    "round_deadline_test_fails_on_75d3d40": {
+      "commit": "75d3d40",
+      "file": "verification/test_p5_round_deadline.py",
+      "runner": "unittest",
+      "ran": 16,
+      "failures": 17,
+      "errors": 0,
+      "skipped": 0,
+      "failed": [
+        "CrossGenerationBackingTest.test_two_copies_are_never_both_backed_at_one_sequence_number_across_a_reenrolment",
+        "QuietClockTest.test_a_witness_restarted_in_its_quiet_period_starts_it_again",
+        "QuietClockTest.test_the_quiet_period_does_not_read_wall_time",
+        "RoundDeadlineTest.test_a_reply_delayed_past_the_deadline_from_an_exchange_launched_on_time_is_not_counted",
+        "RoundDeadlineTest.test_a_round_paused_in_dispatch_past_its_deadline_backs_nothing",
+        "RoundGuardTest.test_a_misconfigured_round_or_decision_is_refused",
+        "RoundGuardTest.test_a_reply_read_before_but_returned_after_the_deadline_is_no_reply",
+        "RoundGuardTest.test_a_reply_returned_after_the_deadline_while_the_round_waits_is_discarded",
+        "StartupFinalDeadlineTest.test_a_final_mismatch_decided_after_the_window_is_undecided",
+        "StartupFinalDeadlineTest.test_a_start_decided_after_the_window_is_undecided",
+        "StartupWindowTest.test_a_start_never_counts_answers_from_both_sides_of_a_reenrolment",
+        "SuspendAwareClockTest.test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock [all anchored]",
+        "SuspendAwareClockTest.test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock [one anchored]",
+        "SuspendAwareClockTest.test_the_probe_needs_the_attribute_and_a_working_clock",
+        "TimingBoundsTest.test_the_constants_and_clocks_of_change_37_exist",
+        "TimingBoundsTest.test_the_round_clock_counts_suspend_where_the_os_can",
+        "TimingBoundsTest.test_the_round_is_strictly_shorter_than_the_quiet_period_after_clock_error"
+      ],
+      "errored": [],
+      "log": "docs/research/probes/failing-first/round_deadline.75d3d40.out",
+      "before_log": "docs/research/probes/round-deadline/test_p5_round_deadline.before.out",
+      "note": "The before-log (12 tests, failures=12) predates the follow-up's 4 tests; their 5 failures (two are subtests) are those of the 9a4fed9 entry."
+    },
+    "round_deadline_test_fails_on_9a4fed9": {
+      "commit": "9a4fed9",
+      "file": "verification/test_p5_round_deadline.py",
+      "runner": "unittest",
+      "ran": 16,
+      "failures": 5,
+      "errors": 0,
+      "skipped": 0,
+      "failed": [
+        "StartupFinalDeadlineTest.test_a_final_mismatch_decided_after_the_window_is_undecided",
+        "StartupFinalDeadlineTest.test_a_start_decided_after_the_window_is_undecided",
+        "SuspendAwareClockTest.test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock [all anchored]",
+        "SuspendAwareClockTest.test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock [one anchored]",
+        "SuspendAwareClockTest.test_the_probe_needs_the_attribute_and_a_working_clock"
+      ],
+      "errored": [],
+      "log": "docs/research/probes/failing-first/round_deadline.9a4fed9.out",
+      "before_log": "docs/research/probes/round-deadline/followup.before.out",
+      "note": "Identical to the follow-up's before-log."
+    }
+  }
+}
