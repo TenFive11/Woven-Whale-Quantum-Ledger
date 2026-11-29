@@ -1,0 +1,2769 @@
+# 2026-11-29T20:26:45Z commit 06dd34864b92befdcc78e43e279ce5a5032cd535; config sha256 ccf60ad54d4ff916530e3b1459d66a01b8f8bec8b4ae94ded189229203d2beb5; module sha256 fd2e8d98ced3ad88b58457bdf883b339e30467ddeee2f87d397a48cc153f3356
+# WORKERS=1 nice -n 19 timeout 3600 formal/tlc/run_core.sh WovenP2_LiveFix.tla livefix_r2_mutant_eager_live.cfg -lncheck final
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 36 and seed 3086290486791186128 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 30217] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.QnHYeYiBkm/WovenP2_LiveFix.tla
+Parsing file /tmp/tmp.QnHYeYiBkm/WovenP2_LiveTrace.tla
+Parsing file /tmp/tmp.QnHYeYiBkm/WovenP2_Inductive.tla
+Parsing file /tmp/tmp.QnHYeYiBkm/WovenP2_LiveMC.tla
+Parsing file /tmp/tmp.QnHYeYiBkm/WovenP2_Live.tla
+Parsing file /tmp/tmp.QnHYeYiBkm/WovenP2_Core.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Live
+Semantic processing of module WovenP2_LiveMC
+Semantic processing of module WovenP2_LiveTrace
+Semantic processing of module WovenP2_Inductive
+Semantic processing of module WovenP2_LiveFix
+Starting... (2026-11-29 20:26:45)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-29 20:26:52.
+Progress(12) at 2026-11-29 20:26:55: 2,420 states generated (2,420 s/min), 867 distinct states found (867 ds/min), 282 states left on queue.
+Progress(19) at 2026-11-29 20:27:55: 83,330 states generated (80,910 s/min), 23,702 distinct states found (22,835 ds/min), 12,277 states left on queue.
+Progress(20) at 2026-11-29 20:28:55: 165,927 states generated (82,597 s/min), 41,343 distinct states found (17,641 ds/min), 19,996 states left on queue.
+Progress(20) at 2026-11-29 20:29:55: 249,613 states generated (83,686 s/min), 55,891 distinct states found (14,548 ds/min), 24,630 states left on queue.
+Progress(21) at 2026-11-29 20:30:55: 345,336 states generated (95,723 s/min), 71,206 distinct states found (15,315 ds/min), 28,417 states left on queue.
+Progress(21) at 2026-11-29 20:31:55: 441,049 states generated (95,713 s/min), 85,841 distinct states found (14,635 ds/min), 31,179 states left on queue.
+Progress(22) at 2026-11-29 20:32:55: 540,058 states generated (99,009 s/min), 100,033 distinct states found (14,192 ds/min), 33,722 states left on queue.
+Progress(22) at 2026-11-29 20:33:55: 643,552 states generated (103,494 s/min), 112,512 distinct states found (12,479 ds/min), 32,666 states left on queue.
+Progress(22) at 2026-11-29 20:34:55: 750,281 states generated (106,729 s/min), 127,513 distinct states found (15,001 ds/min), 34,660 states left on queue.
+Progress(23) at 2026-11-29 20:35:55: 852,543 states generated (102,262 s/min), 137,458 distinct states found (9,945 ds/min), 30,836 states left on queue.
+Progress(23) at 2026-11-29 20:36:55: 959,612 states generated (107,069 s/min), 151,916 distinct states found (14,458 ds/min), 31,109 states left on queue.
+Progress(24) at 2026-11-29 20:37:55: 1,068,867 states generated (109,255 s/min), 163,312 distinct states found (11,396 ds/min), 28,604 states left on queue.
+Progress(24) at 2026-11-29 20:38:55: 1,178,780 states generated (109,913 s/min), 175,741 distinct states found (12,429 ds/min), 25,169 states left on queue.
+Progress(25) at 2026-11-29 20:39:55: 1,287,630 states generated (108,850 s/min), 185,397 distinct states found (9,656 ds/min), 19,526 states left on queue.
+Progress(25) at 2026-11-29 20:40:55: 1,395,328 states generated (107,698 s/min), 195,725 distinct states found (10,328 ds/min), 14,158 states left on queue.
+Progress(27) at 2026-11-29 20:41:55: 1,503,304 states generated (107,976 s/min), 204,387 distinct states found (8,662 ds/min), 4,806 states left on queue.
+Progress(31) at 2026-11-29 20:42:15: 1,534,331 states generated, 206,336 distinct states found, 0 states left on queue.
+Checking temporal properties for the complete state space with 206336 total distinct states at (2026-11-29 20:42:15)
+Error: Temporal properties were violated.
+
+Error: The following behavior constitutes a counter-example:
+
+State 1: <Initial predicate>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PROPOSE" @@ w3 :> "PROPOSE" @@ e1 :> "PROPOSE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 1 @@ w2 :> 1 @@ w3 :> 1 @@ e1 :> 1)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = (0 :> NoProposal @@ 1 :> NoProposal @@ 2 :> NoProposal @@ 3 :> NoProposal)
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 2: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PROPOSE" @@ w3 :> "PROPOSE" @@ e1 :> "PROPOSE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 1 @@ w2 :> 1 @@ w3 :> 1 @@ e1 :> 1)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 3: <Next_L line 355, col 8 to line 355, col 96 of module WovenP2_Live>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PROPOSE" @@ w3 :> "PROPOSE" @@ e1 :> "PROPOSE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 1 @@ w2 :> 1 @@ w3 :> 1 @@ e1 :> 1)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 4: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PROPOSE" @@ w3 :> "PROPOSE" @@ e1 :> "PROPOSE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 1 @@ w2 :> 1 @@ w3 :> 1 @@ e1 :> 1)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 5: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PROPOSE" @@ w3 :> "PROPOSE" @@ e1 :> "PREVOTE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 1 @@ w2 :> 1 @@ w3 :> 1 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 6: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PROPOSE" @@ w3 :> "PROPOSE" @@ e1 :> "PREVOTE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 1 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 7: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PROPOSE" @@ w3 :> "PROPOSE" @@ e1 :> "PREVOTE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 1 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 8: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PROPOSE" @@ w3 :> "PREVOTE" @@ e1 :> "PREVOTE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 9: <Next_L line 356, col 8 to line 356, col 75 of module WovenP2_Live>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PROPOSE" @@ w3 :> "PREVOTE" @@ e1 :> "PREVOTE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 10: <Next_L line 356, col 8 to line 356, col 75 of module WovenP2_Live>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PROPOSE" @@ w3 :> "PREVOTE" @@ e1 :> "PREVOTE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> NoProposal @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 11: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> Nil @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> -1 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PROPOSE" @@ w3 :> "PREVOTE" @@ e1 :> "PREVOTE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = {[r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE]}
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil] }
+
+State 12: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> v1 @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> 2 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PROPOSE" @@ w3 :> "PREVOTE" @@ e1 :> "PREVOTE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = { [r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE],
+  [r |-> 2, s |-> w1, v |-> v1, pre |-> FALSE] }
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil],
+  [r |-> 2, s |-> w1, v |-> v1] }
+
+State 13: <Next_L line 356, col 8 to line 356, col 75 of module WovenP2_Live>
+/\ lockedVal = (w1 :> v1 @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> Nil)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> 2 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PROPOSE" @@ w3 :> "PREVOTE" @@ e1 :> "PREVOTE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = { [r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE],
+  [r |-> 2, s |-> w1, v |-> v1, pre |-> FALSE] }
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil],
+  [r |-> 2, s |-> w1, v |-> v1] }
+
+State 14: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> v1 @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> v1)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> 2 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> 2)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PROPOSE" @@ w3 :> "PREVOTE" @@ e1 :> "PRECOMMIT")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = { [r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE],
+  [r |-> 2, s |-> w1, v |-> v1, pre |-> FALSE],
+  [r |-> 2, s |-> e1, v |-> v1, pre |-> FALSE] }
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+
+State 15: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> v1 @@ w2 :> v2 @@ w3 :> Nil @@ e1 :> v1)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> 2 @@ w2 :> 1 @@ w3 :> -1 @@ e1 :> 2)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PREVOTE" @@ w3 :> "PREVOTE" @@ e1 :> "PRECOMMIT")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = { [r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE],
+  [r |-> 2, s |-> w1, v |-> v1, pre |-> FALSE],
+  [r |-> 2, s |-> e1, v |-> v1, pre |-> FALSE] }
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w2, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+
+State 16: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> v1 @@ w2 :> v2 @@ w3 :> v1 @@ e1 :> v1)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PREVOTE" @@ w3 :> "PRECOMMIT" @@ e1 :> "PRECOMMIT")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = { [r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE],
+  [r |-> 2, s |-> w1, v |-> v1, pre |-> FALSE],
+  [r |-> 2, s |-> w3, v |-> v1, pre |-> FALSE],
+  [r |-> 2, s |-> e1, v |-> v1, pre |-> FALSE] }
+/\ curRound = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w2, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+
+State 17: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> v1 @@ w2 :> v2 @@ w3 :> v1 @@ e1 :> v1)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PREVOTE" @@ w3 :> "PRECOMMIT" @@ e1 :> "PRECOMMIT")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = { [r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE],
+  [r |-> 2, s |-> w1, v |-> v1, pre |-> FALSE],
+  [r |-> 2, s |-> w3, v |-> v1, pre |-> FALSE],
+  [r |-> 2, s |-> e1, v |-> v1, pre |-> FALSE] }
+/\ curRound = (w1 :> 3 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w2, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+
+State 18: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> v1 @@ w2 :> v2 @@ w3 :> v1 @@ e1 :> v1)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PREVOTE" @@ w3 :> "PROPOSE" @@ e1 :> "PRECOMMIT")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = { [r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE],
+  [r |-> 2, s |-> w1, v |-> v1, pre |-> FALSE],
+  [r |-> 2, s |-> w3, v |-> v1, pre |-> FALSE],
+  [r |-> 2, s |-> e1, v |-> v1, pre |-> FALSE] }
+/\ curRound = (w1 :> 3 @@ w2 :> 2 @@ w3 :> 3 @@ e1 :> 2)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w2, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+
+State 19: <Next_L line 353, col 8 to line 353, col 115 of module WovenP2_Live>
+/\ lockedVal = (w1 :> v1 @@ w2 :> v2 @@ w3 :> v1 @@ e1 :> v1)
+/\ byzProps = {[r |-> 1, v |-> v1, vr |-> -1], [r |-> 1, v |-> v2, vr |-> -1]}
+/\ proofs = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ lockedRound = (w1 :> 2 @@ w2 :> 1 @@ w3 :> 2 @@ e1 :> 2)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PREVOTE" @@ w3 :> "PROPOSE" @@ e1 :> "PROPOSE")
+/\ byzPrevotes = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  w3 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1 @@ 2 :> -1 @@ 3 :> -1) )
+/\ certs = { [r |-> 1, s |-> w2, v |-> v2, pre |-> FALSE],
+  [r |-> 2, s |-> w1, v |-> v1, pre |-> FALSE],
+  [r |-> 2, s |-> w3, v |-> v1, pre |-> FALSE],
+  [r |-> 2, s |-> e1, v |-> v1, pre |-> FALSE] }
+/\ curRound = (w1 :> 3 @@ w2 :> 2 @@ w3 :> 3 @@ e1 :> 3)
+/\ byzPrecommits = { [r |-> 0, s |-> w4, v |-> v1],
+  [r |-> 0, s |-> w4, v |-> v2],
+  [r |-> 1, s |-> w4, v |-> v1],
+  [r |-> 1, s |-> w4, v |-> v2],
+  [r |-> 2, s |-> w4, v |-> v1],
+  [r |-> 2, s |-> w4, v |-> v2] }
+/\ firstProp = ( w1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w2 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  w3 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) @@
+  e1 :>
+      ( 0 :> NoProposal @@
+        1 :> [v |-> v2, vr |-> -1] @@
+        2 :> [v |-> v1, vr |-> -1] @@
+        3 :> NoProposal ) )
+/\ rMaxSigned = (w1 :> 2 @@ w2 :> 2 @@ w3 :> 2 @@ e1 :> 2)
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ w3 :> Nil @@ e1 :> Nil)
+/\ gsr = 1
+/\ gst = TRUE
+/\ proposals = ( 0 :> NoProposal @@
+  1 :> NoProposal @@
+  2 :> [v |-> v1, vr |-> -1] @@
+  3 :> NoProposal )
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> v2],
+  [r |-> 1, s |-> e1, v |-> v2],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w2, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+/\ dlvPc = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> Nil],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1] } )
+/\ dlvPv = ( w1 :>
+      { [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w2 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 1, s |-> w4, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  w3 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> e1, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> e1, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1],
+        [r |-> 2, s |-> e1, v |-> v1] } @@
+  e1 :>
+      { [r |-> 0, s |-> w1, v |-> Nil],
+        [r |-> 0, s |-> w2, v |-> Nil],
+        [r |-> 0, s |-> w3, v |-> Nil],
+        [r |-> 1, s |-> w1, v |-> Nil],
+        [r |-> 1, s |-> w2, v |-> v2],
+        [r |-> 1, s |-> w3, v |-> v2],
+        [r |-> 2, s |-> w1, v |-> v1],
+        [r |-> 2, s |-> w2, v |-> v1],
+        [r |-> 2, s |-> w3, v |-> v1],
+        [r |-> 2, s |-> w4, v |-> v1] } )
+/\ dlvCert = (w1 :> {} @@ w2 :> {} @@ w3 :> {} @@ e1 :> {})
+/\ precommits = { [r |-> 0, s |-> w1, v |-> Nil],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> w3, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> Nil],
+  [r |-> 1, s |-> w1, v |-> Nil],
+  [r |-> 1, s |-> w2, v |-> v2],
+  [r |-> 1, s |-> w3, v |-> Nil],
+  [r |-> 1, s |-> e1, v |-> Nil],
+  [r |-> 2, s |-> w1, v |-> v1],
+  [r |-> 2, s |-> w3, v |-> v1],
+  [r |-> 2, s |-> e1, v |-> v1] }
+
+State 20: Stuttering
+Finished checking temporal properties in 00s at 2026-11-29 20:42:16
+1534331 states generated, 206336 distinct states found, 0 states left on queue.
+Finished in 15min 31s at (2026-11-29 20:42:16)
+# exit 13 after 931 s
