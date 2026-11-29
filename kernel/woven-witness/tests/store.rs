@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use woven_kernel::pyjson::PyStr;
 use woven_kernel::witness::advance::Watermark;
 use woven_kernel::witness::handler::Fields;
-use woven_witness::store::{Advance, OpenError, SCHEMA, Store};
+use woven_witness::store::{Advance, Health, OpenError, Reason, SCHEMA, Store};
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -425,13 +425,16 @@ fn begin_advance_holds_the_write_until_commit() {
         Decided::Write(pending) => {
             assert_eq!(pending.watermark(), &wm(2, 2, 0, -1, "v", D1));
             assert_eq!(raw_row(&path, "k"), None, "not visible before COMMIT");
-            assert_eq!(pending.commit(), Advance::Committed(wm(2, 2, 0, -1, "v", D1)));
+            let permit = pending.commit().unwrap_or_else(|a| panic!("not committed: {a:?}"));
+            assert_eq!(permit.row(), Some(&wm(2, 2, 0, -1, "v", D1)));
         }
+        Decided::Replay(_) => panic!("expected a pending write, got a replay"),
         Decided::Done(a) => panic!("expected a pending write, got {a:?}"),
     }
     assert_row(&path, "k", &wm(2, 2, 0, -1, "v", D1));
     match store.begin_advance("k", &f) {
-        Decided::Done(a) => assert_eq!(a, Advance::Replay(wm(2, 2, 0, -1, "v", D1))),
+        Decided::Replay(permit) => assert_eq!(permit.row(), Some(&wm(2, 2, 0, -1, "v", D1))),
+        Decided::Done(a) => panic!("expected a replay permit, got {a:?}"),
         Decided::Write(_) => panic!("a replay writes nothing"),
     }
 }
@@ -463,7 +466,8 @@ fn commit_busy_is_storage_error() {
     // Another connection keeps SHARED (a read inside its transaction) while COMMIT needs
     // EXCLUSIVE: COMMIT is busy for 5 s, the transaction is still open, so ROLLBACK, then
     // storage_error. The reference measured the same: storage_error after 5.01 s, in_transaction
-    // false afterwards, the row unchanged, the next request stored.
+    // false afterwards, the row unchanged, the next request stored. Owner ruling D2 (spec §12.3):
+    // a COMMIT error quarantines, so the next request is stored but gets no receipt.
     let dir = TempDir::new("commitbusy");
     let (store, path) = open(&dir);
     let w = wm(1, 1, 0, -1, "v", D1);
@@ -487,10 +491,9 @@ fn commit_busy_is_storage_error() {
     );
     holder.execute_batch("COMMIT").expect("release");
     assert_row(&path, "k", &w);
-    assert_eq!(
-        store.advance("k", &fields(1, 2, 0, -1, "v", D1)),
-        Advance::Committed(wm(1, 2, 0, -1, "v", D1))
-    );
+    assert_eq!(store.health(), Health::Quarantined(Reason::Commit));
+    assert_eq!(store.advance("k", &fields(1, 2, 0, -1, "v", D1)), Advance::Silence);
+    assert_row(&path, "k", &wm(1, 2, 0, -1, "v", D1));
 }
 
 #[test]
@@ -648,6 +651,57 @@ fn barrier_b2_blocks_until_go() {
     assert_row(&db, "k", &wm(1, 1, 0, -1, "v", D1));
 }
 
+/// The child half of `barrier_bq_holds_the_mutex`: does nothing unless that test started this
+/// process with `WOVEN_TEST_BQ_DB` set (and BQ armed).
+#[cfg(feature = "crash-barriers")]
+#[test]
+fn barrier_bq_child() {
+    let (Ok(db), Ok(bdir)) = (std::env::var("WOVEN_TEST_BQ_DB"), std::env::var("WOVEN_BARRIER_DIR")) else {
+        return;
+    };
+    let store = &Store::open(Path::new(&db)).expect("child open");
+    let hit = Path::new(&bdir).join("0.BQ.hit");
+    std::thread::scope(|s| {
+        let a = s.spawn(move || store.advance("k", &fields(1, 1, 0, -1, "v", D1)));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !hit.exists() {
+            assert!(Instant::now() < deadline, "no BQ hit");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // A is inside AuthorizeReceipt, after COMMIT and the barrier: the row is visible to
+        // another connection, and the store's mutex is held, so a QUERY waits.
+        assert_row(Path::new(&db), "k", &wm(1, 1, 0, -1, "v", D1));
+        let (tx, rx) = std::sync::mpsc::channel();
+        s.spawn(move || tx.send(store.query("k")).expect("send"));
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "QUERY ran while A was at BQ");
+        std::fs::write(Path::new(&bdir).join("0.BQ.go"), b"").expect("release BQ");
+        assert_eq!(a.join().expect("A"), Advance::Committed(wm(1, 1, 0, -1, "v", D1)));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)), Ok(Ok(Some(wm(1, 1, 0, -1, "v", D1)))));
+    });
+}
+
+/// Spec §12.7 (Q6): BQ sits inside AuthorizeReceipt, after `COMMIT` and the barrier, with the
+/// store's mutex held.
+#[cfg(feature = "crash-barriers")]
+#[test]
+fn barrier_bq_holds_the_mutex() {
+    let dir = TempDir::new("barrier-bq");
+    let bdir = dir.path("barriers");
+    std::fs::create_dir(&bdir).expect("mkdir");
+    let db = dir.path("w.db");
+    drop(Store::open(&db).expect("create the db"));
+    let mut child = Reaped(
+        rerun(
+            "barrier_bq_child",
+            &[("WOVEN_TEST_BQ_DB", &db), ("WOVEN_BARRIER_DIR", &bdir), ("WOVEN_BARRIER_ARM", Path::new("BQ"))],
+        )
+        .spawn()
+        .expect("spawn the child"),
+    );
+    let status = child.0.wait().expect("wait");
+    assert!(status.success(), "child: {status}");
+}
+
 /// The child half of `panic_inside_the_transaction_rolls_back`: B2 is armed with a barrier dir
 /// that does not exist, so `hit` panics after BEGIN IMMEDIATE and the row read.
 #[cfg(feature = "crash-barriers")]
@@ -737,29 +791,48 @@ fn durability_markers_are_unique_and_pinned() {
     let barrier = lines("// guard:durability_barrier");
     assert_eq!(barrier.len(), 1, "{barrier:?}");
     assert!(barrier[0].contains("sync_all()"), "{}", barrier[0]);
+    // Spec §12.5: CommitSuccess → BarrierSuccess → AuthorizeReceipt → Sign → Emit.
+    let commit = lines("// guard:sqlite_commit");
+    assert_eq!(commit.len(), 1, "{commit:?}");
+    assert!(commit[0].contains("\"COMMIT\""), "{}", commit[0]);
+    let authorize = lines("// guard:authorize_receipt");
+    assert_eq!(authorize.len(), 1, "{authorize:?}");
+    assert!(authorize[0].contains("Health::Healthy"), "{}", authorize[0]);
+    let sign = lines("// guard:sign_under_permit");
+    assert_eq!(sign.len(), 1, "{sign:?}");
+    assert!(sign[0].contains("f()"), "{}", sign[0]);
+    assert!(lines("// guard:commit_then_sign").is_empty(), "retired by spec §12.5");
 }
 
 const D3: &str = "3333333333333333333333333333333333333333333333333333333333333333";
 
 /// The barrier's failure path, in a directory whose mode makes `open(dir, O_RDONLY)` fail but
 /// lets SQLite work (0300: write and search, no read). SQLite's own directory syncs fail to open
-/// it too, and SQLite ignores that (measured in Task 9); only the barrier notices.
+/// it too, and SQLite ignores that (measured in Task 9); only the barrier notices. Owner ruling
+/// D2 (spec §12.3): the store is then quarantined for the life of the process, a later
+/// successful sync does not clear it, and a restart refuses on the marker, or on the startup
+/// barrier while the directory still fails.
 fn assert_barrier_fails_closed(dir: &Path) {
     let path = dir.join("w.db");
+    let marker = dir.join("w.db.quarantined");
     let f1 = fields(1, 1, 0, -1, "Nil", D1);
     let f2 = fields(1, 2, 0, -1, "Nil", D2);
     let w1 = wm(1, 1, 0, -1, "Nil", D1);
     let w2 = wm(1, 2, 0, -1, "Nil", D2);
     set_mode(dir, 0o700);
     let store = Store::open(&path).expect("open");
+    assert_eq!(store.health(), Health::Healthy);
     assert_eq!(store.advance("k", &f1), Advance::Committed(w1.clone()), "the barrier passes");
 
     set_mode(dir, 0o300);
     // COMMIT returns, the barrier fails: no receipt, and the row is visible but not durable.
     assert_eq!(store.advance("k", &f2), Advance::StorageError);
     assert_row(&path, "k", &w2);
-    // Uncertain: every receipt path re-runs the barrier and is refused while it fails.
-    assert_eq!(store.advance("k", &f2), Advance::StorageError, "exact replay");
+    assert_eq!(store.health(), Health::Quarantined(Reason::Barrier));
+    // The marker file is created; its directory sync fails here, which does not matter.
+    assert!(marker.exists(), "the marker is attempted");
+    // Quarantined: no receipt path is answered.
+    assert_eq!(store.advance("k", &f2), Advance::Silence, "exact replay");
     assert_eq!(store.query("k"), Err(()), "QUERY");
     // Refusals carry no evidence and are unchanged.
     assert_eq!(store.advance("k", &f1), Advance::Refused("monotonic_regression"));
@@ -769,31 +842,25 @@ fn assert_barrier_fails_closed(dir: &Path) {
     );
 
     set_mode(dir, 0o700);
-    // The barrier succeeds again: the flag clears, the replay gets its receipt.
-    assert_eq!(store.advance("k", &f2), Advance::Replay(w2.clone()));
-    set_mode(dir, 0o300);
-    assert_eq!(store.query("k"), Ok(Some(w2.clone())), "established: no barrier until the next commit");
-
-    // A failed COMMIT is an uncertain outcome (it can fail after the commit point, e.g. at the
-    // directory sync after the unlink): the store becomes uncertain whatever the flag was.
-    set_mode(dir, 0o700);
-    let holder = other(&path);
-    holder.execute_batch("BEGIN; SELECT count(*) FROM watermarks;").expect("hold SHARED");
-    assert_eq!(store.advance("k", &fields(1, 3, 0, -1, "Nil", D3)), Advance::StorageError, "COMMIT busy");
-    holder.execute_batch("COMMIT").expect("release");
-    drop(holder);
-    set_mode(dir, 0o300);
-    assert_eq!(store.query("k"), Err(()), "uncertain after a failed COMMIT");
-    set_mode(dir, 0o700);
-    assert_eq!(store.query("k"), Ok(Some(w2.clone())));
+    // The barrier succeeds again: still quarantined.
+    assert_eq!(store.advance("k", &f2), Advance::Silence, "replay after a good sync");
+    assert_eq!(store.advance("j", &f1), Advance::Silence, "another key after a good sync");
+    assert_eq!(store.query("k"), Err(()));
+    assert_eq!(store.health(), Health::Quarantined(Reason::Barrier));
     drop(store);
 
-    // A fresh store starts uncertain: its first receipt path runs the barrier.
+    // A restart refuses while the marker is there.
+    assert_eq!(Store::open(&path).err(), Some(OpenError::MarkerPresent(marker.clone())));
+    // Operator removal, with the directory still failing: the startup barrier refuses.
+    std::fs::remove_file(&marker).expect("operator removal");
     set_mode(dir, 0o300);
-    let store = Store::open(&path).expect("reopen");
-    assert_eq!(store.query("k"), Err(()));
-    assert_eq!(store.advance("k", &f2), Advance::StorageError);
+    assert_eq!(Store::open(&path).err(), Some(OpenError::Quarantined(Reason::StartupBarrier)));
     set_mode(dir, 0o700);
+    assert!(marker.exists(), "the startup barrier's marker");
+    std::fs::remove_file(&marker).expect("operator removal");
+    // Repaired: healthy, and the stored rows are served.
+    let store = Store::open(&path).expect("reopen");
+    assert_eq!(store.health(), Health::Healthy);
     assert_eq!(store.query("k"), Ok(Some(w2)));
 }
 
@@ -836,7 +903,8 @@ fn durability_barrier_child() {
 /// Review I1: the barrier syncs the directory SQLite resolved (it follows symlinks and makes a
 /// relative name absolute), not the lexical parent of the configured path. For each way of
 /// naming the database, the *real* directory is made unreadable (0300) after a first commit:
-/// the next commit must give no receipt, and the store must stay uncertain until it is readable.
+/// the next commit must give no receipt, and the store is quarantined (owner ruling D2), also
+/// once the directory is readable again.
 fn assert_barrier_follows_sqlite(base: &Path) {
     let real_dir = |name: &str| {
         let d = base.join(name);
@@ -866,10 +934,11 @@ fn assert_barrier_follows_sqlite(base: &Path) {
         assert_eq!(store.advance("k", &f1), Advance::Committed(wm(1, 1, 0, -1, "Nil", D1)), "{label}");
         set_mode(&real, 0o300);
         assert_eq!(store.advance("k", &f2), Advance::StorageError, "{label}: no receipt");
-        assert_eq!(store.advance("k", &f2), Advance::StorageError, "{label}: replay while uncertain");
-        assert_eq!(store.query("k"), Err(()), "{label}: QUERY while uncertain");
+        assert_eq!(store.health(), Health::Quarantined(Reason::Barrier), "{label}");
+        assert_eq!(store.advance("k", &f2), Advance::Silence, "{label}: replay while quarantined");
+        assert_eq!(store.query("k"), Err(()), "{label}: QUERY while quarantined");
         set_mode(&real, 0o700);
-        assert_eq!(store.advance("k", &f2), Advance::Replay(wm(1, 2, 0, -1, "Nil", D2)), "{label}");
+        assert_eq!(store.advance("k", &f2), Advance::Silence, "{label}: still quarantined");
     }
 }
 

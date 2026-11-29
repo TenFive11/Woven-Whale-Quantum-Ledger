@@ -7,6 +7,13 @@
 //! `<WOVEN_BARRIER_DIR>/<conn>.<name>.hit` and then polls every 5 ms for
 //! `<WOVEN_BARRIER_DIR>/<conn>.<name>.go`; `<conn>` is the accept counter the server passes in
 //! through `set_conn` for the connection's thread (0 until it is set).
+//!
+//! The points: B0 before `BEGIN IMMEDIATE`, B1 after it, B2 after the row read, B3 after the
+//! write, B4 before `COMMIT`, B5 after `COMMIT`, the durability barrier and AuthorizeReceipt
+//! (before signing), B6 after signing (the permit released, nothing sent), B7 between the two
+//! halves of the receipt, BR before the `ROLLBACK` of a refusal or replay, and BQ inside
+//! AuthorizeReceipt, after the health check and before the `SigningPermit` is returned, with the
+//! store's mutex held (spec §12.7, Q6).
 
 #[cfg(not(feature = "crash-barriers"))]
 #[inline(always)]
