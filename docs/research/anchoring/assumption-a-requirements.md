@@ -129,7 +129,18 @@ unanchored (M2 spec §10).
 - **G5. The first FA-2 was insufficient (review C1, 2026-11-29).** Its equality rule, used with
   its own fall back, let two authenticated records share a counter value. A restored abandoned
   record then lost a receipted state. §2.2 restates FA-2 and records the alternative as OD-14.
-- **Recording.** G1 to G5, the risks behind them and the proposed decisions are not in
+- **G6. The current O5 file anchor violates FA-2a for the `quiet_done` update (re-review N1,
+  2026-11-29).**
+  - `mark_quiet_done` (runner lines 1560 to 1567) rewrites the anchor document with
+    `quiet_done = true` and leaves `counter` unchanged. One counter value therefore carries two
+    distinct authenticated documents: before the update and after it.
+  - The pinned runner is not changed. FA-2a as restated in 848d53a was therefore false of
+    today's code. FA-2a is now a requirement on the M5 anchor only, with an explicit exemption for
+    `quiet_done` (§2.2, FA-7).
+  - Today's runner is not claimed to meet FA-2 at all: it has no device counter.
+  - `seed_required` is not affected: it shrinks only inside `advance` (runner lines 1581 to 1583),
+    which takes a counter step.
+- **Recording.** G1 to G6, the risks behind them and the proposed decisions are not in
   `.claude/state.json`. The controller owns that file, and this document does not edit it.
 
 ---
@@ -194,10 +205,17 @@ not repair this when records are written before the device step. A record writte
 by the witness's own storage, but kept by a snapshot holder, is invisible to the witness, and the
 witness cannot know that its value is already used.
 
-*Restated requirement.* FA-2 consists of FA-2a and FA-2b and needs both.
+*Restated requirement, on the M5 anchor.* FA-2 consists of FA-2a and FA-2b and needs both. It is
+a requirement on the M5 anchor. It is not a property of today's runner (G6).
 
-- **FA-2a (no reuse of a value).** For all authenticated records `r₁`, `r₂` ever produced under
-  `(w, g)`: `r₁.n = r₂.n ⟹ r₁ = r₂`.
+- **FA-2a (no reuse of a value, `quiet_done` exempt).** Write `r↓` for a record without its
+  `quiet_done` field. For all authenticated records `r₁`, `r₂` ever produced under `(w, g)`:
+  - `r₁.n = r₂.n ⟹ r₁↓ = r₂↓`; and
+  - if they also differ in `quiet_done`, the one with `quiet_done = false` was produced first.
+
+  The exemption holds only under the conditions of FA-7. A design may instead give the
+  `quiet_done` update a device step of its own. That meets FA-2a without the exemption and is
+  equally acceptable.
 - **FA-2b (acceptance).** `w` acts on a stored record `α` only if `α` is authenticated under a key
   bound to `(w, g)` (FA-3) and `α.n = N_w`. Any other case, including "no authenticated record
   with `n = N_w`", is a lost anchor (FA-5). There is **no fall back** to a record with
@@ -209,12 +227,14 @@ witness cannot know that its value is already used.
    committed before any record carries `N + 1`.
 2. A record at value `n` is written only by the process that itself moved the device to `n`,
    before that process ends. It may rewrite the identical record (a retry). It never writes
-   different content at `n`.
+   different content at `n`, with one exception: it may set `quiet_done` from false to true
+   (FA-7).
 3. After any restart, the next write first takes a fresh value from the device.
 4. Evidence is signed only after the record at `n` is durable (FA-4 for the record store).
 
 Only `w` can produce authenticated records. A host that misuses the key is in `B_Byzantine`.
-Under that condition, FA-2a holds by construction.
+Under that condition, an M5 anchor that follows this discipline would meet FA-2a by
+construction (Argued here, not checked: no implementation or model exists).
 
 *The cost (Argued here).* A crash or power loss between the device step and the durable record
 write leaves `N_w` without a matching record. That is a lost anchor, so every crash in that window
@@ -337,9 +357,30 @@ certificate, is **unverified here**.
 **FA-7. Monotone auxiliary fields.**
 `id`, `g` and `origin` never change. `seed_required` only shrinks, and only by a seed or a write
 of that key. `quiet_done` moves only from false to true, and only after a whole quiet period on
-the witness's elapsed-time clock (change 37). These fields are covered by FA-1's order `⪯`. A
-rollback of `quiet_done` to false is safe because it lengthens the period. An early true is not
-safe.
+the witness's elapsed-time clock (change 37). These fields are covered by FA-1's order `⪯`. An
+early true is not safe.
+
+*The `quiet_done` exemption from FA-2a.* A design that writes `quiet_done` without a device step
+must meet all three of these conditions:
+- (i) `quiet_done` is the only field written without a device step;
+- (ii) it moves only from false to true;
+- (iii) its only effect is restrictive while it is false: the witness refuses `SEED_CHALLENGE` and
+  `SEED` for one whole quiet period from its process start, and nothing else depends on it.
+
+*Why a stale `quiet_done = false` copy is then safe (Argued here, from the runner).*
+- In the runner, `quiet.active()` gates only `SEED_CHALLENGE` and `SEED` (runner line 1974).
+  `QuietPeriod.active` (lines 1601 to 1610) restarts the whole period at each process start while
+  `quiet_done` is false.
+- By FA-2b, a copy at `n = N_w` that differs from the current record differs only in `quiet_done`.
+  Any seed or write since the copy was taken moved the counter, so the copy would be refused.
+- Restoring it therefore only makes the witness refuse seeds for one more whole quiet period. That
+  is the direction `SPREAD < QUIET` (maths §5.10a) tolerates: it delays seeding and gives no
+  evidence earlier.
+- A `true` copy at a value where the current record is `false` cannot exist, because only `w`
+  produces records and it sets `true` only after the period has run.
+
+M5 must keep condition (iii). If a later change lets `quiet_done` affect anything else, the
+exemption lapses and the update needs a device step.
 
 - *Discharges:* the quiet period of maths §5.10a (D4) and the "silent until seeded" rule of D3.
 - *Model:* the quiet period is modelled as removing old receipts at `Replace`. The field itself is
@@ -375,12 +416,12 @@ set. A single fault, rollback or compromise of one domain then affects at most o
 | Req | What it states | Discharges | Model | Status |
 |---|---|---|---|---|
 | FA-1 | anchor never goes back under in-scope faults | Lemma 4, `NeverForgets`; database faults out of `B_forgetful` only if FA-1 to FA-5 and FA-10 hold (Argued here) | `WitnessAnchor.tla` (assumed); `an_rollback_restore` | consequences Model-checked (D7); necessity Model-checked (D8); device **Open** |
-| FA-2 | FA-2a: no two distinct authenticated records share a value; FA-2b: accept only `n = N_w`, no fall back; alternative OD-14 | FA-1 for the records | none (stale-record replay scenario needed) | **Open**; write discipline Argued here; the first version was insufficient (C1) |
+| FA-2 | (M5 anchor only) FA-2a: no two distinct authenticated records share a value, `quiet_done` exempt under FA-7; FA-2b: accept only `n = N_w`, no fall back; alternative OD-14 | FA-1 for the records | none (stale-record replay scenario needed) | **Open**; write discipline Argued here; the first version was insufficient (C1); today's file anchor violates the unexempted rule (G6) |
 | FA-3 | one anchor per `(w, g)`; key usable only with it | generation pinning, seeding | generations modelled, clones not | (c), (d) Measured; (a), (b) **Open** |
 | FA-4 | anchor commit before signed evidence | Lemma 4's premise; R_power's status depends on OD-6 | atomic step in the model | Argued (model); Measured (unit, testnet); Rust **Open** |
 | FA-5 | crash or power loss: a state `⪰` every receipted one, or a lost anchor | `B`-target shock becomes unavailability if FA-1 to FA-5 hold (Argued here) | none | **Open**; hardware evidence only from EA-10 |
 | FA-6 | attested key–anchor–code binding at enrollment | makes "anchored" checkable | none (protocol model needed) | **Open**; scope is OD-3 |
-| FA-7 | auxiliary fields monotone | quiet period, seeding | partly | Measured (testnet); Argued (model) |
+| FA-7 | auxiliary fields monotone; conditions of the `quiet_done` exemption | quiet period, seeding | partly | Measured (testnet); Argued (model); exemption Argued here |
 | FA-8 | counter never wraps | FA-1 over service life | none | **Open** |
 | FA-9 | no safety use of an anchor clock | change 37 bounds unchanged | `WitnessRecoveryTime.tla` has no anchor clock | Argued |
 | FA-10 | one witness per anchor fault domain | `|B_eff| ≤ 1` against correlated anchor faults | `availability_ctmc.py` (expressible) | **Open** |
@@ -414,6 +455,7 @@ Formal work that would close the Open items (none started):
 | `k_safety` | endurance margin factor |
 | `N_s` | samples per latency arm |
 | `N_pl` | physical power-loss cycles |
+| `P_lost` | the largest admissible fraction of EA-10 cuts that end in a lost anchor |
 
 Fixed by the current code and not parameters: the exchange deadline is 1.5 s
 (`WITNESS_EXCHANGE_DEADLINE_S`), the round limit 2.5 s, the decision window 4.0 s, the quiet period
@@ -457,6 +499,12 @@ properties, unverified here (state.json line 133: "unmeasured here").
   *uncertain*.
 - An uncertain outcome is resolved only by FA-2b at the next open. Until then the witness emits no
   evidence for any key (proposal; the classification is OD-2).
+- Under OD-1(b) with FA-2a, that open has two outcomes:
+  - the device did not step, so the record at `N_w` still matches and the witness resumes;
+  - the device stepped (`N_w = n + 1`) with no durable record, which is a lost anchor.
+
+  An operator cannot turn the second outcome into a recovery by removing a marker. Operator
+  recovery of an uncertain step can apply only under OD-1(a), (c) or OD-14.
 
 **EA-6. Anchor rollback (planted, on the target device).** Each restore case has one expected
 outcome. Every case shares one check: an external log keeps every piece of evidence the witness
@@ -488,7 +536,7 @@ owner to decide (OD-2):
 
 | Anchor outcome | Proposed effect | Why |
 |---|---|---|
-| advance uncertain (error or timeout after the request reached the device) | `Quarantined(AnchorUncertain)` for the life of the process; marker; exit 3 on restart until an operator acts | the analogue of a `COMMIT` that returns an error, already a quarantine reason |
+| advance uncertain (error or timeout after the request reached the device) | `Quarantined(AnchorUncertain)` for the life of the process; marker; exit 3 on restart until an operator acts. After the operator acts, the next open applies FA-2b. Under OD-1(b) with FA-2a it either resumes (the device did not step) or finds a lost anchor (the device stepped with no record), whatever the marker says (EA-5) | the analogue of a `COMMIT` that returns an error, already a quarantine reason |
 | advance known not applied (refused before any state change) | `storage_error` for that request; no quarantine | nothing is uncertain |
 | verification fails at open (FA-2: stale, foreign, unauthenticated) | refuse to start, with a message distinct from the quarantine marker; lost-anchor procedure | possible rollback or tamper, not a storage-health fault; re-enrollment, not operator recovery, may be the only safe exit |
 | runtime read lower than the cached state | quarantine and alert; never cleared within the process | an FA-1 violation in progress |
@@ -542,13 +590,28 @@ owner to decide (OD-2):
   crashes between intent, anchor and row are unit-tested, not SIGKILL-tested"
   (`.claude/state.json` line 133).
 - Physical power loss on the target hardware with the device in place, `N_pl` cycles.
-- Accept iff, after every cut, no evidence was emitted for a state the restarted witness does not
-  hold or exceed (FA-5), and every cut ends in a valid state or in a lost anchor.
+- Accept iff all of the following hold:
+  - after every cut, no evidence was emitted for a state the restarted witness does not hold or
+    exceed (FA-5);
+  - every cut ends in a valid state or in a lost anchor;
+  - the fraction of cuts ending in a lost anchor is at most `P_lost`;
+  - no SIGKILL cut outside the window between the device step and the durable record ends in a
+    lost anchor.
+
+  The lost anchors are reported per boundary. A witness that loses its anchor on every cut does
+  not pass. Each lost anchor needs a re-enrollment, and two in one set stop keys (OD-9).
 
 **EA-11. Planted faults (each caught by an aimed test):**
 1. signing before AnchorCommit;
 2. FA-2b's check skipped (an `n < N_w` record accepted), a fall back to the previous record, or
-   a record rewritten with different content at a value already used (FA-2a; the C1 replay);
+   a record rewritten with different content at a value already used (FA-2a; the C1 replay).
+   The same test also restores a copy at the current value with `quiet_done = false` after the
+   flag was set. It checks that the witness:
+   - refuses `SEED_CHALLENGE` and `SEED` for one whole quiet period from its process start;
+   - emits no evidence below the externally logged states;
+   - records `quiet_done` again afterwards.
+
+   A planted variant in which a stale `quiet_done` affects anything else must be caught;
 3. a record of another `(w', g')` accepted;
 4. an anchor in storage the test restores;
 5. a quarantine on an anchor error cleared by a later success;
@@ -645,7 +708,7 @@ device. That report is unverified unless FA-6 attests it.
 - **OD-4. The quarantine marker.** Should a copy of the marker also be kept in the anchor device?
   That would narrow DG-Q's gap without closing it (EA-8). DG-Q stays a deployment gate either
   way, unless the owner rules otherwise.
-- **OD-5. Parameter values.** `L_max`, `R_min`, `T_soak`, `Y_life`, `k_safety`, `N_s`, `N_pl`, and
+- **OD-5. Parameter values.** `L_max`, `R_min`, `T_soak`, `Y_life`, `k_safety`, `N_s`, `N_pl`, `P_lost`, and
   the margin under the 1.5 s exchange deadline.
 - **OD-6. The sequence in anchored mode.** Must the database commit and the barrier still precede
   `Sign`, or only AnchorCommit? Does R_power stay a safety obligation for anchored witnesses?
