@@ -30,7 +30,7 @@ or a lying flush.
 
 Run from a temp dir, never with -O:
     cd "$(mktemp -d)" && WOVEN_WITNESS_BIN=<repo>/kernel/target/release/woven-witness \\
-        WOVEN_WITNESS_BARRIER_BIN=<repo>/kernel/target-barriers/release/woven-witness \\
+        WOVEN_WITNESS_BARRIER_BIN=<repo>/kernel/target/barriers/release/woven-witness \\
         python3 -I -W error::ResourceWarning <repo>/verification/test_witness_m2_crash.py
 Stdlib only. Certificates and keys are generated at test time in a temp dir.
 """
