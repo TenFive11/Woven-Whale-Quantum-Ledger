@@ -268,5 +268,307 @@ class ThreeStateInterfaceTest(unittest.TestCase):
         self.assertFalse(c.exceeds_one_round_product_threshold(1, 4))
 
 
+# ---------------------------------------------------------------------------------------------
+# Witness fence with storage-fault quarantine and correlated storage faults (O13, §6.6).
+# Every rate below is a parameter, not a measured value.
+
+THETA = Fraction(1, 8760)     # independent observed storage fault, per witness (U -> Q)
+MUQ = Fraction(1, 24)         # operator recovery (Q -> U)
+LC = Fraction(1, 10 ** 4)     # common-cause storage shock, per storage class
+
+
+def fence(theta: Fraction = THETA, mu_q: Fraction = MUQ, layout: str | None = None,
+          lc: Fraction = LC, **kw: object) -> c.FenceModel:
+    shocks = c.layout_shocks(layout, lc) if layout else ()
+    return c.FenceModel(lam=LAM, mu=MU, theta=theta, mu_q=mu_q, shocks=shocks, **kw)  # type: ignore[arg-type]
+
+
+def mttf_formula(lam: Fraction, mu: Fraction, theta: Fraction, mu_q: Fraction, big: Fraction) -> Fraction:
+    """Mean time from all Up to fewer than 3 Up, written out by hand (first-step analysis on
+    S4, S3D, S3Q) for the case where every shock has at least 2 members, so that every shock
+    from an available state loses the threshold. big = total shock rate."""
+    a = 3 * (lam + theta) + big
+    num = 1 + 4 * lam / (mu + a) + 4 * theta / (mu_q + a)
+    den = 4 * (lam + theta) + big - 4 * lam * mu / (mu + a) - 4 * theta * mu_q / (mu_q + a)
+    return num / den
+
+
+class FenceStateSpaceTest(unittest.TestCase):
+    def test_sizes(self) -> None:
+        """Reachable states only: B is unreachable unless something enters it."""
+        self.assertEqual(len(c.fence_full_generator(fence())[0]), 3 ** 4)
+        self.assertEqual(len(c.fence_full_generator(fence(beta=Fraction(1, 10 ** 5)))[0]), 4 ** 4)
+        self.assertEqual(len(c.fence_lumped_generator(fence(layout="shared"))[0]), 15)
+        self.assertEqual(len(c.fence_lumped_generator(fence(layout="split"))[0]), 36)
+        self.assertEqual(len(c.fence_lumped_generator(fence(layout="split", beta=Fraction(1, 10 ** 5)))[0]), 100)
+        self.assertEqual(c.fence_classes(fence(layout="shared")), (("f1", "f2", "f3", "f4"),))
+        self.assertEqual(c.fence_classes(fence(layout="split")), (("f1", "f2"), ("f3", "f4")))
+        self.assertEqual(c.fence_classes(fence()), (("f1", "f2", "f3", "f4"),))
+
+    def test_rows_sum_to_zero(self) -> None:
+        for m in (fence(layout="shared"), fence(layout="split", beta=Fraction(1, 10 ** 5),
+                                                  q_leak=Fraction(1, 10 ** 3))):
+            for gen in (c.fence_full_generator(m), c.fence_lumped_generator(m)):
+                for i, row in enumerate(gen[1]):
+                    self.assertEqual(sum(row.values(), Fraction(0)), 0)
+                    self.assertTrue(all(r > 0 for j, r in row.items() if j != i))
+                    self.assertLess(row[i], 0)
+
+    def test_full_generator_definition(self) -> None:
+        """The per-witness rates, and one common-cause event that quarantines every Up member of
+        the storage class at once (k = the number of Up members), never a Down one."""
+        # From DUUU the split class f1+f2 has one Up member, so its shock and f2's own fault
+        # land on the same state: LC + THETA (as A1's LAM + g).
+        for layout, hit_all, hit_from_down, r_down in (("shared", "QQQQ", "DQQQ", LC),
+                                                       ("split", "QQUU", "DQUU", LC + THETA)):
+            states, rows = c.fence_full_generator(fence(layout=layout))
+            ix = {s: i for i, s in enumerate(states)}
+            r0 = rows[ix["UUUU"]]
+            self.assertEqual(r0[ix["DUUU"]], LAM)
+            self.assertEqual(r0[ix["QUUU"]], THETA)
+            self.assertEqual(r0[ix[hit_all]], LC)
+            self.assertEqual(rows[ix["DUUU"]][ix[hit_from_down]], r_down)
+            self.assertEqual(rows[ix["QUUU"]][ix["UUUU"]], MUQ)          # operator, not restart
+            self.assertEqual(rows[ix["DUUU"]][ix["UUUU"]], MU)
+        states, rows = c.fence_full_generator(fence(layout="split"))
+        ix = {s: i for i, s in enumerate(states)}
+        # From QQUU the f1+f2 shock is a self-loop and adds nothing; the f3+f4 shock moves both.
+        self.assertEqual(rows[ix["QQUU"]][ix["QQQQ"]], LC)
+        self.assertEqual(-rows[ix["QQUU"]][ix["QQUU"]], 2 * MUQ + 2 * (LAM + THETA) + LC)
+        self.assertEqual(rows[ix["QQDU"]][ix["QQDQ"]], LC + THETA)          # shock and f4's fault
+
+    def test_lumpable_and_lumped_equals_full_exactly(self) -> None:
+        """Lemma 6.6.1, checked exactly: aggregated full rows equal lumped rows; the exact lumped
+        law is the image of the exact 81-state law (GTH on the full chain, no B); and, with B
+        reachable (256 states, too slow for exact GTH), the lifted lumped law has pi Q = 0
+        exactly on the full generator."""
+        with_b = fence(layout="split", beta=Fraction(1, 10 ** 4), q_leak=Fraction(1, 500))
+        for m in (fence(), fence(layout="shared"), fence(layout="split"), with_b):
+            self.assertTrue(c.check_fence_lumpable(m))
+            lumped = c.solve_fence_lumped_exact(m)
+            self.assertEqual(sum(lumped.values(), Fraction(0)), 1)
+            self.assertEqual(c.fence_full_residual_exact(m, c.fence_lift(m, lumped)), 0)
+            if m is with_b:
+                self.assertEqual(len(c.fence_full_generator(m)[0]), 256)
+                continue
+            full = c.solve_fence_full_exact(m)
+            agg: dict = {}
+            for s, p in full.items():
+                k = c.fence_lump(m, s)
+                agg[k] = agg.get(k, Fraction(0)) + p
+            self.assertEqual(agg, lumped)
+
+    def test_residual_check_rejects_a_wrong_law(self) -> None:
+        """The exact residual is not vacuous: the lifted law of a mutant chain fails it."""
+        m = fence(layout="shared")
+        bad = c.solve_fence_lumped_exact(m, mutant="shock_per_member")
+        self.assertGreater(c.fence_full_residual_exact(m, c.fence_lift(m, bad)), 0)
+
+
+class FenceClosedFormTest(unittest.TestCase):
+    def test_independent_three_state_closed_form(self) -> None:
+        """No shocks: each witness is its own 3-state chain, p_U = 1/(1 + lam/mu + theta/mu_q),
+        and A = 4 p_U^3 - 3 p_U^4, exactly."""
+        m = fence()
+        p_u = 1 / (1 + LAM / MU + THETA / MUQ)
+        for pi in (c.solve_fence_full_exact(m), c.solve_fence_lumped_exact(m)):
+            meas = c.fence_measures(pi)
+            self.assertEqual(meas["A"], 4 * p_u ** 3 - 3 * p_u ** 4)
+        cf = c.fence_closed_form_independent(m)
+        self.assertEqual(cf["p_U"], p_u)
+        self.assertEqual(cf["A"], 4 * p_u ** 3 - 3 * p_u ** 4)
+
+    def test_quarantine_fraction_closed_form(self) -> None:
+        """Independent: the share of unavailability attributed to quarantine (each unavailable
+        state split in proportion to its Q and D witnesses) is (theta/mu_q)/(lam/mu + theta/mu_q),
+        and the exclusive parts are binomial sums."""
+        m = fence()
+        meas = c.fence_measures(c.solve_fence_lumped_exact(m))
+        x_d, x_q = LAM / MU, THETA / MUQ
+        self.assertEqual(meas["frac_Q"], x_q / (x_d + x_q))
+        self.assertEqual(meas["frac_D"], x_d / (x_d + x_q))
+        self.assertEqual(meas["frac_Q"] + meas["frac_D"], 1)
+        z = 1 + x_d + x_q
+        p_u, p_d, p_q = 1 / z, x_d / z, x_q / z
+        self.assertEqual(meas["U_crash_only"], sum(comb(4, k) * p_d ** k * p_u ** (4 - k) for k in (2, 3, 4)))
+        self.assertEqual(meas["U_quarantine_only"], sum(comb(4, k) * p_q ** k * p_u ** (4 - k) for k in (2, 3, 4)))
+        self.assertEqual(meas["U_crash_only"] + meas["U_quarantine_only"] + meas["U_mixed"], meas["U"])
+        self.assertEqual(c.fence_closed_form_independent(m)["frac_Q"], x_q / (x_d + x_q))
+
+    def test_mttf_closed_form(self) -> None:
+        """Mean time to loss of threshold from all Up, exact, against the hand formula, for no
+        shock, the shared class (total rate lc) and 2 + 2 classes (total rate 2 lc)."""
+        for layout, big in ((None, Fraction(0)), ("shared", LC), ("split", 2 * LC)):
+            m = fence(layout=layout)
+            want = mttf_formula(LAM, MU, THETA, MUQ, big)
+            self.assertEqual(c.fence_mean_time_to_loss(m), want, layout)
+            self.assertEqual(c.fence_mean_time_to_loss(m, lumped=False), want, layout)
+            self.assertEqual(c.fence_mttf_closed_form(m), want, layout)
+
+    def test_shared_shock_without_crashes_is_lemma_654(self) -> None:
+        """lam = 0, shared class: the count of quarantined witnesses is Lemma 6.5.4's chain with
+        (theta, mu_q, lc) in place of (lam, mu, gamma)."""
+        m = c.FenceModel(lam=Fraction(0), mu=MU, theta=THETA, mu_q=MUQ, shocks=c.layout_shocks("shared", LC))
+        a = c.fence_measures(c.solve_fence_lumped_exact(m))["A"]
+        self.assertEqual(a, c.group_availability_with_total_shock(THETA, MUQ, LC))
+
+    def test_split_classes_are_independent(self) -> None:
+        """2 + 2: the two classes share no transition, so the lumped law is the product of the
+        class marginals exactly; with lam = 0 each class is a 3-state cut recursion (by hand)."""
+        m = fence(layout="split")
+        pi = c.solve_fence_lumped_exact(m)
+        ma: dict = {}
+        mb: dict = {}
+        for (ka, kb), p in pi.items():
+            ma[ka] = ma.get(ka, Fraction(0)) + p
+            mb[kb] = mb.get(kb, Fraction(0)) + p
+        for (ka, kb), p in pi.items():
+            self.assertEqual(p, ma[ka] * mb[kb])
+        m0 = c.FenceModel(lam=Fraction(0), mu=MU, theta=THETA, mu_q=MUQ, shocks=c.layout_shocks("split", LC))
+        p0 = ONE
+        p1 = p0 * (2 * THETA + LC) / MUQ                       # cut {0} | {1, 2}
+        p2 = (p1 * THETA + LC * (p0 + p1)) / (2 * MUQ)         # cut {0, 1} | {2}
+        z = p0 + p1 + p2
+        q0, q1 = p0 / z, p1 / z
+        want = q0 * (q0 + q1) + q1 * q0                        # at most one quarantined overall
+        self.assertEqual(c.fence_measures(c.solve_fence_lumped_exact(m0))["A"], want)
+
+    def test_singleton_classes_equal_extra_theta(self) -> None:
+        """A 'shock' on a class of one is an independent fault: same law as theta + lc."""
+        a = c.FenceModel(lam=LAM, mu=MU, theta=THETA, mu_q=MUQ, shocks=c.layout_shocks("singletons", LC))
+        b = c.FenceModel(lam=LAM, mu=MU, theta=THETA + LC, mu_q=MUQ)
+        self.assertEqual(c.fence_measures(c.solve_fence_full_exact(a))["A"],
+                         c.fence_measures(c.solve_fence_full_exact(b))["A"])
+        self.assertEqual(c.fence_mean_time_to_loss(a, lumped=False), c.fence_mean_time_to_loss(b, lumped=False))
+
+    def test_reduces_to_a1_fence_term(self) -> None:
+        """theta = 0, no shocks: the fence term of the 12-component A1 chain, exactly."""
+        m = c.FenceModel(lam=LAM, mu=MU)
+        a = c.fence_measures(c.solve_fence_lumped_exact(m))["A"]
+        self.assertEqual(a, c.availability(c.solve_lumped_exact(uniform()))["axis_F"])
+        self.assertEqual(float(a), 0.99940797)
+
+
+class FenceLimitTest(unittest.TestCase):
+    def test_lambda_c_to_zero_recovers_independent(self) -> None:
+        for layout in ("shared", "split"):
+            a0 = c.fence_closed_form_independent(fence())["A"]
+            self.assertEqual(c.fence_measures(c.solve_fence_lumped_exact(fence(layout=layout, lc=Fraction(0))))["A"], a0)
+            gaps, ratios = [], []
+            for k in range(5, 9):
+                lc = Fraction(1, 10 ** k)
+                g = a0 - c.fence_measures(c.solve_fence_lumped_exact(fence(layout=layout, lc=lc)))["A"]
+                gaps.append(g)
+                ratios.append(g / lc)
+            for x, y in zip(gaps, gaps[1:]):
+                self.assertTrue(0 < y < x, layout)
+            self.assertLess(abs(ratios[-1] - ratios[-2]) / ratios[-1], Fraction(1, 100), layout)
+            t0 = mttf_formula(LAM, MU, THETA, MUQ, Fraction(0))
+            t = c.fence_mean_time_to_loss(fence(layout=layout, lc=Fraction(1, 10 ** 9)))
+            self.assertLess(abs(t - t0) / t0, Fraction(1, 10 ** 3))
+
+    def test_mu_q_to_infinity_recovers_no_quarantine(self) -> None:
+        """Availability tends to the crash-only fence term; the gap shrinks like 1/mu_q."""
+        a_inf = c.axis_availability(MU / (LAM + MU))
+        for layout in (None, "shared", "split"):
+            gaps, scaled = [], []
+            for k in range(2, 7):
+                mq = Fraction(10 ** k)
+                g = a_inf - c.fence_measures(c.solve_fence_lumped_exact(fence(mu_q=mq, layout=layout)))["A"]
+                gaps.append(g)
+                scaled.append(g * mq)
+            for x, y in zip(gaps, gaps[1:]):
+                self.assertTrue(0 < y < x, layout)
+            self.assertLess(abs(scaled[-1] - scaled[-2]) / scaled[-1], Fraction(1, 100), layout)
+
+    def test_mttf_with_instant_operator_keeps_momentary_losses(self) -> None:
+        """As mu_q -> infinity the mean time to the FIRST loss of threshold does not return to the
+        crash-only value: a shock (or a fault while another witness is down) still drops the
+        count below 3, for a vanishing time. The limit is the formula with mu_q = infinity."""
+        big = LC
+        a = 3 * (LAM + THETA) + big
+        t_inf = (1 + 4 * LAM / (MU + a)) / (4 * LAM + big - 4 * LAM * MU / (MU + a))
+        t = c.fence_mean_time_to_loss(fence(mu_q=Fraction(10 ** 9), layout="shared"))
+        self.assertLess(abs(t - t_inf) / t_inf, Fraction(1, 10 ** 6))
+        self.assertLess(t_inf, mttf_formula(LAM, MU, Fraction(0), MUQ, Fraction(0)))
+
+    def test_monotone_in_lambda_c_and_mu_q(self) -> None:
+        """Measured on a grid, not proved (the A1 coupling does not carry over: Q and D repair
+        at different rates)."""
+        for layout in ("shared", "split"):
+            av = [c.fence_measures(c.solve_fence_lumped_exact(fence(layout=layout, lc=lc)))["A"]
+                  for lc in (Fraction(0), Fraction(1, 10 ** 5), Fraction(1, 10 ** 4), Fraction(1, 10 ** 3))]
+            self.assertEqual(av, sorted(av, reverse=True))
+            self.assertEqual(len(set(av)), len(av))
+            bv = [c.fence_measures(c.solve_fence_lumped_exact(fence(layout=layout, mu_q=mq)))["A"]
+                  for mq in (Fraction(1, 72), Fraction(1, 24), Fraction(1, 4))]
+            self.assertEqual(bv, sorted(bv))
+
+
+class FenceSafetyTest(unittest.TestCase):
+    def test_quarantine_never_in_budget(self) -> None:
+        """Every one of the 256 per-witness states: unavailable iff fewer than 3 Up; budget
+        exceeded iff at least 2 in B_eff. Q counts against availability, never against safety."""
+        import itertools
+        for s in itertools.product(c.W_STATES, repeat=4):
+            st = "".join(s)
+            self.assertEqual(c.fence_available(st), st.count("U") >= 3, st)
+            self.assertEqual(c.fence_budget_exceeded(st), st.count("B") >= 2, st)
+        self.assertFalse(c.fence_available("QQQQ"))
+        self.assertFalse(c.fence_budget_exceeded("QQQQ"))
+        self.assertTrue(c.fence_budget_exceeded("BBUU"))
+
+    def test_quarantine_alone_never_exceeds_budget(self) -> None:
+        """beta = 0, no leak, shocks into Q: B is unreachable, P(|B_eff| >= 2) = 0 exactly, for
+        any quarantine rates."""
+        for layout in ("shared", "split"):
+            for lc in (Fraction(1, 10 ** 4), Fraction(1, 10)):
+                meas = c.fence_measures(c.solve_fence_full_exact(fence(layout=layout, lc=lc, theta=Fraction(1, 10))))
+                self.assertEqual(meas["P_budget_exceeded"], 0)
+                self.assertGreater(meas["U"], 0)
+
+    def test_dgq_leak_turns_quarantine_into_budget(self) -> None:
+        """If DG-Q fails (a quarantined witness restarted without operator recovery, counted in
+        B_eff), quarantine does feed the budget: the property above is conditional on DG-Q."""
+        meas = c.fence_measures(c.solve_fence_lumped_exact(fence(layout="shared", q_leak=Fraction(1, 100))))
+        self.assertGreater(meas["P_budget_exceeded"], 0)
+
+    def test_correlated_silent_loss_on_a_pair_exceeds_budget_at_once(self) -> None:
+        """A common-cause loss of acknowledged state (target B) on a 2-member class takes |B_eff|
+        from 0 to 2 in one event; on singletons it never does in one event."""
+        states, rows = c.fence_full_generator(c.FenceModel(
+            lam=LAM, mu=MU, beta=Fraction(1, 10 ** 6),
+            shocks=c.layout_shocks("split", LC, target="B")))
+        ix = {s: i for i, s in enumerate(states)}
+        self.assertEqual(rows[ix["UUUU"]][ix["BBUU"]], LC)
+        self.assertTrue(c.fence_budget_exceeded("BBUU"))
+
+
+class FenceNegativeControlTest(unittest.TestCase):
+    def test_shock_per_member_mutant_caught(self) -> None:
+        """Wrong generator: a common cause counted as one event per member hit."""
+        m = fence(layout="shared")
+        self.assertFalse(c.check_fence_lumpable(m, mutant="shock_per_member"))
+        self.assertNotEqual(c.fence_mean_time_to_loss(m, mutant="shock_per_member"), c.fence_mttf_closed_form(m))
+        self.assertNotEqual(c.solve_fence_lumped_exact(m, mutant="shock_per_member"), c.solve_fence_lumped_exact(m))
+
+    def test_auto_restart_mutant_caught(self) -> None:
+        """Wrong generator: quarantine left by automatic restart (mu) instead of the operator."""
+        m = fence()
+        self.assertFalse(c.check_fence_lumpable(m, mutant="quarantine_auto_restart"))
+        a = c.fence_measures(c.solve_fence_lumped_exact(m, mutant="quarantine_auto_restart"))["A"]
+        self.assertNotEqual(a, c.fence_closed_form_independent(m)["A"])
+
+    def test_quarantine_in_budget_mutant_caught(self) -> None:
+        """Wrong predicate: Q counted in B_eff. The 'never unsafe' property then fails."""
+        pi = c.solve_fence_full_exact(fence(layout="shared"))
+        self.assertEqual(c.fence_measures(pi)["P_budget_exceeded"], 0)
+        self.assertGreater(c.fence_measures(pi, mutant="quarantine_in_budget")["P_budget_exceeded"], 0)
+
+    def test_unknown_mutant_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            c.fence_lumped_generator(fence(), mutant="nope")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
