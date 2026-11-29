@@ -65,7 +65,8 @@ filter; the module comments say which), so the initial states are exactly the
 `TypeOK /\ Jk` states over the constants. TLC checks `Jk` on every successor. A
 violation is a counterexample to induction (CTI), a two-state trace. On success
 the search ends at depth 1 with an empty queue: every successor is already an
-initial state.
+initial state. For obligation (2) on a global roster, the Byzantine sets must
+range over every subset (`IndInitAnyByz_J3`; section 4).
 
 **What this bounds.** The check is not bounded by reachable depth: it covers
 every state of the type domain that satisfies `Jk`, reachable or not. It is
@@ -137,27 +138,52 @@ other action. The direct `J3` runs at two rounds (with `decided` and `qcPC`
 free) confirm this; the erased runs (`ind_local_nodec_*`) carry the larger
 rounds, because a free `qcPC` multiplies the domain by `2^(|Rounds|·|Values|)`.
 
-## 4. Max-adversary reduction for the global checks
+## 4. Byzantine sets in the global checks: every subset for (2), all for (3)
 
-The global configs (`ind_global_*`, `ind_msg_*`) fix the Byzantine sets to every
-`(b, r, v)` (`MaxByz`), as `MC_MaxAdversary` does. Violation-preserving
-reachability (Argued, the TLC README's argument applied here):
+*(Revised after the review of 2026-11-29, finding I1.)*
 
-- For any reachable state `s` of the original spec, `s⁺` (the same state with
-  the Byzantine sets full) is reachable in the max-adversary system: Byzantine
-  steps map to stuttering, and every honest guard reads the Byzantine sets only
-  through `HasPrevoteQC` / `HasPrecommitQC`, positively (no negated
-  certificate anywhere in a guard), so an honest step enabled in `s` is enabled
-  in `s⁺`, with the same effect.
-- `NoConflict` and `Inv_QuorumBarrier` can only become false as messages are
-  added, and `Inv_Agreement` does not read the Byzantine sets. So if they hold
-  in `s⁺` they hold in `s`.
-- For obligation (3) at the message level: `Msg_J0` reads the certificates only
-  positively, so `Msg_J0(s) => Msg_J0(s⁺)`, and `NoConflict(s⁺) =>
-  NoConflict(s)`.
+**Obligation (2) needs every subset.** `IndInitAnyByz_J3` lets `byzPrevotes`
+and `byzPrecommits` range over every subset of `{(b, r, v)}`. Only those
+configs (`*_anybyz*`) check (2) literally. The other `IndInit_*` initial
+predicates fix the sets to everything (`MaxByz`), and from such states they
+are not a check of (2). Two reasons:
 
-`ind_global_2x1e_r2_J3_anybyz*.cfg` repeats one roster with the Byzantine sets
-ranging over every subset (no reduction).
+- J reads certificates positively, so `J(s) ⇒ J(s⁺)`, but not
+  `J(s′⁺) ⇒ J(s′)`. Suppose a successor breaks J because it lacks a
+  certificate that a Byzantine vote could supply. From `s⁺` that certificate
+  is present, so the successor looks fine.
+- With every Byzantine record present, `ByzantinePrevote` and
+  `ByzantinePrecommit` are never enabled.
+
+The reviewer's mutant shows the effect: a precommit guard that counts only
+Warp signers. It is now a config override,
+`HonestPrecommitAndLock <- MutPrecommitAndLock` (`WovenP2_Inductive.tla`). The
+every-subset runs catch it, and the full-Byzantine run does not (5.6).
+
+There is one exception. With `Byzantine = {}` the full set is empty, so
+`ind_global_1x1_r2_J3.cfg` is literal.
+
+The local model of section 3 is not affected. It never reads the Byzantine
+sets (the overrides replace both certificate predicates), and its certificate
+sets are free, so they include every set a Byzantine subset can produce. The
+reviewer confirmed that the overrides reach the core's action guards.
+
+**Obligation (3) may use the full sets (Argued).** `NoConflict` and
+`Inv_QuorumBarrier` read only the messages, and can only become false as
+messages are added. Two cases:
+
+- **On the J-states.** For a state `s` with `J(s)`, let `s⁺` be `s` with the
+  Byzantine sets full. `J(s⁺)` holds, because J is positive in the
+  certificates and the Byzantine records it types stay well typed. `s⁺` is
+  therefore among the checked states, and `NoConflict(s⁺) ⇒ NoConflict(s)`.
+- **At the message level.** `Msg_J0` is positive in the certificates too, so
+  `Msg_J0(s) ⇒ Msg_J0(s⁺)`. Then `Msg_J0 ⇒ NoConflict` checked on the full sets
+  gives it on every subset.
+
+No reachability claim is needed for (3) in this form, because the checked
+sets are the J-states (or the `Msg_J0` message sets), not the reachable
+states. The reachability form (the TLC README's `MC_MaxAdversary` argument)
+is not used here.
 
 ## 5. Results
 
@@ -170,11 +196,16 @@ ranging over every subset (no reduction).
 | J2 = J1 + round discipline | `ind_local_J2_r2_v2.cfg` | `No error has been found`, depth 1, queue 0 | 407,016 | 35 s | none |
 | J3 = J2 + decision provenance | `ind_local_J3_r2_v2.cfg` | `No error has been found`, depth 1, queue 0 | 339,368 | 33 s | none |
 
-The J0 to J3 runs used the first ordering of the generator. `ind_local_J1_r2_v2.cfg`
-and `ind_local_J3_r2_v2.cfg` were re-run against the committed modules and gave
-the same result and the same counts (2,492,930 and 339,368).
+The J0 to J3 runs first used an earlier ordering of the generator. All four were
+re-run against the committed modules with the same result. J1 and J3 were
+re-run at the first commit, with the same counts. J0 and J2 were re-run in the
+review revision with 1 worker. J2 gave the same count, 407,016, in 40 s. J0
+gave the same violation, with 7,469,569 distinct states at the stop (6 min
+20 s) against 7,469,570. A violating run stops at the first CTI a worker
+reaches, so its count at the stop is not exact. The times in the table are those
+of the first runs.
 
-### 5.2 Obligation (2), local (every roster and Byzantine set, by section 3)
+### 5.2 Obligation (2), local (every roster and Byzantine set by the Argued decomposition of section 3)
 
 One honest validator, certificates free (`qcPV`, `qcPC`), crash and resume on,
 `UNLOCK_ENABLED = TRUE`, `UNSAFE_UNLOCK = FALSE`, value symmetry. "Distinct" is
@@ -189,6 +220,13 @@ queue (every successor is an initial state, so every successor satisfies J).
 | `ind_local_nodec_J2_r3_v3.cfg` | J2, erased | 3 (MaxRound 2) | 3 | `No error has been found` | 5,035,464 (53,291,632 generated) | 45 min 55 s |
 | `ind_local_nodec_J2_r4_v2.cfg` | J2, erased | 4 (MaxRound 3) | 2 | **No result**: stopped at the 60-minute cap while TLC was still computing initial states (8,388,608 computed; no successor had been checked). Log `ind_local_nodec_J2_r4_v2_timeout_gen1.log` | — | 60 min |
 
+The constants are exactly those in the table: Rounds = {0, 1} or {0, 1, 2},
+and 2 or 3 values. A result at more rounds or values does not follow from one
+at fewer without an embedding argument (a state over smaller constants is a
+state over larger ones, with J and Next restricted), which is not written
+(review M2). Nothing here relies on it. The r3 v3 run does not cover r2 v3 for
+that reason, so **J3 at 2 rounds × 3 values has no result**.
+
 Not run to a result: the direct J3 check at two rounds and three values (stopped
 by hand after 8.4 million initial states, because a free `qcPC` multiplies the
 domain; the erased runs replace it). The r4 run used the first ordering of the
@@ -199,18 +237,33 @@ the cap: the count grows about a hundredfold per added round.
 
 ### 5.3 Global checks (literal, full roster, small)
 
-The standard check on the full spec with every validator explicit, at the
-smallest rosters: two honest validators. Max-adversary Byzantine sets (section
-4) unless the name says `anybyz`. Crash and resume on, `DUMP_BYZ = FALSE`.
+The standard check on the full spec, with every validator explicit, at the
+smallest rosters. Crash and resume on, `DUMP_BYZ = FALSE`. *Revised after
+review finding I1:* only the rows marked "(2), literal" check obligation (2).
+They are those whose Byzantine sets range over every subset, or whose
+Byzantine set is empty. The rows marked "full-Byzantine J-states only" start
+from J-states with every Byzantine record present (section 4). They are **not
+a check of (2)**, and they are kept as the first commit's record and as the
+blind-spot evidence. All TLC results below are complete runs, depth 1 with an
+empty queue, unless marked otherwise.
 
-| Config | Roster, Byzantine | Fault bound | Rounds | Obligation | TLC result | Distinct states | Time |
+| Config | Roster, Byzantine | Fault bound | Rounds | What it checks | TLC result | Distinct states | Time |
 |---|---|---|---|---|---|---|---|
-| `ind_global_1x1_r2_J3.cfg` | 1 Warp + 1 Weft, none | both within | 2 | (2) | `No error has been found`, depth 1 | 150,633 | 1 min 35 s |
-| `ind_global_2x1e_r2_J3.cfg` | 2 Warp + 1 Weft, {e1} | Warp within (f = 0), Weft over | 2 | (2) | `No error has been found`, depth 1 | 75,653 | 1 min 37 s |
-| `ind_global_4x1ctl_r2_J3.cfg` | 4 Warp + 1 Weft, {w3, w4, e1} | both over | 2 | (2) | `No error has been found`, depth 1 | 1,029,933 | 20 min 7 s |
-| `ind_global_2x1e_r1_J3_anybyz.cfg` | 2 + 1, {e1}, Byzantine sets over **every subset** (no reduction) | Warp within | 1 | (2) | `No error has been found`, depth 1 | 10,480 | 8 s |
-| `ind_global_2x1e_r1_J3_maxbyz.cfg` | same, max adversary | Warp within | 1 | (2) | `No error has been found`, depth 1 | 863 | 3 s |
-| `ind_global_2x1e_r3_J3.cfg` | 2 + 1, {e1} | Warp within | 3 (MaxRound 2) | (2) | **No result**: stopped by hand after about 11 minutes, still computing initial states (1,048,576 computed), log `ind_global_2x1e_r3_J3_stopped.log`. MaxRound 2 is covered by the local runs instead | — | — |
+| `ind_global_1x1_r2_J3.cfg` | 1 Warp + 1 Weft, none | both within | 2 (MaxRound 1) | (2), literal (no Byzantine validator) | `No error has been found` | 150,633 | 1 min 35 s |
+| `ind_global_1x1e_r2_J3_anybyz.cfg` | 1 + 1, {e1}, every subset | Warp within, Weft over | 2 (MaxRound 1) | (2), literal | `No error has been found` | 78,344 | 16 s (1 worker) |
+| `ind_global_1x1e_r3_J3_anybyz.cfg` | same | same | 3 (MaxRound 2) | (2), literal | `No error has been found` | 13,194,720 (113,220,960 generated) | 56 min 19 s (1 worker) |
+| `ind_global_2x1e_r1_J3_anybyz.cfg` | 2 + 1, {e1}, every subset | Warp within | 1 (MaxRound 0) | (2), literal; no cross-round content | `No error has been found` | 10,480 | 8 s |
+| `ind_global_2x1e_r2_J3_anybyz.cfg` | 2 + 1, {e1}, every subset | Warp within | 2 (MaxRound 1) | (2), literal | **No result**: the 60-minute cap (1 worker) was reached while TLC was still computing initial states (8,388,608 computed; no successor checked); log `ind_global_2x1e_r2_J3_anybyz_timeout.log` | — | 60 min |
+| `ind_global_2x1e_r1_J3_maxbyz.cfg` | 2 + 1, {e1}, full | Warp within | 1 | full-Byzantine J-states only | `No error has been found` | 863 | 3 s |
+| `ind_global_2x1e_r2_J3.cfg` | 2 + 1, {e1}, full | Warp within | 2 | full-Byzantine J-states only | `No error has been found` | 75,653 | 1 min 37 s |
+| `ind_global_4x1ctl_r2_J3.cfg` | 4 + 1, {w3, w4, e1}, full | both over | 2 | full-Byzantine J-states only | `No error has been found` | 1,029,933 | 20 min 7 s |
+| `ind_global_2x1e_r3_J3.cfg` | 2 + 1, {e1}, full | Warp within | 3 | full-Byzantine J-states only | **No result**: stopped by hand after about 11 minutes, still computing initial states (1,048,576 computed); log `ind_global_2x1e_r3_J3_stopped.log` | — | — |
+
+Not attempted with every subset: 4 + 1 `{w3, w4, e1}`. Its three Byzantine
+validators give `2^12` subsets per message kind at two rounds, which does not
+fit the time cap. So "J stays inductive with both axes over the bound" rests
+on the local model and the decomposition argument (Argued), not on a literal
+global run.
 
 ### 5.4 Obligation (1)
 
@@ -222,7 +275,9 @@ three rounds (MaxRound = 2), Byzantine `{w1}/{e1}`, `{w1, w2}/{e1}` and
 inductiveness runs also check J on their initial states, which include `Init`
 restricted to their constants. `ind_local_init_r3_v3.cfg` checks `Init` with
 every pair of certificate sets: `No error has been found`, 45,760 distinct
-states. (1) holds for every roster by inspection: in `Init` every message set
+states. These one-state runs add nothing to the inspection that follows (review M9):
+`Init` does not depend on the Byzantine set beyond the domain of `Honest`. (1)
+holds for every roster by inspection: in `Init` every message set
 is empty, every lock is `(Nil, -1)`, and each conjunct of J is then vacuous or
 immediate.
 
@@ -241,6 +296,10 @@ Two forms.
   NoConflict`. By section 4 the full Byzantine sets cover every subset. This
   form reaches rosters with four validators on an axis, because the local
   variables drop out.
+
+Every row below uses the full Byzantine sets. For (3) that is sound by the
+monotonicity argument of section 4, which is **Argued**. So these results are
+"Model-checked (complete) under the full-Byzantine reduction (Argued)".
 
 | Config | Roster, Byzantine | Fault bound | Rounds | TLC result | Distinct states | Time |
 |---|---|---|---|---|---|---|
@@ -266,10 +325,18 @@ cross-round content of (3) at 4 × 4 rests on the written proof (section 6.2).
 | `ind_global_4x1ctl_r2_J3_safety.cfg` | both axes over the bound (4 + 1, {w3, w4, e1}) | (3) fails | `Invariant Inv_QuorumBarrier is violated by the initial state`: honest `w1` prevoted `v1` and `w2` prevoted `v2` in round 0, and the three Byzantine validators complete a prevote QC for each |
 | `ind_msg_1x4ctl_r1.cfg`, `ind_msg_1x4ctl_r2.cfg` | 1 + 4, {w1, e3, e4}: both over | (3) fails | `Invariant Inv_QuorumBarrier is violated by the initial state` |
 | `ind_msg_4x4reg3_r1.cfg` | Regime 3 | (3) fails | `Invariant Inv_QuorumBarrier is violated by the initial state` |
+| `ind_global_4x1ctl_r2_J3_noconflict.cfg` (review M5) | as `ind_global_4x1ctl_r2_J3_safety`, `NoConflict` alone | `NoConflict` fails | `Invariant NoConflict is violated by the initial state`, 41 s |
+| `ind_msg_1x4ctl_r2_noconflict.cfg` (M5) | as `ind_msg_1x4ctl_r2`, `NoConflict` alone | `NoConflict` fails | `Invariant NoConflict is violated by the initial state`, 2 s |
+| `ind_local_nodec_J2_r3_v2_unsafe.cfg` (M6) | decision-erased local model, three rounds, `UNSAFE_UNLOCK = TRUE`, `UNLOCK_ENABLED = FALSE` | CTI | `Invariant J2 is violated`, 1 min 7 s: locked on `(v1, 0)` in round 1, the validator prevotes `v2` with no certificate |
+| `ind_global_1x1e_r2_J3_anybyz_mutant.cfg` (I1, **must fail**) | `HonestPrecommitAndLock <- MutPrecommitAndLock` (Warp count only); every Byzantine subset | CTI | `Invariant J3 is violated`, 15 s: `w1` prevoted `v1` in round 0 and no Byzantine record is present; it precommits `v1` with no prevote QC |
+| `ind_global_2x1e_r1_J3_anybyz_mutant.cfg` (I1, **must fail**) | same mutant, the reviewer's roster | CTI | `Invariant J3 is violated`, 9 s |
+| `ind_global_2x1e_r1_J3_maxbyz_mutant.cfg` (I1, the blind spot) | same mutant, full Byzantine sets | passes, which is why the full-Byzantine runs are not (2) | `No error has been found`, 863 states: the same count as the protocol's own run |
 
-`ind_global_4x1ctl_r2_J3.cfg` (above) is the other half of the control: J
-stays inductive with both axes over the bound. Inductiveness does not use the
-fault bound; only obligation (3) does.
+The two `*_mutant` configs with every subset are permanent controls. They
+must fail; if one passes, the every-subset method has lost its sensitivity.
+The other half of the over-the-bound control, "J stays inductive while (3)
+fails", now rests on the local model (Argued decomposition) only (5.3).
+Inductiveness does not use the fault bound; only obligation (3) does.
 
 ## 6. Written argument (Argued)
 
@@ -364,19 +431,27 @@ unconstrained.
 
 ## 7. Status (repository labels)
 
-| Obligation | Status | For which constants |
+*(Revised after the review of 2026-11-29.)* "Model-checked (complete)" for an
+inductiveness run means that TLC enumerated every `TypeOK ∧ J` state of the
+stated constants and checked every successor. It does not mean every
+reachable state (review M3).
+
+| Obligation | Status | Constants (exactly these) |
 |---|---|---|
-| (1) `Init ⇒ J` | **Model-checked (complete)** at 4 × 4, Regimes 1 to 3, three rounds, two values; in the local model with every certificate set (three rounds, three values). Immediate by inspection for any constants. | as stated |
-| (2) J inductive | **Model-checked (complete)**, local model: Rounds = {0, 1} (MaxRound 1) with 2 values, all of J3 directly; Rounds = {0, 1, 2} (MaxRound 2) with 2 and 3 values, J2 in the decision-erased model. By the decomposition (section 3, **Argued**), these cover every roster and every Byzantine set at those rounds and values; the decision part is **Argued** (three lines). Globally, without the decomposition: **Model-checked (complete)** for the three two-validator rosters of 5.3 at MaxRound 1. MaxRound 3: **no result** (time cap). Unbounded rounds: **Argued** (6.1). | Rounds ≤ {0, 1, 2}, Values ≤ 3 |
-| (3) `J ⇒ NoConflict` | **Model-checked (complete)** on the J-states for 1 + 1 and 2 + 1 at MaxRound 1; at the message level for 4 + 1 and 1 + 4 (one faulty validator on the f = 1 axis) at MaxRound ≤ 1, and for 4 × 4 Regimes 1 and 2 at one round only. Any roster and unbounded rounds: **Argued** (6.2). Controls with both axes over the bound fail as expected. | as stated |
-| Max-adversary reduction for the global runs | **Argued** (section 4) | — |
+| (1) `Init ⇒ J` | Immediate by inspection, for any constants. Also **Model-checked (complete)** at 4 × 4, Regimes 1 to 3, Rounds = {0, 1, 2}, 2 values (one state each), and in the local model with every certificate set (Rounds = {0, 1, 2}, 3 values). | as stated |
+| (2) J inductive, local model | **J3 Model-checked (complete)**: Rounds = {0, 1}, 2 values. **J2 Model-checked (complete) in the decision-erased local model**: Rounds = {0, 1, 2}, 2 and 3 values. From J2 erased to J3: the decision part, **Argued** (section 3). **J3 at Rounds = {0, 1} with 3 values: no result.** Rounds = {0, 1, 2, 3}: **no result** (time cap). From one validator to every roster and Byzantine set: the decomposition, **Argued** (section 3). | Rounds = {0, 1} or {0, 1, 2}; 2 or 3 values, as listed |
+| (2) J inductive, global literal (every Byzantine subset, or none) | **Model-checked (complete)** for 1 + 1 with no Byzantine validator (Rounds = {0, 1}), 1 + 1 `{e1}` (Rounds = {0, 1}) and 2 + 1 `{e1}` (Rounds = {0}, MaxRound 0). Also 1 + 1 `{e1}` at Rounds = {0, 1, 2} (MaxRound 2; 13,194,720 states). 2 + 1 `{e1}` at MaxRound 1: **no result** (time cap). The full-Byzantine global runs are **not** checks of (2) (section 4). | as listed |
+| (2) unbounded rounds, any roster | **Argued** (6.1). | — |
+| (3) `J ⇒ NoConflict` | **Model-checked (complete) under the full-Byzantine reduction**; the reduction is sound for (3) and **Argued** (section 4). On the J-states: 1 + 1 and 2 + 1 at Rounds = {0, 1}. At the message level: 4 + 1 `{w4}` and 1 + 4 `{w1, e4}` at Rounds = {0} and {0, 1}; 4 × 4 Regimes 1 and 2 at Rounds = {0} only. Controls with both axes over the bound fail. | as listed |
+| (3) any roster, unbounded rounds | **Argued** (6.2). | — |
 
 So J is not "Proved", and no TLC result here is a result for unbounded rounds
-or for 4 × 4 across rounds. What is new against §2.4 of the maths document: a
-candidate whose inductiveness has no reachable-depth bound, checked completely
-at MaxRound ≤ 2 for every roster (through the argued decomposition), and a
-written proof of all three obligations for unbounded rounds that a TLAPS run
-could check.
+or for 4 × 4 across rounds. Against §2.4 of the maths document, two things
+are new. First, a candidate whose inductiveness check is not bounded by
+reachable depth. It is complete for one validator at the constants above,
+with every roster covered only through the Argued decomposition. Second, a
+written proof of all three obligations for unbounded rounds, which a TLAPS
+run could check.
 
 ## 8. What a TLAPS proof of the same obligations needs
 
@@ -430,3 +505,39 @@ the bound has not been derived: the witness rounds that kept pairs need could
 add rounds, and it is not established whether three rounds reach it.
 Without that lemma the TLC results stay bounded results: "Model-checked
 (complete) for Rounds ≤ {0, 1, 2}". The written proof (6.1) needs no cutoff.
+
+## 10. Review of 2026-11-29: dispositions
+
+The review is in `.superpowers/sdd/2026-11-29-rust-witness-m2/s1-review.md`:
+0 Critical, 2 Important, 9 Minor. Each finding and what was done:
+
+- **I1** (full-Byzantine global runs are not (2)). Fixed: section 4 rewritten,
+  5.3 relabelled, every-subset runs added, and the reviewer's mutant kept as
+  permanent controls that must fail (5.6).
+- **I2** (maths document overstated (2)). Fixed: §2.4 and the O3 row now carry
+  the qualifiers of section 7.
+- **M1** (the citation of a config that does not exist). Removed with the
+  section 4 rewrite.
+- **M2** (the "≤" over constants relied on an unwritten embedding). The
+  constants are now stated exactly (5.2, section 7). The embedding argument is
+  not written.
+- **M3** (the label wording does not describe an inductiveness run). The
+  meaning is stated in section 7 and in the maths document's §2.4 entry. The
+  label table at the top of the maths document is shared with other work and
+  is not changed here.
+- **M4** (the (3) results rest on the Argued reduction). The qualifier was
+  added in 5.5, section 7 and the maths document.
+- **M5** (`NoConflict` never shown failing). Added as `*_noconflict` controls
+  (5.6).
+- **M6** (no control for the decision-erased model). Added as
+  `ind_local_nodec_J2_r3_v2_unsafe.cfg` (5.6).
+- **M7** (provenance of the logs). J0 and J2 were re-run against the committed
+  modules (5.1). The r4 timeout log predates the generator change. It is a
+  record of no result, and its replacement would not fit the cap either (5.2).
+- **M8** (dead definitions). Removed: the partition operators and
+  `LocNextNoDecOneStep`, which no run used.
+- **M9** ((1) at 4 × 4 adds nothing over inspection). Said so in 5.4; the
+  label stays.
+
+The reviewer counted 8 Minor findings in its summary line and listed 9 (M1 to
+M9). All nine are addressed above.

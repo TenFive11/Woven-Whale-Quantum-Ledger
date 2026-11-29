@@ -68,23 +68,6 @@ LocInitNoDec_J2 ==
 \* Obligation (1) in the local model: Init with any certificate sets.
 LocInitCore == QCSets /\ InitMaxByz
 
-\* Split of the erased initial states for runs that would pass the time cap:
-\* the prevote certificates in round 0. With two values, the split {v2}
-\* is the image of {v1} under the value symmetry (J and Next are symmetric), so
-\* the three parts {}, {v1} and {v1, v2} cover every case.
-Part0(S) == { x[2] : x \in { y \in qcPV : y[1] = 0 } } = S
-LocInitNoDecPart_J2(S) ==
-    /\ qcPV \in SUBSET (Rounds \X Values)
-    /\ Part0(S)
-    /\ qcPC = {}
-    /\ MaxByz /\ GenHonest(2, "nil") /\ J2
-LocInitNoDecP0_J2 == LocInitNoDecPart_J2({})
-LocInitNoDecP1_J2 == LocInitNoDecPart_J2({CHOOSE v \in Values : TRUE})
-LocInitNoDecP2_J2 == LocInitNoDecPart_J2(Values)
-\* One step from the initial states only, so that a part's successors (which
-\* may fall in another part) are checked for J2 but not explored further.
-LocNextNoDecOneStep == TLCGet("level") = 1 /\ LocNextNoDec
-
 LocNoStep == UNCHANGED allVars
 
 \* Sanity check that the config's overrides are in force: with them this holds
