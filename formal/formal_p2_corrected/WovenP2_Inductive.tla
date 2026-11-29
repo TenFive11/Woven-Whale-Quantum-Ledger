@@ -32,9 +32,12 @@
  * (CTI), a two-state trace. The check is bounded by the constants' type domain,
  * not by reachable depth.
  *
- * Byzantine messages: IndInit_* fixes the Byzantine sets to every (b, r, v)
- * (the max-adversary reduction, argued in the README of the probe directory);
- * IndInitAnyByz_* lets them range over every subset (exact, no reduction).
+ * Byzantine messages: IndInitAnyByz_* lets them range over every subset; it is
+ * the one to use for obligation (2). IndInit_* fixes them to every (b, r, v)
+ * (max adversary). That is sound for obligation (3) only (README, section 4):
+ * J reads certificates positively, so a CTI whose successor lacks a
+ * certificate a Byzantine vote could supply is invisible from the full sets.
+ * MutPrecommitAndLock is a planted bug for the control that shows this.
  *)
 EXTENDS WovenP2_Core, TLC
 
@@ -212,6 +215,35 @@ MsgInit ==
     /\ rMaxSigned   = [n \in Honest |-> -1]
     /\ pvProofHist  = [n \in Honest |-> [r \in Rounds |-> -1]]
     /\ decided      = [n \in Honest |-> Nil]
+
+\* Planted bug (review of S1, 2026-11-29): the precommit guard counts only Warp
+\* signers. Used through the config override
+\*     HonestPrecommitAndLock <- MutPrecommitAndLock
+\* by the *_mutant configs. Otherwise identical to the core's action.
+MutPrecommitAndLock(n, v) ==
+    LET r  == curRound[n]
+        u  == lockedVal[n]
+        rl == lockedRound[n]
+        pv == OwnPrevote(n, r)
+    IN
+    /\ n \in Honest
+    /\ v \in Values
+    /\ u # LockedUnknown
+    /\ step[n] = "PREVOTE"
+    /\ OwnPrecommit(n, r) = ABSENT
+    /\ Cardinality(PrevoteSigners(r, v) \cap Warp) >= qw
+    /\ r > rl
+    /\ \/ (/\ (u = Nil /\ rl = -1) \/ (u = v /\ rl >= 0)
+           /\ pv \in {Nil, v})
+       \/ (/\ pv = v
+           /\ PriorRoundUnlockProofValid(n, r, v, pvProofHist[n][r]))
+       \/ (UNSAFE_UNLOCK /\ u \in Values /\ v # u)
+    /\ precommits'  = precommits \cup {[s |-> n, r |-> r, v |-> v]}
+    /\ lockedVal'   = [lockedVal EXCEPT ![n] = v]
+    /\ lockedRound' = [lockedRound EXCEPT ![n] = r]
+    /\ rMaxSigned'  = [rMaxSigned EXCEPT ![n] = IF r > @ THEN r ELSE @]
+    /\ step'        = [step EXCEPT ![n] = "PRECOMMIT"]
+    /\ UNCHANGED <<curRound, prevotes, pvProofHist, decided, byzPrevotes, byzPrecommits>>
 
 \* For checks that look at the initial states only.
 NoStep == UNCHANGED vars

@@ -1,0 +1,64 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 51 and seed 7955040316170964684 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 2429] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.aTriMIYFxs/WovenP2_Inductive.tla
+Parsing file /tmp/tmp.aTriMIYFxs/WovenP2_Core.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Inductive
+Starting... (2026-11-29 08:48:40)
+Computing initial states...
+Computed 2 initial states...
+Computed 4 initial states...
+Computed 8 initial states...
+Computed 16 initial states...
+Computed 32 initial states...
+Computed 64 initial states...
+Computed 128 initial states...
+Computed 256 initial states...
+Computed 512 initial states...
+Error: Invariant NoConflict is violated by the initial state:
+/\ byzPrecommits = { [v |-> v1, r |-> 0, s |-> w1],
+  [v |-> v1, r |-> 0, s |-> e3],
+  [v |-> v1, r |-> 0, s |-> e4],
+  [v |-> v1, r |-> 1, s |-> w1],
+  [v |-> v1, r |-> 1, s |-> e3],
+  [v |-> v1, r |-> 1, s |-> e4],
+  [v |-> v2, r |-> 0, s |-> w1],
+  [v |-> v2, r |-> 0, s |-> e3],
+  [v |-> v2, r |-> 0, s |-> e4],
+  [v |-> v2, r |-> 1, s |-> w1],
+  [v |-> v2, r |-> 1, s |-> e3],
+  [v |-> v2, r |-> 1, s |-> e4] }
+/\ precommits = {[v |-> v1, r |-> 0, s |-> e1], [v |-> v2, r |-> 0, s |-> e2]}
+/\ curRound = (e1 :> 0 @@ e2 :> 0)
+/\ pvProofHist = (e1 :> (0 :> -1 @@ 1 :> -1) @@ e2 :> (0 :> -1 @@ 1 :> -1))
+/\ rMaxSigned = (e1 :> -1 @@ e2 :> -1)
+/\ lockedRound = (e1 :> -1 @@ e2 :> -1)
+/\ step = (e1 :> "PROPOSE" @@ e2 :> "PROPOSE")
+/\ prevotes = {[v |-> v1, r |-> 0, s |-> e1], [v |-> v2, r |-> 0, s |-> e2]}
+/\ decided = (e1 :> Nil @@ e2 :> Nil)
+/\ lockedVal = (e1 :> Nil @@ e2 :> Nil)
+/\ byzPrevotes = { [v |-> v1, r |-> 0, s |-> w1],
+  [v |-> v1, r |-> 0, s |-> e3],
+  [v |-> v1, r |-> 0, s |-> e4],
+  [v |-> v1, r |-> 1, s |-> w1],
+  [v |-> v1, r |-> 1, s |-> e3],
+  [v |-> v1, r |-> 1, s |-> e4],
+  [v |-> v2, r |-> 0, s |-> w1],
+  [v |-> v2, r |-> 0, s |-> e3],
+  [v |-> v2, r |-> 0, s |-> e4],
+  [v |-> v2, r |-> 1, s |-> w1],
+  [v |-> v2, r |-> 1, s |-> e3],
+  [v |-> v2, r |-> 1, s |-> e4] }
+
+Finished in 01s at (2026-11-29 08:48:41)
+exit=12 wall_s=2
