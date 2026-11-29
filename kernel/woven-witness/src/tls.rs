@@ -10,14 +10,25 @@
 //! - There is one deadline for the whole handshake, one per `recv` and one per `send_all`; the
 //!   socket timeout is set to what is left of it before every raw read and write.
 //! - A record header that is not TLS (content type outside 20..=23, a first version byte other
-//!   than 0x03, or a length over 2^14 + 256) fails at once, before any body byte is read, as
-//!   OpenSSL fails it on the header alone.
+//!   than 0x03, or a length over OpenSSL's limit) fails at once, before any body byte is read,
+//!   as OpenSSL fails it on the header alone. The limits are OpenSSL's: 2^14 for a plaintext
+//!   record (content types 20 to 22), 2^14 + 256 for an encrypted one (23). On the first record
+//!   the reference's answers are reproduced byte for byte (measured with strace): a bad version
+//!   byte, "GET /" included, gets nothing; an oversize plaintext record gets a plaintext
+//!   `record_overflow` alert in one write. Either way the body stays unread, so the close is an
+//!   RST.
+//! - Writes follow OpenSSL's pattern: the handshake flight goes out in one write (OpenSSL
+//!   buffers it), and after the handshake each record has its own write, in `rustls`'s order,
+//!   with Nagle on. With Nagle, the write pattern decides what an RST at close discards
+//!   (spec §4.1, the H2 race; measured on the reference). One difference remains: `rustls` puts
+//!   both session tickets in one record (one write), where OpenSSL sends two records (two
+//!   writes), and `rustls` has no setting that splits them.
 //! - Nothing here sends `close_notify`. Dropping a `RecordStream` closes the socket as it is.
 //! - A TCP EOF without `close_notify` (ragged) reads as EOF, and every later `send_all` fails
 //!   without writing, as CPython's `sendall` raises after a suppressed ragged EOF (§4.2 quirk 1).
 
 use std::fmt;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 use std::sync::Arc;
@@ -32,15 +43,44 @@ use rustls::{RootCertStore, ServerConfig, ServerConnection};
 pub const SOCKET_TIMEOUT: Duration = Duration::from_secs(2);
 
 const HEADER: usize = 5;
-/// The largest record body OpenSSL accepts in TLS 1.3 (`SSL3_RT_MAX_TLS13_ENCRYPTED_LENGTH`).
-const MAX_BODY: usize = 16_384 + 256;
+/// OpenSSL's limit for a plaintext record body (`SSL3_RT_MAX_PLAIN_LENGTH`).
+const MAX_PLAIN: usize = 16_384;
+/// OpenSSL's limit for an encrypted TLS 1.3 record body (`SSL3_RT_MAX_TLS13_ENCRYPTED_LENGTH`).
+const MAX_ENCRYPTED: usize = 16_384 + 256;
+const APPLICATION_DATA: u8 = 23;
+/// The reference's answer to an oversize plaintext first record, measured: a plaintext fatal
+/// `record_overflow` alert with record version 0x0303.
+const RECORD_OVERFLOW_ALERT: [u8; 7] = [0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x16];
 
 /// OpenSSL's checks on a 5-byte record header: a known content type (change_cipher_spec,
-/// alert, handshake, application_data), a `0x03XX` version, and a length within `MAX_BODY`.
-/// Returns the body length, or `None` for a header that is not TLS.
+/// alert, handshake, application_data), a `0x03XX` version, and a length within the limit for
+/// its content type. Returns the body length, or `None` for a header that is not TLS.
 fn header_body_len(h: &[u8]) -> Option<usize> {
     let len = usize::from(u16::from_be_bytes([h[3], h[4]]));
-    ((20..=23).contains(&h[0]) && h[1] == 0x03 && len <= MAX_BODY).then_some(len)
+    let limit = if h[0] == APPLICATION_DATA {
+        MAX_ENCRYPTED
+    } else {
+        MAX_PLAIN
+    };
+    ((20..=23).contains(&h[0]) && h[1] == 0x03 && len <= limit).then_some(len)
+}
+
+/// `buf` (whole records, as `rustls` writes them) cut at record boundaries. A tail that is not
+/// a whole record is returned as the last piece, never dropped.
+pub fn split_records(buf: &[u8]) -> Vec<&[u8]> {
+    let mut out = Vec::new();
+    let mut rest = buf;
+    while !rest.is_empty() {
+        let n = if rest.len() >= HEADER {
+            (HEADER + usize::from(u16::from_be_bytes([rest[3], rest[4]]))).min(rest.len())
+        } else {
+            rest.len()
+        };
+        let (rec, tail) = rest.split_at(n);
+        out.push(rec);
+        rest = tail;
+    }
+    out
 }
 
 #[derive(Debug)]
@@ -126,6 +166,8 @@ pub struct RecordStream {
     sock: TcpStream,
     /// `Some(ragged)` once EOF has been read.
     eof: Option<bool>,
+    /// Whether any record has reached `rustls` (OpenSSL's "first record" ends there).
+    fed: bool,
 }
 
 fn timed_out() -> io::Error {
@@ -161,6 +203,20 @@ fn fill(sock: &mut TcpStream, buf: &mut [u8], deadline: Instant) -> io::Result<b
     Ok(true)
 }
 
+/// Writes `buf` with its own write calls under `deadline` (one, unless the kernel takes part).
+fn write_whole(sock: &mut TcpStream, mut buf: &[u8], deadline: Instant) -> io::Result<()> {
+    while !buf.is_empty() {
+        sock.set_write_timeout(Some(left(deadline)?))?;
+        match sock.write(buf) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(n) => buf = &buf[n..],
+            Err(e) if e.kind() == io::ErrorKind::Interrupted || is_timeout(&e) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
 impl RecordStream {
     /// The reference's `wrap_socket(..., server_side=True)`: the whole handshake under one
     /// deadline. It reads record by record and stops at the record that completes it.
@@ -175,6 +231,7 @@ impl RecordStream {
             conn,
             sock,
             eof: None,
+            fed: false,
         };
         loop {
             s.flush(deadline)?;
@@ -260,13 +317,30 @@ impl RecordStream {
     }
 
     /// Reads one whole record from the socket, and nothing after it. `None` is EOF, at a record
-    /// boundary or inside a record. A header that is not TLS fails here, before the body is
-    /// read: the header goes to `rustls` alone, so it can queue its alert, which is sent if the
-    /// deadline allows, and the result is `InvalidData` whatever `rustls` made of it.
+    /// boundary or inside a record. A header that is not TLS fails here with `InvalidData`,
+    /// before the body is read:
+    /// - on the first record, a version byte other than 0x03 gets nothing, and an oversize
+    ///   plaintext record gets `RECORD_OVERFLOW_ALERT` (the reference's answers, measured);
+    /// - otherwise the header goes to `rustls` alone, so it can queue its alert, which is sent
+    ///   if the deadline allows, whatever `rustls` made of the header.
     fn read_record(&mut self, deadline: Instant) -> io::Result<Option<Vec<u8>>> {
         let mut rec = vec![0u8; HEADER];
         if !fill(&mut self.sock, &mut rec, deadline)? {
             return Ok(None);
+        }
+        if !self.fed && rec[1] != 0x03 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "wrong version number on the first record",
+            ));
+        }
+        let len = usize::from(u16::from_be_bytes([rec[3], rec[4]]));
+        if !self.fed && (20..APPLICATION_DATA).contains(&rec[0]) && len > MAX_PLAIN {
+            let _ = write_whole(&mut self.sock, &RECORD_OVERFLOW_ALERT, deadline);
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "record overflow on the first record",
+            ));
         }
         let Some(len) = header_body_len(&rec) else {
             let _ = self.feed(&rec, deadline);
@@ -286,6 +360,7 @@ impl RecordStream {
     /// Gives one record to `rustls` and processes it. On a TLS error the alert `rustls` queued
     /// is sent if the deadline allows.
     fn feed(&mut self, rec: &[u8], deadline: Instant) -> io::Result<()> {
+        self.fed = true;
         let mut slice = rec;
         while !slice.is_empty() {
             if self.conn.read_tls(&mut slice)? == 0 {
@@ -301,8 +376,20 @@ impl RecordStream {
         }
     }
 
-    /// Writes everything `rustls` has queued under `deadline`.
+    /// Writes everything `rustls` has queued under `deadline`: during the handshake as
+    /// `rustls` gives it (the flight in one write, as OpenSSL's buffered flight), after it one
+    /// write per record.
     fn flush(&mut self, deadline: Instant) -> io::Result<()> {
+        if !self.conn.is_handshaking() {
+            let mut out = Vec::new();
+            while self.conn.wants_write() {
+                self.conn.write_tls(&mut out)?;
+            }
+            for rec in split_records(&out) {
+                write_whole(&mut self.sock, rec, deadline)?;
+            }
+            return Ok(());
+        }
         while self.conn.wants_write() {
             self.sock.set_write_timeout(Some(left(deadline)?))?;
             match self.conn.write_tls(&mut self.sock) {
