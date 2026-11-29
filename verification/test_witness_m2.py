@@ -18,6 +18,7 @@ import os
 import random
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -31,8 +32,10 @@ sys.path.insert(0, str(REPO / "verification"))
 sys.path.insert(1, str(REPO / "verification" / "kernel_parity"))
 
 from witness_m2 import client, dbview, rig  # noqa: E402
+import collections  # noqa: E402
 import compare as m1_compare  # noqa: E402
 import gen_mutations as m1_mutations  # noqa: E402
+import reference_adapter as m1_reference  # noqa: E402
 import vectors as m1_vectors  # noqa: E402
 
 VECTORS_DIR = REPO / "verification" / "kernel_parity" / "vectors"
@@ -185,14 +188,28 @@ def _diff(where, request, py, rs):
     return (f"{where}: replies differ\n  request: {request!r}\n  python:  {py!r}\n  rust:    {rs!r}")
 
 
+def reply_class(raw) -> str:
+    """"silence", "ping", "receipt" or "error:<code>": what one reply is."""
+    k = classify(raw)
+    return k[0] if k[0] != "error" else "error:" + k[1]
+
+
+def assert_minimums(case, counts, minimums, where):
+    """Every class in `minimums` occurred at least that often in `counts` (the reference's
+    replies), so a stream that a harness fault turns into silence cannot pass."""
+    short = {k: (counts.get(k, 0), n) for k, n in minimums.items() if counts.get(k, 0) < n}
+    case.assertEqual(short, {}, f"{where}: reply classes below their minimum (got, minimum); all: {dict(counts)}")
+
+
 class _PairCase(unittest.TestCase):
     validators = ACC_VALIDATORS
+    witnesses = (WITNESS_ID,)
     pki = None
 
     @classmethod
     def setUpClass(cls):
         cls.runner = rig.load_runner()
-        cls.pki = rig.Pki(_dir(f"pki-{cls.__name__}"), (WITNESS_ID,), cls.validators)
+        cls.pki = rig.Pki(_dir(f"pki-{cls.__name__}"), cls.witnesses, cls.validators)
 
     def pair(self, tag, *, witness_id=WITNESS_ID, seed=WITNESS_SEED, pki=None, initial=None):
         p = rig.Pair(_dir(tag), pki or self.pki, witness_id, seed, initial=initial)
@@ -255,6 +272,7 @@ class TestParity(_PairCase):
     """T-PAR: the M1 vectors, seeded mutations and the captured C1 to C4 streams over mTLS."""
 
     validators = ("w1", "w2", "w3", "w4", "w5", "e1", "e2", "e3", "e4", "e5", "A1")
+    witnesses = (WITNESS_ID, "wit1")   # wit1: the M1 hand-written vectors' witness
 
     @staticmethod
     def one_request(data: bytes) -> bool:
@@ -264,16 +282,23 @@ class TestParity(_PairCase):
         and whether a reply survives it is a race."""
         return data.endswith(b"\n") and m1_compare.read_buffer(data) == data
 
-    def _send_vectors(self, pair, vectors, where):
-        diffs, sent = [], 0
+    def _send_vectors(self, pair, vectors, where, expected=None):
+        """Sends every step to both witnesses. Returns (steps sent, differences, the reference's
+        reply classes). With `expected` ({vector id: [reply bytes or None per step]}), the
+        reference's reply must also be the expected one."""
+        diffs, sent, counts = [], 0, collections.Counter()
         for v in vectors:
             for j, step in enumerate(v["steps"]):
                 data = m1_vectors.request_bytes(step)
                 py, rs = pair.exchange_bytes(v["bound_key_id"], data)
                 sent += 1
+                counts[reply_class(py)] += 1
                 if py != rs:
                     diffs.append(_diff(f"{where} {v['id']} step {j}", base64.b64encode(data)[:300], py, rs))
-        return sent, diffs
+                if expected is not None and py != expected[v["id"]][j]:
+                    diffs.append(f"{where} {v['id']} step {j}: the Python witness is not M1's reference observation\n"
+                                 f"  python:   {py!r}\n  observed: {expected[v['id']][j]!r}")
+        return sent, diffs, counts
 
     def test_par_m1_vectors(self):
         vs = m1_vectors.load_vectors(VECTORS_DIR / "handwritten.jsonl")
@@ -284,15 +309,38 @@ class TestParity(_PairCase):
         # Left out: the depth band (D2, spec 4.4) and the framing vectors (Task 8's F-series).
         self.assertEqual(left_out, ["hw-depth-1001", "hw-read-at-cap", "hw-read-cap", "hw-read-chunk-boundary",
                                     "hw-recursion-12000", "hw-sil-empty", "hw-sil-truncated"])
-        all_diffs, total = [], 0
+        # M1's reference observation of each vector: the pinned Handler run by M1's adapter on
+        # the vector's own witness id, seed and initial row. Its reply bytes (None for silence)
+        # are what the Python witness must send over mTLS; out-of-scope PING and QUERY included.
+        ref = m1_reference.Reference(m1_reference.load_reference(rig.RUNNER, rig.PIN_SHA256),
+                                     m1_reference.handler_source(rig.RUNNER.read_text(encoding="utf-8")))
+        expected, classes = {}, collections.Counter()
         for v in eligible:
-            pair = self.pair(f"m1-{v['id']}", initial={v["bound_key_id"]: v["initial"]} if v["initial"] else None)
-            sent, diffs = self._send_vectors(pair, [v], "m1")
+            obs = ref.run_vector(v)
+            expected[v["id"]] = [None if o["reference_reply_b64"] is None else base64.b64decode(o["reference_reply_b64"])
+                                 for o in obs]
+            for o in obs:
+                if o["outcome"] in ("receipt", "refusal"):
+                    self.assertEqual(o["response_line_b64"], o["reference_reply_b64"])
+                classes[o["outcome"]] += 1
+        self.assertEqual(ref.stub_calls, [])
+        self.assertTrue(set(classes) == {"receipt", "refusal", "silence", "out_of_scope"}, classes)
+        all_diffs, total, counts = [], 0, collections.Counter()
+        for v in eligible:
+            init = {v["bound_key_id"]: v["initial"]} if v["initial"] else None
+            pair = self.pair(f"m1-{v['id']}", witness_id=v["witness_id"], seed=bytes.fromhex(v["seed_hex"]), initial=init)
+            sent, diffs, got = self._send_vectors(pair, [v], "m1", expected)
             total += sent
             all_diffs += diffs
+            counts += got
             pair.stop()
         self.assertEqual(all_diffs, [], "\n".join(all_diffs[:5]))
-        self.assertGreater(total, 60)
+        self.assertEqual(total, 69)
+        # The hand-written set is fixed, so its mix is exact (and each reply is M1's above).
+        self.assertEqual(dict(counts), {"receipt": 20, "silence": 10, "ping": 1, "error:bad_request": 17,
+                                        "error:cross_validator_spoof_refused": 5, "error:unsupported_protocol": 4,
+                                        "error:conflicting_equal_sequence_advance": 5,
+                                        "error:monotonic_regression": 3, "error:unknown_op": 4})
 
     def test_par_mutations(self):
         parents = m1_vectors.load_vectors(VECTORS_DIR / "handwritten.jsonl")
@@ -301,9 +349,19 @@ class TestParity(_PairCase):
                 if all(self.one_request(m1_vectors.request_bytes(s)) for s in v["steps"])][:N_MUTATIONS]
         self.assertEqual(len(muts), N_MUTATIONS, f"WOVEN_M2_SEED={M2_SEED}")
         pair = self.pair("mutations")
-        sent, diffs = self._send_vectors(pair, muts, "mutation")
+        sent, diffs, counts = self._send_vectors(pair, muts, "mutation")
         self.assertEqual(diffs, [], f"WOVEN_M2_SEED={M2_SEED}\n" + "\n".join(diffs[:5]))
         self.assertGreaterEqual(sent, N_MUTATIONS)
+        # Well below the mix measured at the default seed (7,731 requests: 2,147 receipts,
+        # 3,313 monotonic_regression, 555 spoof, 546 silences, 536 bad_request, 382 unknown_op,
+        # 141 PING, 80 unsupported_protocol, 31 conflicting_equal_sequence_advance).
+        assert_minimums(self, counts, {"receipt": 1000, "error:monotonic_regression": 1000,
+                                       "error:cross_validator_spoof_refused": 150, "silence": 100,
+                                       "error:bad_request": 150, "error:unknown_op": 100, "ping": 40,
+                                       "error:unsupported_protocol": 20,
+                                       "error:conflicting_equal_sequence_advance": 5},
+                        f"mutations, WOVEN_M2_SEED={M2_SEED}")
+        self.assertLess(counts["silence"], sent // 4, f"WOVEN_M2_SEED={M2_SEED}: {dict(counts)}")
 
     def test_par_captured(self):
         groups = {}
@@ -313,7 +371,7 @@ class TestParity(_PairCase):
                 key = (v["provenance"]["campaign"], v["provenance"]["rig_index"], v["witness_id"])
                 groups.setdefault(key, []).append(v)
         self.assertEqual(sorted({k[0] for k in groups}), ["C1", "C2", "C3", "C4"])
-        diffs, recorded_diffs, steps = [], [], 0
+        diffs, recorded_diffs, steps, counts = [], [], 0, collections.Counter()
         for (camp, idx, wid), vs in sorted(groups.items()):
             seeds = {v["seed_hex"] for v in vs}
             self.assertEqual(len(seeds), 1)
@@ -327,6 +385,7 @@ class TestParity(_PairCase):
                                      "a captured request is not the pinned client's own spelling")
                     py, rs = pair.exchange(v["bound_key_id"], payload)
                     steps += 1
+                    counts[reply_class(py)] += 1
                     if py != rs:
                         diffs.append(_diff(f"captured {v['id']} step {j}", data[:300], py, rs))
                     want = base64.b64decode(step["expected_response_b64"]) or None
@@ -337,6 +396,9 @@ class TestParity(_PairCase):
         self.assertEqual(recorded_diffs, [], "the reference no longer gives the recorded replies:\n"
                          + "\n".join(recorded_diffs[:5]))
         self.assertEqual(steps, 1660)
+        # The recorded stream is 1,644 receipts and 16 PINGs; it has no refusal and no silence.
+        assert_minimums(self, counts, {"receipt": 1500, "ping": 10}, "captured C1 to C4")
+        self.assertEqual(counts["silence"], 0, dict(counts))
 
     def test_par_max_lock_val(self):
         # 4096 UTF-8 bytes: 512 astral characters (4 bytes, 12 escaped characters each) and 2048
@@ -411,11 +473,14 @@ class TestRig(unittest.TestCase):
         self.assertTrue(all(a[0] == binary and len(a) == 3 for a in witnesses), witnesses)
         self.assertFalse(any(a[:2] == [sys.executable, runner.__file__] and "--witness" in a for a in launched))
         self.assertTrue(all("--validator" in a for a in launched if "--witness" not in a))
+        campaigns = ("C1_CLEAN_AND_EPOCH_ROTATION", "C2_FAIL_CLOSED_UNPINNED_EPOCH",
+                     "C3_BYZANTINE_EQUIVOCATION_1W1E", "C4_SIGKILL_CATCHUP_REJOIN")
+        print("\nT-RIG (interposed run, all witnesses Rust): " + json.dumps(results, sort_keys=True), file=sys.stderr)
+        for name in campaigns:   # every campaign ran on Rust witnesses: none may fail unseen
+            self.assertIs(results.get(name, {}).get("pass"), True, f"{name}: {results.get(name)}")
         c1 = results["C1_CLEAN_AND_EPOCH_ROTATION"]
-        self.assertIs(c1["pass"], True, c1)
         self.assertEqual(c1["heights_finalized"], 4)
         self.assertEqual(c1["conflicting_commits"], 0)
-        print("\nT-RIG (interposed run, all witnesses Rust): " + json.dumps(results, sort_keys=True), file=sys.stderr)
 
 
 class TestHarness(_PairCase):
@@ -457,6 +522,35 @@ class TestHarness(_PairCase):
                                         (b'{"ok":false,"error":"unauthorized_client_pin"}\n', "newline")])
 
 
+class TestReachability(_PairCase):
+    """A witness the harness cannot reach is a harness error, never a witness's silence."""
+
+    def test_unreachable_witness_is_a_harness_error(self):
+        pair = self.pair("unreachable")
+        self.assertEqual(pair.exchange("A1", ["PING"]), (None, None))      # silence: both reached
+        self.assertEqual(pair.exchange_bytes("A1", b"[1]\n"), (None, None))
+        real_context = client.client_context
+
+        def no_client_cert(pki, vid):   # TLS 1.3: the handshake ends, then the server alerts
+            ctx = real_context(pki, vid)
+            bare = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            bare.minimum_version, bare.check_hostname = ctx.minimum_version, False
+            bare.load_verify_locations(cafile=str(pki.ca_crt))
+            return bare
+
+        with mock.patch.object(client, "client_context", no_client_cert):
+            for impl in rig.IMPLS:
+                with self.assertRaises(client.HarnessError):
+                    client.exchange_bytes(self.pki, "A1", pair.endpoint(impl), b'{"op":"PING"}\n')
+        pair.procs["rust"].stop()
+        with self.assertRaises(client.HarnessError):
+            pair.exchange("A1", ["PING"])
+        with self.assertRaises(client.HarnessError):
+            pair.exchange("A1", {"op": "PING"})
+        with self.assertRaises(client.HarnessError):
+            pair.exchange_bytes("A1", b'{"op":"PING"}\n')
+
+
 class TestProcesses(unittest.TestCase):
     def test_no_leftover_processes(self):
         mine = str(RUN_ROOT)
@@ -475,7 +569,7 @@ class TestProcesses(unittest.TestCase):
 
 def load_tests(loader, tests, pattern):
     suite = unittest.TestSuite()
-    for case in (TestAcceptance, TestParity, TestRig, TestHarness, TestProcesses):
+    for case in (TestAcceptance, TestParity, TestRig, TestHarness, TestReachability, TestProcesses):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
 

@@ -21,6 +21,11 @@ MAX_RECORD = 16384
 _CLIENTS: Dict[Any, Any] = {}
 
 
+class HarnessError(RuntimeError):
+    """The harness could not reach a witness: no TCP connection, no completed handshake, or a
+    server pin other than the endpoint's. Never a witness's silence, which is None."""
+
+
 def _client(runner, pki, vid, ep):
     key = (id(runner), id(pki), vid, ep)
     cli = _CLIENTS.get(key)
@@ -199,19 +204,35 @@ class RawTls:
 
 
 def exchange_bytes(pki, vid: str, ep, data: bytes, timeout: float = 5.0) -> Optional[bytes]:
-    """`data` as the request, from `vid`'s identity, with the pinned client's checks and read:
-    the server's pin must be `ep`'s; the reply line, or None for silence or any error."""
+    """`data` as the request, from `vid`'s identity, with the pinned client's checks and read.
+    Returns the reply line, or None if the witness, once reached, sent nothing (it closed, reset
+    or timed out, before or after the request). Raises HarnessError if it cannot be reached:
+    connect or handshake failure, a server pin other than `ep`'s, or a TLS alert instead of a
+    reply (the server refused the session)."""
     try:
-        with RawTls.connect(pki, vid, ep.port, host=ep.host, timeout=timeout) as t:
+        t = RawTls.connect(pki, vid, ep.port, host=ep.host, timeout=timeout)
+    except OSError as e:
+        raise HarnessError(f"cannot connect to {ep.witness_id} at {ep.host}:{ep.port}: {e!r}") from e
+    with t:
+        try:
             t.handshake()
-            if not t.peer_der or not hmac.compare_digest(hashlib.sha256(t.peer_der).digest(),
-                                                         bytes.fromhex(ep.tls_cert_sha256)):
-                return None
+        except (ssl.SSLError, OSError) as e:
+            raise HarnessError(f"no TLS handshake with {ep.witness_id} at port {ep.port}: {e!r}") from e
+        if not t.peer_der or not hmac.compare_digest(hashlib.sha256(t.peer_der).digest(),
+                                                     bytes.fromhex(ep.tls_cert_sha256)):
+            raise HarnessError(f"{ep.witness_id} at port {ep.port} presented another pin: {t.pin()}")
+        try:
             for k in range(0, len(data), MAX_RECORD):
                 t.send_record(data[k:k + MAX_RECORD])
-            return t.read_line(timeout) or None
-    except (ssl.SSLError, OSError, ValueError):
-        return None
+            buf = t.read_line(timeout)
+        except (ssl.SSLError, OSError):   # the witness closed while the request was being sent
+            return None
+        if not buf and t.end == "alert":
+            # TLS 1.3 ends the client's handshake before the server has checked its certificate:
+            # a rejected client learns it from an alert here. Neither witness sends an alert for
+            # a request it reads whole (a ragged EOF, F2, needs a FIN, which this never sends).
+            raise HarnessError(f"{ep.witness_id} at port {ep.port} ended the TLS session with {t.alert}")
+        return buf or None
 
 
-__all__ = ["exchange", "exchange_bytes", "client_context", "RawTls", "MAX_RECORD"]
+__all__ = ["exchange", "exchange_bytes", "client_context", "RawTls", "HarnessError", "MAX_RECORD"]

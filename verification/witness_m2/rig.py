@@ -324,10 +324,29 @@ class Pair:
             del self.procs[impl]
         return rcs
 
+    def _reachable(self, impl: str, vid: str) -> None:
+        """After `_exchange` gave None (which it also gives when it cannot connect): the witness
+        must be alive and answer a PING from `vid` over a raw connection, or the None was the
+        harness's, not the witness's. Raises client.HarnessError."""
+        w = self.procs.get(impl)
+        if w is None or not w.alive():
+            raise client.HarnessError(f"the {impl} witness is not running"
+                                      + ("" if w is None else f" (exit {w.returncode}): {w.stderr().strip()[-500:]}"))
+        if client.exchange_bytes(self.pki, vid, self._eps[impl], b'{"op": "PING"}\n') is None:
+            raise client.HarnessError(f"the {impl} witness is reachable but does not answer PING")
+
     def exchange(self, vid: str, payload):
-        """(reference reply, Rust reply) to `payload` from `vid` through the pinned client."""
-        return tuple(client.exchange(self.runner, self.pki, vid, self._eps[impl], payload) for impl in IMPLS)
+        """(reference reply, Rust reply) to `payload` from `vid` through the pinned client. A None
+        is checked with `_reachable`: silence counts only from a witness that is there."""
+        out = []
+        for impl in IMPLS:
+            r = client.exchange(self.runner, self.pki, vid, self._eps[impl], payload)
+            if r is None:
+                self._reachable(impl, vid)
+            out.append(r)
+        return tuple(out)
 
     def exchange_bytes(self, vid: str, data: bytes, timeout: float = 5.0):
-        """(reference reply, Rust reply) to the exact bytes `data` from `vid`."""
+        """(reference reply, Rust reply) to the exact bytes `data` from `vid`; raises
+        client.HarnessError for a witness the harness cannot reach."""
         return tuple(client.exchange_bytes(self.pki, vid, self._eps[impl], data, timeout) for impl in IMPLS)
