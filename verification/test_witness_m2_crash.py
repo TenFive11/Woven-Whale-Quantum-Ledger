@@ -200,6 +200,23 @@ class TestCutVerifyControls(unittest.TestCase):
         self.assertFalse(cuts._verify_exit(held + "7  fsync(6</r/case/witness.db-journal>) = 0\n", self.DB,
                                            self.want(2))[0])
 
+    def test_statement_cuts_need_a_receipt_send_after_commit(self):
+        # Spec 8.7's "receipt before commit": the receipt's only send precedes COMMIT, so C7 and
+        # C8 have no send to cut at (matrix fails them as VIOLATION:receipt_without_commit).
+        def trace(send_at):
+            names = ["fcntl", "pread64", "pwrite64", "fsync", "fcntl"]
+            calls = [cuts.Syscall(7, i, n, f"{n}(3</r/case/witness.db>) = 0", "db", str(self.DB))
+                     for i, n in enumerate(names)]
+            calls.insert(send_at, cuts.Syscall(7, send_at, "write", "write(5<TCP:[1->2]>) = 383", "tcp", None))
+            for i, c in enumerate(calls):
+                c.index = i
+            k = 1 if send_at <= 3 else 0
+            wins = {"BEGIN": (0, 0), "SELECT": (1, 1), "INSERT": (2, 2 + k), "COMMIT": (3 + k, 4 + k)}
+            return cuts.Trace("rust", "advance", calls, wins, b"", "")
+        after = cuts._statement_cuts(trace(5))
+        self.assertEqual(after["C7"][0].name, "write")
+        self.assertEqual(set(after) - set(cuts._statement_cuts(trace(3))), {"C7", "C8"})
+
     def test_windows_need_every_signature(self):
         text = ("7  fcntl(3</r/case/witness.db>, F_SETLK, {l_type=F_RDLCK, l_whence=SEEK_SET, l_start=1073741824, "
                 "l_len=1}) = 0\n7  pread64(3</r/case/witness.db>, \"\"..., 4096, 4096) = 4096\n")
@@ -314,6 +331,33 @@ class TestSyncAuditControls(unittest.TestCase):
 
     def test_no_directory_sync_after_the_unlink_fires(self):   # the reference's FULL
         self.fires(self.without(POST_UNLINK))
+
+    def test_directory_syncs_are_attributed_by_the_final_unlock(self):
+        # With the locks traced (sync_trace), SQLite's directory sync is the one before the
+        # transaction's final unlock and the barrier's the one after it (spec 8.7's two faults).
+        lines = GOOD_TRACE.splitlines(keepends=True)
+        unlock = ("101   fcntl(3<{d}/witness.db>, F_SETLK, {{l_type=F_UNLCK, l_whence=SEEK_SET, l_start=0, "
+                  "l_len=0}}) = 0\n")
+        traced = lines[:POST_UNLINK[2]] + [unlock] + lines[POST_UNLINK[2]:]
+        self.audit("".join(traced))
+        for drop, tag in ((POST_UNLINK[:2], "VIOLATION:directory_sync_missing"),
+                          ([i + 1 for i in POST_UNLINK[2:]], "VIOLATION:receipt_without_durability_barrier")):
+            with self.subTest(tag=tag):
+                with self.assertRaises(AssertionError) as cm:
+                    self.audit("".join(line for i, line in enumerate(traced) if i not in drop))
+                self.assertTrue(str(cm.exception).startswith("VIOLATION:commit_without_fsync"), str(cm.exception))
+                self.assertIn(tag, str(cm.exception))
+        with self.subTest("both syncs before the unlock: no barrier"):
+            moved = lines[:POST_UNLINK[3] + 1] + [unlock] + lines[POST_UNLINK[3] + 1:]
+            with self.assertRaises(AssertionError) as cm:
+                self.audit("".join(moved))
+            self.assertIn("VIOLATION:receipt_without_durability_barrier", str(cm.exception))
+        with self.subTest("no final unlock before the receipt"):
+            k = next(i for i, line in enumerate(lines) if "write(5<" in line)
+            late = lines[:k + 1] + [unlock] + lines[k + 1:]
+            with self.assertRaises(AssertionError) as cm:
+                self.audit("".join(late))
+            self.assertIn("final unlock", str(cm.exception))
 
     def test_directory_open_without_its_sync_fires(self):
         self.fires(self.without(POST_UNLINK[3:]))
@@ -490,9 +534,15 @@ class _CutTest(unittest.TestCase):
         self.assertEqual(rec.logical["integrity_check"], ["ok"], where)
         self.assertEqual(rec.logical, rec.logical2, f"{where}: a second open sees another state")
         self.assertIn(rec.state, rec.case.expected, f"{where}: recovered {rec.state}, expected {rec.case.expected}")
-        for problem in rec.later_problems():
-            self.fail(f"{where}: {problem}")
-        rec.check_R()
+        # R is reported with the later-behaviour problems, not masked by them: a receipt sent
+        # before COMMIT also breaks the later "stored fresh" check (spec 8.7).
+        problems = [f"{where}: {problem}" for problem in rec.later_problems()]
+        try:
+            rec.check_R()
+        except AssertionError as e:
+            problems.insert(0, f"{e} ({where})")
+        if problems:
+            self.fail("\n".join(problems))
 
     def parity(self, py, rs, wire=True):
         key = f"{rs.case.name}:{rs.case.mechanism}:{rs.case.label}"
@@ -636,13 +686,15 @@ class TestSyncAudit(unittest.TestCase):
         cuts.audit_sync(text, db, receipt_len=cuts.receipt_record_len(reply))
         pairs = cuts.post_unlink_dir_syncs(text, db)
         self.assertEqual(len(pairs), 2, pairs)
-        for name, drop in (("EXTRA downgraded to FULL", pairs[0]), ("barrier removed", pairs[1])):
+        for name, drop, tag in (("EXTRA downgraded to FULL", pairs[0], "VIOLATION:directory_sync_missing"),
+                                ("barrier removed", pairs[1], "VIOLATION:receipt_without_durability_barrier")):
             with self.subTest(rust_trace=name):
                 lines = text.splitlines(keepends=True)
                 cut = "".join(line for i, line in enumerate(lines) if i not in drop)
                 with self.assertRaises(AssertionError) as cm:
                     cuts.audit_sync(cut, db, receipt_len=cuts.receipt_record_len(reply))
                 self.assertTrue(str(cm.exception).startswith("VIOLATION:commit_without_fsync"))
+                self.assertIn(tag, str(cm.exception))
         # Review I2: the live trace with any call the audit relies on edited to fail.
         for line in cuts.audited_lines(text, db, receipt_len=cuts.receipt_record_len(reply)):
             with self.subTest(rust_trace="failed", line=line):
@@ -678,6 +730,8 @@ class TestDurability(unittest.TestCase):
 
     def test_s7(self):
         names = cuts.s7_cases("rust", LAB)
+        self.assertTrue(names, "VIOLATION:receipt_without_durability_barrier: no durability barrier (the directory's "
+                        "open and sync) after the COMMIT of a traced ADVANCE")
         self.assertEqual(sorted(names), sorted(cuts.S7_EXPECTED))
         for name in names:
             with self.subTest(case=name):

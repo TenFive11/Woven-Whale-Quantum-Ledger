@@ -171,6 +171,27 @@ class TestClassificationControls(unittest.TestCase):
                                   _o(H2_LINE, _sem(hs=True, exchange_state="unchanged"),
                                      **{**a10, "exchange_replies": 20, "exchange_receipts": 1})), "unexpected")
 
+    def test_bound_pin_and_accepted_cross_validator_are_named(self):
+        # Spec 8.7's planted faults: Rust no longer the recording, the reason names the violation.
+        rec = recorded()
+        version = rec["env"]["openssl"]
+        spoof = base64.b64encode(b'{"ok": false, "error": "cross_validator_spoof_refused"}\n').decode()
+        for case, reply, tag in (("A10", spoof, "VIOLATION:unregistered_pin_bound"),
+                                 ("A11", _signed("A1", rr.NOTHING_STATE), "VIOLATION:cross_validator_accepted")):
+            with self.subTest(case=case):
+                entry = rec["cases"][case]
+                py = rr.reference_for(rec, case, version)
+                rs = {**(entry["rust"] if "divergence" in entry else py), "reply": reply}
+                cls, why = rr.classify_recorded(case, py, rs, rec, version)
+                self.assertEqual(cls, "unexpected")
+                self.assertTrue(why[0].startswith(tag), why)
+                self.assertEqual(rr.named_violations(case, py), [])
+                rs_ok = entry["rust"] if "divergence" in entry else py
+                self.assertEqual(rr.named_violations(case, rs_ok), [])
+        a10 = rec["cases"]["A10"]["rust"]
+        self.assertTrue(rr.named_violations("A10", {**a10, "exchange_receipts": 1})[0].startswith(
+            "VIOLATION:unregistered_pin_bound"))
+
     def test_difference_outside_accepted_is_unexpected(self):
         self.assertEqual(self.cls("A1", _o("alert:certificate_required", _sem()), _o("alert:unknown_ca", _sem())),
                          "unexpected")

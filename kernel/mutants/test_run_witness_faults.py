@@ -1,0 +1,186 @@
+"""Fast self-check of run_witness_faults.py's own logic (no cargo, no witness). Stdlib unittest.
+
+Run from a temp dir:  python3 -I kernel/mutants/test_run_witness_faults.py
+"""
+import importlib.util
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run_mutants as rm  # noqa: E402
+import run_witness_faults as wf  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _sources():
+    return wf.kernel_sources(REPO / "kernel")
+
+
+def _marker_lines(text, marker):
+    return [i for i, line in enumerate(text.split("\n")) if line.rstrip().endswith("// guard:" + marker)]
+
+
+class TheFaults(unittest.TestCase):
+    def test_nine_faults_with_distinct_names_and_tags(self):
+        self.assertEqual(len(wf.FAULTS), 9)
+        self.assertEqual(len({f.name for f in wf.FAULTS}), 9)
+        self.assertEqual(len({f.tag for f in wf.FAULTS}), 9)
+        for f in wf.FAULTS:
+            self.assertTrue(f.tag.startswith("VIOLATION:"), f.name)
+            self.assertTrue(f.edits, f.name)
+            self.assertEqual(len({m for m, _ in f.edits}), len(f.edits), f"{f.name}: a marker edited twice")
+
+    def test_each_marker_is_located_exactly_once(self):
+        files = _sources()
+        for f in wf.FAULTS:
+            for marker, _ in f.edits:
+                with self.subTest(fault=f.name, marker=marker):
+                    path = rm.locate(files, marker)
+                    self.assertEqual(len(_marker_lines(files[path], marker)), 1)
+
+    def test_each_patch_changes_exactly_its_marker_lines(self):
+        files = _sources()
+        for f in wf.FAULTS:
+            with self.subTest(fault=f.name):
+                patched = wf.patch_sources(files, f.edits)
+                want = {}
+                for marker, replacement in f.edits:
+                    path = rm.locate(files, marker)
+                    want.setdefault(path, {})[_marker_lines(files[path], marker)[0]] = replacement
+                self.assertEqual(set(patched), set(want), "patched files")
+                for path, new in patched.items():
+                    old_lines, new_lines = files[path].split("\n"), new.split("\n")
+                    self.assertEqual(len(old_lines), len(new_lines), path)
+                    changed = {i: b for i, (a, b) in enumerate(zip(old_lines, new_lines)) if a != b}
+                    self.assertEqual(changed, want[path], path)
+
+    def test_equal_seq_is_m1s_replacement(self):
+        m1 = {m.marker: m.replacement for m in rm.MUTANTS}
+        f = wf.fault("equal_seq_accept")
+        self.assertEqual(f.edits, [("equal_seq", m1["equal_seq"])])
+
+    def test_no_fault_edits_an_m1_marker_but_equal_seq(self):
+        m1 = {m.marker for m in rm.MUTANTS}
+        for f in wf.FAULTS:
+            for marker, _ in f.edits:
+                if marker in m1:
+                    self.assertEqual((f.name, marker), ("equal_seq_accept", "equal_seq"))
+
+    def test_patching_leaves_the_input_unchanged(self):
+        files = _sources()
+        before = dict(files)
+        wf.patch_sources(files, wf.fault("lost_serialization").edits)
+        self.assertEqual(files, before)
+
+    def test_sources_exclude_target(self):
+        self.assertFalse(any(p.split("/")[0] == "target" for p in _sources()))
+
+
+class TheSelectors(unittest.TestCase):
+    """Each fault's intended test exists in the repository's verification/ suite, and its tag is
+    written in the suite or its helpers (so a run can emit it)."""
+
+    def test_selectors_name_existing_tests(self):
+        loader = unittest.TestLoader()
+        for f in wf.FAULTS:
+            suite, names = f.test_id
+            path = REPO / "verification" / suite
+            self.assertTrue(path.is_file(), path)
+            spec = importlib.util.spec_from_file_location(f"_wf_{path.stem}", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            for name in names:
+                with self.subTest(fault=f.name, test=name):
+                    tests = list(loader.loadTestsFromName(name, mod))
+                    self.assertEqual(len(tests), 1)
+                    self.assertNotIn("_FailedTest", type(tests[0]).__name__)
+
+    def test_tags_are_written_in_the_suites(self):
+        text = "".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "verification").glob("test_witness_m2*.py")))
+        text += "".join(p.read_text(encoding="utf-8") for p in sorted((REPO / "verification" / "witness_m2").glob("*.py")))
+        for f in wf.FAULTS:
+            with self.subTest(fault=f.name):
+                self.assertTrue(f.tag in text, f"{f.tag} is not written in verification/")
+
+
+OK_RUN = "...\n----------------------------------------------------------------------\nRan 1 test in 3.2s\n\nOK\n"
+
+
+def _failed(summary, extra=""):
+    return f"F\n{extra}\n----------------------------------------------------------------------\nRan 1 test in 3.2s\n\n{summary}\n"
+
+
+TAG = "VIOLATION:receipt_without_commit"
+
+
+class TheVerdict(unittest.TestCase):
+    def test_pass(self):
+        self.assertEqual(wf.verdict(0, OK_RUN), ("passed", 1))
+
+    def test_failures_only(self):
+        self.assertEqual(wf.verdict(1, _failed("FAILED (failures=2)")), ("failed", 2))
+
+    def test_errors_are_not_failures(self):
+        self.assertEqual(wf.verdict(1, _failed("FAILED (failures=1, errors=1)"))[0], "errored")
+        self.assertEqual(wf.verdict(1, _failed("FAILED (errors=1)"))[0], "errored")
+
+    def test_skips_are_neither(self):
+        self.assertEqual(wf.verdict(0, OK_RUN.replace("\nOK\n", "\nOK (skipped=1)\n"))[0], "errored")
+        self.assertEqual(wf.verdict(1, _failed("FAILED (failures=1, skipped=1)"))[0], "errored")
+
+    def test_no_summary_or_wrong_exit(self):
+        self.assertEqual(wf.verdict(-9, "Traceback ...\n")[0], "errored")
+        self.assertEqual(wf.verdict(None, "timeout")[0], "errored")
+        self.assertEqual(wf.verdict(1, OK_RUN)[0], "errored")
+        self.assertEqual(wf.verdict(0, _failed("FAILED (failures=1)"))[0], "errored")
+
+    def test_the_last_summary_counts(self):
+        out = "OK\n" + _failed("FAILED (failures=1)")
+        self.assertEqual(wf.verdict(1, out), ("failed", 1))
+        self.assertEqual(wf.verdict(0, "FAILED (failures=1)\n" + OK_RUN), ("passed", 1))
+
+    def test_ran_count_must_match_when_given(self):
+        self.assertEqual(wf.verdict(0, OK_RUN, ran=1), ("passed", 1))
+        self.assertEqual(wf.verdict(0, OK_RUN, ran=2)[0], "errored")
+
+
+class TheCaughtPredicate(unittest.TestCase):
+    BASE = wf.Run(0, OK_RUN)
+    HIT = wf.Run(1, _failed("FAILED (failures=1)", f"AssertionError: {TAG}: a receipt for A1 ..."))
+
+    def test_caught(self):
+        self.assertEqual(wf.caught(True, self.HIT, TAG, self.BASE), (True, "caught"))
+
+    def test_rejects_an_errors_run(self):
+        run = wf.Run(1, _failed("FAILED (failures=1, errors=1)", f"AssertionError: {TAG}: ..."))
+        self.assertFalse(wf.caught(True, run, TAG, self.BASE)[0])
+
+    def test_rejects_a_run_without_the_tag(self):
+        run = wf.Run(1, _failed("FAILED (failures=1)", "AssertionError: VIOLATION:commit_without_fsync: ..."))
+        self.assertFalse(wf.caught(True, run, TAG, self.BASE)[0])
+
+    def test_rejects_a_longer_tag(self):
+        run = wf.Run(1, _failed("FAILED (failures=1)", f"AssertionError: {TAG}_elsewhere: ..."))
+        self.assertFalse(wf.caught(True, run, TAG, self.BASE)[0])
+
+    def test_rejects_a_run_that_passes(self):
+        self.assertFalse(wf.caught(True, wf.Run(0, OK_RUN + TAG), TAG, self.BASE)[0])
+
+    def test_rejects_a_build_failure(self):
+        ok, why = wf.caught(False, None, TAG, self.BASE)
+        self.assertFalse(ok)
+        self.assertIn("build", why)
+
+    def test_rejects_a_crash_or_timeout(self):
+        self.assertFalse(wf.caught(True, wf.Run(-9, TAG + "\n"), TAG, self.BASE)[0])
+        self.assertFalse(wf.caught(True, wf.Run(None, TAG + "\ntimeout"), TAG, self.BASE)[0])
+
+    def test_rejects_when_the_unpatched_tree_does_not_pass(self):
+        self.assertFalse(wf.caught(True, self.HIT, TAG, self.HIT)[0])
+        self.assertFalse(wf.caught(True, self.HIT, TAG, None)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

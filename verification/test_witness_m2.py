@@ -243,7 +243,9 @@ class TestAcceptance(_PairCase):
             py_replies.append(py)
             rs_replies.append(rs)
             self.assertEqual(classify(py), expect, f"step {i} ({kind}): the Python witness is not the model")
-        diffs = [_diff(f"step {i} ({s[0]}, {s[1]})", s[2] if len(json.dumps(s[2])) < 400 else "<long>", p, r)
+        # A QUERY reply that differs is spec 8.7's "incorrect QUERY reconstruction".
+        diffs = [("VIOLATION:query_mismatch: " if s[0] == "query" else "")
+                 + _diff(f"step {i} ({s[0]}, {s[1]})", s[2] if len(json.dumps(s[2])) < 400 else "<long>", p, r)
                  for i, (s, p, r) in enumerate(zip(script, py_replies, rs_replies)) if p != r]
         self.assertEqual(diffs, [], "\n".join(diffs[:5]))
         self.assertEqual(py_replies, rs_replies)
@@ -260,7 +262,7 @@ class TestAcceptance(_PairCase):
         pair.start()
         for vid in ACC_VALIDATORS:
             py, rs = pair.exchange(vid, {"op": "QUERY", "key_id": vid})
-            self.assertEqual(py, rs, _diff(f"restart QUERY {vid}", vid, py, rs))
+            self.assertEqual(py, rs, "VIOLATION:query_mismatch: " + _diff(f"restart QUERY {vid}", vid, py, rs))
             self.assertEqual(classify(rs), ("receipt", vid, rows.get(vid, NOTHING)),
                              f"{vid}: the restarted witness does not name the last committed watermark")
         pair.stop()
