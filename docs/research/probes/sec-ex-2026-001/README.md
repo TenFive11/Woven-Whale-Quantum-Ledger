@@ -50,6 +50,29 @@ not `avx512`. `check_advisories.py` ignores `arch` and the backend condition, an
 Nothing from the downloaded sources was executed. The comparison used `tar`, `git archive` and
 `diff -rq` on separate scratch directories.
 
+Provenance notes (independent security review, M4):
+
+- **The commit signature was not verified.** d0d2dd78 carries a `gpgsig` header, but no
+  signing key was fetched or checked.
+- **The 20 changed `src/` files from 5.0.0 to 5.1.0 were not reviewed line by line.** Only the
+  fix for issue 934 was read. The ruling keeps "dependency review" as a condition of adoption,
+  so that review is still owed.
+- The upstream and registry reads went through this session's TLS-intercepting proxy.
+- **5.1.0 is already in the shared cargo cache but not in `Cargo.lock`.**
+  `~/.cargo/registry/cache/.../curve25519-dalek-5.1.0.crate` (2026-11-30T15:02:48, from the
+  dependency scout's scratch build) and its unpacked `src` directory sit beside 5.0.0. No locked
+  build can pick it up (`fix_m4_cached_510_locked.out`, on a scratch copy of `kernel/`):
+  - `cargo tree --locked -i curve25519-dalek --target all` shows only v5.0.0.
+  - `cargo update -p curve25519-dalek --precise 5.1.0 --locked --offline` is refused ("cannot
+    update the lock file ... because --locked was passed"), and the lock is unchanged
+    (`6dbad79c…ec07`).
+  - Even a build without `--locked` still resolves `curve25519-dalek@5.0.0` and leaves the lock
+    unchanged.
+
+  Only an explicit `cargo update` without `--locked` (or a manifest change that forces
+  re-resolution) could move to the cached 5.1.0. Every documented build and CI step uses
+  `--locked`.
+
 The fix for issue 934 is PR 933, merged at a2279ee (`git diff 511e2fb a2279ee -- curve25519-dalek/src`).
 In `backend/vector/ifma/field.rs`, `F51x4Unreduced::negate_lazy` subtracts from a bias of 32p
 instead of 16p (`p_times(32)`), because a product's limbs can exceed the 16p limbs, and the
@@ -88,15 +111,21 @@ been reviewed beyond the fix.
 - `kernel/check_backend.py` runs in two steps. (1) Static: it reads each flag source on its own
   (`CARGO_ENCODED_RUSTFLAGS`, `RUSTFLAGS`, `CARGO_BUILD_RUSTFLAGS`, `CARGO_TARGET_*_RUSTFLAGS`, and
   `build.rustflags` and `target.*.rustflags` in every `.cargo/config` and `.cargo/config.toml` from
-  `kernel/` up to `/` and in `CARGO_HOME`). A source fails if it selects a backend other than
-  `serial` (always if `avx512`) or names `target-cpu=native` or an `avx512` target feature, or if
-  `rustc --print cfg` with its flags enables an `avx512` target feature (so `target-cpu=icelake-server`
-  fails too). Also rejected: an inherited `CARGO_CFG_CURVE25519_DALEK_BACKEND` (the build script
-  reads it), an AVX-512 `CARGO_CFG_TARGET_FEATURE`, `[env]` entries that name curve25519 or
-  rustflags, and rustc wrappers. On any static failure nothing is built. (2) Evidence: it runs
-  `cargo build --locked --message-format=json [args]`. Every curve25519-dalek version in
-  `Cargo.lock` must have a `build-script-executed` message, and every backend cfg in it must be
-  `serial`. It also checks that nothing outside the lock was built. `--scan-outputs DIR` fails on
+  `kernel/` up to `/` and in `CARGO_HOME`, and, since the fix wave below, every cargo `--config`
+  argument). A source fails if it selects a backend other than `serial` (always if `avx512`),
+  names `target-cpu=native` in any spelling (`target_cpu` included), or enables a `+avx512*`
+  target feature (`target-feature` or `target_feature`). It also fails if `rustc --print cfg`
+  with its flags enables an `avx512` target feature (so `target-cpu=icelake-server` fails too).
+  Also rejected: an inherited `CARGO_CFG_CURVE25519_DALEK_BACKEND` (the build script reads it), an
+  AVX-512 `CARGO_CFG_TARGET_FEATURE`, `[env]` entries that name curve25519, rustflags or
+  `CARGO_CFG_`, and every rustc wrapper or replacement compiler (`RUSTC_WRAPPER`,
+  `RUSTC_WORKSPACE_WRAPPER`, `CARGO_BUILD_RUSTC_WRAPPER`, `CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER`,
+  `RUSTC`, `CARGO_BUILD_RUSTC`, and `build.rustc`, `build.rustc-wrapper` or
+  `build.rustc-workspace-wrapper` in any config; the last three since the fix wave). On any static
+  failure nothing is built. (2) Evidence: it runs `cargo build --locked --message-format=json
+  [args]`. Every curve25519-dalek copy in `Cargo.lock` (a version from one source; since the fix
+  wave, one version from two sources counts as two copies) must have a `build-script-executed`
+  message, and every backend cfg in it must be `serial`. It also checks that nothing outside the lock was built. `--scan-outputs DIR` fails on
   any `avx512` build-script output under a target directory, stale ones included.
 - `kernel/test_check_backend.py`: 28 tests. The negative controls cover each flag source, the
   legacy `config` name, a parent directory and `CARGO_HOME`, a named AVX-512 CPU (real rustc),
@@ -198,6 +227,38 @@ signs nothing, so curve25519-dalek is not on it. The control fails at a similar 
 ran on a quiet machine, and the current failure rate is a property of this run's load. The test
 and the harness are protected verification files and were not changed. This is an open item for
 the harness owner.
+
+## Fix wave (independent security review, 2026-11-30)
+
+The review (`.superpowers/sdd/2026-11-30-phase3/sec-ex-review.md`, CHANGES REQUIRED, no STOP)
+found that `check_backend.py` missed several overrides. They are now covered:
+
+- **I1:** the wrapper and compiler overrides `CARGO_BUILD_RUSTC_WRAPPER`,
+  `CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER`, `RUSTC`, `CARGO_BUILD_RUSTC` and `build.rustc`.
+- **M1:** cargo `--config` arguments, the `target_cpu` and `target_feature` spellings, and
+  `+avx512*` features in every source, including `[target.'cfg(...)'] rustflags`.
+- **M6:** same-version copies from different sources. These collapsed into one, which today's
+  one-copy lock cannot reach.
+
+| Log | Result |
+|---|---|
+| `fix_red_review_test_check_backend.out` | before the fix, with `static_findings` taking `cargo_args` and ignoring it: 39 tests, **24 failing**. Each of the four new variables, `build.rustc`; every `--config` case including `build.rustc-wrapper` and `build.rustc-workspace-wrapper`; `target_cpu=native` in three spellings; `target_feature=+avx512*`; the cfg-table control; the two copy-key controls; the end-to-end `--config` run |
+| `fix_green_review_test_check_backend.python3.out`, `.python3.12.out` | after: 39/39 on both |
+| `fix_green_review_check_backend.out` | `clean: backend serial for 1 of 1` for debug, release, crash-barriers release and the root release build |
+| `fix_m4_cached_510_locked.out` | the M4 check above |
+| `fix_green_npm_check.out` | `npm run check`: PASS 116 FAIL 0 |
+
+Not changed in this wave:
+
+- **M2:** the negative controls are not wired into CI. Hosted CI is billing-blocked (claims
+  c128, c129), and a crypto workflow (`crypto.yml`) is a separate task. CI enforcement today is
+  `backend_policy.rs` and `features_match_record` inside `cargo test`.
+- **M3 and M5:** see the implementer's report. M5 concerns `wt_rerun_unreachable.py313.out`:
+  its `exit status 0` is the loop's, and run 5 inside it FAILED. The simd control binary's
+  backend was confirmed only by its build-script message at build time, and that binary has
+  been deleted.
+- Native-CPU on a non-AVX-512 host: `backend_policy.rs` cannot see it (the flags enable no
+  `avx512` feature there). `check_backend.py`'s static step now catches every spelling.
 
 ## Not done, and open
 

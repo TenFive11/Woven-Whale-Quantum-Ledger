@@ -1,0 +1,29 @@
+# M4: can any build pick up the cached curve25519-dalek 5.1.0? Scratch copy of kernel/ (and the root .cargo/) at HEAD 1d825c71d7c730a1183d990e5c202f28198550f3; started 2026-11-30T20:39:45Z
+## the shared cargo cache
+2026-11-28T17:05:21 ~/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/curve25519-dalek-5.0.0.crate
+2026-11-30T15:02:48 ~/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f/curve25519-dalek-5.1.0.crate
+~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/curve25519-dalek-5.0.0
+~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/curve25519-dalek-5.1.0
+## Cargo.lock: curve25519-dalek entries
+name = "curve25519-dalek"
+version = "5.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+lock sha256 before: 6dbad79ca437ec5aea0c78e8d46a8ef2f118499c5be16b2653e1eae776b4ec07
+$ cargo tree --locked --offline -i curve25519-dalek --prefix none --target all
+curve25519-dalek v5.0.0
+ed25519-dalek v3.0.0
+woven-diff v0.1.0 (<copy>/kernel/woven-diff)
+woven-kernel v0.1.0 (<copy>/kernel/woven-kernel)
+woven-witness v0.1.0 (<copy>/kernel/woven-witness)
+exit=0
+$ cargo update -p curve25519-dalek --precise 5.1.0 --locked --offline
+    Updating curve25519-dalek v5.0.0 -> v5.1.0
+note: pass `--verbose` to see 4 unchanged dependencies behind latest
+error: cannot update the lock file <copy>/kernel/Cargo.lock because --locked was passed to prevent this
+help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.
+exit=101
+lock sha256 after the refused update: 6dbad79ca437ec5aea0c78e8d46a8ef2f118499c5be16b2653e1eae776b4ec07
+$ cargo build --offline -p curve25519-dalek --message-format=json  (WITHOUT --locked)
+"package_id":"registry+https://github.com/rust-lang/crates.io-index#curve25519-dalek@5.0.0"
+exit=0
+lock sha256 after the unlocked build: 6dbad79ca437ec5aea0c78e8d46a8ef2f118499c5be16b2653e1eae776b4ec07

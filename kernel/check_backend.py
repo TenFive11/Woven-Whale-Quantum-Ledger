@@ -6,17 +6,24 @@ owner's ruling requires research builds to use the serial backend and forbids AV
 native-CPU builds. This script checks the configuration a build actually gets, in two steps.
 
 1. Static: every source of compiler flags cargo reads, each on its own: CARGO_ENCODED_RUSTFLAGS,
-   RUSTFLAGS, CARGO_BUILD_RUSTFLAGS, CARGO_TARGET_<triple>_RUSTFLAGS, and `build.rustflags` and
+   RUSTFLAGS, CARGO_BUILD_RUSTFLAGS, CARGO_TARGET_<triple>_RUSTFLAGS, `build.rustflags` and
    `target.<triple or cfg>.rustflags` in every `.cargo/config` and `.cargo/config.toml` from the
-   kernel directory up to `/` and in CARGO_HOME. A source fails when it sets
+   kernel directory (or DIR) up to `/` and in CARGO_HOME, and the same keys in every cargo
+   `--config KEY=VALUE` or `--config PATH` among the cargo arguments. A source fails when it sets
    `curve25519_dalek_backend` to `avx512` (or, with a required backend, to anything else), names
-   `target-cpu=native` or an `avx512` target feature, or when `rustc --print cfg` with its flags
-   enables an `avx512` target feature (a named CPU such as `icelake-server` does). An inherited
-   CARGO_CFG_CURVE25519_DALEK_BACKEND or an AVX-512 CARGO_CFG_TARGET_FEATURE (read by the build
-   script), a `[env]` entry naming curve25519 or rustflags, and a rustc wrapper (which can add
-   flags this script cannot see) also fail. On any static failure nothing is built.
+   `target-cpu=native` or `target_cpu=native` in any spelling, enables a `+avx512*` target
+   feature (`target-feature` or `target_feature`), or when `rustc --print cfg` with its flags
+   enables an `avx512` target feature (a named CPU such as `icelake-server` does). These also
+   fail: an inherited CARGO_CFG_CURVE25519_DALEK_BACKEND or AVX-512 CARGO_CFG_TARGET_FEATURE
+   (the build script reads them); a `[env]` entry naming curve25519, rustflags or CARGO_CFG_; and
+   any rustc wrapper or replacement compiler, which can add flags this script cannot see:
+   RUSTC_WRAPPER, RUSTC_WORKSPACE_WRAPPER, CARGO_BUILD_RUSTC_WRAPPER,
+   CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER, RUSTC, CARGO_BUILD_RUSTC, and `build.rustc`,
+   `build.rustc-wrapper` or `build.rustc-workspace-wrapper` in any config. On any static failure
+   nothing is built.
 2. Evidence: `cargo build --locked --message-format=json [ARGS]` in the kernel directory. Every
-   curve25519-dalek version in Cargo.lock must have a `build-script-executed` message, and every
+   curve25519-dalek copy in Cargo.lock (a version from one source; one version from two sources
+   is two copies) must have a `build-script-executed` message, and every
    `curve25519_dalek_backend` cfg in each message must be the required backend (never `avx512`).
 
 Usage: python3 -I kernel/check_backend.py [--require-backend serial|any] [--from-dir DIR]
@@ -46,7 +53,13 @@ DEFAULT_REQUIRED = "serial"  # SEC-EX-2026-001, until a patched release is admit
 PROHIBITED_BACKENDS = {"avx512"}
 BACKEND_RE = re.compile(r'curve25519_dalek_backend\s*=\s*\\?"([A-Za-z0-9_]*)\\?"')
 OUTPUT_RE = re.compile(r'^cargo::?rustc-cfg=curve25519_dalek_backend="([^"]*)"\s*$', re.M)
-WRAPPER_VARS = ("RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER")
+# Variables naming a rustc wrapper or a replacement compiler (cargo reads all six).
+WRAPPER_VARS = ("RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER",
+                "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER", "RUSTC", "CARGO_BUILD_RUSTC")
+COMPILER_KEYS = ("rustc", "rustc-wrapper", "rustc-workspace-wrapper")  # in [build]
+NATIVE_RE = re.compile(r"target[-_]cpu\s*=\s*native")
+AVX512_FEATURE_RE = re.compile(r"target[-_]feature\s*=\s*\S*\+avx512")
+CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 
 
 class ToolError(Exception):
@@ -88,7 +101,8 @@ def flag_sources(env, start):
                 sources.append((name, as_tokens(env[name])))
     for name in WRAPPER_VARS:
         if env.get(name):
-            findings.append(f"{name} is set: a rustc wrapper can add flags this check cannot see")
+            findings.append(f"{name} is set: a rustc wrapper or replacement compiler can add flags "
+                            "this check cannot see")
     if "CARGO_CFG_CURVE25519_DALEK_BACKEND" in env:
         findings.append("CARGO_CFG_CURVE25519_DALEK_BACKEND is set in the environment "
                         f"({env['CARGO_CFG_CURVE25519_DALEK_BACKEND']!r}); the build script reads it")
@@ -101,18 +115,59 @@ def flag_sources(env, start):
         except (OSError, tomllib.TOMLDecodeError) as exc:
             findings.append(f"{path}: cannot parse ({exc})")
             continue
-        build = config.get("build", {})
-        if "rustflags" in build:
-            sources.append((f"{path} build.rustflags", as_tokens(build["rustflags"])))
-        for key in ("rustc-wrapper", "rustc-workspace-wrapper"):
-            if build.get(key):
-                findings.append(f"{path} build.{key} is set: a wrapper can add flags this check cannot see")
-        for triple, table in config.get("target", {}).items():
-            if isinstance(table, dict) and "rustflags" in table:
-                sources.append((f"{path} target.{triple}.rustflags", as_tokens(table["rustflags"])))
-        for key in config.get("env", {}):
-            if "CURVE25519" in key.upper() or "RUSTFLAGS" in key.upper() or key.upper().startswith("CARGO_CFG_"):
-                findings.append(f"{path} [env] sets {key}")
+        config_sources(str(path), config, sources, findings)
+    return sources, findings
+
+
+def config_sources(label, config, sources, findings):
+    """Add the flag sources and findings of one parsed cargo config table."""
+    build = config.get("build", {})
+    if not isinstance(build, dict):
+        build = {}
+    if "rustflags" in build:
+        sources.append((f"{label} build.rustflags", as_tokens(build["rustflags"])))
+    for key in COMPILER_KEYS:
+        if build.get(key):
+            findings.append(f"{label} build.{key} is set: a rustc wrapper or replacement compiler "
+                            "can add flags this check cannot see")
+    targets = config.get("target", {})
+    for triple, table in (targets.items() if isinstance(targets, dict) else []):
+        if isinstance(table, dict) and "rustflags" in table:
+            sources.append((f"{label} target.{triple}.rustflags", as_tokens(table["rustflags"])))
+    env_table = config.get("env", {})
+    for key in (env_table if isinstance(env_table, dict) else []):
+        upper = key.upper()
+        if "CURVE25519" in upper or "RUSTFLAGS" in upper or upper.startswith("CARGO_CFG_"):
+            findings.append(f"{label} [env] sets {key}")
+
+
+def cli_config_sources(cargo_args, start):
+    """Flag sources and findings of every `--config` among the cargo arguments.
+
+    Cargo reads a `--config` value as a TOML `KEY=VALUE` line, or else as a path to a config
+    file (relative to the working directory). Both join the config files' values."""
+    sources, findings = [], []
+    args = list(cargo_args)
+    for i, arg in enumerate(args):
+        if arg == "--":
+            break
+        if arg == "--config" and i + 1 < len(args):
+            value = args[i + 1]
+        elif arg.startswith("--config="):
+            value = arg[len("--config="):]
+        else:
+            continue
+        label = f"--config {value!r}"
+        try:
+            config = tomllib.loads(value)
+        except tomllib.TOMLDecodeError:
+            path = Path(value) if Path(value).is_absolute() else Path(start) / value
+            try:
+                config = tomllib.loads(path.read_text(encoding="utf-8"))
+            except (OSError, tomllib.TOMLDecodeError) as exc:
+                findings.append(f"{label}: cannot parse as KEY=VALUE or as a config file ({exc})")
+                continue
+        config_sources(label, config, sources, findings)
     return sources, findings
 
 
@@ -137,9 +192,9 @@ def check_tokens(source, tokens, required, cwd, cfg=rustc_cfg):
             findings.append(f"{source} selects curve25519_dalek_backend={backend!r}")
         elif required and backend != required:
             findings.append(f"{source} selects curve25519_dalek_backend={backend!r}, not {required!r}")
-    if re.search(r"target-cpu\s*=\s*native", joined):
+    if NATIVE_RE.search(joined):
         findings.append(f"{source} sets target-cpu=native")
-    if re.search(r"target-feature\s*=\S*avx512", joined):
+    if AVX512_FEATURE_RE.search(joined):
         findings.append(f"{source} enables an avx512 target feature")
     for line in cfg(tokens, cwd):
         if line.startswith('target_feature="avx512'):
@@ -147,21 +202,35 @@ def check_tokens(source, tokens, required, cwd, cfg=rustc_cfg):
     return findings
 
 
-def static_findings(env, start, required, cfg=rustc_cfg):
+def static_findings(env, start, required, cfg=rustc_cfg, cargo_args=()):
     sources, findings = flag_sources(env, start)
+    cli_sources, cli_findings = cli_config_sources(cargo_args, start)
+    sources, findings = sources + cli_sources, findings + cli_findings
     findings += check_tokens("rustc defaults", [], required, start, cfg)
     for source, tokens in sources:
         findings += check_tokens(source, tokens, required, start, cfg)
     return sources, findings
 
 
+def copy_key(version, source):
+    """One key per resolved copy: the version for crates.io, else `<version> (<source>)`.
+
+    A lock `source` and a package id share the part before `#` (the lock adds a git commit
+    there, the package id the name and version); a path dependency has no lock source."""
+    base = (source or "path").split("#", 1)[0]
+    if base.startswith("path+"):
+        base = "path"
+    return version if base == CRATES_IO else f"{version} ({base})"
+
+
 def lock_versions(lock_text, crate=CRATE):
-    versions = []
+    """The resolved copies of `crate` in a Cargo.lock, as copy keys (see `copy_key`)."""
+    keys = []
     for block in lock_text.split("[[package]]")[1:]:
         fields = dict(re.findall(r'^(\w+) = "([^"]*)"$', block, re.M))
         if fields.get("name") == crate:
-            versions.append(fields["version"])
-    return sorted(set(versions))
+            keys.append(copy_key(fields["version"], fields.get("source")))
+    return sorted(set(keys))
 
 
 def package_name_version(package_id):
@@ -181,7 +250,9 @@ def build_evidence(messages, crate=CRATE):
             continue
         if not isinstance(message, dict) or message.get("reason") != "build-script-executed":
             continue
-        name, version = package_name_version(message.get("package_id", ""))
+        package_id = message.get("package_id", "")
+        name, version = package_name_version(package_id)
+        version = copy_key(version, package_id.split("#", 1)[0] if "#" in package_id else None)
         if name != crate:
             continue
         backends = [BACKEND_RE.search(c).group(1) for c in message.get("cfgs", []) if BACKEND_RE.search(c)]
@@ -282,7 +353,7 @@ def main(argv, env=None, kernel=KERNEL):
               file=sys.stderr)
         return 2
     try:
-        sources, findings = static_findings(env, from_dir or kernel, required)
+        sources, findings = static_findings(env, from_dir or kernel, required, cargo_args=cargo_args)
         for source, tokens in sources:
             print(f"flags {source}: {' '.join(tokens)}")
         for target_dir in scans:

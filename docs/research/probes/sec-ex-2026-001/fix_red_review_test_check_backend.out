@@ -1,0 +1,368 @@
+$ python3 -I kernel/test_check_backend.py  (security-review controls, before the fix; static_findings takes cargo_args but ignores it)
+# HEAD 1d825c71d7c730a1183d990e5c202f28198550f3 plus the uncommitted new tests
+2026-11-30T20:37:37Z
+test_cargo_config_argument_rejected_before_building (__main__.EndToEnd.test_cargo_config_argument_rejected_before_building) ... FAIL
+test_prohibited_environment_rejected_before_building (__main__.EndToEnd.test_prohibited_environment_rejected_before_building) ... ok
+test_real_build_evidence (__main__.EndToEnd.test_real_build_evidence)
+Positive and negative control on real cargo output, curve25519-dalek alone. ... ok
+test_repo_root_release_build_evidence (__main__.EndToEnd.test_repo_root_release_build_evidence)
+As `cargo build --locked --release --manifest-path kernel/Cargo.toml` from the repo root. ... ok
+test_script_from_repo_root_rejects_prohibited_environment (__main__.EndToEnd.test_script_from_repo_root_rejects_prohibited_environment) ... ok
+test_usage_error (__main__.EndToEnd.test_usage_error) ... ok
+test_avx512_build_rejected (__main__.Evidence.test_avx512_build_rejected) ... ok
+test_build_output_files (__main__.Evidence.test_build_output_files) ... ok
+test_derive_crate_is_not_the_backend_crate (__main__.Evidence.test_derive_crate_is_not_the_backend_crate) ... ok
+test_empty_lock_rejected (__main__.Evidence.test_empty_lock_rejected) ... ok
+test_every_resolved_copy_needs_evidence (__main__.Evidence.test_every_resolved_copy_needs_evidence) ... ok
+test_lock_versions (__main__.Evidence.test_lock_versions) ... ok
+test_missing_backend_cfg_and_unlocked_copy_rejected (__main__.Evidence.test_missing_backend_cfg_and_unlocked_copy_rejected) ... ok
+test_one_bad_copy_of_two_rejected (__main__.Evidence.test_one_bad_copy_of_two_rejected) ... ok
+test_path_copy_has_its_own_key (__main__.Evidence.test_path_copy_has_its_own_key) ... FAIL
+test_same_version_from_two_sources_stays_distinct (__main__.Evidence.test_same_version_from_two_sources_stays_distinct) ... FAIL
+test_serial_copy_passes (__main__.Evidence.test_serial_copy_passes) ... ok
+test_simd_rejected_while_serial_required (__main__.Evidence.test_simd_rejected_while_serial_required) ... ok
+test_two_serial_copies_pass (__main__.Evidence.test_two_serial_copies_pass) ... ok
+test_avx512_feature_spellings_rejected (__main__.StaticCheck.test_avx512_feature_spellings_rejected) ... 
+  test_avx512_feature_spellings_rejected (__main__.StaticCheck.test_avx512_feature_spellings_rejected) (flags='-Ctarget_feature=+avx512vl') ... FAIL
+  test_avx512_feature_spellings_rejected (__main__.StaticCheck.test_avx512_feature_spellings_rejected) (flags='--codegen=target_feature=+avx512ifma') ... FAIL
+test_avx512_feature_spellings_rejected (__main__.StaticCheck.test_avx512_feature_spellings_rejected) ... FAIL
+test_build_rustflags_env_avx512ifma_rejected (__main__.StaticCheck.test_build_rustflags_env_avx512ifma_rejected) ... ok
+test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) ... 
+  test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config', 'build.rustflags=["-Ctarget-cpu=native"]']) ... FAIL
+  test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config=build.rustflags=["-C", "target_cpu=native"]']) ... FAIL
+  test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config', 'target.\'cfg(target_arch = "x86_64")\'.rustflags=["-C", "target-feature=+avx512ifma"]']) ... FAIL
+  test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config', 'build.rustflags=[\'--cfg\', \'curve25519_dalek_backend="avx512"\']']) ... FAIL
+  test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config', 'env.RUSTFLAGS="-Ctarget-cpu=native"']) ... FAIL
+  test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config', 'build.rustflags=[unterminated']) ... FAIL
+test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) ... FAIL
+test_cargo_home_config_rejected (__main__.StaticCheck.test_cargo_home_config_rejected) ... ok
+test_cfg_target_table_native_and_feature_rejected (__main__.StaticCheck.test_cfg_target_table_native_and_feature_rejected) ... FAIL
+test_clean_tree_and_serial_config_pass (__main__.StaticCheck.test_clean_tree_and_serial_config_pass) ... ok
+test_config_toml_avx512ifma_rejected (__main__.StaticCheck.test_config_toml_avx512ifma_rejected) ... ok
+test_encoded_rustflags_avx512_backend_rejected (__main__.StaticCheck.test_encoded_rustflags_avx512_backend_rejected) ... ok
+test_encoded_rustflags_native_rejected (__main__.StaticCheck.test_encoded_rustflags_native_rejected) ... ok
+test_every_wrapper_and_compiler_config_key_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_config_key_rejected) ... 
+  test_every_wrapper_and_compiler_config_key_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_config_key_rejected) (key='rustc') ... FAIL
+  test_every_wrapper_and_compiler_config_key_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_config_key_rejected) (key='rustc-wrapper') ... FAIL
+  test_every_wrapper_and_compiler_config_key_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_config_key_rejected) (key='rustc-workspace-wrapper') ... FAIL
+test_every_wrapper_and_compiler_variable_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_variable_rejected) ... 
+  test_every_wrapper_and_compiler_variable_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_variable_rejected) (name='CARGO_BUILD_RUSTC_WRAPPER') ... FAIL
+  test_every_wrapper_and_compiler_variable_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_variable_rejected) (name='CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER') ... FAIL
+  test_every_wrapper_and_compiler_variable_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_variable_rejected) (name='RUSTC') ... FAIL
+  test_every_wrapper_and_compiler_variable_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_variable_rejected) (name='CARGO_BUILD_RUSTC') ... FAIL
+test_inherited_build_script_cfg_rejected (__main__.StaticCheck.test_inherited_build_script_cfg_rejected) ... ok
+test_legacy_config_name_and_parent_directory_rejected (__main__.StaticCheck.test_legacy_config_name_and_parent_directory_rejected) ... ok
+test_malformed_config_rejected (__main__.StaticCheck.test_malformed_config_rejected) ... ok
+test_named_cpu_with_avx512_rejected_by_rustc (__main__.StaticCheck.test_named_cpu_with_avx512_rejected_by_rustc) ... ok
+test_other_backend_rejected_while_serial_required (__main__.StaticCheck.test_other_backend_rejected_while_serial_required) ... ok
+test_rustflags_avx512_rejected (__main__.StaticCheck.test_rustflags_avx512_rejected) ... ok
+test_target_cpu_native_spellings_rejected (__main__.StaticCheck.test_target_cpu_native_spellings_rejected) ... 
+  test_target_cpu_native_spellings_rejected (__main__.StaticCheck.test_target_cpu_native_spellings_rejected) (flags='-C target_cpu=native') ... FAIL
+  test_target_cpu_native_spellings_rejected (__main__.StaticCheck.test_target_cpu_native_spellings_rejected) (flags='-Ctarget_cpu=native') ... FAIL
+  test_target_cpu_native_spellings_rejected (__main__.StaticCheck.test_target_cpu_native_spellings_rejected) (flags='--codegen=target_cpu=native') ... FAIL
+test_target_rustflags_env_rejected (__main__.StaticCheck.test_target_rustflags_env_rejected) ... ok
+test_wrappers_and_env_table_rejected (__main__.StaticCheck.test_wrappers_and_env_table_rejected) ... ok
+
+======================================================================
+FAIL: test_cargo_config_argument_rejected_before_building (__main__.EndToEnd.test_cargo_config_argument_rejected_before_building)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 326, in test_cargo_config_argument_rejected_before_building
+    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : flags <repo>/kernel/.cargo/config.toml build.rustflags: --cfg curve25519_dalek_backend="serial"
+flags <repo>/.cargo/config.toml build.rustflags: --cfg curve25519_dalek_backend="serial"
+build curve25519-dalek 5.0.0: backend serial
+clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.0.0)
+
+
+======================================================================
+FAIL: test_path_copy_has_its_own_key (__main__.Evidence.test_path_copy_has_its_own_key)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 236, in test_path_copy_has_its_own_key
+    self.assertEqual(cb.lock_versions(text), ["5.0.0 (path)"])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['5.0.0'] != ['5.0.0 (path)']
+
+First differing element 0:
+'5.0.0'
+'5.0.0 (path)'
+
+- ['5.0.0']
++ ['5.0.0 (path)']
+
+======================================================================
+FAIL: test_same_version_from_two_sources_stays_distinct (__main__.Evidence.test_same_version_from_two_sources_stays_distinct)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 221, in test_same_version_from_two_sources_stays_distinct
+    self.assertEqual(len(versions), 2, versions)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 2 : ['5.0.0']
+
+======================================================================
+FAIL: test_avx512_feature_spellings_rejected (__main__.StaticCheck.test_avx512_feature_spellings_rejected) (flags='-Ctarget_feature=+avx512vl')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 109, in test_avx512_feature_spellings_rejected
+    self.assertRejects(self.findings(self.tree.env(RUSTFLAGS=flags)),
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                       "enables an avx512 target feature")
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'enables an avx512 target feature' not in []
+
+======================================================================
+FAIL: test_avx512_feature_spellings_rejected (__main__.StaticCheck.test_avx512_feature_spellings_rejected) (flags='--codegen=target_feature=+avx512ifma')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 109, in test_avx512_feature_spellings_rejected
+    self.assertRejects(self.findings(self.tree.env(RUSTFLAGS=flags)),
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                       "enables an avx512 target feature")
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'enables an avx512 target feature' not in []
+
+======================================================================
+FAIL: test_avx512_feature_spellings_rejected (__main__.StaticCheck.test_avx512_feature_spellings_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 111, in test_avx512_feature_spellings_rejected
+    self.assertEqual(self.findings(self.tree.env(RUSTFLAGS="-C target-feature=-avx512f")), [])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['RUSTFLAGS enables an avx512 target feature'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'RUSTFLAGS enables an avx512 target feature'
+
+- ['RUSTFLAGS enables an avx512 target feature']
++ []
+
+======================================================================
+FAIL: test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config', 'build.rustflags=["-Ctarget-cpu=native"]'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 132, in test_cargo_config_argument_rejected
+    self.assertRejects(self.findings(cargo_args=args), fragment)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'sets target-cpu=native' not in []
+
+======================================================================
+FAIL: test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config=build.rustflags=["-C", "target_cpu=native"]'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 132, in test_cargo_config_argument_rejected
+    self.assertRejects(self.findings(cargo_args=args), fragment)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'sets target-cpu=native' not in []
+
+======================================================================
+FAIL: test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config', 'target.\'cfg(target_arch = "x86_64")\'.rustflags=["-C", "target-feature=+avx512ifma"]'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 132, in test_cargo_config_argument_rejected
+    self.assertRejects(self.findings(cargo_args=args), fragment)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'enables an avx512 target feature' not in []
+
+======================================================================
+FAIL: test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config', 'build.rustflags=[\'--cfg\', \'curve25519_dalek_backend="avx512"\']'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 132, in test_cargo_config_argument_rejected
+    self.assertRejects(self.findings(cargo_args=args), fragment)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'selects' not in []
+
+======================================================================
+FAIL: test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config', 'env.RUSTFLAGS="-Ctarget-cpu=native"'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 132, in test_cargo_config_argument_rejected
+    self.assertRejects(self.findings(cargo_args=args), fragment)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : '[env] sets RUSTFLAGS' not in []
+
+======================================================================
+FAIL: test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) (args=['--config', 'build.rustflags=[unterminated'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 132, in test_cargo_config_argument_rejected
+    self.assertRejects(self.findings(cargo_args=args), fragment)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'cannot parse' not in []
+
+======================================================================
+FAIL: test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 135, in test_cargo_config_argument_rejected
+    self.assertRejects(self.findings(cargo_args=["--config", str(path)]), "sets target-cpu=native")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'sets target-cpu=native' not in []
+
+======================================================================
+FAIL: test_cfg_target_table_native_and_feature_rejected (__main__.StaticCheck.test_cfg_target_table_native_and_feature_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 117, in test_cfg_target_table_native_and_feature_rejected
+    self.assertRejects(findings, "target.cfg(target_arch = \"x86_64\").rustflags sets target-cpu=native")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'target.cfg(target_arch = "x86_64").rustflags sets target-cpu=native' not in ['/tmp/tmp9fd8s60r/kernel/.cargo/config.toml target.cfg(target_arch = "x86_64").rustflags enables an avx512 target feature']
+
+======================================================================
+FAIL: test_every_wrapper_and_compiler_config_key_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_config_key_rejected) (key='rustc')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 92, in test_every_wrapper_and_compiler_config_key_rejected
+    self.assertRejects(findings, f"build.{key} is set")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'build.rustc is set' not in []
+
+======================================================================
+FAIL: test_every_wrapper_and_compiler_config_key_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_config_key_rejected) (key='rustc-wrapper')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 96, in test_every_wrapper_and_compiler_config_key_rejected
+    self.assertRejects(findings, f"build.{key} is set")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'build.rustc-wrapper is set' not in []
+
+======================================================================
+FAIL: test_every_wrapper_and_compiler_config_key_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_config_key_rejected) (key='rustc-workspace-wrapper')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 96, in test_every_wrapper_and_compiler_config_key_rejected
+    self.assertRejects(findings, f"build.{key} is set")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'build.rustc-workspace-wrapper is set' not in []
+
+======================================================================
+FAIL: test_every_wrapper_and_compiler_variable_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_variable_rejected) (name='CARGO_BUILD_RUSTC_WRAPPER')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 83, in test_every_wrapper_and_compiler_variable_rejected
+    self.assertRejects(self.findings(self.tree.env(**{name: "/x/w"})), f"{name} is set")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'CARGO_BUILD_RUSTC_WRAPPER is set' not in []
+
+======================================================================
+FAIL: test_every_wrapper_and_compiler_variable_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_variable_rejected) (name='CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 83, in test_every_wrapper_and_compiler_variable_rejected
+    self.assertRejects(self.findings(self.tree.env(**{name: "/x/w"})), f"{name} is set")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER is set' not in []
+
+======================================================================
+FAIL: test_every_wrapper_and_compiler_variable_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_variable_rejected) (name='RUSTC')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 83, in test_every_wrapper_and_compiler_variable_rejected
+    self.assertRejects(self.findings(self.tree.env(**{name: "/x/w"})), f"{name} is set")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'RUSTC is set' not in []
+
+======================================================================
+FAIL: test_every_wrapper_and_compiler_variable_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_variable_rejected) (name='CARGO_BUILD_RUSTC')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 83, in test_every_wrapper_and_compiler_variable_rejected
+    self.assertRejects(self.findings(self.tree.env(**{name: "/x/w"})), f"{name} is set")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'CARGO_BUILD_RUSTC is set' not in []
+
+======================================================================
+FAIL: test_target_cpu_native_spellings_rejected (__main__.StaticCheck.test_target_cpu_native_spellings_rejected) (flags='-C target_cpu=native')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 103, in test_target_cpu_native_spellings_rejected
+    self.assertRejects(self.findings(self.tree.env(RUSTFLAGS=flags)), "sets target-cpu=native")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'sets target-cpu=native' not in []
+
+======================================================================
+FAIL: test_target_cpu_native_spellings_rejected (__main__.StaticCheck.test_target_cpu_native_spellings_rejected) (flags='-Ctarget_cpu=native')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 103, in test_target_cpu_native_spellings_rejected
+    self.assertRejects(self.findings(self.tree.env(RUSTFLAGS=flags)), "sets target-cpu=native")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'sets target-cpu=native' not in []
+
+======================================================================
+FAIL: test_target_cpu_native_spellings_rejected (__main__.StaticCheck.test_target_cpu_native_spellings_rejected) (flags='--codegen=target_cpu=native')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/kernel/test_check_backend.py", line 103, in test_target_cpu_native_spellings_rejected
+    self.assertRejects(self.findings(self.tree.env(RUSTFLAGS=flags)), "sets target-cpu=native")
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/kernel/test_check_backend.py", line 76, in assertRejects
+    self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : 'sets target-cpu=native' not in []
+
+----------------------------------------------------------------------
+Ran 39 tests in 21.453s
+
+FAILED (failures=24)
+exit=1

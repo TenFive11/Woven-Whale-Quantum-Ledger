@@ -34,9 +34,9 @@ def lock(*versions, extra=()):
     return text
 
 
-def executed(version, *backends, name="curve25519-dalek"):
+def executed(version, *backends, name="curve25519-dalek", source=REGISTRY):
     cfgs = ['curve25519_dalek_bits="64"', *(f'curve25519_dalek_backend="{b}"' for b in backends)]
-    return json.dumps({"reason": "build-script-executed", "package_id": f"{REGISTRY}#{name}@{version}",
+    return json.dumps({"reason": "build-script-executed", "package_id": f"{source}#{name}@{version}",
                        "linked_libs": [], "linked_paths": [], "cfgs": cfgs, "env": [], "out_dir": "/x"})
 
 
@@ -68,11 +68,72 @@ class StaticCheck(unittest.TestCase):
         self.tree = Tree()
         self.addCleanup(self.tree.close)
 
-    def findings(self, env=None, required="serial", cfg=no_cfg):
-        return cb.static_findings(env or self.tree.env(), self.tree.kernel, required, cfg)[1]
+    def findings(self, env=None, required="serial", cfg=no_cfg, cargo_args=()):
+        return cb.static_findings(env or self.tree.env(), self.tree.kernel, required, cfg,
+                                  cargo_args=cargo_args)[1]
 
     def assertRejects(self, findings, fragment):
         self.assertTrue(any(fragment in f for f in findings), f"{fragment!r} not in {findings}")
+
+    # Security review I1: every wrapper and compiler override cargo reads.
+    def test_every_wrapper_and_compiler_variable_rejected(self):
+        for name in ("RUSTC_WRAPPER", "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER",
+                     "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER", "RUSTC", "CARGO_BUILD_RUSTC"):
+            with self.subTest(name=name):
+                self.assertRejects(self.findings(self.tree.env(**{name: "/x/w"})), f"{name} is set")
+
+    def test_every_wrapper_and_compiler_config_key_rejected(self):
+        for key in ("rustc", "rustc-wrapper", "rustc-workspace-wrapper"):
+            with self.subTest(key=key):
+                tree = Tree()
+                self.addCleanup(tree.close)
+                tree.config(f'[build]\n{key} = "/x/w"\n')
+                findings = cb.static_findings(tree.env(), tree.kernel, "serial", no_cfg)[1]
+                self.assertRejects(findings, f"build.{key} is set")
+                args = ["--config", f'build.{key}="/x/w"']
+                findings = cb.static_findings(self.tree.env(), self.tree.kernel, "serial", no_cfg,
+                                              cargo_args=args)[1]
+                self.assertRejects(findings, f"build.{key} is set")
+
+    # Security review M1: every spelling, every source, including cargo's --config.
+    def test_target_cpu_native_spellings_rejected(self):
+        for flags in ("-C target-cpu=native", "-Ctarget-cpu=native", "-C target_cpu=native",
+                      "-Ctarget_cpu=native", "--codegen target-cpu=native", "--codegen=target_cpu=native"):
+            with self.subTest(flags=flags):
+                self.assertRejects(self.findings(self.tree.env(RUSTFLAGS=flags)), "sets target-cpu=native")
+
+    def test_avx512_feature_spellings_rejected(self):
+        for flags in ("-C target-feature=+avx512ifma", "-Ctarget_feature=+avx512vl",
+                      "-C target-feature=+sse4.2,+avx512f", "--codegen=target_feature=+avx512ifma"):
+            with self.subTest(flags=flags):
+                self.assertRejects(self.findings(self.tree.env(RUSTFLAGS=flags)),
+                                   "enables an avx512 target feature")
+        self.assertEqual(self.findings(self.tree.env(RUSTFLAGS="-C target-feature=-avx512f")), [])
+
+    def test_cfg_target_table_native_and_feature_rejected(self):
+        self.tree.config('[target.\'cfg(target_arch = "x86_64")\']\n'
+                         'rustflags = ["-C", "target_cpu=native", "-C", "target-feature=+avx512ifma"]\n')
+        findings = self.findings()
+        self.assertRejects(findings, "target.cfg(target_arch = \"x86_64\").rustflags sets target-cpu=native")
+        self.assertRejects(findings, "enables an avx512 target feature")
+
+    def test_cargo_config_argument_rejected(self):
+        cases = [
+            (["--config", 'build.rustflags=["-Ctarget-cpu=native"]'], "sets target-cpu=native"),
+            (["--config=build.rustflags=[\"-C\", \"target_cpu=native\"]"], "sets target-cpu=native"),
+            (["--config", "target.'cfg(target_arch = \"x86_64\")'.rustflags="
+                          "[\"-C\", \"target-feature=+avx512ifma\"]"], "enables an avx512 target feature"),
+            (["--config", f"build.rustflags=['--cfg', '{AVX512_CFG.split()[1]}']"], "selects"),
+            (["--config", 'env.RUSTFLAGS="-Ctarget-cpu=native"'], "[env] sets RUSTFLAGS"),
+            (["--config", "build.rustflags=[unterminated"], "cannot parse"),
+        ]
+        for args, fragment in cases:
+            with self.subTest(args=args):
+                self.assertRejects(self.findings(cargo_args=args), fragment)
+        path = self.tree.root / "extra.toml"
+        path.write_text('[build]\nrustflags = ["-C", "target-cpu=native"]\n', encoding="utf-8")
+        self.assertRejects(self.findings(cargo_args=["--config", str(path)]), "sets target-cpu=native")
+        self.assertEqual(self.findings(cargo_args=["--config", "net.offline=true", "--release"]), [])
 
     def test_clean_tree_and_serial_config_pass(self):
         self.assertEqual(self.findings(), [])
@@ -150,6 +211,31 @@ class Evidence(unittest.TestCase):
     def test_lock_versions(self):
         text = lock("5.0.0", "4.1.3", extra=[("curve25519-dalek-derive", "0.1.1")])
         self.assertEqual(cb.lock_versions(text), ["4.1.3", "5.0.0"])
+
+    def test_same_version_from_two_sources_stays_distinct(self):
+        # Security review M6: one version from two sources is two resolved copies.
+        git_lock = "git+https://example.invalid/dalek?rev=abc"
+        text = lock("5.0.0") + (f'\n[[package]]\nname = "curve25519-dalek"\nversion = "5.0.0"\n'
+                                f'source = "{git_lock}#0123456789abcdef"\n')
+        versions = cb.lock_versions(text)
+        self.assertEqual(len(versions), 2, versions)
+        self.assertIn("5.0.0", versions)
+        only_registry = cb.build_evidence(executed("5.0.0", "serial"))
+        findings = cb.evidence_findings(versions, only_registry, "serial")
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn(git_lock, findings[0])
+        both = cb.build_evidence(executed("5.0.0", "serial") + "\n" +
+                                 executed("5.0.0", "serial", source=git_lock))
+        self.assertEqual(cb.evidence_findings(versions, both, "serial"), [])
+        bad_git = cb.build_evidence(executed("5.0.0", "serial") + "\n" +
+                                    executed("5.0.0", "avx512", source=git_lock))
+        self.assertEqual(len(cb.evidence_findings(versions, bad_git, "serial")), 1)
+
+    def test_path_copy_has_its_own_key(self):
+        text = lock() + '\n[[package]]\nname = "curve25519-dalek"\nversion = "5.0.0"\n'
+        self.assertEqual(cb.lock_versions(text), ["5.0.0 (path)"])
+        evidence = cb.build_evidence(executed("5.0.0", "serial", source="path+file:///src/dalek"))
+        self.assertEqual(cb.evidence_findings(["5.0.0 (path)"], evidence, "serial"), [])
 
     def test_serial_copy_passes(self):
         evidence = cb.build_evidence(executed("5.0.0", "serial"))
@@ -232,6 +318,16 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
             self.assertIn("VIOLATION", result.stdout)
             self.assertIn("nothing was built", result.stdout)
+
+    def test_cargo_config_argument_rejected_before_building(self):
+        for extra in (['--config', 'build.rustflags=["-Ctarget-cpu=native"]'],
+                      ['--config', 'build.rustc-wrapper="/x/w"']):
+            result = self.run_script("--", "--offline", *extra)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("nothing was built", result.stdout)
+        result = self.run_script(env_extra={"CARGO_BUILD_RUSTC_WRAPPER": "/x/w"})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("CARGO_BUILD_RUSTC_WRAPPER is set", result.stdout)
 
     def test_usage_error(self):
         self.assertEqual(self.run_script("--bogus").returncode, 2)
