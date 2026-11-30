@@ -1,31 +1,22 @@
-commit 1413edff8be10755a118a029d576d181e084d0d5
-status: 0 changed files under the O13-F paths
+commit 33ee8c119f45ccf10f445ad5ab61770bf4aa28c8
+status: 0 changed files under the O13-F code paths
 python Python 3.13.18, 4 cores, nice -n 19, python3 -I, cwd <temp dir>
-
 $ python3 -I verification/test_availability_full.py
-.............................................
 ----------------------------------------------------------------------
-Ran 45 tests in 65.537s
-
+Ran 54 tests in 102.261s
 OK
-
-real	1m5.916s
-user	1m4.560s
-sys	0m0.785s
-
+real	1m42.700s
+user	1m39.666s
+sys	0m0.823s
 $ python3 -I verification/test_availability_full_scenarios.py
-.............
+residual_inf / bound per row: silent-720h+storage-1e-4 0.87, silent-shared-domain-1e-5 0.72, silent-720h 0.58, indep-24h 0.43, indep-72h 0.43, storage-split-1e-4 0.43, weft-weak 0.29, weft-weak+partition+sites 0.29, power-site-1e-4 0.14, power-facility-1e-5 0.14, weft-partition-1e-4 0.14, storage-shared-1e-4 0.14, storage-1e-4-parallel 0.14, storage-1e-4-c2 0.14, storage-1e-4-serial 0.14, storage-1e-4-serial-72h 0.02, power-site-uncertain-1e-4 0.02, silent-168h 0.01, storage-shared-1e-5 0.00
 ----------------------------------------------------------------------
-Ran 13 tests in 151.065s
-
+Ran 14 tests in 179.463s
 OK
-
-real	2m31.181s
-user	2m28.590s
-sys	0m0.805s
-
-$ python3 -I verification/availability_full/report.py --json o13-full-results.json
-
-real	2m26.158s
-user	2m24.038s
-sys	0m0.795s
+real	2m59.981s
+user	2m54.659s
+sys	0m1.060s
+$ python3 -I verification/availability_full/report.py --quiet --json o13-full-results.json
+real	2m46.795s
+user	2m42.844s
+sys	0m0.904s

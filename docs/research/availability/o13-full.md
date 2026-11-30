@@ -78,10 +78,14 @@ targets add, so overlapping domains add rates. An event may span both axes and t
 | `silent` (extended) | **beyond the ruling's table:** an unqualified shared domain that loses state silently | `-> D` | `-> U` | `-> U` | stays | stays |
 
 - An ordinary outage never clears `Q`.
-- Two kinds of event leave a `U` witness unchanged: outages and uncertain-durability events. This
-  is the conservative choice for silent-loss exposure. The ruling does not say what such an event
-  does to `U`. The other reading (`U -> Q` under an uncertain event) is a one-line change in
-  `model.Chain._event_witness_map`.
+- Two kinds of event leave a `U` witness unchanged: outages and uncertain-durability events. The
+  ruling does not say what such an event does to `U`, so this is a modelling choice. Its effects:
+  - it **raises `A_apparent`**: a `U` witness never crashes, so it always answers;
+  - it keeps more mass in `U`, which raises `P(N_U >= 2)` and widens the gap between
+    `A_apparent` and `A_honest`.
+- **Owner decision: do uncertain-durability events send `U` to `Q`?** Such an event would
+  quarantine every member it touches, so `U -> Q` is arguably the more faithful reading. It is a
+  one-line change in `model.Chain._event_witness_map`.
 - The `silent` kind appears only in one labelled row (§5). It exists because O16 is about
   correlated silent loss, which the ruling's independent `eta` cannot express. The owner may drop
   it.
@@ -148,6 +152,15 @@ The suite reproduces this:
 - `test_a1_rule_is_too_loose_on_the_stiff_case` requires `|dA| > 1e-13` under the A1 rule. This
   is a negative control on the acceptance rule itself.
 
+**Margin.** Every solve reports `bound_fraction = residual_inf / (tol q_max)`.
+- The bound is about 1.2e-17. The reviewer measured the residual floor of the exact `pi`, rounded
+  to double, at 3.5e-18 (24 h) and 1.1e-19 (extended, 720 h). So the bound sits only a few ulps
+  above the dominant flow.
+- In the scenario table the largest fractions are 0.87 (`silent-720h+storage-1e-4`), 0.72 (`silent-shared-domain-1e-5`), 0.58 (`silent-720h`). The tightest row,
+  `silent-720h+storage-1e-4`, used about 87% of its bound.
+- The tolerance is **not** loosened. With other rates the bound may be unreachable; that fails
+  loudly with `ResidualError`, never as a false pass.
+
 **Over-relaxation.** `omega = 1.4` (SOR) is used only on the extended rows. Scratch measurements
 with this package:
 
@@ -193,6 +206,16 @@ checks SOR against the closed form.
 5. **Lumped joint, symmetric coupled rows.** Float GTH on the counts lumping
    `(#Warp down, #Weft down, #H, #D, #Q, #U)`, after a lumpability check with relative tolerance
    `1e-12`.
+5b. **Site-lumped joint, coupled site-symmetric rows (`site_lump.py`).**
+   - Site `i` is the triple `(w_i, e_i, f_i)`. The states are the multisets of four site types:
+     `C(15, 4) = 1,365` states (baseline).
+   - The lumped generator is written directly from the ruling. It imports nothing from the
+     package except the GTH solver, and it does not use the full chain's generator tables or the
+     projection code.
+   - It refuses any parameter set that is not site-symmetric.
+   - It is solved by float GTH, which has no subtractions.
+   - It covers the three coupled site-domain rows, which have neither an exact nor a counts
+     joint.
 6. **Exact first passage (`solve.mean_first_passage`).** A sparse Fraction elimination on the
    transient set. Symmetric starts are solved on the orbit lumping. `test_lumped_restore_time_equals_unlumped`
    checks that this equals the unlumped solve exactly.
@@ -218,7 +241,7 @@ In the extended chain, `A_system` uses the honest count `N_H`.
 Runs: `nice -n 19 python3 -I`, from a temp dir, never `-O`. Python 3.13.18, 4 cores. The
 committed log `o13-full-run.out` records the commit, the status and the times.
 
-**`test_availability_full.py`: 45 tests, OK, about 65 s.**
+**`test_availability_full.py`: 54 tests, OK, about 102 s.**
 
 - *State space.*
   - 20,736 and 65,536 states.
@@ -229,8 +252,12 @@ committed log `o13-full-run.out` records the commit, the status and the times.
   - Invariants exact on both chains, for a correlated parameter set with every event type,
     overlapping domains, `kappa_D > 0` and capacity 2.
   - Float rows equal the rounded exact rows.
-  - **An independent state-by-state reference generator, written from the ruling, equals the
+  - **A code-independent reference generator, with the same modelling choices, equals the
     package's generator** on all baseline states and every third extended state.
+    - It is written state by state from the ruling and shares no generator code.
+    - It encodes the same reading of the ruling: `U` is unchanged by events, and the capacity
+      applies to `Q -> H` only.
+    - So it catches coding errors, not modelling errors.
   - `check_rules` passes.
   - Hand entries:
     - coinciding site-1 power and host-1 events add;
@@ -284,12 +311,27 @@ committed log `o13-full-run.out` records the commit, the status and the times.
   - `outage_clears_q` (`Q -> D` under an outage): caught by the rules and the reference
     generator.
   - `u_to_h`: caught by the rules, the reference generator and the closed form.
+  - `u_counts_healthy` (a `U` witness counted in `N_H`): caught by point-mass checks of `N_H`,
+    `Live`, `A_honest` and `A_apparent` (`HealthyCountTest`).
+- *Site lumping (`SiteLumpTest`).*
+  - It has 1,365 states, with exact row sums.
+  - It matches the closed form in the independent case.
+  - It matches full Gauss-Seidel on a coupled uncertain-durability site chain with capacity 2.
+  - It refuses four non-site-symmetric parameter sets.
+  - A source check confirms it imports no model code.
+- *Non-negativity.*
+  - Entries of `pi` below `-1e-30` raise `NegativeProbabilityError`.
+  - Entries in `[-1e-30, 0)` are clipped to 0 and counted (`clipped_negative`). No solve
+    clipped any.
 - *Labels*, and a 300 s runtime budget.
 
-**`test_availability_full_scenarios.py`: 13 tests, OK, about 152 s.**
+**`test_availability_full_scenarios.py`: 14 tests, OK, about 179 s.**
 
 - Every row:
-  - converges with diagnostics (`min pi > 0`, normalisation error `< 1e-14`, no SOR fallback);
+  - converges with diagnostics: `min pi > 0`, nothing clipped, `||pi Q||_1 < 1e-16`,
+    normalisation error `< 1e-14`, no SOR fallback;
+  - reports `bound_fraction = residual_inf / (tol q_max)`. The test prints these fractions and
+    requires each to be at most 1 (§2, "Margin");
   - has exact projections that agree with Gauss-Seidel within `1e-13` (observed at most
     2.6e-15);
   - is checked jointly as stated in §5.
@@ -327,22 +369,23 @@ Event rates are per domain.
 **Columns.**
 
 - `T_restore`, `T_4Q`: in hours.
-- Joint check (§2): **E** = exact, certified; **L** = lumped GTH; **–** = none.
+- Joint check (§2): **E** = exact, certified; **L** = lumped GTH; **S** = site-lumped GTH
+  (code-independent generator).
 - `|dA_sys|`: Gauss-Seidel against that check.
 
 | Group | Row | A_system | A_W | A_E | A_F = A_honest | A_apparent | P(N_U >= 2) | down h/yr | T_restore | T_4Q | joint | \|dA_sys\| |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | independent | recovery 24 h | 0.997869255883 | 0.999407970000 | 0.999407970000 | 0.999051843041 | = A_F | 0 | 18.67 | 5.76 | 26.12 | E | 1.1e-16 |
 | independent | recovery 72 h | 0.996922833614 | 0.999407970000 | 0.999407970000 | 0.998104299155 | = A_F | 0 | 26.96 | 8.25 | 78.40 | E | 1.1e-16 |
-| correlated power | qualified outage per site `(w_i, e_i, f_i)`, 1e-4 | 0.997488697568 | 0.999287296059 | 0.999287296059 | 0.998902022736 | = A_F | 0 | 22.00 | 5.71 | 26.13 | – | – |
-| correlated power | uncertain durability per site, 1e-4 | 0.997264153119 | 0.999287296059 | 0.999287296059 | 0.998672365025 | = A_F | 0 | 23.97 | 6.29 | 26.14 | – | – |
+| correlated power | qualified outage per site `(w_i, e_i, f_i)`, 1e-4 | 0.997488697568 | 0.999287296059 | 0.999287296059 | 0.998902022736 | = A_F | 0 | 22.00 | 5.71 | 26.13 | S | 1.1e-16 |
+| correlated power | uncertain durability per site, 1e-4 | 0.997264153119 | 0.999287296059 | 0.999287296059 | 0.998672365025 | = A_F | 0 | 23.97 | 6.29 | 26.14 | S | 0 |
 | correlated power | facility outage, all 12, 1e-5 | 0.997700894465 | 0.999297910124 | 0.999297910124 | 0.998941299981 | = A_F | 0 | 20.14 | 6.05 | 26.12 | L | 1.1e-16 |
 | correlated storage | shared, all 4 witnesses, 1e-5 | 0.997603020906 | 0.999407970000 | 0.999407970000 | 0.998785292546 | = A_F | 0 | 21.00 | 6.93 | 26.12 | E | 0 |
 | correlated storage | shared, all 4 witnesses, 1e-4 | 0.995211366141 | 0.999407970000 | 0.999407970000 | 0.996390803401 | = A_F | 0 | 41.95 | 13.31 | 26.14 | E | 0 |
 | correlated storage | split 2 + 2, 1e-4 per class | 0.995320154378 | 0.999407970000 | 0.999407970000 | 0.996499720564 | = A_F | 0 | 41.00 | 9.26 | 26.14 | E | 1.1e-16 |
 | asymmetric axes | Weft MTTF 190 h (`u = 0.95`) | 0.984463208005 | 0.999407970000 | 0.985981250000 | 0.999051843041 | = A_F | 0 | 136.10 | 5.76 | 26.12 | E | 0 |
 | asymmetric axes | Weft-axis partition, 1e-4 | 0.996771107425 | 0.999407970000 | 0.998308128198 | 0.999051843041 | = A_F | 0 | 28.29 | 5.76 | 26.12 | E | 1.1e-16 |
-| asymmetric axes | Weft MTTF 190 h + partition + site power | 0.982593916516 | 0.999287296059 | 0.984352852401 | 0.998902022736 | = A_F | 0 | 152.48 | 5.71 | 26.13 | – | – |
+| asymmetric axes | Weft MTTF 190 h + partition + site power | 0.982593916516 | 0.999287296059 | 0.984352852401 | 0.998902022736 | = A_F | 0 | 152.48 | 5.71 | 26.13 | S | 0 |
 | silent-loss exposure | detection 720 h | 0.996273728015 | 0.999407970000 | 0.999407970000 | 0.997454424293 | 0.999027544941 | 3.84e-4 | 32.64 | 9.53 | 26.13 | E | 2.2e-16 |
 | silent-loss exposure | detection 168 h | 0.997527663163 | 0.999407970000 | 0.999407970000 | 0.998709845496 | 0.999015538802 | 2.14e-5 | 21.66 | 6.68 | 26.13 | E | 2.2e-16 |
 | silent-loss exposure | 720 h + shared storage 1e-4 | 0.993573496433 | 0.999407970000 | 0.999407970000 | 0.994750992634 | 0.996384989795 | 3.83e-4 | 56.30 | 14.08 | 26.15 | E | 1.1e-16 |
@@ -394,17 +437,22 @@ Event rates are per domain.
 - **Not liveness**, **not a fork probability**, **not compromise** (see the top of this
   document).
 - **Rates are not measured.** Holding times are exponential, and recovery especially is unlikely
-  to be. Steady-state `A` is not insensitive to that here.
-- **No independent joint check for the three coupled, asymmetric rows** (site domains). For
-  these rows `A_system` rests on:
-  - the residual bound (`||pi Q||_inf <= 1e-17 q_max`; observed `||pi Q||_1` between 1.2e-18
-    and 1.0e-17);
-  - the exact projections, which agree within 1.9e-15;
-  - the generator, which equals the independent reference.
+  to be.
+  - In the independent rows, steady-state availability depends on each component's mean up and
+    down times only, so it is insensitive to the shape of the distributions.
+  - With shared events or limited recovery capacity, that insensitivity is not established.
+    Steady-state `A` may then depend on the shape of the recovery-time distribution.
+- **Joint checks for the coupled rows rest on symmetry.** The three coupled site-domain rows are
+  checked by the site lumping (`|dA_sys|` at most 1.1e-16). Two kinds of parameter set have no independent joint
+  check:
+  - a coupled chain that is not site-symmetric (for example one host domain on a single site, or
+    heterogeneous rates within an axis);
+  - a coupled extended chain.
 
-  A site lumping (L2, 1,365 blocks, scout §6.3) would give one. It is not implemented.
-- **Residual against error.** For the coupled rows, the relation between the residual and the
-  error in `A` rests on the stiff-case calibration (independent chain) only.
+  For those, only the residual bound, the exact projections and the reference generator apply.
+- **Residual against error.** The relation between the residual and the error in `A` was
+  calibrated on the stiff independent case. The site lumping now confirms it on the three
+  coupled rows.
 - **Validators are binary.** A validator that loses its lock state (`CrashToQuarantine` in
   `WovenP2_Core.tla`, critic O-e) is not a separate state.
 - **Lost anchors under Assumption A** (critic C2) are not modelled. They would be absorbing, or
@@ -444,18 +492,23 @@ and, for each row, the measures, exact values, cross-checks and diagnostics.
 > per-witness rate `min(k, c) nu / k`.
 >
 > Evidence:
-> - Generator invariants exact, and equal to an independent reference generator.
+> - Generator invariants exact, and equal to a code-independent reference generator (same
+>   modelling choices).
 > - The independent closed form `pi_H = 1/(1 + lambda/mu + kappa/nu)` and
 >   `A_system = A_W A_E A_F` **certified exactly** (integer residual 0 on all 20,736 and 65,536
 >   states).
 > - Gauss-Seidel at `||pi Q||_inf <= 1e-17 q_max`. The A1 rule `1e-14` admitted
 >   `|dA| = 1.67e-12` on the stiff 720 h case and is kept as a negative control.
-> - Witness and validator projections exact (certified) in every scenario. The joint law is
->   exact (certified) in 15 of 19 scenario rows and checked by lumped GTH in 1. Three coupled
->   asymmetric rows have no independent joint check (Open).
+> - Witness and validator projections exact (certified) in every scenario.
+> - The joint law is:
+>   - exact (certified) in 15 of 19 scenario rows;
+>   - checked by lumped GTH in 1;
+>   - checked in the remaining 3 coupled site-domain rows by a code-independent site lumping
+>     (1,365 states), within 1.1e-16.
+> - Coupled chains that are not site-symmetric have no independent joint check (Open).
 > - The owner's recovery example reproduced exactly from the chain: 36.0 h (`c = 2`), 72.0 h
 >   serial, 26.0 h parallel.
-> - Four planted generator errors caught. 58 tests.
+> - Five planted errors caught. 68 tests.
 >
 > Illustrative, modeled at illustrative rates, not measured. Shared storage uncertainty at
 > 1e-4/h with 24 h recovery gives `A_system` 0.99521 parallel, 0.99422 at `c = 2` and 0.99058
@@ -468,7 +521,8 @@ and, for each row, the measures, exact values, cross-checks and diagnostics.
 > Remaining:
 > - measured rates;
 > - non-exponential recovery;
-> - a site lumping for an independent joint check of asymmetric site domains;
+> - an independent joint check for coupled chains that are not site-symmetric;
+> - the owner decision whether uncertain-durability events send `U` to `Q`;
 > - lost anchors under Assumption A (absorbing; a transient measure);
 > - imperfect recovery;
 > - validator lock-state loss;
