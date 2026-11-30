@@ -35,6 +35,17 @@ readonly CONTROLS=(
   "pass|WovenP2_Inductive.tla|ind_global_1x1e_r2_J3_anybyz.cfg|-|unmutated partner of ind_global_1x1e_r2_J3_anybyz_mutant"
   "pass|WovenP2_Inductive.tla|ind_global_2x1e_r1_J3_anybyz.cfg|-|unmutated partner of ind_global_2x1e_r1_J3_anybyz_mutant"
   "pass|WovenP2_InductiveLocal.tla|ind_local_J3_r2_v2.cfg|-|unmutated partner of ind_local_J3_r2_v2_mutant"
+  # Added 2026-11-30 (S1 caveat N1, proof.md): the decision-erased global model (Lemma E).
+  "fail|WovenP2_InductiveErased.tla|ind_erased_1x1e_r2_J2_mutant.cfg|J2|I1 mutant, decision-erased global model"
+  "fail|WovenP2_InductiveErased.tla|ind_erased_2x1e_r1_J2_mutant.cfg|J2|I1 mutant, decision-erased, two honest validators"
+  "fail|WovenP2_InductiveErased.tla|ind_erased_2x1e_r2_J2_mutant.cfg|J2|I1 mutant, N1 roster at MaxRound 1"
+  "fail|WovenP2_InductiveErased.tla|ind_erased_1x1e_r2_J2_unsafe.cfg|J2|UNSAFE_UNLOCK, decision-erased global model"
+  "fail|WovenP2_InductiveErased.tla|ind_erased_2x1e_r2_J2_unsafe.cfg|J2|UNSAFE_UNLOCK, N1 roster at MaxRound 1"
+  "pass|WovenP2_InductiveErased.tla|ind_erased_1x1e_r2_J2.cfg|-|unmutated partner of ind_erased_1x1e_r2_J2_mutant"
+  "pass|WovenP2_InductiveErased.tla|ind_erased_2x1e_r1_J2.cfg|-|unmutated partner of ind_erased_2x1e_r1_J2_mutant"
+  "pass|WovenP2_InductiveErased.tla|ind_erased_2x1e_r2_J2.cfg|-|N1: two honest validators, every Byzantine prevote subset, MaxRound 1"
+  "pass|WovenP2_InductiveLemmas.tla|ind_lemma_frame_2x1e_r1_anybyz.cfg|-|proof.md lemma L4 (frame), action property"
+  "pass|WovenP2_InductiveLemmas.tla|ind_lemma_resume_1x1e_r4.cfg|-|proof.md lemma L3 (Resume maximum), action property"
 )
 
 echo "# formal/tlc/run_s1_controls.sh, $(date -u +%Y-%m-%dT%H:%M:%SZ)"
