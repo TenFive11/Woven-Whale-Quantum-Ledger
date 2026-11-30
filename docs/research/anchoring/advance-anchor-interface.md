@@ -7,6 +7,21 @@ not a demonstrated capability**. Simulator results are labelled **Model-checked 
 pinned reference or about the Rust witness. **OD-14 is not closed by this document** (§11).
 Production stays NO-GO; O5.1 stays on HOLD.
 
+Revision: fix wave of 2026-11-30, after the independent review
+`.superpowers/sdd/2026-11-30-phase3/a-if-review.md` (CHANGES REQUIRED: I1 to I4 and M1 to M4; no
+inconsistency found in the owner's semantics). The fix-wave brief, relayed by the coordinator, ruled
+two points. Neither has an owner record in the repository yet:
+- I3: quarantine is absorbing for the process, and a restart after quarantine needs an
+  operator-authorized restart (DG-Q);
+- I4: the caller durably journals `α_next` before it calls `AdvanceAnchor`.
+
+Both are applied in §4.1, §4.2 and §8. This revision adds:
+- properties S2', S6 and S7, and the copy clause of S5;
+- controls (c'), (g), (h), (i) and (j);
+- the reconciliation decision table;
+- identical-retry semantics;
+- a finding about control (e) (§9).
+
 Sources, in order of authority:
 
 1. The owner's ruling, item (4) of the decision "Phase 3 binding decisions" in `.claude/state.json`:
@@ -121,6 +136,15 @@ incomparable: a generation change is a new cell (P2), never an advance.
 
 **Checked by the caller, before the call** (the device sees only `R` and cannot check them):
 
+- **P0, an expectation from the cell.** `A_expected` is an anchor the caller obtained from the cell:
+  the `A_next` of its own `Committed` call, or the result of a `ReadAnchor`. It is never a guess.
+  *Why.* The cell only moves forward (S4, S6), so an expectation that came from the cell and is now
+  stale can never become current again. A `Rejected` request, or any copy of it still in flight, can
+  therefore never be applied later. A guessed expectation lacks that protection: it may be ahead of
+  the cell. The simulator found this with control (e) once duplicates were modelled (§9). A copy of
+  a request that was `Rejected` because its guessed expectation was ahead landed later and changed
+  the cell.
+
 - **P5, `R` bound to the state root.**
   - `R_expected = Root(w, g, c_expected, α_expected)` for the state `α_expected` the caller holds
     and has opened against the anchor.
@@ -148,26 +172,75 @@ none; §6 covers that.
 
 | Outcome | Meaning at the device | Cell afterwards | The caller must |
 |---|---|---|---|
-| `Committed` | P1 to P4 held; the cell is now `A_next`, **durably**: it survives power loss, a crash of any process and a device restart | `A_next` | Move its in-memory state to `α_next` only now. Then authorize evidence over `A_next` in the order Committed → (row commit and barrier, if OD-6 keeps them) → AuthorizeReceipt → Sign → Emit (M2 design §12.5; REQ FA-4). Where the adapter is not the device itself, an authenticated `ReadAnchor` readback before AuthorizeReceipt is recommended (the scout's step S4). This is not a ruling |
-| `Rejected(Mismatch)` | `A_current ≠ A_expected` | unchanged; the request is never applied later | Sign nothing for `A_next`, and authorize no evidence at all until a `ReadAnchor` has refreshed its view and the request has been re-decided against the fresh state by the storage rule. Never resubmit the same change under a new expectation without re-deciding it. At a witness with one writer (FA-3(a)), a mismatch means a clone or a second process. Whether that also alerts or quarantines is left to OD-2. The owner's rule says a rejected transaction whose lack of effect is established does not quarantine |
-| `Rejected(NotSuccessor)` | P2, P3, P4 or the range failed | unchanged; never applied later | Sign nothing. From correct caller code this means a bug or counter exhaustion, so the process authorizes no further evidence and stops (fail closed). Exhaustion leads to re-enrolment (FA-8) |
-| `Uncertain` | the outcome is unknown: lost acknowledgement, timeout, an I/O error with unknown durability. The request may have taken effect, may not have, and may still take effect later while it is in flight | `A_expected`, `A_next`, or later | **Quarantine.** StorageUncertain ⟹ Quarantine; Quarantine ⟹ ¬NewEvidenceAuthorization. The quarantine is absorbing for the process: no further `AdvanceAnchor`, no signature of any kind (fresh advance, replay or QUERY) for any key, for the rest of the process. Never treated as success, never retried in-process, never resolved by guessing. Resolution happens only in a **new process** after an operator-authorized restart (DG-Q, mandatory and non-waivable), whose first anchor operation is `ReadAnchor` |
-| `Unavailable` | the request was **not applied and will never be applied**; the device or its link refused before any effect | unchanged | Sign nothing. Authorize no evidence at all, for any key, until a later `ReadAnchor` succeeds and confirms the process's state (FA-1: a witness that cannot read its anchor refuses to act). A later call is permitted, because nothing is uncertain. An adapter that cannot establish "not applied and never will be" must return `Uncertain` instead (DR-5) |
+| `Committed` | P1 to P4 held, and the cell is now `A_next`, **durably**: it survives power loss, a crash of any process and a device restart. Also answered, with no change, to an **identical copy** of the transition the cell applied last: the cell holds `A_next`, and the anchor before it is `A_expected` (decision `Idempotent`) | `A_next` | Move its in-memory state to `α_next` only now, and clear its journal entry (§4.1). Then authorize evidence over `A_next` in the order Committed → (row commit and barrier, if OD-6 keeps them) → AuthorizeReceipt → Sign → Emit (M2 design §12.5; REQ FA-4). Where the adapter is not the device itself, an authenticated `ReadAnchor` readback before AuthorizeReceipt is recommended, but not ruled |
+| `Rejected(Mismatch)` | `A_current ≠ A_expected`. A copy of an earlier request that arrives after the cell has moved past it also gets this answer | unchanged; under P0 never applied later | Sign nothing for `A_next`. Clear the journal entry. Authorize no evidence at all until a `ReadAnchor` has refreshed the view and the request has been re-decided against the fresh state by the storage rule. Never resubmit the same change under a new expectation without re-deciding it. Whether a mismatch at a one-writer witness (FA-3(a)) also alerts or quarantines is OD-2. The owner's rule says that a rejected transaction whose lack of effect is established does not quarantine |
+| `Rejected(NotSuccessor)` | P2, P3, P4 or the range failed | unchanged; never applied later | Sign nothing. From correct caller code this means a bug or counter exhaustion, so the process stops (fail closed) and authorizes no further evidence. Exhaustion means re-enrolment (FA-8) |
+| `Uncertain` | the outcome is unknown: a lost acknowledgement, a timeout, an I/O error with unknown durability, or an adapter retransmission that was itself `Rejected` (DR-5). The request may have taken effect, may not have, and may still take effect later while in flight | `A_expected`, `A_next`, or later | **Quarantine.** StorageUncertain ⟹ Quarantine; Quarantine ⟹ ¬NewEvidenceAuthorization. Write the durable quarantine marker (§4.2). The quarantine is absorbing for the process: no further `AdvanceAnchor`, and no signature of any kind (fresh advance, replay or QUERY) for any key, for the rest of the process. Never treated as success, never retried in-process, never resolved by guessing. The journal entry stays. Resolution happens only in a **new process** after an operator-authorized restart (§4.2), which reconciles first (§4.1) |
+| `Unavailable` | the request was **not applied and will never be applied**: the device or its link refused it before any effect | unchanged | Sign nothing and clear the journal entry. Authorize no evidence at all, for any key, until a later `ReadAnchor` succeeds and confirms the process's state (FA-1: a witness that cannot read its anchor refuses to act). A later call is permitted. An adapter that cannot establish "not applied and never will be" must return `Uncertain` instead (DR-5) |
 
-Two remarks:
+Remarks:
 
 - **`Rejected` carries a reason.** The ruling defines `Rejected` as "the current anchor ≠
   A_expected; nothing changed". A call whose expectation matches but whose `A_next` is not a valid
-  successor also changes nothing and needs an answer. It is folded into `Rejected` with the reason
-  `NotSuccessor` rather than made a fifth outcome. Both reasons carry the same guarantee (nothing
-  changed, never applied later), and the caller never signs on either. Recorded as SC-1 (§12).
-- **A late landing after `Uncertain` is safe but delays finality.** A request in flight can be
-  applied after its caller quarantined, and even after a new process has read the anchor. The
-  compare makes this safe: whichever of the two requests from the same `A_expected` lands first
-  wins, and the other is `Rejected`. The simulator includes late delivery (§9). The new process's
-  view can still go stale once. DR-7 asks the device or adapter to bound the lifetime of a request
-  in flight, so that reconciliation is final; that is an availability requirement, not a safety
-  one.
+  successor also changes nothing. It is folded into `Rejected` as `NotSuccessor` (SC-1). The
+  simulator counts both reasons separately.
+- **Identical retries.** A retried copy of an already-applied request is `Committed` if it is
+  identical (same `A_expected`, same `A_next`) and the cell still holds exactly that transition.
+  Otherwise it is `Rejected`, and the cell does not change. An adapter that retransmits after a lost
+  acknowledgement must turn a `Rejected` answer to the copy into `Uncertain` for its caller: the copy
+  says nothing about the original, which may have committed and then been superseded (DR-5).
+- **A late landing after `Uncertain` is safe but delays finality.** The compare decides between two
+  requests from one `A_expected`. DR-7 asks for a bounded in-flight lifetime so that reconciliation
+  is final. That is availability, not safety.
+
+### 4.1 The journal and reconciliation
+
+**Obligation J (journal before the call).** Before it calls `AdvanceAnchor(A_expected, A_next)`, the
+caller durably writes a journal entry `(A_expected, A_next, α_next)` to its record store. It clears
+the entry once the outcome is known: `Committed`, `Rejected` or `Unavailable`. After a crash, or
+after `Uncertain`, the entry stays.
+- J mirrors the existing rule of the anchored reference: an intent row carrying `counter + 1` is
+  written before the anchor advance (RUN:1683-1709), and the intent the anchor bound is promoted at
+  open (RUN:1642-1649).
+- **J is a caller obligation, not a new security assumption.** S1 to S7 hold without it. The
+  simulator's `no_journal` client violates nothing and only loses anchors (§9). What J buys is
+  availability: after K2 or an applied `Uncertain`, the new process can adopt `α_next` instead of
+  finding a lost anchor. Signing the state whose root equals the cell's current `R` is signing a
+  durably committed anchor, whoever wrote the journal, because `R` binds `α` under collision
+  resistance.
+- J does not decide OD-14 or where records live (OD-1). The journal is in the untrusted record store,
+  and its loss under power failure is that store's durability, which is not modelled here.
+
+**Reconciliation.** It runs as the first anchor operation of a new process: after a crash restart,
+after an operator-authorized restart, and at start. It also runs after `Rejected` or `Unavailable`.
+With the journal already clear, it is then a plain read that adopts the state of `A_r`. It is a `ReadAnchor` returning `A_r`, followed by this decision
+table against the journal:
+
+| `A_r` | Decision | The process may |
+|---|---|---|
+| `= A_next` of the journal | **committed by reconciliation**: the journaled write landed | adopt `α_next` and authorize evidence over `A_next`. When the old process quarantined, this happens only after the operator-authorized restart (§4.2) |
+| `= A_expected` of the journal | **the write did not land** (yet: it may still land while in flight) | continue from `α_expected`. If the old request lands later, it is an external advance to this process, and the compare keeps it safe |
+| any other anchor whose state is in the record store | **external advance** (another writer, or the old request landed and was superseded) | adopt the state as its view; sign nothing for it; re-decide any later request against it |
+| an anchor with no stored state | **lost anchor** (FA-5) | refuse to start (OD-2) |
+
+The entry is cleared after the decision.
+
+### 4.2 Quarantine, the marker and DG-Q
+
+- **Entering quarantine.** A process that quarantines writes a durable **quarantine marker**, as the
+  M2.1 witness does with `<db_path>.quarantined` (M2 design §12.3, which refuses to start with exit
+  status 3 while it is present). A deployment recognizes "a restart after quarantine" by this
+  marker.
+- **Starting with the marker present.** A start that finds the marker refuses. Only an
+  **operator-authorized restart** (DG-Q, mandatory and non-waivable) removes the marker and starts a
+  new process, and that process reconciles (§4.1) before any signature.
+- **A crash without quarantine.** It leaves no marker. An automatic restart is permitted, and it
+  reconciles through the journal. A crash is not a quarantine: the outcome it left unknown is
+  resolved by the decision table, and a later landing is kept safe by the compare.
+- **What the marker does not settle.** The owner ruled that a marker on the storage in question
+  cannot satisfy DG-Q (post-merge item 3). The marker narrows the gap; DG-Q stays a deployment gate.
+  The simulator assumes that the marker write succeeds. A failed marker write, and keeping a copy of
+  the marker in the device, are OD-4 and are not modelled.
 
 ## 5. Linearizability
 
@@ -192,34 +265,39 @@ What L gives, stated over the abstract history:
 
 ## 6. The crash-cut model
 
-The crash points and link faults of one call `AdvanceAnchor(A_expected, A_next)` by process `p`,
-and what each may leave behind. "In flight" means the request was sent and the device has not yet
-processed it, so it may be applied later or dropped. The leftover columns are exactly what the
-simulator records per cut (§9, `CrashCutTest`).
+The crash points and link faults of one call `AdvanceAnchor(A_expected, A_next)` by process `p`, and
+what each may leave behind. The journal entry (§4.1) is written before the call.
+- **In flight:** the request was sent and the device has not yet processed it. It may be applied
+  later, or never. A request that is never delivered is the dropped case.
+- **Leftover columns:** exactly what the simulator records per cut (§9, `CrashCutTest`).
+- **Restart column:** the reconciliation decision (§4.1) that the new process can reach.
 
-| Cut or fault | Cell afterwards | In flight | `p` sees | Signature over `A_next` | Obligation and what a restart finds |
+| Cut or fault | Cell afterwards | In flight | `p` sees | Signature over `A_next` | Restart reconciles to |
 |---|---|---|---|---|---|
-| K0: crash before sending | unchanged | no | nothing (dead) | none | the restarted process reads the cell (`ReadAnchor`) and re-decides |
-| K1: **crash before the write** (sent, not processed) | unchanged at the crash | yes or no | nothing | none | as K0; a later landing (P1 decides it) is safe (§4) |
-| K2: **crash after the write, before the acknowledgement** | `A_next` if P1 to P4 held, else unchanged | no | nothing | none | the new process reads `A_next`: a durable anchor for which no evidence was emitted. That is safe, and the state it names must be recoverable by the caller's record design (OD-1, OD-14). Under REQ's FA-2a write discipline this cut is a lost anchor (REQ:239-241) |
-| K3: crash after `Committed`, before signing | `A_next` (or later, by other writers) | no | `Committed` | none | as K2; nothing was signed, so nothing is owed |
-| K4: crash after signing, before emitting | `A_next` | no | `Committed` | yes, over a durable anchor | none; the signature is over a committed anchor |
-| F1: **lost acknowledgement** | processed: `A_next` if P1 to P4 held, else unchanged | no | `Uncertain` | none | quarantine (absorbing) |
-| F2: **timeout** | processed or not | maybe | `Uncertain` | none | quarantine |
-| F3: **I/O error with unknown durability** | processed or not; all-or-nothing (DR-1) | maybe | `Uncertain` | none | quarantine |
-| F4: **device unavailable** | unchanged; never applied | no | `Unavailable` | none | no signing; re-read before any evidence |
-| F5: **rollback attempt**, `AdvanceAnchor(A_current, A_old)` with `c_old < c_current` | unchanged | no | `Rejected(NotSuccessor)` | none | none: P3 refuses it |
-| restart of a crashed process, or an operator-authorized restart of a quarantined one (DG-Q) | — | — | — | — | a new process. Its first anchor operation is `ReadAnchor`. It inherits no view, no acknowledgement and no quarantine. The quarantine of the old process ended with that process |
+| K0: crash before sending | unchanged | no | nothing (dead) | none | not landed. **Not simulated separately:** equal to K1 with the request dropped |
+| K1: **crash before the write** (sent, not processed) | unchanged at the crash | yes or no | nothing | none | not landed, or, after a later landing, landed (if the read follows it) or external |
+| K2: **crash after the write, before the acknowledgement** | `A_next` if P1 to P4 held, else unchanged | no | nothing | none | **landed** (committed by reconciliation), or external when the view was stale. Under REQ's FA-2a discipline, which has no journal, this cut is a lost anchor (REQ:239-241). Without J it is a lost anchor here too (`no_journal`, §9) |
+| K3: crash after `Committed`, before signing | `A_next` (or later) | no | `Committed` | none | a plain read (the journal was cleared at `Committed`), adopting `A_next` or later; nothing was signed, so nothing is owed |
+| K4: crash after signing, before emitting | `A_next` | no | `Committed` | yes, over a durable anchor | a plain read, as K3. **Not simulated:** the signature is already over a committed anchor, and the restart is K3's |
+| F1: **lost acknowledgement** | processed: `A_next` if P1 to P4 held, else unchanged | no | `Uncertain` | none | quarantine; after the operator-authorized restart, landed or external |
+| F1r: lost acknowledgement, **adapter retransmits** the identical request | as F1 | no | `Committed` if the copy is `Idempotent`; else `Uncertain` (DR-5) | none | as F1 when `Uncertain` |
+| F2: **timeout** | processed or not | maybe | `Uncertain` | none | quarantine; then landed, not landed or external |
+| F3: **I/O error with unknown durability** | processed or not; all-or-nothing (DR-1) | maybe | `Uncertain` | none | as F2 |
+| F4: **device unavailable** (an advance, or a read; also the first read after a restart) | unchanged; never applied | no | `Unavailable` | none | no signing; read again before any evidence |
+| F5: **rogue attempts** `AdvanceAnchor(A_current, X)`: `X` older (rollback), same counter, counter plus two, or generation plus one | unchanged | no | `Rejected(NotSuccessor)` | none | none: P2 and P3 refuse them |
+| F6: **duplicate**: a copy of a processed request stays in the network | as processed | the copy | the original's answer | none | the copy is later `Idempotent` or `Rejected` and changes nothing (S5) |
+| restart of a **crashed** process | — | — | — | — | automatic; a new process that reconciles first |
+| restart of a **quarantined** process | — | — | — | — | only operator-authorized (DG-Q, the marker of §4.2); a new process that reconciles first. An automatic restart here is control (g), caught at S7 |
 
 **Outside the model.** These faults break a requirement of §7 and are not in the correct
 configuration. Some are negative controls.
 - The device loses a `Committed` write at power loss (DR-2).
 - The device state is restored from a snapshot, or cloned (DR-3, DR-4).
 - A torn anchor, with counter and root from different writes (DR-1).
-- A device that needs two commands for the counter and the root. The scout's scratch prototype (not
-  repository evidence) found such a device safe, but it lost its anchor at the cut between the two
-  commands.
-- Per-key records kept outside the device and their loss (OD-1(b), OD-14).
+- A device that needs two commands for the counter and the root.
+- The record store's own durability: a lost journal entry, or a stale record restored (OD-1(b),
+  OD-14, the C1 stale-record replay).
+- A failed marker write (OD-4).
 
 ## 7. Requirements on a backing device
 
@@ -233,36 +311,51 @@ here** (REQ §6).
 | DR-2 | **Durable linearizability** (§5): `Committed` survives power loss, and no read observes a state that a power loss can take away | FA-5; REQ:315-316 | assumed by the `cas` cell; not broken by any control here |
 | DR-3 | **Non-rollback.** No in-scope fault, operator tool, snapshot restore or reset returns the cell to an earlier `A` within a generation. This is Assumption A itself (REQ FA-1; DG-A1, DG-A2) | S4: control (d) accepts a rollback | control (d) |
 | DR-4 | **No clone.** One cell per `(w, g)`; a copy of the cell's state is not a usable cell (FA-3(a), FA-10, DG-A2, OD-12) | S1, between two cells that each accept the same `A_expected` | not simulated (one cell) |
-| DR-5 | **Honest outcomes.** `Committed` only if applied durably. `Rejected` and `Unavailable` only if not applied and never to be applied. Every other case is `Uncertain` | S5: control (f) applies, then reports `Unavailable` | control (f) |
-| DR-6 | **P2 to P4 enforced inside the trusted boundary**, not by the untrusted host | S4, through the interface itself: control (d) | control (d) |
+| DR-5 | **Honest outcomes.** `Committed` only if applied durably, or for an identical copy of the transition the cell holds (`Idempotent`, no change). `Rejected` and `Unavailable` only if not applied and never to be applied. Every other case is `Uncertain`, including an adapter retransmission whose copy was `Rejected` after a lost acknowledgement | S5: control (f) applies, then reports `Unavailable` | control (f); F1r and F6 explored |
+| DR-6 | **P2 to P4 enforced inside the trusted boundary**, not by the untrusted host | S4 and S6, through the interface itself | controls (d) rollback, (h) same counter, (i) jump, (j) generation change; the rogue attempts of F5 against the correct cell |
 | DR-7 | **Bounded in-flight lifetime, or a fence.** A request not processed within a bound the caller knows is never processed; or the device offers a fence that drops older requests | finality of reconciliation after `Uncertain` (availability only; safety holds without it, §4) | late delivery is explored |
 | DR-8 | **Counter range.** `c` never wraps or saturates within the service life (FA-8); at `C_max`, `Rejected(NotSuccessor)` | FA-8 | not simulated |
 | DR-9 | **Authenticated, fresh reads.** `ReadAnchor`'s proof binds the caller's nonce, `w` and `A_current`, where the device is reached over a link the host controls | an old read replayed makes a caller act on a stale view | not simulated |
 | DR-10 | **No clock.** No operation takes or depends on time (FA-9, OD-7) | change 37's bounds | the interface has no time input |
 | DR-11 | **One fault domain per witness** (FA-10, DG-A2, ruling item 4) | `\|B_eff\| ≤ 1` against a correlated anchor fault | not simulated |
 | DR-12 | **Counter base.** If the device counter does not start at 0, the adapter maps it: `c = device value − base`, with the base fixed at `Provision` (EA-9) | receipts and FA-8 | not simulated |
+| DR-13 | **Identical retries.** The cell answers an identical copy of the transition it applied last (`A_current = A_next`, and the anchor before it `= A_expected`) with `Committed` and no change, and every other copy with `Rejected`. This needs the cell to keep the previous anchor, or to bind it into `R` | M3: a retransmission must neither apply twice nor be mistaken for a fresh rejection | F1r and F6 explored; unit tests |
 
 ## 8. The caller: a client wrapper
 
-A sketch of the obligations of §4. The simulator's correct client is this shape (§9). It is not an
+A sketch of the obligations of §4. The simulator's correct client has this shape (§9). It is not an
 implementation, and nothing here is in the runtime.
 
 ```text
+durable per handle: journal (A_expected, A_next, alpha_next) or empty; quarantine marker
 process state: view (A or None), alpha, quarantined := false
+
+start:
+  if marker present: refuse (exit 3) unless this is an operator-authorized restart (DG-Q),
+                     which removes the marker
+  view := None                                     # reconcile before anything else
+
+reconcile():
+  r := ReadAnchor(nonce)
+  if r = Unavailable: refuse for now
+  if journal and r = journal.A_next:    view, alpha := r, journal.alpha_next; may sign over r   # landed
+  elif journal and r = journal.A_expected: view, alpha := r, its stored state                  # not landed
+  elif the record store holds r's state: view, alpha := r, that state; sign nothing for r       # external
+  else: refuse to start (lost anchor)
+  clear the journal
 
 advance(change):
   if quarantined: refuse                           # absorbing
-  if view is None:
-    r := ReadAnchor(nonce)                         # reconciliation
-    if r = Unavailable: refuse
-    view, alpha := r, the stored state whose root is r.R, else refuse to start (lost anchor)
+  if view is None: reconcile()
   alpha' := apply(change, alpha)                   # P6, the storage rule
-  A_next := (view.g, view.c + 1, Root(w, view.g, view.c + 1, alpha'))   # P3, P5
+  A_next := (view.g, view.c + 1, Root(w, view.g, view.c + 1, alpha'))   # P0, P3, P5
+  journal := (view, A_next, alpha')                # J: durable before the call
   case AdvanceAnchor(view, A_next) of
-    Committed     -> view, alpha := A_next, alpha'; authorize and sign evidence over A_next
-    Rejected(_)   -> view := None; sign nothing; re-decide the request after a read
-    Unavailable   -> view := None; sign nothing
-    Uncertain     -> quarantined := true; sign nothing, ever again in this process
+    Committed             -> clear journal; view, alpha := A_next, alpha'; authorize and sign over A_next
+    Rejected(Mismatch)    -> clear journal; view := None; sign nothing; re-decide after a read
+    Rejected(NotSuccessor)-> clear journal; stop (fail closed)
+    Unavailable           -> clear journal; view := None; sign nothing
+    Uncertain             -> write the marker; quarantined := true; keep the journal; sign nothing, ever
 ```
 
 ## 9. Safety properties and the simulator
@@ -271,63 +364,122 @@ advance(change):
 - **S1 (no fork).** No two different `A_next` are both applied by the cell from the same
   `A_expected`. A request applied without an acknowledgement counts.
 - **S2 (sign only the durable).** At every signature over `A`, `A` is in the cell's durable history.
+- **S2' (sign only after this process's Committed).** Every signature by process `p` over `A` consumes
+  a `Committed` that `p` received for its own call with `A_next = A`, or `p`'s own
+  committed-by-reconciliation decision for `A` (§4.1). S2 alone accepts a signature made before the
+  acknowledgement over an anchor that happened to be applied. S2' does not (review I1).
 - **S3 (quarantine is absorbing).** A process that has seen `Uncertain` never signs again.
 - **S4 (never backwards).** Every durable change of the cell keeps `g` and raises `c`. A change that
   keeps `c` is a sideways move and is also a violation.
-- **S5 (no effect without success).** A call answered `Rejected` or `Unavailable`, and every refused
-  rollback attempt, leaves the cell unchanged. No signature answers such a call.
+- **S5 (no effect without success).** These leave the cell unchanged, and no signature answers them:
+  - a call answered `Rejected` or `Unavailable`;
+  - every refused rogue attempt;
+  - every later delivery of a copy of an answered request.
+- **S6 (a +1 chain).** Every durable change of the cell is a valid successor: the same `g`, and `c`
+  plus exactly one. This is P3 and DR-6 as a property (review I2). A counter jump passes S4 and
+  fails S6.
+- **S7 (DG-Q).** A handle whose process quarantined, and whose marker is therefore set, restarts only
+  through an operator-authorized restart (review I3).
 
-**The simulator.** `verification/anchor_sim/`, stdlib Python. Tests:
-`verification/test_anchor_sim.py`.
+The first suite (`test_anchor_sim.py`) names S1 to S5 (`PROPERTIES`). The fix-wave suite
+(`test_anchor_sim_fixwave.py`) names all eight (`ALL_PROPERTIES`). The monitor checks all eight in
+every run.
+
+**The simulator.** `verification/anchor_sim/`, stdlib Python.
 
 The model:
-- One `cas` cell is shared by several handles, one process each at a time. Every handle opens at the
+- One cell is shared by several handles, one process each at a time. Every handle opens at the
   genesis anchor, which is the pinned reference's two-handle situation.
-- Each attempt is one `AdvanceAnchor` call. The faults of §6 are injectable at every call:
-  - K1, with the request left in flight or dropped;
-  - K2 and K3;
-  - F1;
-  - F2 and F3, each either processed now or left in flight;
-  - F4, on advances and on reads.
-- In-flight requests may later be delivered or dropped.
-- A rogue caller may attempt a rollback to any older anchor in the history.
-- A crashed or quarantined process may restart once as a new process, which reads the anchor first.
-- The correct client is §8.
-- `R` is the SHA-256 root of §2. The simulator stands in `(R_expected, change label)` for
+- Each attempt is one `AdvanceAnchor` call, journaled first (J). The faults of §6 are injectable at
+  every call:
+  - K1 (in flight or dropped), K2 and K3;
+  - F1 and F1r;
+  - F2 and F3, each processed now or left in flight;
+  - F4 on advances, reads and the first read after a restart;
+  - F6.
+- In-flight requests and copies may be delivered later. A request never delivered is the dropped
+  case.
+- A rogue caller may make one attempt of any F5 kind.
+- A crashed process may restart automatically. A quarantined one restarts only through the
+  operator-authorized transition. In either case it is a new process whose first step is the
+  reconciliation of §4.1.
+- The record store is shared by the handles, and every anchor a correct caller sends was journaled
+  first.
+- `R` is the SHA-256 root of §2; the simulator stands in `(R_expected, change label)` for
   `canonical(α_next)`.
+- The correct client is §8.
 
 The explorer visits every reachable state once (depth-first, with a visited set) and checks every
-transition. A violating transition is recorded with a trace and is not expanded. The graph is
-acyclic (checked), so the explorer also computes the largest number of signatures on any run.
+transition. A violating transition is recorded with a trace and is not expanded.
+
+Three reductions keep the state space manageable. Each preserves every reachable violation:
+- **Check-only steps.** Some transitions change only a monotone budget counter or remove a pending
+  entry, so their successor's behaviours are a subset of the current state's. These are: a refused
+  rogue attempt, a read answered `Unavailable`, and a delivery that leaves the cell unchanged. They
+  are checked but not expanded. A refused rogue check that repeats for the same (current, previous,
+  target) anchors is skipped.
+- **No explicit drop.** A request that is never delivered is the dropped case, so there is no
+  separate drop transition.
+- **Restart with its first read.** A restart is invisible to every other handle, so "restart; X;
+  read" is the same as "X; restart and read". The restart and its first read are therefore one
+  transition, with a variant whose read is `Unavailable`.
+
+The graph is acyclic (checked), so the explorer also computes the largest number of signatures on
+any run. Terminal states are states with only check-only steps left.
 
 **Bounds** (the stated schedules), `(handles, attempts per handle)`:
 - `(2, 2)`, `(2, 3)`, `(3, 2)` and `(3, 3)`;
-- per run: at most 2 injected faults of any kind together, 1 restart per handle and 1 rollback
-  attempt;
-- delivering or dropping a request in flight is free.
+- per run: at most 2 injected faults of any kind together, 1 restart per handle and 1 rogue attempt.
 
 **Results. Model-checked within bounds (simulator, exhaustive over the stated schedules)**, from
-`cd "$(mktemp -d)" && nice -n 19 python3 -I verification/test_anchor_sim.py` on 2026-11-30:
+`cd "$(mktemp -d)" && nice -n 19 python3 -I verification/test_anchor_sim.py` and
+`.../test_anchor_sim_fixwave.py` on 2026-11-30 (fix-wave model):
 
-| Schedule `(handles, attempts)` | Distinct states | Transitions | Terminal states | Most signatures on one run | Violations of S1 to S5 |
+| Schedule `(handles, attempts)` | Distinct states | Transitions | Terminal states | Most signatures on one run | Violations of S1 to S7, S2' |
 |---|---|---|---|---|---|
-| (2, 2) | 6,495 | 24,572 | 388 | 3 | none |
-| (2, 3) | 47,521 | 206,242 | 1,890 | 5 | none |
-| (3, 2) | 147,880 | 739,590 | 3,024 | 4 | none |
-| (3, 3) | 3,655,783 | 20,969,397 | 44,799 | 7 | none |
+| (2, 2) | 5,868 | 15,423 | 1,156 | 3 | none |
+| (2, 3) | 48,142 | 126,181 | 6,532 | 5 | none |
+| (3, 2) | 147,256 | 493,335 | 11,775 | 4 | none |
+| (3, 3) | 4,031,062 | 13,472,994 | 195,645 | 7 | none |
 
-The whole suite (26 tests, every control on every schedule) took 539 s at `nice -n 19`; the
-`(3, 3)` correct run alone took about 100 s with a peak resident memory of 867 MB. A quick listing of the counts:
-`cd "$(mktemp -d)" && nice -n 19 python3 -I verification/anchor_sim --quick` (the `(2, 2)` schedule;
-without `--quick`, all four).
+Run times at `nice -n 19`:
+- `test_anchor_sim.py`: 26 tests, 1,040 s;
+- `test_anchor_sim_fixwave.py`: 17 tests, 44 s;
+- the `(3, 3)` correct run alone: 168 s, with a peak resident memory of 1,582 MB (measured in a
+  separate run).
 
-Non-vacuity, checked by the tests on `(2, 2)`:
-- all four outcomes occur;
-- every fault kind occurs, and late deliveries and restarts occur;
-- each of S1 to S5 is evaluated at least once.
+The reviewed model's counts (6,495 to 3,655,783 states) are not comparable: the fix wave added
+journals, markers, copies and rogue kinds, and the reductions above.
 
-Without faults, two handles with three attempts each sign at most five times, because the second
-handle's first call is always stale.
+To list the counts quickly: `cd "$(mktemp -d)" && nice -n 19 python3 -I verification/anchor_sim
+--quick`.
+
+**Non-vacuity (review M1).** The tests require, on `(2, 2)`:
+- all four outcomes and both `Rejected` reasons occur;
+- every fault kind of §6 occurs;
+- restarts, operator-authorized restarts and late deliveries occur;
+- all four reconciliation decisions occur: landed, not landed, external, and landed after an
+  operator-authorized restart.
+
+They also require that each property's **antecedent** is reached. The counters are:
+
+| Property | Antecedent counted (correct configuration, (2, 2)) | Count |
+|---|---|---|
+| S1 | a request reached the cell from an `A_expected` that already had a different applied successor | 4,448 |
+| S2 | a signature was made | 2,920 |
+| S2' | an applied request left its process without `Committed` (K2, F1, applied F2/F3, a late landing), or a reconciliation found it landed | 1,406 |
+| S3 | an `Uncertain` answer reached a process | 2,356 |
+| S4 | a rogue rollback or generation-change attempt reached the cell (identical refused checks skipped) | 43 |
+| S5 | a `Rejected(Mismatch)` answer, a refused rogue attempt, or a copy delivered late | 3,385 |
+| S6 | a rogue same-counter or jump attempt reached the cell (identical refused checks skipped) | 30 |
+| S7 | a quarantined process's handle restarted | 286 |
+
+The other `(2, 2)` tallies:
+- reconciliation decisions: 94 landed (44 of them after an operator-authorized restart), 52 not
+  landed, 416 external;
+- `Rejected`: 1,308 `Mismatch` and 73 `NotSuccessor`;
+- copies delivered late: 684 `Idempotent` and 1,320 `Rejected`, none applied;
+- restarts: 698, of which 286 were operator-authorized.
 
 **Crash-cut leftovers**, on `(2, 2)`. Each leftover is (`A_next` durably applied, request in
 flight, a signature over `A_next`), recorded at the moment of the crash:
@@ -339,30 +491,66 @@ These match §6. With control (c), K1 also leaves `(no, no, yes)`: a signature o
 never committed.
 
 **Negative controls.** Each must violate its intended property. The unmutated partner is the
-correct configuration, which violates nothing.
+correct configuration, which violates nothing. Controls (a) to (f) run on all four schedules, and
+(c') to (j) on the three smaller ones.
 
 Each cell gives the number of violating transitions of the intended property, then the distinct
-states explored (violating transitions are not expanded, so a control explores fewer states).
+states explored. Violating transitions are not expanded, so a control explores fewer states.
 
 | Control | Planted fault | Intended | (2, 2) | (2, 3) | (3, 2) | (3, 3) | Also violated |
 |---|---|---|---|---|---|---|---|
-| (a) | device without compare: a blind write checked only against the caller's own view, as the pinned `WitnessAnchor.advance` | S1 | 3,492; 3,775 | 12,252; 12,665 | 39,846; 22,666 | 133,560; 74,029 | S4 (same counts) |
-| (b) | client treats `Uncertain` as success and signs `A_next` | S2 | 2,032; 4,795 | 11,980; 37,237 | 58,302; 106,624 | 1,093,758; 2,869,687 | S3 (2,920; 17,680; 73,620; 1,404,420) |
-| (c) | client signs `A_next` when it sends the request, before the acknowledgement | S2 | 20; 1 | 20; 1 | 30; 1 | 30; 1 | — |
-| (d) | device compares but accepts any `A_next` of the same generation, so a rollback attempt succeeds | S4 | 5,450; 3,329 | 64,306; 23,847 | 168,882; 74,137 | 6,945,843; 1,828,096 | — |
-| (e) | client keeps going after `Uncertain`, taking `A_next` as its new expectation, with no reconciliation | S3 | 176; 7,603 | 4,604; 64,971 | 3,654; 171,898 | 365,598; 4,874,476 | — |
-| (f) (added) | device applies the write and then reports `Unavailable` | S5 | 306; 5,749 | 1,878; 40,797 | 5,487; 136,057 | 107,223; 3,328,777 | — |
+| (a) | device without compare: a blind write checked only against the caller's own view, as the pinned `WitnessAnchor.advance` | S1 | 2,126; 1,944 | 7,072; 6,532 | 20,175; 10,030 | 67,938; 34,477 | S4, S5, S6 |
+| (b) | client treats `Uncertain` as success and signs `A_next` | S2 | 1,632; 4,837 | 9,620; 41,759 | 48,864; 118,693 | 935,796; 3,464,047 | S2', S3 |
+| (c) | client signs `A_next` when it sends the request | S2 | 24; 1 | 24; 1 | 36; 1 | 36; 1 | S2' |
+| (c') | client signs after the write, before the answer | S2' | 380; 121 | 380; 121 | 1,170; 277 | — | S2 (202; 202; 681). S2' alone catches 178, 178 and 489 signatures over applied anchors |
+| (d) | device compares but accepts any `A_next` of the same generation, so a rollback succeeds | S4 | 16,950; 5,868 | 191,140; 48,142 | 510,778; 147,256 | 20,028,286; 4,031,062 | S6 |
+| (e) | client keeps going after `Uncertain` with `A_next` as its expectation, no reconciliation | S3 | 134; 6,439 | 3,100; 57,390 | 2,691; 159,145 | 256,569; 4,731,532 | S5 (6; 54; 27; 1,116), a copy landing late |
+| (f) (added) | device applies the write and then reports `Unavailable` | S5 | 196; 5,374 | 1,278; 43,512 | 3,606; 138,973 | 76,158; 3,790,687 | none |
+| (g) | supervisor restarts a quarantined process without operator authorization | S7 | 286; 5,868 | 2,290; 48,142 | 7,182; 147,256 | — | none |
+| (h) | device accepts a same-counter rewrite | S4 | 5,868; 5,868 | 48,142; 48,142 | 147,256; 147,256 | — | S6 |
+| (i) | device accepts a counter jump | S6 | 5,868; 5,868 | 48,142; 48,142 | 147,256; 147,256 | — | none (a jump raises `c`) |
+| (j) | device accepts a generation change through `AdvanceAnchor` | S4 | 5,868; 5,868 | 48,142; 48,142 | 147,256; 147,256 | — | S6 |
 
-Control (c) is caught at the first call of every schedule. A signature made at send time precedes
-any commit, so no run gets past it. That is why one state is explored. The crash-cut leftovers
-above show the consequence that matters: a signature over an anchor that is never committed (K1
-with the request dropped). In control (a), the tests also find runs where both handles receive
-`Committed` at counter 1 (`forks_committed_at_one > 0`); the correct cell has none.
+Notes on the controls:
+- **(c) and (c').** Control (c) is caught at its first call, because a signature at send time
+  precedes any commit, so S2 sees it at once. Control (c') signs after the write and before the
+  answer, which is the reviewer's probe.
+  - **On the reviewed code** (7d909f7, extracted to scratch, the reviewer's probe with S2' evaluated
+    at each such signature), S2' catches **376 of the reviewer's 376** cases on `(2, 2)` and **920
+    of 920** on `(2, 3)`: signatures over applied anchors answered `Uncertain` or crashed, which S1
+    to S5 all pass.
+  - In the fix-wave model, `s2prime_only` counts the signatures that S2' catches and S2 passes.
+- **(e), a finding (review M2).** Control (e) keeps going after `Uncertain`, using its own `A_next`
+  as its next expectation.
+  - **Without copies** (the reviewed model), it broke only S3. The compare alone kept S1, S2, S4 and
+    S5. Within that model, quarantine therefore added nothing to safety beyond S3; its value lay
+    outside the model (the records, OD-14).
+  - **With copies** (F6, review M3), (e) also breaks S5. Its guessed expectation can be ahead of the
+    cell. The request is `Rejected`, a copy stays in flight, the original then lands, and the copy
+    applies.
+  - So within this model, quarantine and reconciliation also protect S5: a caller that never guesses
+    an expectation (P0) never has a rejected request land later. (e) still keeps S1, S2, S2', S4, S6
+    and S7.
+- **(a).** Control (a) also violates S4 and S6 (the second blind write keeps `c = 1`) and S5 (a copy
+  is blind-written).
+- **(b).** Control (b) violates S2' and S3 as well as S2.
+- **(g).** Control (g) violates S7 alone. After the unauthorized restart, the new process reconciles
+  correctly; what is wrong is only that nobody authorized it.
+- **(i).** Control (i) violates S6 alone, because a jump raises `c`.
 
-Control (a) violates S4 as well as S1. After the first handle's blind write, the second handle's
-blind write keeps `c = 1`, a sideways move. Control (b) violates S3 as well as S2. Control (e)
-violates S3 alone: its retries are signed only after a real `Committed`, so S2 holds, and the
-compare keeps S1.
+**Without the journal.** The `no_journal` client (an availability variant, not a safety control)
+violates nothing. It loses its anchor after K2 or an applied `Uncertain`, which is REQ's FA-2a cost
+(REQ:239-241):
+
+| Schedule | Distinct states | Violations | Lost anchors (reads that find no stored state) |
+|---|---|---|---|
+| (2, 2) | 4,904 | none | 220 |
+| (2, 3) | 36,984 | none | 1,672 |
+| (3, 2) | 116,974 | none | 3,855 |
+
+With the journal, the correct client loses no anchor on any schedule. The counter range is checked
+with `c_max = 2` on `(2, 2)`: 5,256 states, no violation, and 372 fail-closed stops after
+`Rejected(NotSuccessor)`.
 
 **The pinned reference, reproduced.** `ReferenceReproductionTest` loads the pinned runner read-only
 through `verification/kernel_parity/reference_adapter.py`, which checks the sha256 pin. It opens two
@@ -371,10 +559,23 @@ test's own temporary directory). The file keeps the second handle's record, and 
 still holds its own. The simulator's `no_compare` device gives the same pair of counters; the `cas`
 cell answers the second call `Rejected`.
 
+**Simulated (review M4).**
+- `Rejected(Mismatch)` and `Rejected(NotSuccessor)` are told apart and counted.
+- P2: the rogue generation attempt is refused, and control (j) is caught.
+- The counter range: with `c_max = 2`, exhaustion gives `Rejected(NotSuccessor)`, the correct client
+  stops, and nothing is violated.
+- Identical retries and copies.
+
+**Not simulated.**
+- K0 (equal to K1 with the request dropped) and K4 (a signature over a committed anchor, then a
+  restart that is K3's).
+- DR-2, DR-3 and DR-4 as device faults, except in controls (d), (h), (i) and (j).
+- DR-7 to DR-12.
+- The record store's own durability, and the marker's (OD-4).
+
 **What the simulator is not.**
-- It is not evidence about a device: DR-1 to DR-12 stay requirements.
+- It is not evidence about a device: DR-1 to DR-13 stay requirements.
 - It is not a model of the pinned reference, beyond the two-handle reproduction.
-- It is not a model of the record store outside the device (OD-1(b)): lost anchors are not counted.
 - It is not a TLA+ model. A TLA+ counterpart and a refinement mapping to `WitnessAnchor.tla`'s
   `anch` remain open (REQ §2.3; OD-13).
 - It is built separately from `verification/refinement/s_q.py` (R1c's quarantined-store layer, the
@@ -412,9 +613,9 @@ goes. It does not mean the owner decided it.
 | OD | Question (REQ §5) | Status | What the interface does, and what stays open |
 |---|---|---|---|
 | OD-1 | anchor architecture: (a) records in the device, (b) counter plus records outside, (c) an HSM with the whole state | **Partly addressed** | The boundary is architecture-neutral. (a) and (c) meet it if the device compares and stores the whole `(g, c, R)`. (b) needs a device holding `(g, c, R)` atomically (DR-1). No option is chosen |
-| OD-2 | anchor faults and quarantine; failed verification at open; exit statuses | **Partly addressed** | Fixed by the ruling and applied here: `Uncertain` → quarantine (absorbing); `Unavailable` and `Rejected` → no signing (§4). Open: exit statuses; whether a `Mismatch` also quarantines or alerts; a failed open (lost anchor) against operator recovery |
+| OD-2 | anchor faults and quarantine; failed verification at open; exit statuses | **Partly addressed** | Fixed by the ruling and applied here: `Uncertain` → quarantine (absorbing) with a durable marker; a restart after quarantine only operator-authorized (§4.2); `Unavailable` and `Rejected` → no signing; the reconciliation decision table (§4.1). Open: the exit statuses (M2.1's exit 3 is cited, not ruled for the anchor); whether a `Mismatch` also quarantines or alerts; a lost anchor at open against operator recovery |
 | OD-3 | attestation (FA-6) | **Not addressed** | DR-9's read proof needs a device key; attestation of that key and the code is outside the interface |
-| OD-4 | a quarantine marker in the device | **Not addressed** | There is no marker field. A marker could be a field of `α` inside `R`; not proposed here. DG-Q stays a mandatory gate either way (post-merge item 3) |
+| OD-4 | a quarantine marker in the device | **Partly addressed** | §4.2 uses a durable marker in the witness's storage, as M2.1 does, to recognize a restart after quarantine, and the simulator assumes that it is written reliably. Whether a copy is kept in the device stays open. DG-Q stays a mandatory gate either way, and the owner ruled that a marker on the storage in question cannot satisfy it (post-merge item 3) |
 | OD-5 | parameter values | **Not addressed** | — |
 | OD-6 | sequence in anchored mode | **Partly addressed** | `Committed` precedes AuthorizeReceipt and Sign. Whether the database row commit and barrier must also precede Sign is not decided |
 | OD-7 | an anchor clock | **Partly addressed** | The interface has no time input (DR-10), matching REQ's proposal "no". The owner's decision on any future clock use stays open |
@@ -424,29 +625,37 @@ goes. It does not mean the owner decided it.
 | OD-11 | threat-model scope | **Partly addressed** | §6 lists the faults in the model and those outside it. Physical and vendor attacks stay outside by REQ §4.2's proposal, which is not confirmed |
 | OD-12 | virtual and firmware TPMs | **Partly addressed** | DR-3 and DR-4 state what such a device would have to meet. Admissibility is not decided |
 | OD-13 | formal gates before M5 code | **Partly addressed** | This delivers the simulator and crash-cut tests that post-merge item 8 asks for "before any hardware binding". None of REQ's five candidate formal items is done here: G1 with the full model, the FA-1 refinement, the FA-2 stale-record scenario, the FA-5 power-loss action, a complete `an_f2_restore` |
-| OD-14 | record binding under OD-1(b): FA-2a's discipline, or a device-held `(n, H(record))` committed atomically | **Not closed** | The interface has the shape of REQ's second option, a device-held `(c, R)` committed atomically by compare-and-advance. It does not close OD-14, for three reasons. The owner ruled that defining the interface does not close it. Whether any device offers DR-1 is unverified. Records outside the device, their crash window and the C1 stale-record replay are not modelled here. REQ's interim rule ("Until the owner decides, FA-2 is stated with FA-2a") stands |
+| OD-14 | record binding under OD-1(b): FA-2a's discipline, or a device-held `(n, H(record))` committed atomically | **Not closed** | The interface has the shape of REQ's second option: a device-held `(c, R)` committed atomically by compare-and-advance, with the caller's journal J giving the fall-forward after a crash in the window. It does not close OD-14, for three reasons. The owner ruled that defining the interface does not close it. Whether any device offers DR-1 is unverified. The record store's own durability and the C1 stale-record replay are not modelled here. REQ's interim rule ("Until the owner decides, FA-2 is stated with FA-2a") stands |
 
 ## 12. Specification choices and concerns for the owner
 
 Nothing here is decided.
 
-- **SC-1.** `Rejected` carries a reason, `Mismatch` (the ruling's case) or `NotSuccessor` (P2 to
-  P4 or the range failed). Both mean nothing changed and the request is never applied later.
-- **SC-2.** `c_next = c_expected + 1`, stricter than the ruling's monotonicity.
-- **SC-3.** `ReadAnchor` and `Provision` are needed beside `AdvanceAnchor`. A read is the only way to
-  reconcile after `Rejected`, `Unavailable` or a restart.
-- **SC-4.** `Unavailable` is defined as known not applied and never to be applied. An adapter that
-  cannot know this must say `Uncertain`, which makes `Unavailable` rarer and quarantine more
-  frequent.
-- **SC-5.** A request in flight after `Uncertain` can land after reconciliation. Safety holds
-  (Model-checked within bounds, simulator), and DR-7 is needed for finality.
+- **SC-1.** `Rejected` carries a reason: `Mismatch`, the ruling's case, or `NotSuccessor`, when P2 to
+  P4 or the range failed. Both mean nothing changed and the request is never applied later (under
+  P0).
+- **SC-2.** `c_next = c_expected + 1`, which is stricter than the ruling's monotonicity. It is
+  enforced as S6.
+- **SC-3.** `ReadAnchor` and `Provision` are needed beside `AdvanceAnchor`.
+- **SC-4.** `Unavailable` is defined as "known not applied and never to be applied".
+- **SC-5.** A request in flight after `Uncertain` can land after reconciliation. That is safe, and
+  DR-7 gives finality.
 - **SC-6.** Where `quiet_done` lives (§10).
-- **SC-7.** Whether a future anchor layer should be built on `S_Q` (critic O1).
-- **Consistency.** No internal inconsistency was found in the owner's semantics. The four outcomes,
-  the quarantine rule and "uncertain is never success" are jointly satisfiable, and S1 to S5 hold in
-  every explored state. No new security assumption beyond Assumption A was needed for S1 to S5:
-  - DR-1 to DR-6 restate what a "trusted compare-and-advance" anchor that is never rolled back
-    means;
-  - DR-7 to DR-12 concern availability, binding and deployment.
+- **SC-7.** Whether a future anchor layer should build on `S_Q` (critic O1).
+- **SC-8, new.** P0: the caller sends only an expectation it obtained from the cell. Without P0, a
+  copy of a `Rejected` request can land later (control (e) with F6).
+- **SC-9, new.** Identical retries are `Committed` idempotently and other copies are `Rejected`
+  (DR-13). An adapter retransmission whose copy is `Rejected` reports `Uncertain`.
+- **SC-10, new.** J and the marker come from the fix-wave brief's rulings (I3, I4), relayed by the
+  coordinator, with no owner record in the repository yet. A crash without quarantine restarts
+  automatically and reconciles through J.
+- **Consistency.** No internal inconsistency was found in the owner's semantics, and the review found
+  none either.
+  - The four outcomes, the quarantine rule, "uncertain is never success", J and DG-Q are jointly
+    satisfiable. S1 to S7 and S2' hold in every explored state.
+  - No new security assumption beyond Assumption A was needed. DR-1 to DR-6 and DR-13 restate what a
+    trusted compare-and-advance that is never rolled back means. J and P0 are caller obligations;
+    the marker's reliability is OD-4.
 
-  This is a bounded result. It is not a proof.
+  This is a bounded result, not a proof.
+
