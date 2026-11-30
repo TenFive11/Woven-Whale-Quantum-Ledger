@@ -291,7 +291,7 @@ both libraries accept and the binding is identical; A1 to A12 check this.
 | **Durability (owner, 2026-11-29): Rust `synchronous=EXTRA` plus an independent directory-sync barrier, against the reference's `FULL`.** Accepted durability-strengthening divergence (§5 Durability). | the reference's FULL+DELETE can lose an acknowledged commit on power loss (no directory sync after the journal unlink) | wire and logical state unchanged in every crash-matrix case; the sync audit requires the directory sync before the receipt; a downgrade to FULL is detected |
 | **Scheduling nondeterminism (controller ruling R16, 2026-11-29).** In a concurrent burst, an outcome class that is not in the reference's sample of runs. | the order in which concurrent requests serialize is not deterministic, and the reference's runs are a finite sample | accepted only if the exact serializability checker (§8.6) accepts the history, ¬(Accepted(x) ∧ Accepted(y)) holds at one (h, seq), and every receipt names a committed state. Otherwise unexpected. Each class is listed with one example history in the evidence. |
 | Invalid configs (§3.1; extended by owner ruling D1, §12.2): Rust refuses to start where the reference starts degraded. Since D1 this includes a `pin_to_key` entry whose key is not exactly 64 characters of `0123456789abcdef`, a pin key that appears twice in the JSON object (whether the values agree or not), and a value that is not a conforming key ID: exit 1 before bind, with one stderr line `woven-witness: config <path>: invalid pin_to_key entry <n>: <reason>` (`<n>` the entry's 0-based position) | fail closed. A pin outside the reference's matchable domain can never authorize anyone, and a repeated pin is ambiguous (the reference keeps the last value) | tested per field; D1 per rule with a failing-first test (M2.1-01), including the exit before bind and the exact line. The valid domain is unchanged: several pins to one key ID and an empty `pin_to_key` still start |
-| **Durability quarantine (owner rulings D2 and D3, §12.3).** After any of the §12.3 triggers (a failed startup barrier, a failed durability barrier, a `COMMIT` that returns an error, a busy `COMMIT` included, a failed `ROLLBACK`, also when an armed transaction is dropped, QUERY finding the connection not in autocommit, a synchronous readback at open that errs or is not `3`, and, in test builds only, a poisoned store mutex), Rust is silent for the rest of the process on every request whose answer would need the store: a fresh ADVANCE on any key, an exact replay, a storage-rule refusal (H11, H13) and QUERY. With a marker `<db_path>.quarantined` present it refuses to start (exit 3). The reference continues in each case. A hot journal left by the faulting `COMMIT` (S5.once: `journal_left` false on the reference, true on Rust) is not recovered by the quarantined process, which touches no storage. It stays on disk until the operator-authorized restart, whose open recovers it. An error before `COMMIT` whose `ROLLBACK` succeeds (H14 `storage_error`: a failed row read or write, for example S1's `ENOSPC` on the journal) and a busy `BEGIN IMMEDIATE` (H10) are not triggers: Rust equals the reference there | fail closed: no signed evidence over a store whose durable state is uncertain, and no storage access that could change it before recovery | Q1 to Q8 (§12.4) and the 16 planted faults (§12.7). In the crash suite the 7 affected S cases (S1.db, S4.sync(journal)#1 and #2, S4.sync(db)#1, S5.once, S5.persist, S6) are accepted: each is compared with the reference on every key, except that `query_live`, `journal_left`, `stderr`, `marker` and `restart_refused` are compared with the recorded Rust value (`storage.rust_d2`), and R is checked. The logical state after the authorized restart equals the reference's, and it is checked: rows, `logical_sha256`, `integrity_check` and the retry |
+| **Durability quarantine (owner rulings D2 and D3, §12.3).** After any §12.3 trigger, Rust is silent for the rest of the process. A trigger is exactly one of the owner's two D2 classes (controller ruling, pending owner confirmation). Class (a) is a failed durability synchronization: the startup barrier or the durability barrier. Class (b) is an uncertain storage outcome: any `COMMIT` error, busy included; a failed `ROLLBACK`, also when an armed transaction is dropped; QUERY finding the connection not in autocommit; a synchronous readback at open that errs or is not `3`; and, in test builds only, a poisoned store mutex. Silence covers every request whose answer would need the store: a fresh ADVANCE on any key, an exact replay, a storage-rule refusal (H11, H13) and QUERY. With a marker `<db_path>.quarantined` present it refuses to start (exit 3). The reference continues in each case. A hot journal left by the faulting `COMMIT` (S5.once: `journal_left` false on the reference, true on Rust) is not recovered by the quarantined process, which touches no storage. It stays on disk until the operator-authorized restart, whose open recovers it. Not triggers, because each outcome is certain (nothing was committed), and Rust equals the reference there: any `BEGIN IMMEDIATE` error, busy (S3) or otherwise (H10); and an error before `COMMIT` after which no transaction is left open, whether SQLite rolled back itself or a `ROLLBACK` succeeded (H14 `storage_error`; S1.journal and S1.full, `ENOSPC`; S2.file and S2.dir, permission errors). A directory-sync error that SQLite ignores (S4.sync(dir)#1) is not observable to the witness. It is a recorded residual of R_power (§5) | fail closed: no signed evidence over a store whose durable state is uncertain, and no storage access that could change it before recovery | Q1 to Q8 (§12.4) and the 16 planted faults (§12.7). In the crash suite the 7 affected S cases (S1.db, S4.sync(journal)#1 and #2, S4.sync(db)#1, S5.once, S5.persist, S6) are accepted: each is compared with the reference on every key, except that `query_live`, `journal_left`, `stderr`, `marker` and `restart_refused` are compared with the recorded Rust value (`storage.rust_d2`), and R is checked. The logical state after the authorized restart equals the reference's, and it is checked: rows, `logical_sha256`, `integrity_check` and the retry |
 | Foreign rows (§4.1): Rust fails closed where the reference signs what it reads | fail closed | tested and recorded on both |
 | QUERY inside a transaction or after a failed `ROLLBACK` (§5, final review m1). **Since M2.1 this row is an instance of "Durability quarantine" (owner D3, §12.3): the owner retained it and ruled that it may not be narrowed.** Rust is silent where the reference reads and signs (a) whenever a transaction is open on the connection (H14's failed `ROLLBACK` leaves one), which now quarantines (`query_in_transaction`), and (b) for the rest of the process after any failed `ROLLBACK`, which quarantines (`rollback`), even once the connection is back in autocommit | fail closed: no signed reply over a possibly uncommitted or untrusted connection state | silence only, the existing H16 behaviour (no new reply); no measured case reaches it. Not cleared by a plain restart any more: the marker refuses the start until an operator removes it (§12.3). Unit tests `query_refuses_inside_an_open_transaction` and `failed_rollback_quarantines_advance_and_query` (`a_failed_rollback_poisons_query` was deleted in `337ac95`, superseded by D2) |
 | Leaf policy (§4.3): `CA:TRUE`, `keyUsage` | standard verifier ruled | A7, A8 record both outcomes |
@@ -841,24 +841,60 @@ The order at open (`Store::open`, as implemented):
 - QUERY finding the connection not in autocommit;
 - an error from the synchronous readback.
 
-The reasons, in the stderr line and the marker, are exactly these (`Reason::as_str`):
-- `startup_barrier`;
-- `barrier`;
-- `commit`, including a busy `COMMIT`. Controller ruling: a busy `COMMIT` quarantines like any
-  other `COMMIT` error. The witness owns its database, so `SQLITE_BUSY` there means an outside
-  process holds it, itself a storage anomaly. The cost is availability, if an operator tool
-  reads the database during a commit;
-- `rollback`, including an armed transaction dropped with a failing `ROLLBACK` (`Tx::drop`);
-- `query_in_transaction`;
-- `readback`, at open only (step 3 above);
-- `poisoned`: a store mutex poisoned by a thread that unwound while holding it. This exists in
-  test builds only. The release profile aborts on panic, so production never reaches it.
+That list is the ruling's text. The complete set, as implemented, is the reasons list below,
+which adds the startup barrier, `Tx::drop`, a readback that is not `3`, and `poisoned`.
 
-There is no `marker` reason. Once quarantined, the first reason stays. These are not triggers,
-and Rust then equals the reference: a busy `BEGIN IMMEDIATE` (H10), and an error before `COMMIT`
-whose `ROLLBACK` succeeds (H14 `storage_error`: a failed row read or write, for example S1's
-`ENOSPC` on the journal). A directory-sync error that SQLite ignores (S4.sync(dir)#1) is not
-observed by the witness, so it is not a trigger either.
+**The trigger rule (controller ruling, M2.1 Task 5 review I1; pending owner confirmation).**
+Quarantine is triggered by exactly the owner's two D2 classes, and by nothing else:
+- (a) **a failed durability synchronization**;
+- (b) **an uncertain storage outcome**, one after which the witness cannot tell what is
+  durable, or whether the connection is outside a transaction.
+
+The reasons, in the stderr line and the marker, are exactly these (`Reason::as_str`), each with
+its class:
+- `startup_barrier`, class (a): the startup barrier failed;
+- `barrier`, class (a): the durability barrier after a `COMMIT` failed;
+- `commit`, class (b): `COMMIT` returned an error. Every `COMMIT` error counts as an uncertain
+  outcome, as a class, and the code does not classify it by error code. SQLite can fail
+  `COMMIT` after its commit point, for example by reporting a failed directory sync after the
+  journal unlink. A busy `COMMIT` is included. It is returned before the commit point in DELETE
+  mode, and the transaction is then rolled back, but it is not singled out. The cost is
+  availability, if another process holds the database during a commit;
+- `rollback`, class (b): a `ROLLBACK` failed, including an armed transaction dropped with a
+  failing `ROLLBACK` (`Tx::drop`). The connection may stay inside a transaction;
+- `query_in_transaction`, class (b): QUERY found the connection not in autocommit;
+- `readback`, class (b), at open only (step 3 above): the synchronous readback erred or did not
+  read back `3`, so the durability configuration is not established;
+- `poisoned`, class (b): a store mutex poisoned by a thread that unwound while holding it, so
+  the guarded state may be mid-step. This exists in test builds only. The release profile
+  aborts on panic, so production never reaches it.
+
+There is no `marker` reason. Once quarantined, the first reason stays.
+
+**Not triggers.** In each of these the outcome is certain, because nothing was committed, and
+Rust then equals the reference:
+- any `BEGIN IMMEDIATE` error, busy (S3) or otherwise (H10: silence). No transaction began and
+  no lock was taken;
+- an error before `COMMIT` after which no transaction is left open (H14: `storage_error`). The
+  transaction is closed either by SQLite's own rollback, which leaves the connection in
+  autocommit so the witness issues no `ROLLBACK`, or by a `ROLLBACK` that succeeds. This covers
+  a failed row read or write, for example S1.journal and S1.full (`ENOSPC`) and S2.file and
+  S2.dir (permission errors). Nothing was committed. SQLite writes the rollback journal before
+  any database page, so an incomplete rollback leaves a hot journal that the next open recovers
+  to the previous state.
+
+A directory-sync error that SQLite receives and ignores (S4.sync(dir)#1, at the journal's
+creation) is not observable to the witness, so it cannot be a trigger. The witness's own later
+barrier succeeds. This is a recorded residual: §5, R_power's assumptions ("no ignored
+directory-sync error on SQLite's own descriptor"), and the power-loss risk in
+`.claude/state.json`, where it endangers atomicity, not R.
+
+**Pending owner confirmation.** The controller reads D2 as naming these two classes, as does the
+durability ruling of §5: "Synchronization failures and uncertain commit outcomes shall fail
+closed". If the owner meant every
+observed storage error, the certain-outcome errors above (`ENOSPC` with a clean rollback, S2's
+permission errors) would have to be added as triggers. That change would cost availability and
+would add no evidence path.
 
 There is no transition out of `Quarantined` within the process:
 
@@ -878,7 +914,8 @@ No new wire reply is introduced. As implemented (controller rulings, M2.1 Tasks 
   TLS and refusals" applies only to what is decided before the store: the TLS handshake, the
   unregistered-pin line (H2), PING and the refusals of `classify`.
 - The request that observes the fault keeps its existing unsigned reply. A failed barrier, or a
-  `COMMIT` error whose `ROLLBACK` succeeds, gives `storage_error`. A failed `ROLLBACK` in H14's
+  `COMMIT` error after which no transaction is left open (SQLite ended it, or the `ROLLBACK`
+  succeeded), gives `storage_error`. A failed `ROLLBACK` in H14's
   error path gives silence. A failed `ROLLBACK` of a refusal or replay is handled as a statement
   error inside the reference's `try`: the error path rolls back again, giving `storage_error`,
   or silence if that also fails.
@@ -931,8 +968,9 @@ exits the process on its own, so an automatic restart happens only after a crash
 DG-Q is a deployment gate, alongside physical power-loss qualification (§5).
 
 **§4.4.** This is a new row, "Durability quarantine": Rust is silent for the rest of the process
-after any observed storage fault, and refuses to start with a marker present, where the
-reference continues. It fails closed, and it is bounded by Q1 to Q9. D3 is retained: after a
+after a quarantine trigger, and refuses to start with a marker present, where the reference
+continues. A trigger is a failed durability synchronization or an uncertain storage outcome
+(the trigger rule above). It fails closed, and it is bounded by Q1 to Q9. D3 is retained: after a
 failed `ROLLBACK`, QUERY stays silent until authorized recovery. That row is now an instance of
 quarantine, and the owner has ruled that it may not be narrowed.
 

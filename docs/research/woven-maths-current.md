@@ -817,9 +817,12 @@ a witness process (`--witness cfg`); the oracle is its unmodified client
   `CommitSuccess → BarrierSuccess → AuthorizeReceipt → Sign → Emit`.
   - For a fresh write all five steps occur, in this order.
   - For an exact replay and for QUERY, CommitSuccess is that of the earlier write that stored
-    the row. BarrierSuccess is that write's barrier or, if the process died between the two
-    (R1c's `crash_after_commit`), the startup barrier of the current process. The request
-    itself runs AuthorizeReceipt → Sign → Emit with no barrier.
+    the row. BarrierSuccess is that write's own barrier if it ran in this process. Otherwise
+    it is this process's startup barrier: the row may have been written by an earlier process,
+    including one that died between the two (R1c's `crash_after_commit`), one recovered by an
+    operator, or the Python reference in the interop cases. The request itself runs
+    AuthorizeReceipt → Sign → Emit with no barrier. A QUERY of ⊥ has no CommitSuccess, and R is
+    vacuous for it: the nothing-state backs nothing (CI-0).
   - AuthorizeReceipt checks `H = Healthy` under the store mutex and returns a `SigningPermit`
     that holds the mutex guard. Sign is computed while the permit is held. The permit is dropped
     before Emit, the write to the socket.
@@ -872,7 +875,7 @@ a witness process (`--witness cfg`); the oracle is its unmodified client
   |---|---|---|---|
   | `H = Q(·)`: checked under the mutex before `BEGIN IMMEDIATE`; nothing is read or written | `w` | silence | `H` |
   | `BEGIN IMMEDIATE` fails (busy past 5 s, I/O error; H10) | `w` | silence | `Healthy` |
-  | a statement in the `try` fails before `COMMIT` (the row read, the write; H14), its `ROLLBACK` succeeds | `w` | `storage_error` | `Healthy` |
+  | a statement in the `try` fails before `COMMIT` (the row read, the write; H14), and no transaction is left open (SQLite rolled back itself, or a `ROLLBACK` succeeds) | `w` | `storage_error` | `Healthy` |
   | the same, and that `ROLLBACK` fails (H14) | `w` (the transaction may stay open) | silence | `Q(rollback)` |
   | `S(w, r) = refuse(e)` (H11, H13), `ROLLBACK` ok | `w` | refusal `e` | `Healthy` |
   | `S(w, r) = replay` (H12), `ROLLBACK` ok | `w` | `receipt(w)`, signed under the permit | `Healthy` |
@@ -895,8 +898,14 @@ a witness process (`--witness cfg`); the oracle is its unmodified client
 
   A failed `ROLLBACK` while an armed transaction is dropped also gives `Q(rollback)`. A poisoned
   mutex gives `Q(poisoned)`, in test builds only. At open, a synchronous readback that errs or
-  is not `3` gives `Q(readback)`, and a failed startup `B` gives `Q(startup_barrier)`. Each of
-  these attempts the marker, prints the line and exits 3. The reference has no `H` and no `B`.
+  is not `3` gives `Q(readback)`, and a failed startup `B` gives `Q(startup_barrier)`. Each
+  transition attempts the marker and prints the line. The two at open then exit 3; at run time
+  the process keeps running. The trigger rule (spec §12.3, controller ruling, pending owner
+  confirmation): `Q` is entered on exactly (a) a failed durability synchronization (`barrier`,
+  `startup_barrier`) or (b) an uncertain storage outcome (`commit`, `rollback`,
+  `query_in_transaction`, `readback`, `poisoned`). The rows that stay `Healthy` (H10, and H14
+  with no transaction left open) have a certain outcome, because nothing was committed. The
+  reference has no `H` and no `B`.
   Its rows are the same with `H` dropped and `B` always "ok", and its `COMMIT` runs at
   `synchronous=FULL`. Every row that gives a receipt runs the normative sequence, now (write) or
   with its first two steps earlier (replay, QUERY). That is R's content at the level of the code
@@ -1436,10 +1445,12 @@ shock term, which doubles, dominates. Which layout is better therefore depends o
 rate scales with the number of classes, and that is a deployment fact nobody has measured. For
 silent loss at equal per-class rate (see the `B` table above), `split` is worse in exceedance
 frequency (0.172 against 0.0875 events/yr) and in mean time to the first exceedance (5.82
-against 11.4 yr). In `P(|B_eff| ≥ 2)` it is slightly better (7.06e-4 against 7.72e-4). At equal
-*total* rate, `shared` at `λ_B = 2·10⁻⁵` h⁻¹ against `split` at 10⁻⁵ per class, the two are
-about equal in exceedance frequency: 0.175 against 0.172 events/yr (O13 re-review n2, from the
-first-order limit). Measured exactly on the lumped chain with `fence_budget_stats` (computed on
+against 11.4 yr). In `P(|B_eff| ≥ 2)` it is slightly better (7.06e-4 against 7.72e-4). These
+numbers are printed by `python3 -I verification/availability_ctmc.py` and are not in a committed
+log (`t12_availability_ctmc.out` holds the unit tests only). At equal *total* rate, `shared` at
+`λ_B = 2·10⁻⁵` h⁻¹ against `split` at 10⁻⁵ per class, the two are about equal in exceedance
+frequency: 0.175 against 0.172 events/yr. 0.175 comes from the shared first-order limit above,
+with `u = μ/(λ + μ) = 0.99`: `2·10⁻⁵ · 8760 · (1 − (1−u)⁴ − 4u(1−u)³) ≈ 0.1752`. Measured exactly on the lumped chain with `fence_budget_stats` (computed on
 2026-11-30 for this sentence, the same crash rates, not printed by the script): `shared` at
 2·10⁻⁵ gives 0.1749 events/yr, `P(|B_eff| ≥ 2) = 1.54e-3` and 5.71 yr to the first exceedance.
 
