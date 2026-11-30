@@ -2913,3 +2913,4 @@ Finished in 13min 47s at (2026-11-29 20:24:35)
 real	13m49.576s
 user	13m40.916s
 sys	0m3.269s
+# exit 0 after 830 s (line added on review, from the `time` lines above: this log was assembled from the raw output by hand, so its two header lines differ from the other logs of section 8)

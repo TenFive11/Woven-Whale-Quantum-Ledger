@@ -95,8 +95,23 @@ Act_CoreStep == [][Next]_vars
 \* Every-subset runs with REDUCE on: ByzReady <- ByzAlways drops R1 only (the forced send of the
 \* whole Byzantine ballot first), so ByzSend may add w4's votes at any time and in any order, and
 \* every subset of the ballot is a reachable state; R2-R5 (delivery reductions) stay. ByzSendFirst
-\* is then FALSE. For the invariants (Core variables only) R2-R5 are argued in WovenP2_Live's header.
+\* is then FALSE. WovenP2_Live's header argues R2-R5 only for the projection on `decided` (Live).
+\* For invariants over Core variables the same argument is needed and is only sketched (README
+\* section 8.4): R2, R3 and R5 drop deliveries that no guard reads, and R4 postpones a Byzantine
+\* delivery to the first state at which it changes a guard. Argued, not written as a lemma.
 ByzAlways == TRUE
+
+\* Search probe (review I1): a state at GST in which every honest validator has precommitted in
+\* round 0, exactly one of them for a value, on a value other than SCHEDULED, so its certificate
+\* was sent before GST and has reached neither post-GSR proposer. From such a state the re-send half of the candidate (fairness of a pre-GST
+\* certificate) decides whether the post-GSR proposers learn the lock. Byzantine {w3} (the round-0
+\* proposer) is needed for a round-0 lock on a value other than SCHEDULED.
+Inv_NoPreCertAtGST ==
+    ~(/\ gst
+      /\ \A n \in Honest : curRound[n] = 0 /\ step[n] = "PRECOMMIT"
+      /\ Cardinality({m \in precommits : m.v \in Values}) = 1
+      /\ \E c \in certs : /\ c.pre /\ c.v # SCHEDULED
+                         /\ \A q \in {Proposer(1), Proposer(2)} : c.s # q /\ c \notin dlvCert[q])
 
 \* ---- negative control: "liveness by weakening the lock" (a mutant, not a candidate) ----
 \* Every proposal is accepted whatever the lock: the refusal of the counterexample cannot happen.
