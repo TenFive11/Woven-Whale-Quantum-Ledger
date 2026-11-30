@@ -153,5 +153,10 @@
     "title": "L1 / O2 under owner ruling D4 (research only): the late-lock counterexample preserved, the blocking transition located, and the candidate correction (wait before proposing plus re-sent certificate) checked; README section 8",
     "url": "docs/research/probes/l1-liveness/README.md",
     "kind": "repo"
+  },
+  "repo:witness-m2-1-final-fixes-2026-11-30": {
+    "title": "Milestone 2.1 final-review fix wave (m1 to m6; code commits 0237b2d and 703d771): the AuthorizeReceipt unit test and planted fault 17, Q6's per-finding tags, the permit-before-Emit self-test, the EINTR fix of the server test client, and the reruns on 703d771 (m21f_* logs); evidence README section 13.1",
+    "url": "docs/research/probes/witness-m2/README.md",
+    "kind": "repo"
   }
 }

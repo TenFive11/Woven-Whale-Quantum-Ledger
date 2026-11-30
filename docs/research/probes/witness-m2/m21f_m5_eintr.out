@@ -1,0 +1,272 @@
+# M2.1 final review m5: barriers_order_commit_before_receipt (tests/server.rs:670) failed once in the reviewer's full run. Investigation, 2026-11-30, at 9497a98 (a detached worktree under /var/tmp, its own target dir), as root, 4 CPUs, 6.18.44-fc-v880
+# The rerun on the fixed commit 0237b2d is m21f_m5_stress.out.
+#
+# (1) cargo test --locked --offline -p woven-witness --features crash-barriers --no-fail-fast, default --test-threads, 40 runs (warm; run 1 built release_has_no_barriers' release binary)
+  iter 1 rc=0 84s load=1.55 failed: none
+  iter 2 rc=0 16s load=1.21 failed: none
+  iter 3 rc=0 16s load=2.12 failed: none
+  iter 4 rc=0 15s load=1.65 failed: none
+  iter 5 rc=0 16s load=1.36 failed: none
+  iter 6 rc=0 15s load=1.37 failed: none
+  iter 7 rc=0 16s load=1.44 failed: none
+  iter 8 rc=0 15s load=1.42 failed: none
+  iter 9 rc=0 16s load=1.38 failed: none
+  iter 10 rc=0 15s load=1.08 failed: none
+  iter 11 rc=0 15s load=0.84 failed: none
+  iter 12 rc=0 16s load=0.65 failed: none
+  iter 13 rc=0 15s load=0.51 failed: none
+  iter 14 rc=0 16s load=0.39 failed: none
+  iter 15 rc=0 15s load=0.31 failed: none
+  iter 16 rc=0 16s load=0.30 failed: none
+  iter 17 rc=0 15s load=0.40 failed: none
+  iter 18 rc=0 16s load=0.83 failed: none
+  iter 19 rc=0 15s load=0.96 failed: none
+  iter 20 rc=0 15s load=1.11 failed: none
+  iter 21 rc=0 16s load=1.25 failed: none
+  iter 22 rc=0 15s load=0.96 failed: none
+  iter 23 rc=0 15s load=0.74 failed: none
+  iter 24 rc=0 16s load=0.58 failed: none
+  iter 25 rc=0 15s load=0.45 failed: none
+  iter 26 rc=0 15s load=0.35 failed: none
+  iter 27 rc=0 15s load=0.27 failed: none
+  iter 28 rc=0 16s load=0.21 failed: none
+  iter 29 rc=0 15s load=0.16 failed: none
+  iter 30 rc=0 15s load=0.13 failed: none
+  iter 31 rc=0 15s load=0.10 failed: none
+  iter 32 rc=0 16s load=0.16 failed: none
+  iter 33 rc=0 15s load=0.20 failed: none
+  iter 34 rc=0 15s load=0.24 failed: none
+  iter 35 rc=0 16s load=0.41 failed: none
+  iter 36 rc=0 15s load=0.63 failed: none
+  iter 37 rc=0 15s load=0.87 failed: none
+  iter 38 rc=0 15s load=0.89 failed: none
+  iter 39 rc=0 16s load=0.92 failed: none
+  iter 40 rc=0 15s load=0.72 failed: none
+  done
+# (2) cargo test ... --features crash-barriers --test server, 30 runs, release_has_no_barriers' target removed before each, so a 4-job release build runs beside the other tests (the reviewer's first-run condition)
+  cold iter 1 rc=0 59s load=0.98 failed: none 
+  cold iter 2 rc=0 60s load=1.50 failed: none 
+  cold iter 3 rc=0 57s load=2.06 failed: none 
+  cold iter 4 rc=0 57s load=1.78 failed: none 
+  cold iter 5 rc=0 58s load=1.89 failed: none 
+  cold iter 6 rc=0 61s load=1.64 failed: none 
+  cold iter 7 rc=0 60s load=1.86 failed: none 
+  cold iter 8 rc=0 72s load=8.04 failed: none 
+  cold iter 9 rc=0 71s load=5.30 failed: none 
+  cold iter 10 rc=0 58s load=4.30 failed: none 
+  cold iter 11 rc=0 57s load=2.81 failed: none 
+  cold iter 12 rc=0 58s load=2.10 failed: none 
+  cold iter 13 rc=0 58s load=2.15 failed: none 
+  cold iter 14 rc=0 57s load=1.89 failed: none 
+  cold iter 15 rc=0 55s load=2.07 failed: none 
+  cold iter 16 rc=0 55s load=2.10 failed: none 
+  cold iter 17 rc=0 56s load=1.99 failed: none 
+  cold iter 18 rc=0 56s load=2.16 failed: none 
+  cold iter 19 rc=0 55s load=2.07 failed: none 
+  cold iter 20 rc=0 55s load=2.31 failed: none 
+  cold iter 21 rc=0 57s load=1.96 failed: none 
+  cold iter 22 rc=0 54s load=2.43 failed: none 
+  cold iter 23 rc=0 52s load=1.99 failed: none 
+  cold iter 24 rc=0 53s load=1.81 failed: none 
+  cold iter 25 rc=101 52s load=1.67 failed: test barrier_bs_is_inside_the_permit ... FAILED  thread 'barrier_bs_is_inside_the_permit' (21462) panicked at woven-witness/tests/server.rs:670:27: read: Interrupted system call (os error 4) -- thread '<unnamed>' (21516) panicked at woven-witness/tests/server.rs:744:82: send: SendError { .. } 
+  cold iter 26 rc=0 52s load=1.78 failed: none 
+  cold iter 27 rc=0 53s load=1.57 failed: none 
+  cold iter 28 rc=0 54s load=1.66 failed: none 
+  cold iter 29 rc=0 54s load=1.81 failed: none 
+  cold iter 30 rc=0 52s load=1.95 failed: none 
+  done
+# (3) 4 concurrent copies of the tests/server.rs binary (--skip release_has_no_barriers), default --test-threads, 30 rounds = 120 runs
+#     (the bind_conflict and hold-the-port failures in round 16 are cross-copy port collisions of this setup: free_port() in 4 processes at once)
+  binary /var/tmp/m21fix/m5target/debug/deps/server-1f4d3e6e86382df1
+  par round 1 copy 1 rc=0 load=3.10 failed: none 
+  par round 1 copy 2 rc=0 load=3.10 failed: none 
+  par round 1 copy 3 rc=101 load=3.10 failed: test barriers_order_commit_before_receipt ... FAILED  thread 'barriers_order_commit_before_receipt' (5625) panicked at woven-witness/tests/server.rs:670:27: read: Interrupted system call (os error 4) 
+  par round 1 copy 4 rc=0 load=3.10 failed: none 
+  par round 2 copy 1 rc=0 load=3.58 failed: none 
+  par round 2 copy 2 rc=0 load=3.58 failed: none 
+  par round 2 copy 3 rc=0 load=3.58 failed: none 
+  par round 2 copy 4 rc=0 load=3.58 failed: none 
+  par round 3 copy 1 rc=0 load=3.58 failed: none 
+  par round 3 copy 2 rc=0 load=3.58 failed: none 
+  par round 3 copy 3 rc=0 load=3.58 failed: none 
+  par round 3 copy 4 rc=0 load=3.58 failed: none 
+  par round 4 copy 1 rc=0 load=3.85 failed: none 
+  par round 4 copy 2 rc=0 load=3.85 failed: none 
+  par round 4 copy 3 rc=0 load=3.85 failed: none 
+  par round 4 copy 4 rc=0 load=3.85 failed: none 
+  par round 5 copy 1 rc=0 load=3.85 failed: none 
+  par round 5 copy 2 rc=0 load=3.85 failed: none 
+  par round 5 copy 3 rc=0 load=3.85 failed: none 
+  par round 5 copy 4 rc=0 load=3.85 failed: none 
+  par round 6 copy 1 rc=0 load=4.26 failed: none 
+  par round 6 copy 2 rc=0 load=4.26 failed: none 
+  par round 6 copy 3 rc=0 load=4.26 failed: none 
+  par round 6 copy 4 rc=0 load=4.26 failed: none 
+  par round 7 copy 1 rc=0 load=4.26 failed: none 
+  par round 7 copy 2 rc=0 load=4.26 failed: none 
+  par round 7 copy 3 rc=0 load=4.26 failed: none 
+  par round 7 copy 4 rc=0 load=4.26 failed: none 
+  par round 8 copy 1 rc=0 load=4.26 failed: none 
+  par round 8 copy 2 rc=0 load=4.26 failed: none 
+  par round 8 copy 3 rc=0 load=4.26 failed: none 
+  par round 8 copy 4 rc=0 load=4.26 failed: none 
+  par round 9 copy 1 rc=0 load=5.60 failed: none 
+  par round 9 copy 2 rc=0 load=5.60 failed: none 
+  par round 9 copy 3 rc=0 load=5.60 failed: none 
+  par round 9 copy 4 rc=0 load=5.60 failed: none 
+  par round 10 copy 1 rc=0 load=5.87 failed: none 
+  par round 10 copy 2 rc=0 load=5.87 failed: none 
+  par round 10 copy 3 rc=0 load=5.87 failed: none 
+  par round 10 copy 4 rc=0 load=5.87 failed: none 
+  par round 11 copy 1 rc=0 load=5.87 failed: none 
+  par round 11 copy 2 rc=0 load=5.87 failed: none 
+  par round 11 copy 3 rc=0 load=5.87 failed: none 
+  par round 11 copy 4 rc=0 load=5.87 failed: none 
+  par round 12 copy 1 rc=0 load=5.87 failed: none 
+  par round 12 copy 2 rc=0 load=5.87 failed: none 
+  par round 12 copy 3 rc=0 load=5.87 failed: none 
+  par round 12 copy 4 rc=0 load=5.87 failed: none 
+  par round 13 copy 1 rc=0 load=6.93 failed: none 
+  par round 13 copy 2 rc=0 load=6.93 failed: none 
+  par round 13 copy 3 rc=0 load=6.93 failed: none 
+  par round 13 copy 4 rc=0 load=6.93 failed: none 
+  par round 14 copy 1 rc=0 load=6.93 failed: none 
+  par round 14 copy 2 rc=0 load=6.93 failed: none 
+  par round 14 copy 3 rc=0 load=6.93 failed: none 
+  par round 14 copy 4 rc=0 load=6.93 failed: none 
+  par round 15 copy 1 rc=0 load=7.09 failed: none 
+  par round 15 copy 2 rc=0 load=7.09 failed: none 
+  par round 15 copy 3 rc=0 load=7.09 failed: none 
+  par round 15 copy 4 rc=0 load=7.09 failed: none 
+  par round 16 copy 1 rc=101 load=7.09 failed: test bind_conflict_exits_nonzero ... FAILED  thread 'bind_conflict_exits_nonzero' (17728) panicked at woven-witness/tests/server.rs:271:19: handshake: Custom { kind: Other, error: InvalidCertificate(BadSignature) } 
+  par round 16 copy 2 rc=0 load=7.09 failed: none 
+  par round 16 copy 3 rc=0 load=7.09 failed: none 
+  par round 16 copy 4 rc=101 load=7.09 failed: test witness_refuses_malformed_pin_before_bind ... FAILED  thread 'witness_refuses_malformed_pin_before_bind' (18390) panicked at woven-witness/tests/server.rs:529:55: hold the port: Os { code: 98, kind: AddrInUse, message: "Address already in use" } 
+  par round 17 copy 1 rc=0 load=7.41 failed: none 
+  par round 17 copy 2 rc=0 load=7.41 failed: none 
+  par round 17 copy 3 rc=0 load=7.41 failed: none 
+  par round 17 copy 4 rc=0 load=7.41 failed: none 
+  par round 18 copy 1 rc=0 load=7.41 failed: none 
+  par round 18 copy 2 rc=0 load=7.41 failed: none 
+  par round 18 copy 3 rc=0 load=7.41 failed: none 
+  par round 18 copy 4 rc=0 load=7.41 failed: none 
+  par round 19 copy 1 rc=0 load=7.69 failed: none 
+  par round 19 copy 2 rc=0 load=7.69 failed: none 
+  par round 19 copy 3 rc=0 load=7.69 failed: none 
+  par round 19 copy 4 rc=0 load=7.69 failed: none 
+  par round 20 copy 1 rc=0 load=7.69 failed: none 
+  par round 20 copy 2 rc=0 load=7.69 failed: none 
+  par round 20 copy 3 rc=0 load=7.69 failed: none 
+  par round 20 copy 4 rc=0 load=7.69 failed: none 
+  par round 21 copy 1 rc=0 load=7.69 failed: none 
+  par round 21 copy 2 rc=0 load=8.04 failed: none 
+  par round 21 copy 3 rc=0 load=8.04 failed: none 
+  par round 21 copy 4 rc=0 load=8.04 failed: none 
+  par round 22 copy 1 rc=0 load=8.04 failed: none 
+  par round 22 copy 2 rc=0 load=8.04 failed: none 
+  par round 22 copy 3 rc=0 load=8.04 failed: none 
+  par round 22 copy 4 rc=0 load=8.04 failed: none 
+  par round 23 copy 1 rc=0 load=8.04 failed: none 
+  par round 23 copy 2 rc=0 load=8.04 failed: none 
+  par round 23 copy 3 rc=0 load=8.04 failed: none 
+  par round 23 copy 4 rc=0 load=8.04 failed: none 
+  par round 24 copy 1 rc=0 load=9.08 failed: none 
+  par round 24 copy 2 rc=0 load=9.08 failed: none 
+  par round 24 copy 3 rc=0 load=9.08 failed: none 
+  par round 24 copy 4 rc=0 load=9.08 failed: none 
+  par round 25 copy 1 rc=0 load=9.79 failed: none 
+  par round 25 copy 2 rc=0 load=9.79 failed: none 
+  par round 25 copy 3 rc=0 load=9.79 failed: none 
+  par round 25 copy 4 rc=0 load=9.79 failed: none 
+  par round 26 copy 1 rc=0 load=9.79 failed: none 
+  par round 26 copy 2 rc=0 load=9.79 failed: none 
+  par round 26 copy 3 rc=0 load=9.79 failed: none 
+  par round 26 copy 4 rc=0 load=9.79 failed: none 
+  par round 27 copy 1 rc=0 load=10.21 failed: none 
+  par round 27 copy 2 rc=0 load=10.21 failed: none 
+  par round 27 copy 3 rc=0 load=10.21 failed: none 
+  par round 27 copy 4 rc=0 load=10.21 failed: none 
+  par round 28 copy 1 rc=0 load=10.21 failed: none 
+  par round 28 copy 2 rc=0 load=10.21 failed: none 
+  par round 28 copy 3 rc=0 load=10.21 failed: none 
+  par round 28 copy 4 rc=0 load=10.21 failed: none 
+  par round 29 copy 1 rc=0 load=10.51 failed: none 
+  par round 29 copy 2 rc=0 load=10.51 failed: none 
+  par round 29 copy 3 rc=0 load=10.51 failed: none 
+  par round 29 copy 4 rc=0 load=10.51 failed: none 
+  par round 30 copy 1 rc=0 load=10.51 failed: none 
+  par round 30 copy 2 rc=0 load=10.51 failed: none 
+  par round 30 copy 3 rc=0 load=10.51 failed: none 
+  par round 30 copy 4 rc=0 load=10.51 failed: none 
+  done
+# Result: 2 EINTR failures in 190 runs, both 'read: Interrupted system call (os error 4)' at server.rs:670 (read_for's read_tls): par round 1 copy 3 (this test, the read at :710, after B7), cold iter 25 (barrier_bs_is_inside_the_permit). No order assertion failed in any run.
+#
+# (4) Mechanism. signal(7): a blocking recv on a socket with SO_RCVTIMEO fails with EINTR after a stop and continue of the process (no handler needed), or when a signal with a handler is delivered. read_for sets a 50 ms SO_RCVTIMEO and panicked on any error but WouldBlock/TimedOut; the witness's own tls::fill and write_whole already repeat Interrupted.
+#     The test process's caught signals: SigCgt 0000000100000440 (SIGBUS, SIGSEGV, SIGRT_1), SigIgn 0000000000001000 (SIGPIPE).
+#     Under strace -f (signals only), the process received only SIGCHLD (default, discarded untraced) and SIGPIPE (ignored): no handled signal. The interrupting source in the unstressed runs is not identified.
+#     EINTR probe (ctypes recv on a socketpair, SO_RCVTIMEO 50 ms, no handler), beside the loops:
+  probe_idle.out: recv calls 1060, EAGAIN 1060, EINTR 0
+  probe_load.out: recv calls 1056, EAGAIN 1056, EINTR 0
+  probe_long.1.out: recv calls 15885, EAGAIN 15885, EINTR 0
+  probe_long.2.out: recv calls 15882, EAGAIN 15882, EINTR 0
+  probe_long.3.out: recv calls 15885, EAGAIN 15885, EINTR 0
+  probe_long.4.out: recv calls 15881, EAGAIN 15881, EINTR 0
+#     so the interruption is not machine-wide at that rate.
+#
+# (5) RED at 9497a98, deterministic: the test alone (--exact --test-threads 1) with SIGSTOP/SIGCONT pairs sent to the test process every 20 ms (stopcont.sh, below); GREEN: the same on the fixed tests/server.rs (byte-identical to 0237b2d)
+#     RED, at 9497a98 (the worktree's crash-barriers test binary), started 2026-11-30T07:48:24Z, load 1.30 1.57 1.57:
+  run 1: read: Interrupted system call (os error 4) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.28s test exit status 101 
+  run 2: read: Interrupted system call (os error 4) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.29s test exit status 101 
+  run 3: read: Interrupted system call (os error 4) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.28s test exit status 101 
+  run 4: read: Interrupted system call (os error 4) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.28s test exit status 101 
+  run 5: read: Interrupted system call (os error 4) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.26s test exit status 101 
+  run 6: read: Interrupted system call (os error 4) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.24s test exit status 101 
+  run 7: read: Interrupted system call (os error 4) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.26s test exit status 101 
+  run 8: read: Interrupted system call (os error 4) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.28s test exit status 101 
+  run 9: read: Interrupted system call (os error 4) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.30s test exit status 101 
+  run 10: read: Interrupted system call (os error 4) test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.28s test exit status 101 
+#     GREEN: the same 10 runs on 703d771 are part (a) of m21f_m5_stress.out (10 of 10 'test exit status 0'); tests/server.rs is the same in 0237b2d and 703d771.
+#
+# stopcont.sh:
+#   #!/usr/bin/env bash
+#   # Runs one test of a test binary while SIGSTOP/SIGCONT pairs are sent to the test process itself
+#   # every 20 ms (signal(7): a stop and continue makes a blocking recv on a socket with SO_RCVTIMEO
+#   # fail with EINTR, with no signal handler involved); the test is killed after 120 s.
+#   #   stopcont.sh <binary> <test>
+#   BIN="$1"; T="$2"
+#   "$BIN" "$T" --exact --test-threads 1 & P=$!
+#   t0=$SECONDS
+#   while kill -0 "$P" 2>/dev/null; do
+#     if [ $((SECONDS - t0)) -gt 120 ]; then kill -CONT "$P"; kill -KILL "$P"; echo "killed after 120 s"; break; fi
+#     kill -STOP "$P" 2>/dev/null; sleep 0.002; kill -CONT "$P" 2>/dev/null; sleep 0.02
+#   done
+#   wait "$P"; echo "test exit status $?"
+#
+# m5_on_commit.sh (the m21f_m5_stress logs):
+#   #!/usr/bin/env bash
+#   # m5 on the commit: (a) the stop/continue reproduction, 10 runs; (b) 30 full crash-barriers
+#   # cargo test runs, default --test-threads; (c) 30 rounds of 4 concurrent tests/server.rs copies.
+#   #   m5_on_commit.sh <worktree>
+#   WT="$1"; cd "$WT/kernel" || exit 2
+#   BIN=$(cargo test --locked --offline -p woven-witness --features crash-barriers --target-dir target/barriers --test server --no-run --message-format=json 2>/dev/null | python3 -I -c 'import sys,json
+#   for l in sys.stdin:
+#       m=json.loads(l)
+#       if m.get("reason")=="compiler-artifact" and m.get("executable") and m["target"]["name"]=="server": print(m["executable"])')
+#   echo "test binary: $BIN"
+#   bad=0
+#   echo "(a) stop/continue, barriers_order_commit_before_receipt alone, 10 runs"
+#   for i in $(seq 1 10); do r=$(/var/tmp/m21fix/stopcont.sh "$BIN" barriers_order_commit_before_receipt 2>&1 | grep -E '^read|killed|test result|exit status' | tr '\n' ' '); echo "  run $i: $r"; case "$r" in *"exit status 0"*) ;; *) bad=$((bad+1));; esac; done
+#   echo "(b) cargo test --locked --offline -p woven-witness --features crash-barriers --target-dir target/barriers, 30 runs"
+#   for i in $(seq 1 30); do
+#     out=$(cargo test --locked --offline -p woven-witness --features crash-barriers --target-dir target/barriers --no-fail-fast 2>&1); rc=$?
+#     f=$(echo "$out" | grep -E "^test .* FAILED$|panicked at" | tr '\n' ' ')
+#     echo "  run $i: exit $rc, $(echo "$out" | grep -c '^test result: ok') ok result lines, failures: ${f:-none}"; [ $rc = 0 ] || bad=$((bad+1))
+#   done
+#   echo "(c) 4 concurrent copies of the tests/server.rs binary (release_has_no_barriers skipped), 30 rounds"
+#   for r in $(seq 1 30); do
+#     pids=(); for k in 1 2 3 4; do "$BIN" --skip release_has_no_barriers >/tmp/m5c.$k.out 2>&1 & pids+=($!); done
+#     line="  round $r:"
+#     for k in 1 2 3 4; do wait "${pids[$((k-1))]}"; rc=$?; f=$(grep -E "^test .* FAILED$" /tmp/m5c.$k.out | tr '\n' ' '); p=$(grep -A1 "panicked at" /tmp/m5c.$k.out | grep -v "panicked at" | tr '\n' ' ' | cut -c1-160); line="$line copy $k exit $rc ${f}${p};"; [ $rc = 0 ] || bad=$((bad+1)); done
+#     echo "$line"
+#   done
+#   echo "runs not passing: $bad"

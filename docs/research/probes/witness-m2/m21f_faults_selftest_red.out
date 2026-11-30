@@ -1,0 +1,74 @@
+# M2.1 final review m3 (and m1, m2): RED of the runner's new self-test against 9497a98's run_witness_faults.py and crash suite
+# setup: git archive 9497a98 kernel verification | tar -x -C <scratch>; then the new kernel/mutants/test_run_witness_faults.py (as in commit 0237b2d) copied in
+# python3 -I <scratch>/kernel/mutants/test_run_witness_faults.py   (made 2026-11-30, before commit 0237b2d)
+ERROR: test_a_build_failure_is_errored (__main__.TheCargoVerdict.test_a_build_failure_is_errored)
+AttributeError: module 'run_witness_faults' has no attribute 'cargo_verdict'
+ERROR: test_caught_with_the_cargo_judge (__main__.TheCargoVerdict.test_caught_with_the_cargo_judge)
+AttributeError: module 'run_witness_faults' has no attribute 'cargo_verdict'
+ERROR: test_judge_and_the_command (__main__.TheCargoVerdict.test_judge_and_the_command)
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_pass_and_fail (__main__.TheCargoVerdict.test_pass_and_fail)
+AttributeError: module 'run_witness_faults' has no attribute 'cargo_verdict'
+ERROR: test_wrong_exit_status_ignored_or_count (__main__.TheCargoVerdict.test_wrong_exit_status_ignored_or_count)
+AttributeError: module 'run_witness_faults' has no attribute 'cargo_verdict'
+ERROR: test_authorize_check_removed_keeps_the_text_the_lexical_pin_sees (__main__.TheFaults.test_authorize_check_removed_keeps_the_text_the_lexical_pin_sees)
+ERROR: test_tags_are_distinct_but_for_the_signing_race (__main__.TheFaults.test_tags_are_distinct_but_for_the_signing_race)
+AttributeError: module 'run_witness_faults' has no attribute 'Q6_PAUSED'
+ERROR: test_the_new_faults_are_caught_where_spec_12_says (__main__.TheFaults.test_the_new_faults_are_caught_where_spec_12_says) (fault='released_at_authorize')
+AttributeError: module 'run_witness_faults' has no attribute 'Q6_PAUSED'
+ERROR: test_the_new_faults_are_caught_where_spec_12_says (__main__.TheFaults.test_the_new_faults_are_caught_where_spec_12_says) (fault='relocked_without_recheck')
+AttributeError: module 'run_witness_faults' has no attribute 'Q6_PAUSED'
+ERROR: test_the_new_faults_are_caught_where_spec_12_says (__main__.TheFaults.test_the_new_faults_are_caught_where_spec_12_says) (fault='checked_at_emit')
+AttributeError: module 'run_witness_faults' has no attribute 'Q6_PAUSED'
+ERROR: test_the_new_faults_are_caught_where_spec_12_says (__main__.TheFaults.test_the_new_faults_are_caught_where_spec_12_says) (fault='signed_outside_permit')
+AttributeError: module 'run_witness_faults' has no attribute 'Q6_PAUSED'
+ERROR: test_the_new_faults_are_caught_where_spec_12_says (__main__.TheFaults.test_the_new_faults_are_caught_where_spec_12_says) (fault='replay_signed_outside_permit')
+AttributeError: module 'run_witness_faults' has no attribute 'Q6_PAUSED'
+ERROR: test_the_new_faults_are_caught_where_spec_12_says (__main__.TheFaults.test_the_new_faults_are_caught_where_spec_12_says) (fault='query_signed_outside_permit')
+AttributeError: module 'run_witness_faults' has no attribute 'Q6_PAUSED'
+ERROR: test_the_new_faults_are_caught_where_spec_12_says (__main__.TheFaults.test_the_new_faults_are_caught_where_spec_12_says)
+ERROR: test_the_signing_faults_need_q6s_specific_reason (__main__.TheFaults.test_the_signing_faults_need_q6s_specific_reason)
+AttributeError: module 'run_witness_faults' has no attribute 'Q6_PAUSED'
+ERROR: test_the_spec_12_markers_anchor_the_faults (__main__.TheFaults.test_the_spec_12_markers_anchor_the_faults)
+KeyError: 'authorize_check_removed'
+ERROR: test_selectors_name_existing_tests (__main__.TheSelectors.test_selectors_name_existing_tests)
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='receipt_before_commit')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='pin_unenforced')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='cross_validator')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='equal_seq_accept')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='sync_off')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='query_swap')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='lost_serialization')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='extra_downgrade')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='barrier_removed')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='quarantine_bypass')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='released_at_authorize')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='relocked_without_recheck')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='checked_at_emit')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='signed_outside_permit')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='replay_signed_outside_permit')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+ERROR: test_tags_are_written_in_the_suites (__main__.TheSelectors.test_tags_are_written_in_the_suites) (fault='query_signed_outside_permit')
+AttributeError: module 'run_witness_faults' has no attribute 'LIB'
+FAIL: test_rejects_a_setup_failure (__main__.TheCaughtPredicate.test_rejects_a_setup_failure)
+AssertionError: True is not false
+FAIL: test_seventeen_faults_with_distinct_names (__main__.TheFaults.test_seventeen_faults_with_distinct_names)
+AssertionError: Lists differ: ['rec[308 chars]mit', 'query_signed_outside_permit'] != ['rec[308 chars]mit', 'query_signed_outside_permit', 'authorize_check_removed']
+Ran 43 tests in 0.318s
+FAILED (failures=2, errors=33)
+# GREEN on commit 0237b2d: m21f_faults_selftest.out

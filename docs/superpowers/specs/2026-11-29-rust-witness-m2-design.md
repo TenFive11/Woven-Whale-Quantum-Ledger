@@ -680,13 +680,14 @@ runner (7 of 7) unchanged. The runner's self-tests prove that each patch applies
 and that the unpatched tree passes the same tests. The record is run on a committed, clean tree
 and names its commit.
 
-**M2.1 (§12.7): 16 planted faults, 16 of 16.** The 9 above stay, re-anchored to the M2.1
+**M2.1 (§12.7): 17 planted faults, 17 of 17.** The 9 above stay, re-anchored to the M2.1
 markers: `receipt_before_commit` is planted on the server's call of `commit()`
 (`guard:commit_call`), because the `guard:sqlite_commit` line holds neither the signing key nor
-the socket, and `barrier_removed` on `guard:durability_barrier`. Seven are added: one
-`quarantine_bypass` and six forms of the signing race. The list and the tests that catch them
+the socket, and `barrier_removed` on `guard:durability_barrier`. Eight are added: one
+`quarantine_bypass`, six forms of the signing race and, since the final review,
+`authorize_check_removed`. The list and the tests that catch them
 are in §12.7. The record is `docs/research/probes/witness-m2/m2_1_witness_faults.out` (commit
-`aca351e`). M1 stays at 7 of 7.
+`aca351e`), and for 17 of 17 `m21f_witness_faults.out` (commit `703d771`). M1 stays at 7 of 7.
 
 ### 8.8 Regression (gate 11)
 
@@ -967,6 +968,17 @@ line. Ideally it also gets an independently stored authorization. A runtime quar
 exits the process on its own, so an automatic restart happens only after a crash or a kill.
 DG-Q is a deployment gate, alongside physical power-loss qualification (§5).
 
+**A hung storage write suppresses the line (final review m4; the order stays, controller
+ruling).** The marker's create, write and fsyncs run before the stderr line, with the store's
+mutex held. Faulted storage often hangs rather than returning EIO (a failing device, a hung
+network filesystem). If it hangs on one of those calls, the `quarantined:` line is never printed,
+and every later request that needs the store blocks on the mutex. Safety is unaffected: health
+is set first, so nothing is signed, and the witness is silent. The order is kept, because
+writing stderr first risks blocking on a stderr pipe before the marker is attempted. DG-Q
+alerting must therefore also watch for an unresponsive witness, not only for the stderr line:
+a liveness check that needs the store, for example a QUERY that must be answered within a
+deadline. PING is answered before the store (above), so a PING check does not detect this.
+
 **§4.4.** This is a new row, "Durability quarantine": Rust is silent for the rest of the process
 after a quarantine trigger, and refuses to start with a marker present, where the reference
 continues. A trigger is a failed durability synchronization or an uncertain storage outcome
@@ -1065,7 +1077,7 @@ real-time order fails with `VIOLATION:not_linearizable`. A negative control pins
   real-time pair (175 to 369 pairs, `m2_1_t4_t10-interop-concurrency.json`). In the other bursts
   R16 adds nothing beyond serializability.
 
-### 12.7 Planted faults (gate 10, now 16 of 16; the ruling's text said 11 of 11)
+### 12.7 Planted faults (gate 10, now 17 of 17; the ruling's text said 11 of 11)
 
 The ruling's text, as written on 2026-11-29: the 9 faults stay, re-anchored to the §12.5
 markers. Two are added:
@@ -1100,7 +1112,8 @@ The 9 of §8.7 and §5:
 and treats success as `Healthy`. It also neutralizes the two early silences, which would
 otherwise hide it. Caught by Q2, `VIOLATION:quarantine_bypass`.
 
-Six forms of the signing race, all tagged `VIOLATION:signed_after_quarantine`:
+Six forms of the signing race, all tagged `VIOLATION:signed_after_quarantine` (since the final
+review's m3, with Q6's specific reason, below):
 - `released_at_authorize` (on `guard:authorize_receipt`): AuthorizeReceipt checks health,
   releases the store's mutex and returns a permit on a leaked decoy mutex. Caught by Q6b;
 - `relocked_without_recheck` (on `guard:authorize_receipt`): AuthorizeReceipt checks health,
@@ -1128,6 +1141,41 @@ BQ is inside AuthorizeReceipt, after the health check and before the permit is r
 immediately before the Ed25519 signature, in the server function `signed` that computes every
 signed line, so it moves with the signature wherever a fault puts it.
 
+**Q6's findings carry one tag each (final review m3, commits `0237b2d` and `703d771`).** A planted signing fault
+counts as caught only for the race it plants:
+- `VIOLATION:signed_after_quarantine:quarantined_while_paused`, "signature computed after
+  quarantine": B's quarantine line appeared, or B reached a barrier point, while A was past its
+  health check and before its signature. This is the intended reason of all six signing faults;
+- `VIOLATION:signed_after_quarantine:other_connection_signed`: a connection other than A
+  reached BQ or BS after the fault;
+- `VIOLATION:q6_outcome`: any other wrong outcome (A's or B's reply, QUERY, stderr, the marker,
+  R);
+- `Q6 SETUP FAILURE (not a violation)`, with no tag: the fault was not injected where intended,
+  or B hit no barrier point at all. The runner never counts a run that reports a setup failure as a
+  catch. A B that ran during A's pause is the race, not a setup failure, even if its client has
+  ended before the wait for its B0 hit. `0237b2d` got this wrong, and its run caught 11 of 17;
+  `703d771` fixes it.
+
+**AuthorizeReceipt's own check (final review m1, commit `0237b2d`).** Every shipped caller checks
+health earlier under the same guard (`begin_advance`, `query_permit`), so the check at
+`guard:authorize_receipt` is defence in depth while the guard spans health check → Sign, and no
+wire test can reach it. It is the only gate if a refactor ever releases the guard between those
+early checks and AuthorizeReceipt. A seventeenth fault plants that case:
+- `authorize_check_removed` (on `guard:authorize_receipt`): the check never refuses
+  (`... != Health::Healthy && false ...`). The line keeps the text that the lexical marker pin
+  checks. Caught by the lib unit test `store::tests::authorize_refuses_a_quarantined_guard`,
+  `VIOLATION:permit_while_quarantined`. The test quarantines the held guard after the early
+  checks and calls AuthorizeReceipt directly and through `PendingCommit::commit`. The runner
+  runs a lib selector as `cargo test --locked --offline -p woven-witness --lib -- --exact
+  <name>` in the copy, in a target directory of its own. Libtest's summary is read as strictly
+  as unittest's.
+
+**The permit is dropped before Emit (final review m2).** This is a rule of the server's
+structure, not of the type: `SigningPermit::sign` borrows the permit. `sign_receipt` and
+`sign_query` take it by value. The runner's self-test `test_no_send_while_a_permit_is_live`
+checks server.rs lexically: no `send_all`, `send_receipt` or `send_unsigned` is called while a
+permit is live, and five negative controls show that the check fires.
+
 **Residual limit (stated, not closed).** A fault that releases the mutex and re-locks it with no
 barrier point inside the window has no deterministic test. That is a release and re-lock both
 on the same side of BQ, or both between BQ and BS. It rests on `SigningPermit` holding the one
@@ -1135,7 +1183,8 @@ guard from the health check to the end of Sign. Q6a catches the form with BQ ins
 
 Record: `16 of 16 caught` on commit `aca351e`
 (`docs/research/probes/witness-m2/m2_1_witness_faults.out`, 2270 s, every unpatched selector
-passed). M1's runner, unchanged, reports `7 of 7` (`m2_1_t4_m1_mutants.out`). The full rerun on
+passed). Since the final review's fixes: `17 of 17 caught` on commit `703d771`
+(`docs/research/probes/witness-m2/m21f_witness_faults.out`; evidence README section 13.1). M1's runner, unchanged, reports `7 of 7` (`m2_1_t4_m1_mutants.out`). The full rerun on
 one committed tree is M2.1-08.
 
 ### 12.8 Historical exceptions (one time, owner-granted)
@@ -1187,7 +1236,7 @@ evidence.
 | M2.1-02 | §12.3 states, with the marker and exit 3 |
 | M2.1-03 | Q1 to Q8 |
 | M2.1-04 | §12.3 restart authorization and DG-Q |
-| M2.1-05 | §12.6 negative control; §12.7 at 16 of 16 (the ruling's text said 11 of 11; M1 7 of 7) |
+| M2.1-05 | §12.6 negative control; §12.7 at 17 of 17 since the final review (16 of 16 before; the ruling's text said 11 of 11; M1 7 of 7) |
 | M2.1-06 | §12.5 markers, spec and maths §5.13 |
 | M2.1-07 | §12.8 record: evidence README §11, with `m2_1_parent_reproductions.out` |
 | M2.1-08 | complete M1 and M2 suites on one committed tree |
