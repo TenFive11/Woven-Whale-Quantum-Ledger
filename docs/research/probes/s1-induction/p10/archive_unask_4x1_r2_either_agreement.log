@@ -1,0 +1,519 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=43385 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 90 and seed 5974896540621567646 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 25647] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.1LyJMA7kkf/WovenP2_Unask.tla
+Parsing file /tmp/tmp.1LyJMA7kkf/WovenP2_Core.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Unask
+Starting... (2026-11-30 17:22:08)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-30 17:22:08.
+Progress(12) at 2026-11-30 17:22:11: 98,609 states generated (98,609 s/min), 34,137 distinct states found (34,137 ds/min), 12,417 states left on queue.
+Error: Invariant Inv_Agreement is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = {}
+/\ curRound = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> -1 @@ w2 :> -1 @@ e1 :> -1)
+/\ lockedRound = (w1 :> -1 @@ w2 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PROPOSE" @@ e1 :> "PROPOSE")
+/\ prevotes = {}
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 2: <HonestPrevoteValue line 120, col 5 to line 133, col 102 of module WovenP2_Core>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = {}
+/\ curRound = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 0 @@ w2 :> -1 @@ e1 :> -1)
+/\ lockedRound = (w1 :> -1 @@ w2 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PROPOSE" @@ e1 :> "PROPOSE")
+/\ prevotes = {[r |-> 0, s |-> w1, v |-> q]}
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 3: <HonestPrevoteValue line 120, col 5 to line 133, col 102 of module WovenP2_Core>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = {}
+/\ curRound = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 0 @@ w2 :> 0 @@ e1 :> -1)
+/\ lockedRound = (w1 :> -1 @@ w2 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PREVOTE" @@ e1 :> "PROPOSE")
+/\ prevotes = {[r |-> 0, s |-> w1, v |-> q], [r |-> 0, s |-> w2, v |-> q]}
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 4: <HonestPrevoteValue line 120, col 5 to line 133, col 102 of module WovenP2_Core>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = {}
+/\ curRound = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> -1 @@ w2 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PREVOTE" @@ e1 :> "PREVOTE")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 5: <HonestPrecommitAndLock line 152, col 5 to line 169, col 89 of module WovenP2_Core>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = {[r |-> 0, s |-> w1, v |-> q]}
+/\ curRound = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> 0 @@ w2 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PREVOTE" @@ e1 :> "PREVOTE")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> q @@ w2 :> Nil @@ e1 :> Nil)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 6: <HonestPrecommitAndLock line 152, col 5 to line 169, col 89 of module WovenP2_Core>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = {[r |-> 0, s |-> w1, v |-> q], [r |-> 0, s |-> e1, v |-> q]}
+/\ curRound = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> 0 @@ w2 :> -1 @@ e1 :> 0)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PREVOTE" @@ e1 :> "PRECOMMIT")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> q @@ w2 :> Nil @@ e1 :> q)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 7: <HonestPrecommitNil line 173, col 5 to line 180, col 113 of module WovenP2_Core>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ curRound = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> 0 @@ w2 :> -1 @@ e1 :> 0)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PRECOMMIT" @@ e1 :> "PRECOMMIT")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> q @@ w2 :> Nil @@ e1 :> q)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 8: <HonestAdvanceRound line 183, col 5 to line 188, col 127 of module WovenP2_Core>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ curRound = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 0)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> 0 @@ w2 :> -1 @@ e1 :> 0)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PRECOMMIT" @@ e1 :> "PRECOMMIT")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> q @@ w2 :> Nil @@ e1 :> q)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 9: <HonestAdvanceRound line 183, col 5 to line 188, col 127 of module WovenP2_Core>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ curRound = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> 0 @@ w2 :> -1 @@ e1 :> 0)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PRECOMMIT" @@ e1 :> "PROPOSE")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ decided = (w1 :> Nil @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> q @@ w2 :> Nil @@ e1 :> q)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 10: <HonestDecide line 191, col 5 to line 197, col 82 of module WovenP2_Core>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ curRound = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 0 @@ w2 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> 0 @@ w2 :> -1 @@ e1 :> 0)
+/\ step = (w1 :> "PROPOSE" @@ w2 :> "PRECOMMIT" @@ e1 :> "PROPOSE")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ decided = (w1 :> q @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> q @@ w2 :> Nil @@ e1 :> q)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 11: <HonestPrevoteMu line 66, col 5 to line 75, col 102 of module WovenP2_Unask>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ curRound = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> 0 @@ w2 :> -1 @@ e1 :> 0)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PRECOMMIT" @@ e1 :> "PROPOSE")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q],
+  [r |-> 1, s |-> w1, v |-> mu] }
+/\ decided = (w1 :> q @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> q @@ w2 :> Nil @@ e1 :> q)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 12: <HonestPrevoteMu line 66, col 5 to line 75, col 102 of module WovenP2_Unask>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> q] }
+/\ curRound = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ lockedRound = (w1 :> 0 @@ w2 :> -1 @@ e1 :> 0)
+/\ step = (w1 :> "PREVOTE" @@ w2 :> "PRECOMMIT" @@ e1 :> "PREVOTE")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q],
+  [r |-> 1, s |-> w1, v |-> mu],
+  [r |-> 1, s |-> e1, v |-> mu] }
+/\ decided = (w1 :> q @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> q @@ w2 :> Nil @@ e1 :> q)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 13: <HonestPrecommitMu line 79, col 5 to line 92, col 89 of module WovenP2_Unask>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> q],
+  [r |-> 1, s |-> w1, v |-> mu] }
+/\ curRound = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ lockedRound = (w1 :> 1 @@ w2 :> -1 @@ e1 :> 0)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PRECOMMIT" @@ e1 :> "PREVOTE")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q],
+  [r |-> 1, s |-> w1, v |-> mu],
+  [r |-> 1, s |-> e1, v |-> mu] }
+/\ decided = (w1 :> q @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> mu @@ w2 :> Nil @@ e1 :> q)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 14: <HonestPrecommitMu line 79, col 5 to line 92, col 89 of module WovenP2_Unask>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> q],
+  [r |-> 1, s |-> w1, v |-> mu],
+  [r |-> 1, s |-> e1, v |-> mu] }
+/\ curRound = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ lockedRound = (w1 :> 1 @@ w2 :> -1 @@ e1 :> 1)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PRECOMMIT" @@ e1 :> "PRECOMMIT")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q],
+  [r |-> 1, s |-> w1, v |-> mu],
+  [r |-> 1, s |-> e1, v |-> mu] }
+/\ decided = (w1 :> q @@ w2 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> mu @@ w2 :> Nil @@ e1 :> mu)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+State 15: <HonestDecide line 191, col 5 to line 197, col 82 of module WovenP2_Core>
+/\ byzPrecommits = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+/\ precommits = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> Nil],
+  [r |-> 0, s |-> e1, v |-> q],
+  [r |-> 1, s |-> w1, v |-> mu],
+  [r |-> 1, s |-> e1, v |-> mu] }
+/\ curRound = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ pvProofHist = ( w1 :> (0 :> -1 @@ 1 :> -1) @@
+  w2 :> (0 :> -1 @@ 1 :> -1) @@
+  e1 :> (0 :> -1 @@ 1 :> -1) )
+/\ rMaxSigned = (w1 :> 1 @@ w2 :> 0 @@ e1 :> 1)
+/\ lockedRound = (w1 :> 1 @@ w2 :> -1 @@ e1 :> 1)
+/\ step = (w1 :> "PRECOMMIT" @@ w2 :> "PRECOMMIT" @@ e1 :> "PRECOMMIT")
+/\ prevotes = { [r |-> 0, s |-> w1, v |-> q],
+  [r |-> 0, s |-> w2, v |-> q],
+  [r |-> 0, s |-> e1, v |-> q],
+  [r |-> 1, s |-> w1, v |-> mu],
+  [r |-> 1, s |-> e1, v |-> mu] }
+/\ decided = (w1 :> q @@ w2 :> mu @@ e1 :> Nil)
+/\ lockedVal = (w1 :> mu @@ w2 :> Nil @@ e1 :> mu)
+/\ byzPrevotes = { [r |-> 0, s |-> w3, v |-> q],
+  [r |-> 0, s |-> w3, v |-> mu],
+  [r |-> 0, s |-> w4, v |-> q],
+  [r |-> 0, s |-> w4, v |-> mu],
+  [r |-> 1, s |-> w3, v |-> q],
+  [r |-> 1, s |-> w3, v |-> mu],
+  [r |-> 1, s |-> w4, v |-> q],
+  [r |-> 1, s |-> w4, v |-> mu] }
+
+219528 states generated, 72350 distinct states found, 15275 states left on queue.
+The depth of the complete state graph search is 15.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 9 and the 95th percentile is 4).
+Finished in 06s at (2026-11-30 17:22:14)

@@ -242,8 +242,10 @@ with guard rows G10 (`MuVotable`) and G12 (`UInit`'s infinite ballot) of `proof-
 | `MU_MIN_ROUND` | any natural | only in C10, carried along |
 | Partial Byzantine ballots | Argued only | `USpec` fixes the full ballot. Theorems M2 and M3 read the Byzantine sets only through C1 typing and through certificates in consequents, so adding the Core's single-record Byzantine actions to `UCNext` would be covered by P's A9, A10 (Argued; not modelled) |
 
-The archive's counterexample logs are not in the repository; their results are recorded in the
-tables of `formal/tlc/README.md` and `docs/research/rule-of-five-and-unasking.md` §8.
+The archive's counterexample logs were not in the repository; their results are recorded in the
+tables of `formal/tlc/README.md` and `docs/research/rule-of-five-and-unasking.md` §8. Three of
+them were re-run today and their logs are now in `p10/` (§8, last table); the 4 + 4 and
+local-cap counterexamples were not re-run.
 
 ## 8. Bounded TLC corroboration
 
@@ -253,7 +255,39 @@ formal/tlc/run_core.sh WovenP2_S1Mu.tla ../../docs/research/probes/s1-induction/
 stated; `MU_MIN_ROUND = 1`. "Complete" means TLC finished with an empty queue. Label for every
 pass: **Model-checked within bounds** at those constants; none is a proof.
 
-RESULTS_TABLE
+| Config | What | TLC result | Distinct states | Time |
+|---|---|---|---|---|
+| `p10_ind_1x1_r2_both.cfg` | P10 induction (CTI search): IndInitMu, UCNext, 1 + 1, no Byzantine, two rounds, crash on, both. | No error; complete | 120877 | 45s |
+| `p10_ind_1x1_r2_both_mutant.cfg` | P10 induction control, MUST FAIL: HonestPrevoteMu without its MuVotable guard. | Invariant JMu is violated; trace of 2 states | 120878 | 41s |
+| `p10_ind_1x1_r2_none.cfg` | P10 induction (CTI search), CERT_MODE none: JMu is expected to stay inductive; F1 is what fails in this mode. | No error; complete | 164362 | 56s |
+| `p10_ind_1x1_r3_both.cfg` | P10 induction (CTI search): 1 + 1, no Byzantine, three rounds, crash on, both. | **No result**: the 1800 s timeout stopped TLC while it was still computing initial states (4,194,304 computed; no successor checked) | — | 30 min |
+| `p10_ind_1x1e_r2_both.cfg` | P10 induction (CTI search): 1 + 1, {e1} (Weft over its bound; one honest validator), two rounds, crash on, both. | No error; complete | 549 | 00s |
+| `p10_ind_1x1e_r2_either.cfg` | P10 induction (CTI search): 1 + 1, {e1} (one honest validator), either (an excluded regime): JMu is expected to stay inductive. | No error; complete | 644 | 00s |
+| `p10_ind_2x1e_r2_both.cfg` | P10 induction (CTI search): 2 + 1, {e1}, two honest validators, two rounds, crash on, both. | No error; complete | 60713 | 42s |
+| `p10_neg_c5_not_invariant.cfg` | P10 control, MUST FAIL: the repository's J (with the full C5) is not an invariant of USpec; Mu prevotes need C5Q. | Invariant J3Core is violated; trace of 8 states | 3699 | 02s |
+| `p10_neg_either_w34_agreement.cfg` | P10 negative control, MUST FAIL: CERT_MODE either with Warp over its bound ({w3, w4}); Inv_Agreement. | Invariant Inv_Agreement is violated; trace of 15 states | 72350 | 06s |
+| `p10_neg_either_w34_f1.cfg` | P10 negative control, MUST FAIL: CERT_MODE either with Warp over its bound; F1 (OwnerMu_F1). | Invariant OwnerMu_F1 is violated; trace of 7 states | 1027 | 01s |
+| `p10_neg_either_w34_jmu.cfg` | P10 control, expected to HOLD: same model; JMu and OwnerMu_PV are mode-independent, only F1 fails. | No error; complete | 104464 | 15s |
+| `p10_neg_none_agreement.cfg` | P10 negative control, MUST FAIL: CERT_MODE none, 1 + 1, no Byzantine, crash on; Inv_Agreement. | Invariant Inv_Agreement is violated; trace of 13 states | 10024 | 01s |
+| `p10_neg_none_f1.cfg` | P10 negative control, MUST FAIL: CERT_MODE none; F1 (OwnerMu_F1). | Invariant OwnerMu_F1 is violated; trace of 5 states | 164 | 00s |
+| `p10_neg_none_jmu.cfg` | P10 control, expected to HOLD: CERT_MODE none; JMu and OwnerMu_PV still hold. | No error; complete | 10484 | 02s |
+| `p10_neg_unsafe_agreement.cfg` | P10 negative control, MUST FAIL: UNSAFE_UNLOCK = TRUE (H2 false), two question values, CERT_MODE both; Inv_Agreement. | Invariant Inv_Agreement is violated; trace of 13 states | 20847 | 02s |
+| `p10_neg_unsafe_jmu.cfg` | P10 negative control, MUST FAIL: UNSAFE_UNLOCK = TRUE; JMu (C5Q). | Invariant JMu is violated; trace of 6 states | 753 | 01s |
+| `p10_u_4x1_w4_r2_either.cfg` | P10 positive: USpec, 4 + 1, {w4}: both axes within bound; CERT_MODE either. | No error; complete | 850094 | 03min |
+| `p10_uc_1x1_r3_both.cfg` | P10 positive: UCSpec, 1 + 1, no Byzantine, three rounds, crash on, CERT_MODE both. | No error; complete | 219796 | 32s |
+| `p10_uc_1x1_r3_either.cfg` | P10 positive: UCSpec, 1 + 1, no Byzantine (both axes safe), three rounds, crash on, CERT_MODE either. | No error; complete | 380244 | 58s |
+| `p10_uc_1x1e_r3_both.cfg` | P10 positive: UCSpec, 1 + 1, {e1}: Weft over its bound, Warp within (one honest validator); three rounds; crash on; CERT_MODE both. | No error; complete | 866 | 01s |
+| `p10_uc_4x1_w34_r2_both.cfg` | P10 positive: UCSpec, 4 + 1, {w3, w4}: Warp over its bound, Weft within; crash on; CERT_MODE both. | No error; complete | 543144 | 01min |
+
+Archive counterexamples, re-run today from their existing configs in `formal/formal_p2_corrected/`
+(unchanged) with the same command and module named; logs `p10/archive_<cfg>.log`. Each trace
+length equals the one recorded in `formal/tlc/README.md`.
+
+| Config (module) | Variant | TLC result | Distinct states at the stop | Time |
+|---|---|---|---|---|
+| `unask_4x1_r2_either_agreement.cfg` (`WovenP2_Unask.tla`) | `either`, Warp over its bound | `Inv_Agreement` violated; trace of 15 states | 72350 | 7 s |
+| `unask_4x1_none_agreement.cfg` (`WovenP2_Unask.tla`) | `none` | `Inv_Agreement` violated; trace of 18 states | 939039 | 77 s |
+| `unaskweak_1x1_r4_either.cfg` (`WovenP2_UnaskWeak.tla`) | weak rule (certificates from the voter's lock round on), four rounds | `Inv_Agreement` violated; trace of 25 states | 3986808 | 202 s |
 
 Reading the controls: in both excluded certificate regimes TLC finds F1 and Agreement violated
 while `J_Mu` and `OwnerMu_PV` hold on every reachable state of the same model. That is the
