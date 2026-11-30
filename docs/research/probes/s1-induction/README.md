@@ -382,7 +382,8 @@ Inductiveness does not use the fault bound; only obligation (3) does.
 conjunct, with lemmas L1 to L9. Its label is **Argued (written, not machine-checked), independently reviewed (one review, 2026-11-30)**; promotion to "reviewed proof within assumptions" awaits the owner; see section 12. The sketch below is
 the earlier record.)*
 
-Unbounded rounds, any roster, any Byzantine set for (2); any roster with
+Every finite `Rounds ⊆ Nat` (for `Rounds = Nat`, see the Argued route under H1′ in
+`proof-p08.md`), any roster, any Byzantine set for (2); any roster with
 `DisjunctiveFaultBound` for (3). Not mechanised; section 8 says what a TLAPS
 proof needs. Notation: `QC(r, x)` is `HasPrevoteQC(r, x)`; "own" messages of
 `n` are those with `m.s = n`.
@@ -876,7 +877,8 @@ O3 row, first cell after the item number:
 Second cell (remaining):
 
 > a TLAPS check of `proof.md`; an `ASSUME Rounds ⊆ Nat` (with `IsFiniteSet(Rounds)` and
-> `0 ∈ Rounds`) in the core; a cutoff within TLC's reach; the original criterion (complete
+> `0 ∈ Rounds`) in a sibling module, never in the core (the H1′ form; independent review of
+> 2026-11-30, recorded in `assumptions.md`); a cutoff within TLC's reach; the original criterion (complete
 > TLC runs of Regimes 1 and 2 at MaxRound = 2), which is unchanged and still open.
 
 ### 12.7 Concerns
@@ -884,7 +886,8 @@ Second cell (remaining):
 - The proof is long and hand-checked. It has one independent review (VALID). A TLAPS run is
   the remaining step to make it machine-checked.
 - H1 is outside the spec. A TLAPS proof needs it as an `ASSUME`. Adding it to the core is a
-  change to the canonical spec, which this package does not make.
+  change to the canonical spec, which this package does not make; the independent review of
+  2026-11-30 permits the H1′ form (`Rounds ⊆ Nat ∧ 0 ∈ Rounds`) only in a sibling module.
 - The TLC evidence is still small: one or two honest validators, two values, at most three
   rounds. It supports the proof; it does not replace it.
 - The erased runs depend on Lemma E. The lemma is short and is proved. If it were wrong,

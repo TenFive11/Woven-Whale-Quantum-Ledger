@@ -576,7 +576,8 @@ What it does not cover:
 
 ## 9. A round and value cutoff (Argued; not used above)
 
-Theorem 2 needs no cutoff, because it is proved for every `Rounds`. A cutoff would instead
+Theorem 2 needs no cutoff, because it is argued for every finite `Rounds ⊆ Nat` (and, under
+H1′, for `Rounds = Nat` in `proof-p08.md`). A cutoff would instead
 let the TLC runs alone carry unbounded rounds, independently of the written proof. This
 section states one for the local model (README section 3) and says why it does not do that
 yet.
