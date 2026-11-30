@@ -1,0 +1,378 @@
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+======================================================================
+FAIL: test_killed_after_both_applies_before_the_start (__main__.CrashBoundaryTest.test_killed_after_both_applies_before_the_start)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 977, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_killed_after_the_first_durable_apply_before_its_reply (__main__.CrashBoundaryTest.test_killed_after_the_first_durable_apply_before_its_reply)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 977, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_killed_before_the_first_apply (__main__.CrashBoundaryTest.test_killed_before_the_first_apply)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 977, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_honest_witnesses_recovery_completes_after_reenrolment (__main__.CrossGenerationTest.test_honest_witnesses_recovery_completes_after_reenrolment)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 1059, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_liar_at_c_delayed_receipt_delivered_after_the_new_copy_collects (__main__.CrossGenerationTest.test_liar_at_c_delayed_receipt_delivered_after_the_new_copy_collects)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 1059, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_liar_at_c_delayed_receipt_delivered_before_the_new_copy_collects (__main__.CrossGenerationTest.test_liar_at_c_delayed_receipt_delivered_before_the_new_copy_collects)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 1059, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_liar_at_c_delayed_request_reaches_b_before_the_roster_act (__main__.CrossGenerationTest.test_liar_at_c_delayed_request_reaches_b_before_the_roster_act)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 1059, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_forged_requests_are_refused_and_the_valid_one_applies (__main__.ForgedRecoverTest.test_forged_requests_are_refused_and_the_valid_one_applies)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 663, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_a_fourth_answer_at_r_starts_without_recovery (__main__.IneligibleClientTest.test_a_fourth_answer_at_r_starts_without_recovery)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 562, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_a_journal_entry_that_fails_successor_validation_does_not_recover (__main__.IneligibleClientTest.test_a_journal_entry_that_fails_successor_validation_does_not_recover)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 562, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_a_missing_journal_does_not_recover (__main__.IneligibleClientTest.test_a_missing_journal_does_not_recover)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 562, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_a_mixed_anchored_and_unanchored_set_does_not_recover (__main__.IneligibleClientTest.test_a_mixed_anchored_and_unanchored_set_does_not_recover)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 562, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_r_r_and_a_newer_state_at_c_does_not_recover (__main__.IneligibleClientTest.test_r_r_and_a_newer_state_at_c_does_not_recover)
+C holds a state newer than J (not R's successor).
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 562, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_r_r_k_does_not_recover (__main__.IneligibleClientTest.test_r_r_k_does_not_recover)
+C holds a competing operation at J's sequence number, not J.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 562, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_two_silent_witnesses_do_not_recover (__main__.IneligibleClientTest.test_two_silent_witnesses_do_not_recover)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 562, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_the_challenge_ttl_mutation_is_caught (__main__.MutationControlTest.test_the_challenge_ttl_mutation_is_caught)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 1283, in setUp
+    self.fail(f"O5.1 interface missing: {MISSING} (no hook to mutate)")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)'] (no hook to mutate)
+
+======================================================================
+FAIL: test_the_recipient_check_mutation_is_caught (__main__.MutationControlTest.test_the_recipient_check_mutation_is_caught)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 1283, in setUp
+    self.fail(f"O5.1 interface missing: {MISSING} (no hook to mutate)")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)'] (no hook to mutate)
+
+======================================================================
+FAIL: test_the_targets_pass_unmutated (__main__.MutationControlTest.test_the_targets_pass_unmutated)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 1283, in setUp
+    self.fail(f"O5.1 interface missing: {MISSING} (no hook to mutate)")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)'] (no hook to mutate)
+
+======================================================================
+FAIL: test_the_two_receipt_mutation_is_caught (__main__.MutationControlTest.test_the_two_receipt_mutation_is_caught)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 1283, in setUp
+    self.fail(f"O5.1 interface missing: {MISSING} (no hook to mutate)")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)'] (no hook to mutate)
+
+======================================================================
+FAIL: test_successor (__main__.PureInterfaceTest.test_successor)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 189, in setUp
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_the_nonce_binds_key_challenges_and_both_states (__main__.PureInterfaceTest.test_the_nonce_binds_key_challenges_and_both_states)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 189, in setUp
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_the_recipient_decision (__main__.PureInterfaceTest.test_the_recipient_decision)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 189, in setUp
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_three_receipts_and_a_challenge_shorter_than_the_quiet_period (__main__.PureInterfaceTest.test_three_receipts_and_a_challenge_shorter_than_the_quiet_period)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 189, in setUp
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_a_competing_operation_at_js_sequence_is_kept (__main__.RecipientRecheckTest.test_a_competing_operation_at_js_sequence_is_kept)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 792, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_a_newer_state_is_kept (__main__.RecipientRecheckTest.test_a_newer_state_is_kept)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 792, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_an_exact_j_already_held_is_a_replay (__main__.RecipientRecheckTest.test_an_exact_j_already_held_is_a_replay)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 792, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_r_r_j_with_d_down_recovers_the_exact_j (__main__.RecoverWithOneWitnessDownTest.test_r_r_j_with_d_down_recovers_the_exact_j)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 515, in test_r_r_j_with_d_down_recovers_the_exact_j
+    self.assertEqual(self.starts(s), "started",
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     f"R, R, J with D down must recover; got {self.starts(s)}: {getattr(s, 'recovery_wait_diagnostic', None)}")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'waits' != 'started'
+- waits
++ started
+ : R, R, J with D down must recover; got waits: {'event': 'RECOVERY_WAIT_EXACT_TARGET', 'held_targets': {'[0,3,1,-1,"Nil","dc2022a7c8fb6b7613bc89e9304ab1c58fa7d2fab64e8d43ac241c4b6e6b6a24"]': 1, '[0,2,0,-1,"Nil","6222a8e7e360b6fa1f22b6db6891c79b38d4cbae8b1bfe20d6ee5ac615c3c6cd"]': 2}, 'silent_witnesses': 1, 'journalled_state': [0, 3, 1, -1, 'Nil', 'dc2022a7c8fb6b7613bc89e9304ab1c58fa7d2fab64e8d43ac241c4b6e6b6a24']}
+
+======================================================================
+FAIL: test_the_interface_exists (__main__.SentinelTest.test_the_interface_exists)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 183, in test_the_interface_exists
+    self.assertEqual(MISSING, [], f"no O5.1 interface in {m.__file__}: missing {MISSING}")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHA[128 chars]..)'] != []
+
+First list contains 6 additional elements.
+First extra element 0:
+'RECOVERY_RECEIPTS_NEEDED'
+
++ []
+- ['RECOVERY_RECEIPTS_NEEDED',
+-  'RECOVERY_CHALLENGE_TTL_S',
+-  'recovery_nonce',
+-  'recovery_successor_ok',
+-  'recovery_recipient_accepts',
+-  'PinnedMTLSWitnessClient(..., recovery=...)'] : no O5.1 interface in ./verification/run_p5_multiheight_testnet.py: missing ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_a_duplicate_third_waits (__main__.ThreeReceiptsTest.test_a_duplicate_third_waits)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 853, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_a_third_for_another_digest_waits (__main__.ThreeReceiptsTest.test_a_third_for_another_digest_waits)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 853, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_a_third_of_the_wrong_generation_waits (__main__.ThreeReceiptsTest.test_a_third_of_the_wrong_generation_waits)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 853, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+======================================================================
+FAIL: test_a_valid_third_from_a_distinct_witness_resumes (__main__.ThreeReceiptsTest.test_a_valid_third_from_a_distinct_witness_resumes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "./verification/test_p5_recovery_o5_1.py", line 853, in setUp
+    self.need_interface()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "./verification/test_p5_recovery_o5_1.py", line 266, in need_interface
+    self.fail(f"O5.1 interface missing: {MISSING}")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: O5.1 interface missing: ['RECOVERY_RECEIPTS_NEEDED', 'RECOVERY_CHALLENGE_TTL_S', 'recovery_nonce', 'recovery_successor_ok', 'recovery_recipient_accepts', 'PinnedMTLSWitnessClient(..., recovery=...)']
+
+----------------------------------------------------------------------
+Ran 32 tests in 15.554s
+
+FAILED (failures=32)

@@ -1,0 +1,88 @@
+# python3 -I verification/refinement/test_s_a.py
+# commit 88be3d27661c895144f9503f35d24c5d615375dd
+# git status --porcelain: clean
+# started 2026-11-30T02:47:00Z on 4 CPUs, 6.18.44-fc-v880, uid 0, load 1.63 1.14 1.10
+test_rfc8032_section_7_1 (__main__.Ed25519Test.test_rfc8032_section_7_1) ... ok
+test_verifier_agrees_with_openssl_on_receipts (__main__.Ed25519Test.test_verifier_agrees_with_openssl_on_receipts)
+A second, separate verifier (the openssl CLI) on a few S_A receipt signatures. ... ok
+test_body_layout_is_r1_1_5 (__main__.EquationsTest.test_body_layout_is_r1_1_5) ... ok
+test_dec_rules (__main__.EquationsTest.test_dec_rules) ... ok
+test_esc (__main__.EquationsTest.test_esc) ... ok
+test_frame (__main__.EquationsTest.test_frame) ... ok
+test_lines (__main__.EquationsTest.test_lines) ... ok
+test_proto2_rounding (__main__.EquationsTest.test_proto2_rounding) ... ok
+test_store_rule_table (__main__.EquationsTest.test_store_rule_table) ... ok
+test_s_a_imports_only_hashlib_and_fractions (__main__.IndependenceTest.test_s_a_imports_only_hashlib_and_fractions) ... ok
+test_both_implementations_refine_s_a_on_all_vectors (__main__.MeasuredAgainstSATest.test_both_implementations_refine_s_a_on_all_vectors) ... s_a python-3.13.18: steps=32354 agree=23560 agree_python_only(PING/QUERY, Rust M1 not projected)=8792 out_of_domain=2 disagree=0 signatures_verified=36848
+  handwritten vectors=73 steps=76 agree=72 agree_python_only=2 out_of_domain=2 disagree=0
+  captured    vectors=136 steps=1660 agree=1368 agree_python_only=292 out_of_domain=0 disagree=0
+  mutated     vectors=8000 steps=30618 agree=22120 agree_python_only=8498 out_of_domain=0 disagree=0
+  out_of_domain by reason: {"D1: scan depth > 1000 (decision D2)": 2}
+  guards: {"G1": 35, "G2": 2854, "G3": 654, "G4": 2074, "G5.1": 340, "G5.2": 1993, "G6": 8138, "G7": 1379, "N1": 315, "N2": 215, "P1": 225, "W1": 4961, "W2": 9169}
+  escaped (silence): {"RecursionError": 1}
+ok
+test_accept_equal_seq_conflict (__main__.PlantedFaultTest.test_accept_equal_seq_conflict) ... planted accept_equal_seq_conflict: 5 disagreement(s), first hw-conflict-max_round step 0: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+ok
+test_drop_regression_check (__main__.PlantedFaultTest.test_drop_regression_check) ... planted no_regression_check: 3 disagreement(s), first hw-reg-height step 0: python differs from S_A in decision,state,evidence,line; rust differs from S_A in decision,state,evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+ok
+test_swap_lr_mr_in_body (__main__.PlantedFaultTest.test_swap_lr_mr_in_body) ... planted swap_lr_mr_in_body: 492 disagreement(s), first hw-adv-fresh step 0: python differs from S_A in evidence,line; rust differs from S_A in evidence,line; python signature does not verify on S_A's body under the witness key; rust signature does not verify on S_A's body under the witness key
+ok
+test_dishonest_power_loss_generated (__main__.QuarantineGeneratedTest.test_dishonest_power_loss_generated)
+Review m2: generated runs in which every power loss violates R_power. Something breaks, only the ... s_q dishonest power loss: {'RUN_REFINE': 987, 'I2pp': 1531}
+ok
+test_invariants_hold_over_generated_faults (__main__.QuarantineGeneratedTest.test_invariants_hold_over_generated_faults) ... s_q generated: traces=400 events=60000 violations=0
+  {"barrier_fail": 192, "begin_fail": 344, "commit_err": 182, "crash_after_commit": 80, "dgq_blocks": 1732, "emit": 4918, "emitted_after_quarantine": 1426, "healthy:G0": 724, "healthy:G3": 716, "healthy:G4": 713, "healthy:G5.2": 705, "healthy:G6": 3558, "healthy:G7": 732, "healthy:N1": 1621, "healthy:N2": 5143, "healthy:P1": 5171, "healthy:W1": 902, "healthy:W2": 4219, "insert_fail": 98, "kind:crash": 2124, "kind:emit": 4918, "kind:power_loss": 1011, "kind:recover": 1761, "kind:request": 44271, "kind:start": 5915, "marker_not_persisted": 671, "marker_partial": 245, "marker_persisted": 1258, "not_autocommit": 719, "open_tx": 4322, "open_tx_with_write": 566, "ploss_after_commit": 185, "poisoned": 831, "power_loss_uncertain": 82, "quarantined:G0": 622, "quarantined:G3": 591, "quarantined:G4": 610, "quarantined:G5.2": 617, "quarantined:G6": 3033, "quarantined:G7": 609, "quarantined:N1": 1368, "quarantined:N2": 3876, "quarantined:P1": 4078, "quarantined:W1": 633, "quarantined:W2": 4030, "quarantined_query_read": 2314, "reason:barrier": 192, "reason:commit": 182, "reason:poisoned": 458, "reason:readback": 202, "reason:rollback": 663, "reason:startup_barrier": 232, "rollback_fail": 1022, "select_fail": 485, "sign": 12008, "stop_quarantined": 14374}
+ok
+test_negative_control_authorize_ignores_health (__main__.QuarantineGeneratedTest.test_negative_control_authorize_ignores_health) ... s_q mutant _authorize+_store_gate: {'Q2_sign_after_quarantine': 1765, 'Q3_quarantined_write': 5092, 'Q1_stable': 29, 'RUN_REFINE': 474, 'R_receipt_durable': 46, 'REFINE': 2}
+ok
+test_negative_control_commit_error_not_quarantined (__main__.QuarantineGeneratedTest.test_negative_control_commit_error_not_quarantined)
+L-H is what lets a healthy replay sign without a barrier: a COMMIT error that does not quarantine ... s_q mutant _quarantine: {'Q0_fault_not_quarantined': 68, 'RUN_REFINE': 518, 'LH_healthy_established': 149, 'R_receipt_durable': 16, 'I2pp': 4, 'TX_open_while_healthy': 53}
+ok
+test_negative_control_no_check_before_begin (__main__.QuarantineGeneratedTest.test_negative_control_no_check_before_begin) ... s_q mutant _store_gate: {'Q3_quarantined_write': 5492, 'Q1_stable': 28, 'RUN_REFINE': 491, 'REFINE': 2}
+ok
+test_negative_control_quarantined_query_signs (__main__.QuarantineGeneratedTest.test_negative_control_quarantined_query_signs)
+Review m6: AuthorizeReceipt ignores health, the check before BEGIN intact. QUERY has no other ... s_q mutant _authorize: {'Q2_sign_after_quarantine': 759, 'RUN_REFINE': 83, 'R_receipt_durable': 83}
+ok
+test_negative_control_read_inside_open_transaction (__main__.QuarantineGeneratedTest.test_negative_control_read_inside_open_transaction)
+Review I1, the D3 / final-review m1 hazard: neither a failed ROLLBACK nor a COMMIT error ... s_q mutant _autocommit_check+_quarantine: {'Q0_fault_not_quarantined': 388, 'TX_open_while_healthy': 2009, 'RUN_REFINE': 724, 'LH_healthy_established': 200, 'R_receipt_durable': 36, 'I2pp': 4, 'REFINE': 48}
+ok
+test_negative_control_restart_ignores_marker (__main__.QuarantineGeneratedTest.test_negative_control_restart_ignores_marker)
+Without DG-Q (under DG-Q, as modelled, the supervisor never starts a witness with a known fault, ... s_q mutant _marker_refuses: {'Q4_marker_restart': 326, 'RA_restart_after_fault': 395}
+ok
+test_negative_control_retry_clears_quarantine (__main__.QuarantineGeneratedTest.test_negative_control_retry_clears_quarantine)
+The required control (spec §12.7 quarantine_bypass): a retried barrier that succeeds clears H. ... s_q mutant _store_gate: {'Q1_stable': 799, 'Q2_sign_after_quarantine': 1672, 'Q3_quarantined_write': 909, 'Q0_fault_not_quarantined': 220, 'TX_open_while_healthy': 2494, 'RUN_REFINE': 1482, 'LH_healthy_established': 332, 'R_receipt_durable': 35, 'REFINE': 2}
+ok
+test_negative_control_rollback_not_quarantined (__main__.QuarantineGeneratedTest.test_negative_control_rollback_not_quarantined)
+Review I1 (the reviewer's mutant): a failed ROLLBACK does not quarantine. The connection is left ... s_q mutant _quarantine: {'Q0_fault_not_quarantined': 303, 'TX_open_while_healthy': 752}
+ok
+test_negative_control_signed_after_quarantine (__main__.QuarantineGeneratedTest.test_negative_control_signed_after_quarantine)
+Spec §12.7 signed_after_quarantine: the signature is computed at emission, after the permit. ... s_q mutant _emit_line+_sign_under_permit: {'SEQ_12_5': 4486, 'Q2_sign_after_quarantine': 489, 'R_receipt_durable': 457}
+ok
+test_query_health_first (__main__.QuarantineGeneratedTest.test_query_health_first)
+Review I4, finding F1 at 0e7d408: a quarantined QUERY runs its SELECT (store.rs 716) before ... s_q quarantined QUERY reads: at 0e7d408 519, health first 0
+ok
+test_without_dgq_only_restart_authorization_fails (__main__.QuarantineGeneratedTest.test_without_dgq_only_restart_authorization_fails)
+Without DG-Q the only invariant that fails is RA, and only after a marker that was not persisted. ... s_q without DG-Q: {'RA_restart_after_fault': 199}; marker refusals at start: 1394
+ok
+test_s_q_imports_only_s_a (__main__.QuarantineIndependenceTest.test_s_q_imports_only_s_a) ... ok
+test_crash_between_commit_and_barrier (__main__.QuarantineScenarioTest.test_crash_between_commit_and_barrier)
+Review I3: a crash (or power loss) after COMMIT returns and before the barrier (store.rs 299-309). ... ok
+test_dishonest_power_loss_breaks_receipt_uniqueness (__main__.QuarantineScenarioTest.test_dishonest_power_loss_breaks_receipt_uniqueness)
+R_power is not discharged by code: a power loss that loses an acknowledged commit lets the ... ok
+test_failed_rollback_leaves_the_transaction_open (__main__.QuarantineScenarioTest.test_failed_rollback_leaves_the_transaction_open)
+Review I1: a failed ROLLBACK leaves the connection inside its transaction (T). QUERY then stops ... ok
+test_marker_not_persisted_needs_dgq (__main__.QuarantineScenarioTest.test_marker_not_persisted_needs_dgq) ... ok
+test_partial_marker_refuses_restart (__main__.QuarantineScenarioTest.test_partial_marker_refuses_restart)
+Review m4: the marker file was created but its write or sync failed. The code reports it not ... ok
+test_q1_to_q7 (__main__.QuarantineScenarioTest.test_q1_to_q7) ... ok
+test_q6_signed_before_emitted_after (__main__.QuarantineScenarioTest.test_q6_signed_before_emitted_after) ... ok
+test_q8_restart (__main__.QuarantineScenarioTest.test_q8_restart) ... ok
+test_r1_6a_on_the_merged_store (__main__.QuarantineScenarioTest.test_r1_6a_on_the_merged_store)
+R1.6a restated (R1c §4): a replay never changes X; it emits exactly receipt(k, v) or no signed ... ok
+test_startup_faults (__main__.QuarantineScenarioTest.test_startup_faults) ... ok
+
+----------------------------------------------------------------------
+Ran 38 tests in 150.730s
+
+OK
+# exit status 0 after 151 s

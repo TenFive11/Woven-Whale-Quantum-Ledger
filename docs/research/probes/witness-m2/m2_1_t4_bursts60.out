@@ -1,0 +1,17 @@
+# python3 -I -W error::ResourceWarning verification/test_witness_m2_interop.py -v TestConcurrency.test_competing_seq_burst TestConcurrency.test_queries_during_writes  (from a temp dir, as root; WOVEN_M2_BURST_REPS=60, WOVEN_M2_T10_OUT=docs/research/probes/witness-m2/m2_1_t4_bursts60.json)
+# commit 8bf39b8d14925a05d78ec9cf87bbc41bfbc2c749
+# git status: DIRTY
+#    M docs/research/liveness/l1-spec.md
+#    M docs/research/probes/l1-liveness/README.md
+# started 2026-11-29T23:31:25Z on 4 CPUs, 6.18.44-fc-v880, uid 0
+test_competing_seq_burst (__main__.TestConcurrency.test_competing_seq_burst) ... ok
+test_queries_during_writes (__main__.TestConcurrency.test_queries_during_writes) ... ok
+T10 interop: N_total=0 N_exact=0 N_accepted=0 N_unexpected=0
+T10 concurrency competing (Rust against the reference): N_total=420 N_exact=375 N_accepted=45 N_unexpected=0
+T10 concurrency queries (Rust against the reference): N_total=420 N_exact=360 N_accepted=60 N_unexpected=0
+
+----------------------------------------------------------------------
+Ran 2 tests in 119.554s
+
+OK
+# exit status 0 after 120 s

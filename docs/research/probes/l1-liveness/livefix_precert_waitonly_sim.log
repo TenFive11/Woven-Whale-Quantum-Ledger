@@ -1,0 +1,48 @@
+# 2026-11-30T01:14:28Z commit cdea2bc6a7e6576ba98ae34799a192530214b95e; config sha256 8d972e0197f72461b58684b6c63e24ccd3124c642843cbc2504a0aee6abc471f; module sha256 5b538f34838eb7aba686c2ace84a9cb743252452777855933207bda1cbd60efb
+# sha256 of every module in formal/formal_p2_corrected: WovenP2_Core.tla=59b47c27ffb1040596470b295125581843e6aa8b19f11092a643c45dd10a4f35 WovenP2_Inductive.tla=d296cf50b0768753f59b26ab80cd64f6b10901fcd39b4eb3d33ad36db785db8d WovenP2_InductiveErased.tla=5f54ae07feec94bc07d70c28fb2c717a8d6834f76e264bd4c1e504c0285e9885 WovenP2_InductiveLemmas.tla=0e0886b927e48d6313e050567ae58632dcd08d8230c13b8ef257bceeae3d0fb0 WovenP2_InductiveLocal.tla=516af1df92b32251c8a0b2d4dfdcaa467335c18f44e542ecab293ac3869fa130 WovenP2_Live.tla=c20748ce18af63bdc63a99245653e7d2267292b153caeee499dc52d4af8912ec WovenP2_LiveFix.tla=3734e4765630fa8ce512b5038dfc3b6985a4802845e4dae7d7dccdcac2e78bd3 WovenP2_LiveFixTrace.tla=5b538f34838eb7aba686c2ace84a9cb743252452777855933207bda1cbd60efb WovenP2_LiveFlush.tla=65943f1571863bc5d0feba530ce05d8947889a2975915e61a812c5cda2ef93ff WovenP2_LiveMC.tla=2b37e44704350f5e351efa0b77689912abf16edca2a0d9affa76c8e3f01b1869 WovenP2_LiveTrace.tla=f0c4acadfe99f70e53649032b7bbd0121e4d1f760dc43d8544a3feb06aad7a18 WovenP2_LocalCap.tla=c38704e78a3a2fad562bddde55cffdb9cd5a6dd1bd7106a6938f4ad7908452cc WovenP2_Unask.tla=dc4c2003479f9cb4f0d0651c3272f6aa214548dceba590fe766abad639a58b5a WovenP2_UnaskCrash.tla=0dd4d03b7393406ab14c4a684d2caf74d3ae47d609e33db9bc250a26f628a9e5 WovenP2_UnaskProbes.tla=ef4d4bd268b17328b2fc494456bcc48b51be33fd4ed575109eba0a71b89f6709 WovenP2_UnaskWeak.tla=9f54072f7d0fb18cb32cb2e0ef2690070b0022e810a2c2a299218bfa6a5faf47 
+# WORKERS=1 nice -n 19 timeout 900 formal/tlc/run_core.sh WovenP2_LiveFixTrace.tla livefix_precert_waitonly_sim.cfg -simulate -depth 200 -seed 1
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running Random Simulation with seed 1 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 13329] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64).
+Parsing file /tmp/tmp.WPDLmXCvqW/WovenP2_LiveFixTrace.tla
+Parsing file /tmp/tmp.WPDLmXCvqW/WovenP2_LiveFlush.tla
+Parsing file /tmp/tmp.WPDLmXCvqW/WovenP2_LiveFix.tla
+Parsing file /tmp/tmp.WPDLmXCvqW/WovenP2_LiveTrace.tla
+Parsing file /tmp/tmp.WPDLmXCvqW/WovenP2_LiveMC.tla
+Parsing file /tmp/tmp.WPDLmXCvqW/WovenP2_Live.tla
+Parsing file /tmp/tmp.WPDLmXCvqW/WovenP2_Core.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/tmp.WPDLmXCvqW/WovenP2_Inductive.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Live
+Semantic processing of module WovenP2_LiveMC
+Semantic processing of module WovenP2_LiveTrace
+Semantic processing of module WovenP2_LiveFlush
+Semantic processing of module WovenP2_Inductive
+Semantic processing of module WovenP2_LiveFix
+Semantic processing of module WovenP2_LiveFixTrace
+Starting... (2026-11-30 01:14:30)
+Computed 1 initial states...
+Progress: 69984 states checked.
+Progress: 144522 states checked.
+Progress: 222946 states checked.
+Progress: 287173 states checked.
+Progress: 352972 states checked.
+Progress: 426863 states checked.
+Progress: 490085 states checked.
+Progress: 564204 states checked.
+Progress: 630564 states checked.
+Progress: 701627 states checked.
+Progress: 776000 states checked.
+Progress: 850909 states checked.
+Progress: 923391 states checked.
+Progress: 997790 states checked.
+# exit 124 after 900 s (timeout cap reached: no result)

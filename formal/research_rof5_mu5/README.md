@@ -4,7 +4,7 @@ Research models for the ROF-5 / MU-5 material of 2026-11-24. **Not the canonical
 
 | File | What it is |
 |------|------------|
-| `supplied/WeaveUnAsk.tla`, `supplied/WovenP2_Mu5_Spec.tla` | The two modules as pasted with the material. Kept verbatim. Neither can be checked as written. |
+| `supplied/WeaveUnAsk.tla`, `supplied/WovenP2_Mu5_Spec.tla` | The two modules as pasted with the material, verbatim below a header added on 2026-11-25 that marks them superseded and found unsound as written and names the corrected models. Not deleted. Neither can be checked as written. |
 | `WeaveUnAskAscii.tla` | `supplied/WeaveUnAsk.tla` with its five Unicode operators written in ASCII; nothing else changed. |
 | `WeaveUnAskOrder.tla` | The same with one conjunct of `RuleOfFive` moved up so that TLC can evaluate the action. The meaning is unchanged. |
 | `WeaveUnAskProbes.tla` | Extends `WeaveUnAskOrder` with properties the sketch's own text asks for, and with its own `MonotonicFinalized` as a temporal property. |

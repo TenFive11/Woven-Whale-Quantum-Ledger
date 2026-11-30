@@ -1,0 +1,65 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 124 and seed -7284792780735763942 with 2 workers on 4 cores with 3040MB heap and 64MB offheap memory [pid: 26368] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.3sBrHKbhT8/WovenP2_LiveMC.tla
+Parsing file /tmp/tmp.3sBrHKbhT8/WovenP2_Live.tla
+Parsing file /tmp/tmp.3sBrHKbhT8/WovenP2_Core.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Live
+Semantic processing of module WovenP2_LiveMC
+Starting... (2026-11-29 09:39:22)
+Warning: Declaring state or action constraints during liveness checking is dangerous: Please read section 14.3.5 on page 247 of Specifying Systems (https://lamport.azurewebsites.net/tla/book.html) and optionally the discussion at https://discuss.tlapl.us/msg00994.html for more details.
+(Use the -nowarning option to disable this warning.)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-29 09:39:22.
+Progress(10) at 2026-11-29 09:39:25: 22,790 states generated (22,790 s/min), 3,943 distinct states found (3,943 ds/min), 389 states left on queue.
+Progress(35) at 2026-11-29 09:40:25: 460,818 states generated (438,028 s/min), 72,892 distinct states found (68,949 ds/min), 16,994 states left on queue.
+Progress(37) at 2026-11-29 09:41:25: 714,238 states generated (253,420 s/min), 144,782 distinct states found (71,890 ds/min), 33,235 states left on queue.
+Progress(39) at 2026-11-29 09:42:25: 932,403 states generated (218,165 s/min), 207,651 distinct states found (62,869 ds/min), 46,920 states left on queue.
+Progress(40) at 2026-11-29 09:43:25: 1,141,857 states generated (209,454 s/min), 262,654 distinct states found (55,003 ds/min), 54,805 states left on queue.
+Progress(41) at 2026-11-29 09:44:25: 1,343,782 states generated (201,925 s/min), 313,208 distinct states found (50,554 ds/min), 62,112 states left on queue.
+Progress(41) at 2026-11-29 09:45:25: 1,560,781 states generated (216,999 s/min), 367,609 distinct states found (54,401 ds/min), 76,666 states left on queue.
+Progress(42) at 2026-11-29 09:46:25: 1,802,646 states generated (241,865 s/min), 420,665 distinct states found (53,056 ds/min), 91,013 states left on queue.
+Progress(42) at 2026-11-29 09:47:25: 2,052,182 states generated (249,536 s/min), 475,773 distinct states found (55,108 ds/min), 107,172 states left on queue.
+Progress(43) at 2026-11-29 09:48:25: 2,324,877 states generated (272,695 s/min), 529,232 distinct states found (53,459 ds/min), 124,326 states left on queue.
+Progress(43) at 2026-11-29 09:49:25: 2,601,844 states generated (276,967 s/min), 581,754 distinct states found (52,522 ds/min), 140,457 states left on queue.
+Progress(43) at 2026-11-29 09:50:25: 2,852,592 states generated (250,748 s/min), 635,258 distinct states found (53,504 ds/min), 156,447 states left on queue.
+[stopped by hand at 09:51 after 12 min: queue still growing; a coverage profile was taken next]
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 104 and seed -4894697797273509407 with 2 workers on 4 cores with 3040MB heap and 64MB offheap memory [pid: 27199] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.7aTUPd2kew/WovenP2_LiveMC.tla
+Parsing file /tmp/tmp.7aTUPd2kew/WovenP2_Live.tla
+Parsing file /tmp/tmp.7aTUPd2kew/WovenP2_Core.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Live
+Semantic processing of module WovenP2_LiveMC
+Starting... (2026-11-29 09:56:11)
+Warning: Declaring state or action constraints during liveness checking is dangerous: Please read section 14.3.5 on page 247 of Specifying Systems (https://lamport.azurewebsites.net/tla/book.html) and optionally the discussion at https://discuss.tlapl.us/msg00994.html for more details.
+(Use the -nowarning option to disable this warning.)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-29 09:56:11.
+Progress(16) at 2026-11-29 09:56:14: 24,600 states generated (24,600 s/min), 4,118 distinct states found (4,118 ds/min), 19 states left on queue.
+Progress(45) at 2026-11-29 09:57:14: 317,031 states generated (292,431 s/min), 58,452 distinct states found (54,334 ds/min), 18,420 states left on queue.
+Progress(46) at 2026-11-29 09:58:14: 608,544 states generated (291,513 s/min), 99,319 distinct states found (40,867 ds/min), 35,095 states left on queue.
+[second attempt (Inv dropped, adversary limited further) stopped by hand at 09:59 after 4 min: queue still growing; switched to simulation plus exhaustive checks from trace states]

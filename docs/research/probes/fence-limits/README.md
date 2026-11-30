@@ -42,3 +42,13 @@ The "before" outputs of the last two are from the code as it stood after changes
 A search that finds nothing is not a proof: the randomized search covers the schedules it drew, with four witnesses in one process.
 
 Times in the saved outputs are from one run on a 4-CPU machine and vary by a few milliseconds from run to run.
+
+## Anchored witnesses and O5.1 recovery (2026-11-27)
+
+`crash_matrix.py` also takes `--anchored`, which makes the four witnesses anchored (change 36, protocol 3). It also takes `--recovery`, which builds every signer's client with O5.1 recovery and needs `--anchored`.
+
+With `--recovery`, an exact-target wait of the recovery pattern is an anomaly, and a start through the recovery is counted and listed as `RECOVERY_RESUMED`. Code without O5.1 is refused before any case runs. `crash_driver.py` passes `recovery` to the client and logs the signer's `recovery_resumed_diagnostic`.
+
+It also takes `--controlled`. With it, every ADVANCE outside a crash point is sent to every witness it is addressed to, one after the other, and each reply is awaited, so no witness lags through a busy skip or a late reply. QUERY, seeding and RECOVER rounds keep the runner's own path, which in anchored mode already waits for every witness asked. And it takes `--stops-from <log>`, which runs only the cases named in that log's `EXACT-TARGET WAIT` lines. Every run prints a tally of how each case's second life came up (`SHAPE` lines), just before its `SUMMARY` line.
+
+Results are in `../recovery-o5-1/`.

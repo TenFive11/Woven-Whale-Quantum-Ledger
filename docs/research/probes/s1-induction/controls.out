@@ -1,0 +1,81 @@
+# nice -n 19 formal/tlc/run_s1_controls.sh <workdir>/s1logs
+# commit 88be3d27661c895144f9503f35d24c5d615375dd
+# git status --porcelain: clean
+# started 2026-11-30T03:26:42Z on 4 CPUs, 6.18.44-fc-v880, uid 0, load 1.49 1.55 1.52
+# formal/tlc/run_s1_controls.sh, 2026-11-30T03:26:42Z
+# commit 88be3d27661c895144f9503f35d24c5d615375dd
+# git status: clean
+# tla2tools.jar sha256 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
+# openjdk version "21.0.13.0.3" 2026-10-24
+# WORKERS=1, cap 900s per control
+OK   ind_local_J3_r2_v2_unsafe.cfg            WovenP2_InductiveLocal.tla   expected violation of J3;                   exit 12;   28s  Error: Invariant J3 is violated.
+     743362 states generated, 339369 distinct states found, 330464 states left on queue.
+     (UNSAFE_UNLOCK, local model)
+OK   ind_global_4x1ctl_r2_J3_safety.cfg       WovenP2_Inductive.tla        expected violation of Inv_QuorumBarrier;    exit 12;   47s  Error: Invariant Inv_QuorumBarrier is violated by the initial state:
+     (both axes over the bound)
+OK   ind_msg_1x4ctl_r1.cfg                    WovenP2_Inductive.tla        expected violation of Inv_QuorumBarrier;    exit 12;    1s  Error: Invariant Inv_QuorumBarrier is violated by the initial state:
+     (both axes over the bound, 1 round)
+OK   ind_msg_1x4ctl_r2.cfg                    WovenP2_Inductive.tla        expected violation of Inv_QuorumBarrier;    exit 12;    2s  Error: Invariant Inv_QuorumBarrier is violated by the initial state:
+     (both axes over the bound, 2 rounds)
+OK   ind_msg_4x4reg3_r1.cfg                   WovenP2_Inductive.tla        expected violation of Inv_QuorumBarrier;    exit 12;    2s  Error: Invariant Inv_QuorumBarrier is violated by the initial state:
+     (Regime 3)
+OK   ind_global_4x1ctl_r2_J3_noconflict.cfg   WovenP2_Inductive.tla        expected violation of NoConflict;           exit 12;   46s  Error: Invariant NoConflict is violated by the initial state:
+     (review M5)
+OK   ind_msg_1x4ctl_r2_noconflict.cfg         WovenP2_Inductive.tla        expected violation of NoConflict;           exit 12;    1s  Error: Invariant NoConflict is violated by the initial state:
+     (review M5)
+OK   ind_local_nodec_J2_r3_v2_unsafe.cfg      WovenP2_InductiveLocal.tla   expected violation of J2;                   exit 12;   77s  Error: Invariant J2 is violated.
+     1285461 states generated, 607533 distinct states found, 605410 states left on queue.
+     (review M6, decision-erased model)
+OK   ind_global_1x1e_r2_J3_anybyz_mutant.cfg  WovenP2_Inductive.tla        expected violation of J3;                   exit 12;   12s  Error: Invariant J3 is violated.
+     154976 states generated, 78345 distinct states found, 78286 states left on queue.
+     (review I1 mutant, every Byzantine subset)
+OK   ind_global_2x1e_r1_J3_anybyz_mutant.cfg  WovenP2_Inductive.tla        expected violation of J3;                   exit 12;    9s  Error: Invariant J3 is violated.
+     40809 states generated, 10481 distinct states found, 9986 states left on queue.
+     (review I1 mutant, the reviewer's roster)
+OK   ind_local_J3_r2_v2_mutant.cfg            WovenP2_InductiveLocal.tla   expected violation of J3;                   exit 12;   27s  Error: Invariant J3 is violated.
+     677024 states generated, 339369 distinct states found, 339310 states left on queue.
+     (re-review N5 mutant, local model)
+OK   ind_global_2x1e_r1_J3_maxbyz_mutant.cfg  WovenP2_Inductive.tla        expected No error has been found;           exit 0;     2s  Model checking completed. No error has been found.
+     3926 states generated, 863 distinct states found, 0 states left on queue.
+     (blind spot: the I1 mutant under full Byzantine sets passes (uninformative))
+OK   ind_global_1x1e_r2_J3_anybyz.cfg         WovenP2_Inductive.tla        expected No error has been found;           exit 0;    15s  Model checking completed. No error has been found.
+     521472 states generated, 78344 distinct states found, 0 states left on queue.
+     (unmutated partner of ind_global_1x1e_r2_J3_anybyz_mutant)
+OK   ind_global_2x1e_r1_J3_anybyz.cfg         WovenP2_Inductive.tla        expected No error has been found;           exit 0;     9s  Model checking completed. No error has been found.
+     73836 states generated, 10480 distinct states found, 0 states left on queue.
+     (unmutated partner of ind_global_2x1e_r1_J3_anybyz_mutant)
+OK   ind_local_J3_r2_v2.cfg                   WovenP2_InductiveLocal.tla   expected No error has been found;           exit 0;    39s  Model checking completed. No error has been found.
+     2343192 states generated, 339368 distinct states found, 0 states left on queue.
+     (unmutated partner of ind_local_J3_r2_v2_mutant)
+OK   ind_erased_1x1e_r2_J2_mutant.cfg         WovenP2_InductiveErased.tla  expected violation of J2;                   exit 12;    1s  Error: Invariant J2 is violated.
+     9132 states generated, 4691 distinct states found, 4632 states left on queue.
+     (I1 mutant, decision-erased global model)
+OK   ind_erased_2x1e_r1_J2_mutant.cfg         WovenP2_InductiveErased.tla  expected violation of J2;                   exit 12;    2s  Error: Invariant J2 is violated.
+     11215 states generated, 2775 distinct states found, 2280 states left on queue.
+     (I1 mutant, decision-erased, two honest validators)
+OK   ind_erased_2x1e_r2_J2_mutant.cfg         WovenP2_InductiveErased.tla  expected violation of J2;                   exit 12;  198s  Error: Invariant J2 is violated.
+     3931817 states generated, 879319 distinct states found, 870368 states left on queue.
+     (I1 mutant, N1 roster at MaxRound 1)
+OK   ind_erased_1x1e_r2_J2_unsafe.cfg         WovenP2_InductiveErased.tla  expected violation of J2;                   exit 12;    2s  Error: Invariant J2 is violated.
+     10599 states generated, 4691 distinct states found, 4319 states left on queue.
+     (UNSAFE_UNLOCK, decision-erased global model)
+OK   ind_erased_2x1e_r2_J2_unsafe.cfg         WovenP2_InductiveErased.tla  expected violation of J2;                   exit 12;  193s  Error: Invariant J2 is violated.
+     4239747 states generated, 879319 distinct states found, 815203 states left on queue.
+     (UNSAFE_UNLOCK, N1 roster at MaxRound 1)
+OK   ind_erased_1x1e_r2_J2.cfg                WovenP2_InductiveErased.tla  expected No error has been found;           exit 0;     2s  Model checking completed. No error has been found.
+     21556 states generated, 4690 distinct states found, 0 states left on queue.
+     (unmutated partner of ind_erased_1x1e_r2_J2_mutant)
+OK   ind_erased_2x1e_r1_J2.cfg                WovenP2_InductiveErased.tla  expected No error has been found;           exit 0;     2s  Model checking completed. No error has been found.
+     16137 states generated, 2774 distinct states found, 0 states left on queue.
+     (unmutated partner of ind_erased_2x1e_r1_J2_mutant)
+OK   ind_erased_2x1e_r2_J2.cfg                WovenP2_InductiveErased.tla  expected No error has been found;           exit 0;   207s  Model checking completed. No error has been found.
+     7035248 states generated, 879318 distinct states found, 0 states left on queue.
+     (N1: two honest validators, every Byzantine prevote subset, MaxRound 1)
+OK   ind_lemma_frame_2x1e_r1_anybyz.cfg       WovenP2_InductiveLemmas.tla  expected No error has been found;           exit 0;     8s  Model checking completed. No error has been found.
+     73836 states generated, 10480 distinct states found, 0 states left on queue.
+     (proof.md lemma L4 (frame), action property)
+OK   ind_lemma_resume_1x1e_r4.cfg             WovenP2_InductiveLemmas.tla  expected No error has been found;           exit 0;     6s  Model checking completed. No error has been found.
+     327680 states generated, 327680 distinct states found, 0 states left on queue.
+     (proof.md lemma L3 (Resume maximum), action property)
+25 of 25 controls as expected
+# exit status 0 after 939 s

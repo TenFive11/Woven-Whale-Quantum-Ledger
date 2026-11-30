@@ -1,0 +1,382 @@
+# cd kernel && cargo test --locked
+# commit fd9d860909e0170cfaecdf6ebb745de41657f355
+# git status --porcelain: clean
+# started 2026-11-29T13:45:10Z on 4 CPUs, 6.18.44-fc-v880
+   Compiling typenum v1.20.1
+   Compiling cfg-if v1.0.5
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling semver v1.0.28
+   Compiling zeroize v1.9.1
+   Compiling rustc_version v0.4.1
+   Compiling const-oid v0.10.3
+   Compiling hybrid-array v0.4.15
+   Compiling subtle v2.6.1
+   Compiling curve25519-dalek v5.0.0
+   Compiling cpufeatures v0.3.1
+   Compiling syn v2.0.119
+   Compiling signature v3.0.0
+   Compiling find-msvc-tools v0.1.15
+   Compiling ed25519 v3.0.0
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling shlex v2.0.1
+   Compiling cc v1.11.2
+   Compiling libc v0.2.191
+   Compiling digest v0.11.3
+   Compiling sha2 v0.11.1
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling ring v0.17.14
+   Compiling getrandom v0.2.17
+   Compiling untrusted v0.9.0
+   Compiling rustls-pki-types v1.16.0
+   Compiling libsqlite3-sys v0.39.1
+   Compiling rustls v0.23.46
+   Compiling woven-witness v0.1.0 (<repo>/kernel/woven-witness)
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling fallible-iterator v0.3.0
+   Compiling smallvec v1.16.5
+   Compiling once_cell v1.21.4
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling bitflags v2.13.2
+   Compiling ed25519-dalek v3.0.0
+   Compiling woven-kernel v0.1.0 (<repo>/kernel/woven-kernel)
+   Compiling rustls-webpki v0.103.17
+   Compiling woven-diff v0.1.0 (<repo>/kernel/woven-diff)
+   Compiling rusqlite v0.41.1
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.85s
+     Running unittests src/main.rs (target/debug/deps/woven_diff-9fd282dfba6a5ff3)
+
+running 3 tests
+test b64::tests::known_pairs ... ok
+test b64::tests::round_trips_all_bytes ... ok
+test b64::tests::rejects_bad_input ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli.rs (target/debug/deps/cli-a73c1f9c24ac73e8)
+
+running 6 tests
+test state_carries_and_initial_is_used ... ok
+test silence_has_null_fields ... ok
+test two_step_golden ... ok
+test upper_case_seed_accepted_and_usage ... ok
+test rejects_bad_bound_key_ids ... ok
+test rejects_bad_vectors ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/deps/woven_kernel-24f0cf853749c056)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/advance.rs (target/debug/deps/advance-81daae3afeada0de)
+
+running 18 tests
+test config_rejects_bad_key_id ... ok
+test astral_del_solidus ... ok
+test depth ... ok
+test bad_request ... ok
+test equal_seq_conflict ... ok
+test int_digits ... ok
+test no_normalisation ... ok
+test exact_replay ... ok
+test dup_keys ... ok
+test ops ... ok
+test regressions ... ok
+test protocol ... ok
+test silence_cases ... ok
+test read_loop ... ok
+test seq_up_round_down ... ok
+test spoof ... ok
+test valid_from_nothing ... ok
+test bounds_ok ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/canonical.rs (target/debug/deps/canonical-5169fe2fff207fa2)
+
+running 7 tests
+test default_refusal_line_and_full_response ... ok
+test escaping_golden_value ... ok
+test golden_signed_body_sorted ... ok
+test guard_markers_exactly_once_each ... ok
+test matches_python_ensure_ascii_cross_check ... ok
+test lone_surrogate_and_short_escapes ... ok
+test null_raw_and_empty ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/crypto.rs (target/debug/deps/crypto-8628624a0e2a6fae)
+
+running 2 tests
+test rfc8032_test1 ... ok
+test golden_over_signed_body ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/handler.rs (target/debug/deps/handler-84a501c77812af18)
+
+running 8 tests
+test classify_order ... ok
+test ping_line_bytes ... ok
+test query_receipt_nothing ... ok
+test query_receipt_row ... ok
+test refusal_and_pin_lines ... ok
+test seed_ops_and_query_nonce ... ok
+test advance_equals_composition_on_m1_vectors ... ok
+test advance_equals_composition_on_mutations ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.00s
+
+     Running tests/keyid.rs (target/debug/deps/keyid-6a8dbab58bd305de)
+
+running 2 tests
+test non_conforming ... ok
+test conforming ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/pyjson.rs (target/debug/deps/pyjson-b7425484acabd9a4)
+
+running 15 tests
+test constants ... ok
+test dup_keys_keep_first_position ... ok
+test dup_keys_last_wins ... ok
+test get_on_non_object ... ok
+test floats ... ok
+test ints ... ok
+test int_digit_limit ... ok
+test pystr_helpers ... ok
+test scalars_at_top ... ok
+test strings ... ok
+test surrogates ... ok
+test syntax_errors ... ok
+test whitespace ... ok
+test depth ... ok
+test deep_input_does_not_overflow_the_stack ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/woven_witness-b4b95a84a5b4286c)
+
+running 19 tests
+test buildinfo::tests::keys_in_order ... ok
+test buildinfo::tests::sqlite_is_described ... ok
+test buildinfo::tests::locked_versions ... ok
+test config::tests::anchor_path_must_be_null_or_absent ... ok
+test config::tests::coerces_port_like_python ... ok
+test config::tests::json_goes_through_pyjson ... ok
+test config::tests::py_fromhex_matches_python ... ok
+test config::tests::py_int_accepts_python_forms ... ok
+test config::tests::loads_a_good_config_and_ignores_unknown_keys ... ok
+test config::tests::py_int_refuses_the_rest ... ok
+test config::tests::refuses_bad_pin_values ... ok
+test config::tests::refuses_missing_and_bad_paths ... ok
+test config::tests::refuses_bad_seed ... ok
+test store::tests::file_prefix_is_made_relative ... ok
+test config::tests::refuses_non_string_witness_id ... ok
+test store::tests::schema_is_built_from_the_parts ... ok
+test store::tests::surrogates_are_not_text ... ok
+test config::tests::refuses_port_out_of_range ... ok
+test buildinfo::tests::locked_version_needs_exactly_one_entry ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+     Running unittests src/main.rs (target/debug/deps/woven_witness-d019ccf821a2e813)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/durability_latency.rs (target/debug/deps/durability_latency-32249819d9456760)
+
+running 1 test
+test durability_latency ... ignored, a measurement: run with --ignored in release (see the module doc)
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/policy.rs (target/debug/deps/policy-67984c797b41eed9)
+
+running 6 tests
+test every_crate_forbids_unsafe ... ok
+test readme_has_tcb ... ok
+test no_install_default ... ok
+test features_match_record ... ok
+test toolchain_is_1_97_0 ... ok
+test one_ring_no_aws_lc ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/server.rs (target/debug/deps/server-a9c47b9356781ef3)
+
+running 8 tests
+test clean_eof_without_newline_is_answered ... ok
+test bind_conflict_exits_nonzero ... ok
+test ragged_eof_commits_without_reply ... ok
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling typenum v1.20.1
+   Compiling proc-macro2 v1.0.107
+test ping_query_advance_bytes ... ok
+test unknown_pin_line_when_client_reads_first ... ok
+   Compiling cc v1.11.2
+   Compiling cfg-if v1.0.5
+test startup_failures_exit_1_with_one_line ... ok
+   Compiling quote v1.0.47
+test untrusted_cert_silent ... ok
+   Compiling unicode-ident v1.0.27
+   Compiling semver v1.0.28
+   Compiling libc v0.2.191
+   Compiling hybrid-array v0.4.15
+   Compiling zeroize v1.9.1
+   Compiling rustc_version v0.4.1
+   Compiling const-oid v0.10.3
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling curve25519-dalek v5.0.0
+   Compiling syn v2.0.119
+   Compiling ring v0.17.14
+   Compiling digest v0.11.3
+   Compiling vcpkg v0.2.15
+   Compiling subtle v2.6.1
+   Compiling cpufeatures v0.3.1
+   Compiling pkg-config v0.3.34
+   Compiling getrandom v0.2.17
+   Compiling libsqlite3-sys v0.39.1
+   Compiling untrusted v0.9.0
+   Compiling signature v3.0.0
+   Compiling ed25519 v3.0.0
+   Compiling sha2 v0.11.1
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling rustls-pki-types v1.16.0
+   Compiling rustls v0.23.46
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling ed25519-dalek v3.0.0
+   Compiling woven-witness v0.1.0 (<repo>/kernel/woven-witness)
+   Compiling once_cell v1.21.4
+   Compiling fallible-iterator v0.3.0
+   Compiling smallvec v1.16.5
+   Compiling bitflags v2.13.2
+   Compiling woven-kernel v0.1.0 (<repo>/kernel/woven-kernel)
+   Compiling rustls-webpki v0.103.17
+   Compiling rusqlite v0.41.1
+    Finished `release` profile [optimized] target(s) in 59.41s
+test release_has_no_barriers ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.73s
+
+     Running tests/server_threads.rs (target/debug/deps/server_threads-aedfd5746ce115b3)
+
+running 1 test
+test idle_clients_release_threads ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.13s
+
+     Running tests/store.rs (target/debug/deps/store-d8e3a04b5bbb5527)
+
+running 18 tests
+test begin_advance_holds_the_write_until_commit ... ok
+test durability_barrier_child ... ok
+test advance_rules ... ok
+test durability_barrier_fails_closed ... FAILED
+test durability_barrier_path_child ... ok
+test durability_barrier_follows_sqlite_path ... FAILED
+test file_prefixed_names_are_paths_not_uris ... ok
+test durability_markers_are_unique_and_pinned ... ok
+test open_is_idempotent_and_keeps_rows ... ok
+test foreign_row_fails_closed ... ok
+test open_refuses_bad_locations ... FAILED
+test open_refuses_db_without_op_digest ... ok
+test readonly_dir_child ... ok
+test pragmas_read_back ... ok
+test schema_text_equals_reference ... ok
+test write_failure_is_storage_error ... ok
+test begin_busy_is_silence ... ok
+test commit_busy_is_storage_error ... ok
+
+failures:
+
+---- durability_barrier_fails_closed stdout ----
+
+thread 'durability_barrier_fails_closed' (9295) panicked at woven-witness/tests/store.rs:816:44:
+spawn the unprivileged child: Os { code: 13, kind: PermissionDenied, message: "Permission denied" }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<std::process::Child, std::io::error::Error>>::expect
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1185:23
+   4: store::durability_barrier_fails_closed
+             at ./tests/store.rs:816:44
+   5: store::durability_barrier_fails_closed::{closure#0}
+             at ./tests/store.rs:801:37
+   6: <store::durability_barrier_fails_closed::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- durability_barrier_follows_sqlite_path stdout ----
+
+thread 'durability_barrier_follows_sqlite_path' (9297) panicked at woven-witness/tests/store.rs:890:44:
+spawn the unprivileged child: Os { code: 13, kind: PermissionDenied, message: "Permission denied" }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<std::process::Child, std::io::error::Error>>::expect
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1185:23
+   4: store::durability_barrier_follows_sqlite_path
+             at ./tests/store.rs:890:44
+   5: store::durability_barrier_follows_sqlite_path::{closure#0}
+             at ./tests/store.rs:877:44
+   6: <store::durability_barrier_follows_sqlite_path::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- open_refuses_bad_locations stdout ----
+
+thread 'open_refuses_bad_locations' (9304) panicked at woven-witness/tests/store.rs:292:44:
+spawn the unprivileged child: Os { code: 13, kind: PermissionDenied, message: "Permission denied" }
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<std::process::Child, std::io::error::Error>>::expect
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1185:23
+   4: store::open_refuses_bad_locations
+             at ./tests/store.rs:292:44
+   5: store::open_refuses_bad_locations::{closure#0}
+             at ./tests/store.rs:265:32
+   6: <store::open_refuses_bad_locations::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    durability_barrier_fails_closed
+    durability_barrier_follows_sqlite_path
+    open_refuses_bad_locations
+
+test result: FAILED. 15 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.03s
+
+error: test failed, to rerun pass `-p woven-witness --test store`
+# exit status 101 after 93 s

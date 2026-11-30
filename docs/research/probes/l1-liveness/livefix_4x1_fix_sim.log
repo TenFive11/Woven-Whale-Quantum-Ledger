@@ -1,0 +1,58 @@
+# 2026-11-29T21:43:49Z commit 2e1d361a3e4261a40f4caca5e9f4c4c4e41c899c; config sha256 1015fb186fe3e7a5aa8f6b1d454584df38ce820b9ae0c0e1052b6377751e0255; module sha256 fd2e8d98ced3ad88b58457bdf883b339e30467ddeee2f87d397a48cc153f3356
+# WORKERS=1 nice -n 19 timeout 1800 formal/tlc/run_core.sh WovenP2_LiveFix.tla livefix_4x1_fix_sim.cfg -simulate -depth 300 -seed 1
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running Random Simulation with seed 1 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 1702] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64).
+Parsing file /tmp/tmp.byy06lTv3U/WovenP2_LiveFix.tla
+Parsing file /tmp/tmp.byy06lTv3U/WovenP2_LiveTrace.tla
+Parsing file /tmp/tmp.byy06lTv3U/WovenP2_Inductive.tla
+Parsing file /tmp/tmp.byy06lTv3U/WovenP2_LiveMC.tla
+Parsing file /tmp/tmp.byy06lTv3U/WovenP2_Live.tla
+Parsing file /tmp/tmp.byy06lTv3U/WovenP2_Core.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Live
+Semantic processing of module WovenP2_LiveMC
+Semantic processing of module WovenP2_LiveTrace
+Semantic processing of module WovenP2_Inductive
+Semantic processing of module WovenP2_LiveFix
+Starting... (2026-11-29 21:43:50)
+Computed 1 initial states...
+Progress: 90413 states checked.
+Progress: 175479 states checked.
+Progress: 259524 states checked.
+Progress: 350589 states checked.
+Progress: 441471 states checked.
+Progress: 539203 states checked.
+Progress: 636365 states checked.
+Progress: 735705 states checked.
+Progress: 833248 states checked.
+Progress: 932027 states checked.
+Progress: 1032056 states checked.
+Progress: 1133330 states checked.
+Progress: 1235606 states checked.
+Progress: 1336455 states checked.
+Progress: 1434629 states checked.
+Progress: 1536230 states checked.
+Progress: 1634159 states checked.
+Progress: 1727677 states checked.
+Progress: 1826782 states checked.
+Progress: 1930148 states checked.
+Progress: 2031075 states checked.
+Progress: 2131750 states checked.
+Progress: 2233360 states checked.
+Progress: 2332075 states checked.
+Progress: 2429520 states checked.
+Progress: 2530507 states checked.
+Progress: 2625622 states checked.
+Progress: 2720280 states checked.
+Progress: 2820265 states checked.
+# exit 124 after 1800 s (timeout cap reached: no result)

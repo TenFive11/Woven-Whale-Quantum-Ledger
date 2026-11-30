@@ -1,0 +1,35 @@
+# WitnessRecoveryTime.tla sha256 11fdd474c5346165; config cfg/rt_ttl_only_nogen.cfg; TLC 1.7.4; WORKERS=3; cap 2400s; 2026-11-27T18:37:16Z
+Picked up JAVA_TOOL_OPTIONS: 
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 15 and seed 4886673121006764406 with 3 workers on 4 cores with 3040MB heap and 64MB offheap memory [pid: 14430] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.AvrhjOeDJs/WitnessRecoveryTime.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module WitnessRecoveryTime
+Starting... (2026-11-27 18:37:17)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-27 18:37:17.
+Progress(11) at 2026-11-27 18:37:20: 205,846 states generated (205,846 s/min), 73,079 distinct states found (73,079 ds/min), 45,753 states left on queue.
+Progress(16) at 2026-11-27 18:38:20: 10,623,197 states generated (10,417,351 s/min), 2,566,486 distinct states found (2,493,407 ds/min), 1,100,810 states left on queue.
+Progress(17) at 2026-11-27 18:39:20: 21,820,343 states generated (11,197,146 s/min), 4,874,694 distinct states found (2,308,208 ds/min), 1,613,182 states left on queue.
+Progress(19) at 2026-11-27 18:40:20: 33,962,071 states generated (12,141,728 s/min), 6,998,970 distinct states found (2,124,276 ds/min), 1,450,524 states left on queue.
+Progress(21) at 2026-11-27 18:41:20: 46,425,237 states generated (12,463,166 s/min), 8,951,989 distinct states found (1,953,019 ds/min), 565,918 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 2.0E-5
+  based on the actual fingerprints:  val = 1.8E-6
+49712495 states generated, 9351996 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 24.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 13 and the 95th percentile is 4).
+Finished in 04min 17s at (2026-11-27 18:41:34)
+exit 0

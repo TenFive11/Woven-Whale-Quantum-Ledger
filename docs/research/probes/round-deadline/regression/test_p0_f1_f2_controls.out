@@ -1,0 +1,26 @@
+test_a_request_without_the_protocol_version_or_a_digest_is_refused (__main__.P5WitnessEqualSequence.test_a_request_without_the_protocol_version_or_a_digest_is_refused) ... ok
+test_conflicting_equal_sequence_is_refused_and_a_replay_accepted (__main__.P5WitnessEqualSequence.test_conflicting_equal_sequence_is_refused_and_a_replay_accepted) ... ok
+test_the_sequence_number_never_goes_down_whatever_the_height (__main__.P5WitnessEqualSequence.test_the_sequence_number_never_goes_down_whatever_the_height) ... ok
+test_two_live_copies_cannot_be_given_different_prevotes (__main__.P5SignerCopies.test_two_live_copies_cannot_be_given_different_prevotes) ... ok
+test_forged_future_evidence_is_refused_and_a_real_timeout_accepted (__main__.P5SignerOwnedClock.test_forged_future_evidence_is_refused_and_a_real_timeout_accepted) ... ok
+test_no_tls_1_2_minimum_left_in_the_source (__main__.P5Tls13.test_no_tls_1_2_minimum_left_in_the_source) ... ok
+test_validator_refuses_a_tls_1_2_client (__main__.P5Tls13.test_validator_refuses_a_tls_1_2_client) ... ./verification/run_p5_multiheight_testnet.py:4302: ResourceWarning: unclosed file <_io.TextIOWrapper name=3 encoding='utf-8'>
+  for k, p in list(d.items()):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+./verification/run_p5_multiheight_testnet.py:4302: ResourceWarning: unclosed file <_io.TextIOWrapper name=5 encoding='utf-8'>
+  for k, p in list(d.items()):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_witness_refuses_a_tls_1_2_client (__main__.P5Tls13.test_witness_refuses_a_tls_1_2_client) ... ok
+test_every_suite_in_the_repository_is_accounted_for (__main__.Scope.test_every_suite_in_the_repository_is_accounted_for) ... ok
+test_the_rev3_checks_loaded_from_test_p4_defects_still_exist (__main__.Scope.test_the_rev3_checks_loaded_from_test_p4_defects_still_exist) ... ok
+test_caller_cannot_claim_a_timeout (test_p4_defects.D1SignerOwnedClock.test_caller_cannot_claim_a_timeout) ... ok
+test_starting_a_later_round_early_banks_no_time (test_p4_defects.D1SignerOwnedClock.test_starting_a_later_round_early_banks_no_time) ... ok
+test_same_seq_conflicting_lock_rejected_identical_retry_accepted (test_p4_defects.D2WitnessEquivocation.test_same_seq_conflicting_lock_rejected_identical_retry_accepted) ... ok
+test_conflicting_equal_sequence_is_refused_and_a_replay_accepted (__main__.Rev3WitnessEqualSequence.test_conflicting_equal_sequence_is_refused_and_a_replay_accepted) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 9.730s
+
+OK
+[scope] {"multiheight_hsm": "NOT_ON_DISK", "p5": "PASS", "rev3": "PASS", "sigkill_mtls": "NOT_ON_DISK"} all_four_closed=false; superseded, verbatim, not claimed: run_p3_p4_gate_suite.py, run_p3_p4_repaired_suite.py

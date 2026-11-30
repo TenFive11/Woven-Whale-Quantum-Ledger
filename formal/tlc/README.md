@@ -106,6 +106,25 @@ Unless a row says otherwise: two rounds, `MU_MIN_ROUND = 1`, honest validators s
 
 So a Nil quorum on one axis is enough only while both axes are within their fault bounds; with Warp over its bound it lets one validator decide the question and another decide Mu. A Nil quorum on both axes stays safe there, but releases a lock only if the faulty validator on the holder's axis joins the certificate. Certificates must cover every earlier round. None of the three full-size safe results is complete.
 
+### Withdrawal with crash and resume, and three rounds at 4 + 1 (2026-11-25)
+
+`WovenP2_UnaskCrash.tla` is `WovenP2_Unask.tla` with the canonical crash actions added back, unchanged from the core spec. `CrashToQuarantine` forgets an honest validator's lock. `ResumeIncompleteHeight` rebuilds the lock from the validator's own highest precommit for a value (Mu included) and resumes it in a round above every round it signed in. The configs set `CRASH_ENABLED = TRUE` and are otherwise their `unask_` counterparts. All runs used TLC 1.7.4 with 4 workers.
+
+```sh
+formal/tlc/run_core.sh WovenP2_UnaskCrash.tla unaskcrash_4x1_both.cfg
+formal/tlc/run_core.sh WovenP2_Unask.tla unask_4x1_r3_both.cfg
+```
+
+| Config | Validators and Byzantine set | Certificate | Result |
+|--------|------------------------------|-------------|--------|
+| `unaskcrash_4x1_both.cfg` | 4 Warp + 1 Weft, {w4}: both axes within bound; crash and resume | both axes | Safe. Complete: 8,819,744 distinct states (43,901,553 generated), depth 29, 8 min 16 s. |
+| `unaskcrash_4x1_either.cfg` | same | either axis | Safe. Complete: 13,155,136 distinct states (63,218,509 generated), depth 29, 11 min 53 s. |
+| `unaskcrash_4x1_r2_both.cfg` | 4 Warp + 1 Weft, {w3, w4}: Warp over its bound; crash and resume | both axes | Safe. Complete: 543,144 distinct states, depth 22, 24 s. Read it as a probe: the model is beyond the per-axis bound. |
+| `unask_4x1_r3_both.cfg` | 4 Warp + 1 Weft, {w4}; three rounds | both axes | No violation in 40 min; **not complete**: 37,511,928 distinct states, depth 19, 13.9 million still queued. An earlier attempt of the same run was stopped at 11.7 million. |
+| `unask_4x1_r3_either.cfg` | same | either axis | Not run (the 3-round run above did not finish in its time). |
+
+Crash and resume add nothing that breaks the withdrawal rule at 4 + 1 with two rounds, for either certificate. Three rounds at 4 + 1 still have no complete run, so "no violation" there is not "safe".
+
 ## A cap each validator applies alone (`../formal_p2_corrected/WovenP2_LocalCap.tla`)
 
 "A validator that has itself left K rounds without deciding records the withdrawal on its own." No validator is faulty in these configs.

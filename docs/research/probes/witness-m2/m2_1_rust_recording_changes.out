@@ -1,0 +1,114 @@
+M2.1 Task 3: Rust-side recordings changed by owner ruling D2 (spec 12.3, 12.4), old -> new.
+Base of the recording: f1a3329 (verification/witness_m2/reference_outcomes.json, sha256 7f76878c76284a1645320d5339e3885dd50a07396a148d91bd7331768369df4f).
+Measured on the Task 2 build at 0e7d408 plus this task's R1c review I4 fix (kernel/target/release/woven-witness, crash-barriers build for Q6), as root, Python 3.13.18 / SQLite 3.53.1, Rust SQLite 3.54.1.
+Reference (Python) keys: unchanged, byte-identical (TestRecorded.test_reference_keys_unchanged_since_f1a3329:
+undoing exactly the changes in part A below gives f1a3329's file byte for byte).
+
+A. reference_outcomes.json, Rust-side keys
+
+A1. storage.rust_sequence.windows.replay.BARRIER
+    old: ["barrier:openat(dir O_RDONLY|O_CLOEXEC)#1", "barrier:sync(dir)#1", "barrier:close(dir)#1"]
+    new: (removed)
+    why: D2 opens the store with a start-up barrier before bind; a store no longer starts
+         durability-uncertain, so an exact replay in a healthy process runs no barrier.
+A2. storage.rust_sequence.d2
+    old: (absent)
+    new: "owner ruling D2 (spec 12.3): a store opens with a start-up barrier, before the witness binds, and no longer starts durability-uncertain, so an exact replay in a healthy process runs no barrier: the replay's BARRIER window is gone (M2.1 Task 3)"
+A3. storage.rust_d2 (new block): why, keys ["query_live", "journal_left", "stderr", "marker", "restart_refused"], env, and one override
+    per S case where D2 changes Rust's outcome. Before D2, Rust's S outcome had to equal the primary
+    reference outcome exactly (old = that value); now it must equal it with these keys replaced
+    (accepted, spec 4.4 'Durability quarantine'), and every other key is still compared exactly.
+    storage.rust_d2.cases.S1.db
+      marker: (absent) -> "commit"
+      query_live: receipt:prev (eyJvayI6IHRydWUsICJ2Ijog...) -> null (silence)
+      restart_refused: (absent) -> "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required"
+      stderr: (absent) -> ["woven-witness: quarantined: commit"]
+    storage.rust_d2.cases.S4.sync(journal)#1
+      marker: (absent) -> "commit"
+      query_live: receipt:prev (eyJvayI6IHRydWUsICJ2Ijog...) -> null (silence)
+      restart_refused: (absent) -> "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required"
+      stderr: (absent) -> ["woven-witness: quarantined: commit"]
+    storage.rust_d2.cases.S4.sync(journal)#2
+      marker: (absent) -> "commit"
+      query_live: receipt:prev (eyJvayI6IHRydWUsICJ2Ijog...) -> null (silence)
+      restart_refused: (absent) -> "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required"
+      stderr: (absent) -> ["woven-witness: quarantined: commit"]
+    storage.rust_d2.cases.S4.sync(db)#1
+      marker: (absent) -> "commit"
+      query_live: receipt:prev (eyJvayI6IHRydWUsICJ2Ijog...) -> null (silence)
+      restart_refused: (absent) -> "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required"
+      stderr: (absent) -> ["woven-witness: quarantined: commit"]
+    storage.rust_d2.cases.S5.once
+      journal_left: false -> true
+      marker: (absent) -> "commit"
+      query_live: receipt:prev (eyJvayI6IHRydWUsICJ2Ijog...) -> null (silence)
+      restart_refused: (absent) -> "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required"
+      stderr: (absent) -> ["woven-witness: quarantined: commit"]
+    storage.rust_d2.cases.S5.persist
+      marker: (absent) -> "commit"
+      restart_refused: (absent) -> "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required"
+      stderr: (absent) -> ["woven-witness: quarantined: commit"]
+    storage.rust_d2.cases.S6
+      marker: (absent) -> "commit"
+      query_live: receipt:prev (eyJvayI6IHRydWUsICJ2Ijog...) -> null (silence)
+      restart_refused: (absent) -> "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required"
+      stderr: (absent) -> ["woven-witness: quarantined: commit"]
+    journal_left (S5.once only): R1c review I4. EACCES on the journal unlink fails COMMIT and leaves a
+    hot journal. The reference's live QUERY reads the row, and SQLite rolls the hot journal back
+    (journal_left false). At 0e7d408 Rust's quarantined QUERY did the same read before going silent
+    (measured: journal_left false there too), so it wrote to the faulted storage. With
+    guard:quarantine_before_read, the quarantined process touches no storage; the journal stays until
+    the restart after the operator's removal of the marker recovers it. Rows, logical state, QUERY
+    and retry after that restart equal the reference's.
+    Not overridden (Rust still equals the reference exactly; the fault does not quarantine, e.g. an
+    INSERT error whose ROLLBACK succeeds, or BEGIN busy): S1.journal, S1.full, S2.file, S2.dir, S3, S4.sync(dir)#1
+    Every Rust S outcome now also carries stderr, marker and restart_refused (null where there is
+    no quarantine); the reference's outcomes and recordings carry none of them.
+
+B. Rust-side expectations in the suite's code (verification/witness_m2/cuts.py, verification/test_witness_m2_crash.py)
+
+B1. cuts.S7_EXPECTED (TestDurability.test_s7), per case; replies are on the same process unless named fresh_*
+    S7.sqlite.once
+      replies.replay: "receipt" -> "silence"
+      replies.query:  "receipt" -> "silence"
+      replies.warmup_query, replies.reply ("storage_error"), replies.fresh_replay, replies.fresh_query: unchanged
+        (fresh_* now after the operator's removal of the marker)
+      stderr: (unchecked) -> ["woven-witness: quarantined: commit"]
+      marker: (unchecked) -> "commit"
+      restart_refused: (fresh process served) -> "exit 3: woven-witness: quarantine marker <marker> present: operator recovery required"
+      later_dir_syncs: (unchecked) -> null
+    S7.sqlite.persist
+      replies.replay: "storage_error" -> "silence"
+      replies.query: "silence" (unchanged)
+      stderr: (unchecked) -> ["woven-witness: quarantined: commit", "woven-witness: quarantine marker not persisted: Input/output error (os error 5)"]
+      marker: (unchecked) -> "commit"
+      restart_refused: (fresh process served) -> "exit 3: ... present: operator recovery required"
+      later_dir_syncs: (at least one later directory sync injected, else the case failed) -> 0
+        (D2: nothing touches storage once quarantined, so the persistent fault sees no later sync)
+    S7.barrier.once: as S7.sqlite.once, with reason "barrier" for "commit"
+    S7.barrier.persist: as S7.sqlite.persist, with reason "barrier" for "commit"
+B2. TestDurabilityPaths.WANT (symlinked_file, symlinked_dir, relative)
+      replay: "storage_error" -> "silence"
+      after_replay: "receipt" -> "silence"
+      after_query: "receipt" -> "silence"
+      warmup_query, reply ("storage_error"), query ("silence"), fresh_replay, fresh_query: unchanged
+        (fresh_* now after the operator's removal of the marker beside the configured path)
+      stderr: (unchecked) -> ["woven-witness: quarantined: barrier"]
+      marker: (unchecked) -> "barrier"
+      restart_refused: (fresh process served) -> "exit 3: ... present: operator recovery required"
+B3. TestTrace.test_call_sequences_match_both_ways, Rust BARRIER window
+      replay: BARRIER == DIR_SYNC -> no BARRIER window (A1)
+      regression: (unchecked) -> no BARRIER window (new assertion)
+      advance: BARRIER == DIR_SYNC (unchanged)
+B4. TestStorage.run_s, Rust against the primary reference
+      the 7 cases of A3: exact -> accepted (ROW_QUARANTINE), compared with the override applied;
+      every other Rust S case: exact (unchanged), and now also no stderr line, no marker, no refused restart.
+
+C. Parity accounting (TestAccounting)
+      T9 parity: N_total=75 N_exact=75 N_accepted=0 N_unexpected=0 (f1a3329 recording, final_suite_*.out)
+              -> N_total=75 N_exact=68 N_accepted=7 N_unexpected=0 (the 7 cases of A3)
+
+D. Not changed
+      Every reference (Python) key of reference_outcomes.json; the wire cases' "rust" keys (F2, F4, ...);
+      storage.rust_sequence.windows.advance, .regression, .S4, .S7, .env, .why;
+      the C1 to C11 crash-cut expectations (no fault is observed, so no quarantine) and the kill case.

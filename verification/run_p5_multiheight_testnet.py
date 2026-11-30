@@ -335,6 +335,175 @@ stop of the whole cluster at the moment a height commits (docs/research/probes/f
      so after a stop of all eight validators at the moment of commit the two that had begun
      to advance moved to the next height and never sent it, and the other six stayed at the
      old height (3 of 3 runs; all eight reach the target after).
+
+Change 29 is a measured option, off by default (2026-11-25; docs/research/probes/timeout-ab/timeout_ab.py
+runs the A/B, verification/test_p5_adaptive_timeout.py tests it). With it off, every path
+below runs as before: the base timeout is the configured timeout_s and nothing changes it.
+ 29. Adaptive base timeout (cfg "adaptive_timeout"). The node measures, for each round it
+     takes part in, how long after its propose step began the proposal was processed, and how
+     long after its prevote step began the third Warp and the third Weft prevote for the
+     proposed value were processed. AdaptiveTimeoutEstimator keeps an exponentially weighted
+     mean and variance per channel and sets the base to the largest mu + k * sigma, with k from
+     Cantelli's inequality at eps / 3 per channel (k = 7.68 at eps = 0.05), clamped to a ceiling.
+     By Cantelli and the union bound, a step whose delays had exactly those moments would outlast
+     the base with probability at most eps; the moments are estimates from correlated samples,
+     so this is a design target, not a guarantee. Until each channel has `warmup` samples the
+     base stays at timeout_s. The signer owns a floor (timeout_floor_s) and set_timeout_base
+     never goes below it, so nothing through the signer's API makes it accept a timeout before
+     the floor (the floor itself comes from the node configuration, which could already set
+     timeout_s, and the two share a process here: an API boundary, not a process boundary);
+     without the option the floor is timeout_s itself. Timeouts decide liveness only: no rule
+     that decides what is signed reads the base except _verify_timeout, which reads it from the
+     signer. The round backoff (change 2) applies on top of the adaptive base.
+     Delay injection (cfg "net_delay", harness only): each received peer message is handed to
+     the node after a delay chosen by injected_delay_s from the sender's and receiver's axes.
+     The witness exchanges are not delayed.
+     Measured (docs/research/p5-timeouts-availability-registration.md, section 1): no scenario
+     differed significantly in latency, so the option stays off.
+
+Change 30 closes RESTART_WAIT_EMPTY_WITNESS by the route the owner's acceptance criterion names
+(2026-11-25; verification/test_p5_registration.py failed on the code before it).
+ 30. Bootstrap registration. A signer database that has signed nothing, committed nothing and
+     journalled nothing first registers its key on EVERY witness: an ADVANCE at (height 0,
+     seq 0, rounds -1, lock Nil) under registration_digest(key), recorded in key_registration
+     only once all four have returned a receipt for it (register_key). Until then the start-up
+     is undecided, as with too few answers, unless a witness holds a history for the key, which
+     is final (below). No operation has seq 0; a witness that holds
+     anything for the key refuses it, and one that holds this registration answers it as a
+     replay. So an honest witness of a registered key is never empty: one that never received a
+     request holds the registration, an older state, and the start-up replay of change 27 brings
+     it up; a witness that holds nothing has lost its database and is still never written to.
+     The validator node turns it on (cfg "bootstrap_registration", default true); the signer
+     class defaults to off. Earlier behaviour: two witnesses holding the state, one holding
+     nothing and one down was a wait (3 of 826 crash-matrix stops), and two holding it and two
+     holding nothing with none down was a quarantine. The crash matrix with registration: 826
+     stops, no anomaly, no wait (docs/research/probes/fence-limits/crash_matrix.registration.out).
+     Nothing is written before every witness has answered that it holds nothing for the key or
+     exactly this registration; a witness holding anything else makes it final (RegistrationRefused,
+     quarantine). As first committed (cf68550) the ADVANCE went out at once, so a failed
+     registration left the seq-0 watermark on witnesses that had lost their databases, the
+     replay of change 27 then counted them as behind, and with two wiped witnesses a stale copy
+     started (found in the contract review; the test that shows it failed on cf68550).
+     Not closed: the check holds at QUERY time only. Between the QUERY and the ADVANCE (one
+     exchange, 1.5 s) the key's history can move on and witnesses can lose their databases; the
+     ADVANCE then puts the registration back on them, the state they held before, and they look
+     behind. With two wiped witnesses and a second live copy of the key in that window a stale
+     copy started (docs/research/probes/fence-limits/registration_race_probe.py and its .out):
+     the restored-backup limit below, reached by another way.
+     What it costs: a new key cannot start while any witness is down, so one faulty witness can
+     keep new validators from starting (not make them sign), and one lying witness can make a
+     fresh key's refusal final (RegistrationRefused) where it used to be a wait. A witness restored to the
+     registration-only state looks behind, like any restored backup. Databases from before this
+     change are not registered and behave as before.
+
+ 32. The start-up replay of change 27 is sent only when two witnesses already hold the signer's
+     state (owner's decision of 2026-11-25; verify_continuity). Closes the registration race
+     above: it no longer starts a stale copy (registration_race_probe.after.out), and neither do
+     two restored witnesses with one that agrees with everything. Still open: two witnesses
+     restored to EXACTLY a stale copy's state, plus a liar or an honest witness that is behind
+     it. Crash matrix with registration: 826 stops, 0 anomalies, 0 waits.
+
+ 31. Ed25519 by the system's OpenSSL libcrypto (LibcryptoEd25519, through ctypes), so signing
+     keys are used by OpenSSL's constant-time code. Signatures are deterministic, so the bytes
+     are those of the pure-Python code, which stays as the reference and as a fallback
+     (WOVEN_ED25519_BACKEND=python|openssl; unset: libcrypto when it loads and reproduces RFC 8032
+     test 1). verification/test_ed25519_libcrypto.py checks both against each other.
+
+ 33. Persistent peer connections (open item O11; PeerTransport, read_peer_lines). One pinned TLS
+     connection per peer carries every message; the pin is checked when it opens. Before, each
+     message to each peer had its own connection and TLS handshake. C1 commit latency p50 607 to
+     673 ms before and 325 to 392 ms after, three alternated runs each
+     (docs/research/probes/peer-transport/). verification/test_p5_peer_transport.py.
+
+ 34. Two live copies that split the witnesses halt (open item O6). A request that two distinct
+     witnesses refuse as conflicting_equal_sequence_advance raises DuplicateSignerDetected: the
+     signer is quarantined and signs nothing more, and the node stops with exit code 4, the
+     status flag duplicate_signer_halted and "DUPLICATE_SIGNER_HALT" on stdout. One refusal is
+     not enough. Before, both copies repeated their requests for ever and signed nothing,
+     silently. The refusals are the witnesses' answers over their pinned connections; only the
+     error code of each witness's last answer to the exact request (key, height, seq, digest) is
+     kept. verification/test_p5_duplicate_signer.py (real witnesses and a real node process).
+
+ 35. The start-up check counts one exact state at a time (owner's decision O1-32B,
+     EXACT_TARGET; verify_continuity). The recorded state and the journalled request are
+     separate targets, counted by equality of the whole tuple and never added together; a start
+     needs three exact holders of one of them. The repair goes to at most one target, the
+     journalled request first, that two witnesses already hold exactly, and only to witnesses
+     holding an older state of the key. Before, a witness at either state counted toward one
+     total and the recorded state was replayed. An undecided check raises ExactTargetWait with
+     the diagnostic RECOVERY_WAIT_EXACT_TARGET (exact counts per target, silent witnesses, the
+     journalled state), which the node logs on every retry and writes to its status file. Cost,
+     also with one faulty witness: two witnesses at the recorded state, one at the journalled
+     request and one silent now wait until a fourth answers, where the signer used to start.
+     Not closed: two witnesses restored to exactly a stale state (open item O5), and a copy at
+     the registration state whose exact state a stray registration puts back on two wiped
+     witnesses. verification/test_p5_exact_target.py.
+
+ 36. A rollback-resistant anchor per witness (open item O5, owner's choice of 2026-11-26:
+     docs/superpowers/specs/2026-11-26-o5-witness-anchor-design.md). Optional: a witness whose
+     config names an anchor_path is anchored; every other witness, and the signers' handling of
+     it, is unchanged (protocol 2). An anchored witness binds every write it acknowledges into its
+     anchor first (WitnessAnchor: per key the counter of its newest write, height, seq and a state
+     digest over the whole tuple), and decides and answers on the anchor; its database is a
+     plaintext cache, and on start-up every row the anchor does not confirm is dropped
+     (reconcile_witness_db). A key whose row is gone is answered from the anchor as an
+     anchored-only receipt (height, seq, state digest), which a signer counts as an exact holder
+     of a target iff the state digests are equal. A missing anchor stops the witness. Receipts
+     are protocol 3: they sign the generation, the anchor counter, the state digest and an optional
+     nonce, and a signer pins each anchored witness's generation. A witness that lost its anchor is
+     re-enrolled under a new generation and a new key, holding nothing for the keys it must seed:
+     it refuses them (anchor_unseeded, silence) until a signer brings nonce-bound signed answers
+     from every other witness, all for one exact state (seed_unseeded, verify_seed_answers). What
+     it addresses, as tested here and model-checked in WitnessAnchor.tla: two witnesses restored
+     to exactly a stale copy's state and a stray registration refilling wiped witnesses (tested
+     on real processes; model-checked complete in reduced models); witnesses that forget under
+     two live copies (not tested here; model-checked complete only in the reduced model, without
+     crash, resend or a fresh database; the full model is bounded, no violation in the states
+     explored). What stays: the anchor is simulated here (a file the tests never restore; a TPM
+     or HSM in deployment); two anchors of one witness set lost at once cannot be seeded. verification/test_p5_witness_anchor.py,
+     formal/witness_fence/WitnessAnchor.tla.
+
+ 37. A whole witness round has one deadline, and the re-enrolment quiet period is timed on an
+     elapsed-time clock (owner's decision of 2026-11-27; found by
+     formal/witness_fence/WitnessRecoveryTime.tla, config rt_adv_spread4, with recovery off).
+     Before, each exchange of a round had its own 1.5 s deadline from its own launch and the
+     round's deadline was taken after the loop that launched them. So a process pause inside
+     that loop spread one round's counted receipts without bound, and change 36's quiet period
+     no longer separated a re-enrolled witness's old-generation receipts from its seeded ones:
+     with a liar and a seeded re-enrolled witness, two copies of one key could both be backed at
+     one sequence number (reproduced on real processes on 75d3d40). The quiet period also read
+     wall time (enrolled_at plus 5 s against time.time()), so a forward clock step shortened it.
+     Now:
+       - _rpc_all sets one absolute deadline, witness_round_limit_s() (one exchange deadline
+         plus WITNESS_ROUND_SLACK_S, 2.5 s, as the old round's deadline) on round_clock()
+         (CLOCK_BOOTTIME: never stepped, slewed within CLOCK_RATE_ERROR, counting suspend),
+         before it dispatches the first exchange. Nothing is dispatched after it, each exchange
+         ends at it at the latest, and a reply read after it is no reply. A round that runs out
+         backs nothing, and a journalled request stays pending, unchanged, for settle_pending.
+       - A re-enrolled witness's quiet period (QuietPeriod) runs on time.monotonic() from the
+         start of its process, starts again in full at every process start (elapsed time across
+         a restart or reboot is unknown), and is recorded in the anchor (quiet_done) once it has
+         run its whole length.
+       - The start-up check (verify_continuity) is one decision with its own window,
+         WITNESS_DECISION_LIMIT_S (4.0 s): every round and exchange it makes (first query,
+         seeding, re-query, change-35 repair) ends by then, so a start never counts an answer
+         from before a witness's re-enrolment together with one from after its seeding. Found in
+         the contract review of the first change-37 commit (f381271): with only each round
+         bounded, a pause between the first query and the repair let a start count both
+         (StartupWindowTest). A check that runs out is undecided, not a mismatch.
+       - check_timing_bounds, at import and at every round and start-up check, requires the window's length * (1 + CLOCK_RATE_ERROR)
+         to be strictly below ANCHOR_REENROLL_QUIET_S * (1 - CLOCK_RATE_ERROR).
+       - Owner's review of 9a4fed9: probe_round_clock picks CLOCK_BOOTTIME only if the OS has it
+         and reading it works (ROUND_CLOCK_SUSPEND_AWARE); otherwise time.monotonic(), which may
+         stop during a suspend. A client with any anchored endpoint, one in a mixed set included,
+         refuses to run without the suspend-aware clock (SignerRejection); an unanchored set keeps
+         the fallback. And verify_continuity checks its window once more before it returns either
+         result: a check that finished after its window is undecided (WitnessShortfall), so a
+         signer paused after its answers were in stays quarantined and undecided.
+     Limits: rate errors beyond CLOCK_RATE_ERROR are outside the bound; a hypervisor pause is
+     outside what CLOCK_BOOTTIME is known to count. The signatures of rpc_one, _exchange,
+     _rpc_all and verify_continuity are unchanged; the round's deadline reaches each exchange's
+     thread through a thread-local. verification/test_p5_round_deadline.py.
 """
 
 from __future__ import annotations
@@ -342,10 +511,14 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import hmac
+import ctypes
+import ctypes.util
 import ipaddress
 import json
+import math
 import os
 import queue
+import random
 import shutil
 import signal
 import socket
@@ -507,16 +680,134 @@ def _ed25519_verify_uncached(pub: bytes, msg: bytes, sig: bytes) -> bool:
     return _point_equal(_scalar_mult(s, _B_POINT), _point_add(r_pt, _scalar_mult(k, a_pt)))
 
 
+class LibcryptoEd25519:
+    """Change 31. Ed25519 by the system's OpenSSL libcrypto (EVP raw keys) through ctypes, so the
+    signing key is used by OpenSSL's constant-time code and not by the variable-time pure-Python
+    scalar multiplication above. Stdlib only: ctypes and the libcrypto the openssl CLI already
+    needs. Signatures are deterministic (RFC 8032), so both backends give the same bytes; the
+    loader checks that on RFC 8032 test 1 and refuses a library that differs."""
+
+    NID_ED25519 = 1087
+    RFC8032_T1 = ("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+                  "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+                  "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065"
+                  "224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")
+
+    def __init__(self, path: str) -> None:
+        lib = ctypes.CDLL(path)
+        vp, sz, cp = ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p
+        for name, res, args in (
+            ("EVP_PKEY_new_raw_private_key", vp, [ctypes.c_int, vp, cp, sz]),
+            ("EVP_PKEY_new_raw_public_key", vp, [ctypes.c_int, vp, cp, sz]),
+            ("EVP_PKEY_get_raw_public_key", ctypes.c_int, [vp, cp, ctypes.POINTER(sz)]),
+            ("EVP_PKEY_free", None, [vp]),
+            ("EVP_MD_CTX_new", vp, []),
+            ("EVP_MD_CTX_free", None, [vp]),
+            ("EVP_DigestSignInit", ctypes.c_int, [vp, vp, vp, vp, vp]),
+            ("EVP_DigestSign", ctypes.c_int, [vp, cp, ctypes.POINTER(sz), cp, sz]),
+            ("EVP_DigestVerifyInit", ctypes.c_int, [vp, vp, vp, vp, vp]),
+            ("EVP_DigestVerify", ctypes.c_int, [vp, cp, sz, cp, sz]),
+        ):
+            fn = getattr(lib, name)
+            fn.restype, fn.argtypes = res, args
+        self._lib = lib
+        seed, pub, sig = (bytes.fromhex(x) for x in self.RFC8032_T1)
+        if self.public_key(seed) != pub or self.sign(seed, b"") != sig or not self.verify(pub, b"", sig):
+            raise RuntimeError("libcrypto Ed25519 does not reproduce RFC 8032 test 1")
+
+    def _private(self, seed: bytes) -> int:
+        if len(seed) != 32:
+            raise ValueError("an Ed25519 seed is 32 bytes")
+        key = self._lib.EVP_PKEY_new_raw_private_key(self.NID_ED25519, None, bytes(seed), 32)
+        if not key:
+            raise RuntimeError("libcrypto refused the Ed25519 seed")
+        return key
+
+    def public_key(self, seed: bytes) -> bytes:
+        key = self._private(seed)
+        try:
+            out, n = ctypes.create_string_buffer(32), ctypes.c_size_t(32)
+            if self._lib.EVP_PKEY_get_raw_public_key(key, out, ctypes.byref(n)) != 1 or n.value != 32:
+                raise RuntimeError("libcrypto gave no Ed25519 public key")
+            return out.raw
+        finally:
+            self._lib.EVP_PKEY_free(key)
+
+    def sign(self, seed: bytes, msg: bytes) -> bytes:
+        key = self._private(seed)
+        ctx = self._lib.EVP_MD_CTX_new()
+        try:
+            if not ctx or self._lib.EVP_DigestSignInit(ctx, None, None, None, key) != 1:
+                raise RuntimeError("libcrypto Ed25519 sign init failed")
+            out, n = ctypes.create_string_buffer(64), ctypes.c_size_t(64)
+            if self._lib.EVP_DigestSign(ctx, out, ctypes.byref(n), bytes(msg), len(msg)) != 1 or n.value != 64:
+                raise RuntimeError("libcrypto Ed25519 sign failed")
+            return out.raw
+        finally:
+            if ctx:
+                self._lib.EVP_MD_CTX_free(ctx)
+            self._lib.EVP_PKEY_free(key)
+
+    def verify(self, pub: bytes, msg: bytes, sig: bytes) -> bool:
+        if len(pub) != 32 or len(sig) != 64:
+            return False
+        key = self._lib.EVP_PKEY_new_raw_public_key(self.NID_ED25519, None, bytes(pub), 32)
+        if not key:
+            return False
+        ctx = self._lib.EVP_MD_CTX_new()
+        try:
+            if not ctx or self._lib.EVP_DigestVerifyInit(ctx, None, None, None, key) != 1:
+                return False
+            return self._lib.EVP_DigestVerify(ctx, bytes(sig), 64, bytes(msg), len(msg)) == 1
+        finally:
+            if ctx:
+                self._lib.EVP_MD_CTX_free(ctx)
+            self._lib.EVP_PKEY_free(key)
+
+
+def _load_ed25519_backend() -> Tuple[str, Optional[LibcryptoEd25519]]:
+    """Change 31. WOVEN_ED25519_BACKEND=python keeps the pure-Python code; =openssl requires
+    libcrypto; unset uses libcrypto when it loads and passes its self-check, else pure Python."""
+    want = os.environ.get("WOVEN_ED25519_BACKEND", "")
+    if want not in ("", "openssl", "python"):
+        raise RuntimeError(f"WOVEN_ED25519_BACKEND must be openssl or python, not {want!r}")
+    if want == "python":
+        return "python", None
+    path = ctypes.util.find_library("crypto")
+    try:
+        if path is None:
+            raise OSError("libcrypto not found")
+        return "openssl", LibcryptoEd25519(path)
+    except (OSError, AttributeError, RuntimeError):
+        if want == "openssl":
+            raise
+        return "python", None
+
+
+ED25519_BACKEND, _LIBCRYPTO = _load_ed25519_backend()
+
+
+def ed25519_sign_any(seed: bytes, msg: bytes) -> bytes:
+    """Change 31. Sign with the selected backend."""
+    return _LIBCRYPTO.sign(seed, msg) if _LIBCRYPTO is not None else ed25519_sign(seed, msg)
+
+
+def ed25519_verify_any(pub: bytes, msg: bytes, sig: bytes) -> bool:
+    """Change 31. Verify with the selected backend."""
+    return _LIBCRYPTO.verify(pub, msg, sig) if _LIBCRYPTO is not None else ed25519_verify(pub, msg, sig)
+
+
 class Ed25519Keyring:
     def __init__(self, ids: Tuple[str, ...], domain_seed: str = "woven-p5-ed25519") -> None:
         self._seeds = {vid: hashlib.sha256(f"{domain_seed}:{vid}".encode()).digest() for vid in ids}
-        self._pubs = {vid: ed25519_public_key(s) for vid, s in self._seeds.items()}
+        self._pubs = {vid: (_LIBCRYPTO.public_key(s) if _LIBCRYPTO is not None else ed25519_public_key(s))
+                      for vid, s in self._seeds.items()}
 
     def pub_hex(self, vid: str) -> str:
         return self._pubs[vid].hex()
 
     def sign_hex(self, vid: str, msg: bytes) -> str:
-        return ed25519_sign(self._seeds[vid], msg).hex()
+        return ed25519_sign_any(self._seeds[vid], msg).hex()
 
     def verify_hex(self, vid: str, msg: bytes, sig_hex: str) -> bool:
         if vid not in self._pubs:
@@ -525,7 +816,7 @@ class Ed25519Keyring:
             sig = bytes.fromhex(sig_hex)
         except ValueError:
             return False
-        return ed25519_verify(self._pubs[vid], msg, sig)
+        return ed25519_verify_any(self._pubs[vid], msg, sig)
 
 
 # =============================================================================
@@ -610,6 +901,36 @@ class SignerRejection(RuntimeError):
 class WitnessShortfall(SignerRejection):
     """Change 16: fewer witnesses than the threshold attested. Nothing was signed, and the same
     request may be made again; the node loop retries instead of exiting or halting."""
+
+
+class DuplicateSignerDetected(WitnessShortfall):
+    """Change 34 (O6): two distinct witnesses refused this signer's pending request because each
+    holds another operation under the same sequence number. Only another live copy of the key
+    can have put it there, so the signer halts: it is quarantined and signs nothing more. It is
+    a WitnessShortfall so that every caller that already handles a request the witnesses did not
+    back handles this one too; the node then sees duplicate_detected and stops."""
+
+
+class ExactTargetWait(WitnessShortfall):
+    """Change 35 (O1-32B): the start-up check is undecided. It carries the diagnostic
+    RECOVERY_WAIT_EXACT_TARGET, logged on every retry, so an operator can tell one silent
+    witness from an irreconcilable set: held_targets maps each eligible target (its full state
+    tuple without the key, as canonical JSON) to the number of witnesses that hold it exactly,
+    zero included; silent_witnesses counts the witnesses with no usable answer; journalled_state
+    is the journalled request, or None. It grants nothing: no wait and no timeout starts a signer."""
+
+    def __init__(self, held_targets: Dict[str, int], silent_witnesses: int,
+                 journalled_state: Optional[List[Any]]) -> None:
+        super().__init__(f"start-up check undecided (exact target): held {held_targets}, "
+                         f"{silent_witnesses} witnesses silent")
+        self.diagnostic: Dict[str, Any] = {"event": "RECOVERY_WAIT_EXACT_TARGET", "held_targets": held_targets,
+                                           "silent_witnesses": silent_witnesses,
+                                           "journalled_state": journalled_state}
+
+
+class RegistrationRefused(SignerRejection):
+    """Change 30: a witness holds a history for a key that a fresh database tried to register.
+    Final: the signer is quarantined and nothing was written to any witness."""
 
 
 class QuarantineHalt(RuntimeError):
@@ -779,6 +1100,86 @@ def round_timeout(base_s: float, round_num: int) -> float:
     return base_s * (1.0 + TIMEOUT_BACKOFF * round_num)
 
 
+def cantelli_k(eps: float) -> float:
+    """Change 29. Cantelli's inequality: P(X - mu >= k * sigma) <= 1 / (1 + k^2) for any X with
+    mean mu and deviation sigma. This k makes the right side eps."""
+    if not 0.0 < eps < 1.0:
+        raise ValueError(f"eps must be in (0, 1), got {eps}")
+    return math.sqrt((1.0 - eps) / eps)
+
+
+class AdaptiveTimeoutEstimator:
+    """Change 29. Exponentially weighted mean and variance of step delays per channel; the base
+    timeout is the largest mu + k * sigma, k = cantelli_k(eps / channels), capped at ceiling_s.
+    The floor is not here: the signer applies it (MultiHeightDurableSigner.set_timeout_base)."""
+
+    CHANNELS = ("PROPOSAL", "WARP", "WEFT")
+
+    def __init__(self, initial_s: float, ceiling_s: float, eps: float = 0.05,
+                 alpha: float = 0.125, warmup: int = 4) -> None:
+        if not (math.isfinite(initial_s) and initial_s > 0.0):
+            raise ValueError(f"initial_s must be positive, got {initial_s}")
+        if not (math.isfinite(ceiling_s) and ceiling_s >= initial_s):
+            raise ValueError(f"ceiling_s must be at least initial_s, got {ceiling_s}")
+        if not 0.0 < alpha <= 1.0:
+            raise ValueError(f"alpha must be in (0, 1], got {alpha}")
+        if warmup < 1:
+            raise ValueError(f"warmup must be at least 1, got {warmup}")
+        self.initial_s = float(initial_s)
+        self.ceiling_s = float(ceiling_s)
+        self.alpha = float(alpha)
+        self.warmup = int(warmup)
+        self.k = cantelli_k(eps / len(self.CHANNELS))
+        self._mu: Dict[str, float] = {c: 0.0 for c in self.CHANNELS}
+        self._var: Dict[str, float] = {c: 0.0 for c in self.CHANNELS}
+        self._n: Dict[str, int] = {c: 0 for c in self.CHANNELS}
+
+    def observe(self, channel: str, sample_s: float) -> None:
+        if channel not in self._n:
+            raise ValueError(f"unknown channel {channel!r}")
+        x = float(sample_s)
+        if not math.isfinite(x):
+            raise ValueError(f"sample must be finite, got {sample_s}")
+        x = max(0.0, x)
+        if self._n[channel] == 0:
+            self._mu[channel], self._var[channel] = x, 0.0
+        else:
+            d = x - self._mu[channel]
+            inc = self.alpha * d
+            self._mu[channel] += inc
+            self._var[channel] = (1.0 - self.alpha) * (self._var[channel] + d * inc)
+        self._n[channel] += 1
+
+    def bound(self, channel: str) -> Optional[float]:
+        """mu + k * sigma for one channel, or None before its first sample."""
+        if self._n[channel] == 0:
+            return None
+        return self._mu[channel] + self.k * math.sqrt(self._var[channel])
+
+    def base_s(self) -> float:
+        if any(n < self.warmup for n in self._n.values()):
+            return self.initial_s
+        return min(self.ceiling_s, max(b for b in (self.bound(c) for c in self.CHANNELS) if b is not None))
+
+
+def injected_delay_s(spec: Dict[str, Any], sender_axis: Optional[str], receiver_axis: Optional[str],
+                     elapsed_s: float, u: float) -> float:
+    """Change 29 (harness only). One-way delay for a received peer message, in seconds:
+    intra_ms between validators of one axis, cross_ms otherwise (an unknown axis counts as the
+    other axis), times the factor of the last step in spec["steps"] ([after_s, factor] pairs)
+    whose after_s has passed, plus jitter_ms * (2u - 1), never below zero. u is in [0, 1)."""
+    if not 0.0 <= u < 1.0:
+        raise ValueError(f"u must be in [0, 1), got {u}")
+    same = sender_axis is not None and sender_axis == receiver_axis
+    base_ms = float(spec.get("intra_ms", 0.0) if same else spec.get("cross_ms", 0.0))
+    factor = 1.0
+    for after_s, f in sorted((float(a), float(b)) for a, b in spec.get("steps", [])):
+        if elapsed_s >= after_s:
+            factor = f
+    ms = base_ms * factor + float(spec.get("jitter_ms", 0.0)) * (2.0 * u - 1.0)
+    return max(0.0, ms) / 1000.0
+
+
 def skip_target_round(cur_round: int, round_signers: Dict[int, Set[str]], roster: Roster) -> Optional[int]:
     """Highest round above cur_round whose signers form a weak certificate, else None."""
     members = set(roster.all_validators)
@@ -877,6 +1278,26 @@ CREATE TABLE IF NOT EXISTS watermarks (
 """
 
 WITNESS_PROTOCOL = 2      # change 24: a request and its receipt name the exact operation by digest
+WITNESS_PROTOCOL_ANCHORED = 3      # change 36: an anchored witness's receipts (generation, counter, state digest, nonce)
+
+# Change 36: an anchored witness's own tables. anchor_binding: the anchor counter a row was written
+# under. anchor_intent: a write that may have reached the anchor but not yet the row.
+ANCHORED_WITNESS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS anchor_binding (
+    key_id  TEXT PRIMARY KEY,
+    ctr     INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS anchor_intent (
+    key_id      TEXT PRIMARY KEY,
+    ctr         INTEGER NOT NULL,
+    height      INTEGER NOT NULL,
+    max_seq     INTEGER NOT NULL,
+    max_round   INTEGER NOT NULL,
+    lock_round  INTEGER NOT NULL,
+    lock_val    TEXT NOT NULL,
+    op_digest   TEXT NOT NULL
+);
+"""
 
 
 def vote_digest(body: bytes) -> str:
@@ -894,11 +1315,22 @@ def advance_digest(domain: str, epoch: int, height: int, value: str, next_epoch:
         "next_epoch": next_epoch, "validator": validator})).hexdigest()
 
 
-def open_witness_db(path: str) -> sqlite3.Connection:
+def registration_digest(validator: str) -> str:
+    """Change 30. What a witness holds for a key registered at bootstrap and not yet used: the
+    watermark (height 0, seq 0, no rounds, lock Nil) under this digest. No operation has seq 0,
+    and the prefix differs from every operation digest's."""
+    return hashlib.sha256(b"woven.p5.witness.v2|REGISTER|" + canonical_json({"validator": validator})).hexdigest()
+
+
+def open_witness_db(path: str, anchored: bool = False) -> sqlite3.Connection:
     """A witness's database. One written before change 24 has no operation digest and is
-    refused: there is no migration, and guessing a digest would attest what was never asked."""
+    refused: there is no migration, and guessing a digest would attest what was never asked.
+    Change 36: an anchored witness's database also holds, per key, the anchor counter its row is
+    bound to, and the intent of a write in progress."""
     conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
     conn.executescript(WITNESS_SCHEMA)
+    if anchored:
+        conn.executescript(ANCHORED_WITNESS_SCHEMA)
     if "op_digest" not in [row[1] for row in conn.execute("PRAGMA table_info(watermarks)")]:
         conn.close()
         raise RuntimeError("witness database predates witness protocol 2 (no op_digest column): refused, no migration")
@@ -965,13 +1397,477 @@ def witness_store_advance(
             return "storage_error"
 
 
+# ---- Change 36: the witness anchor (open item O5) ------------------------------------------
+
+ANCHOR_FORMAT = 1
+ANCHOR_SEED_NONCE_TTL_S = 30.0          # a seeding challenge is good for one attempt within this time
+# A re-enrolled witness takes no seed until this long has passed. A signer counts receipts only
+# within one round (change 37: WITNESS_ROUND_LIMIT_S from before its first exchange), so no round
+# can hold a receipt from the witness's old generation together with one given after it is seeded.
+# Found by WitnessAnchor.tla (results/an1_liar_replace.no-quiet.out): without it, a copy holding an
+# old receipt, a lying witness and the seeded witness backed two operations at one seq.
+# Change 37: the period is timed by QuietPeriod on the witness's elapsed-time clock from the
+# start of its process, never on wall time, and starts again in full whenever the process starts
+# again, until it has once run its whole length (then recorded in the anchor, quiet_done).
+# check_timing_bounds below enforces WITNESS_ROUND_LIMIT_S * (1 + e) < ANCHOR_REENROLL_QUIET_S * (1 - e).
+ANCHOR_REENROLL_QUIET_S = 5.0
+NOTHING_STATE = (0, 0, -1, -1, "Nil", "")
+_HEX_DIGITS = frozenset("0123456789abcdef")
+
+
+def _is_hex64(x: Any) -> bool:
+    return isinstance(x, str) and len(x) == 64 and all(c in _HEX_DIGITS for c in x)
+
+
+class AnchorError(RuntimeError):
+    """Change 36. An anchor that is missing, foreign, malformed or asked to go back."""
+
+
+def witness_state_digest(kid: Any, h: Any, seq: Any, mr: Any, lr: Any, lv: Any, digest: Any) -> str:
+    """Change 36. SHA-256, under a versioned prefix, of the whole state tuple a witness holds for
+    a key (key, height, seq, max round, lock round, lock value, operation digest). Two states are
+    the same state iff their digests are equal."""
+    return hashlib.sha256(b"woven.p5.witness.state.v1|" + canonical_json([kid, h, seq, mr, lr, lv, digest])).hexdigest()
+
+
+class WitnessAnchor:
+    """Change 36. A witness's anchor: what its database must never be allowed to fall behind.
+
+    Per key, the anchor counter of the key's newest acknowledged write, its height and seq and its
+    state digest; the counter rises by one with every write, whatever the key. In deployment this
+    is a TPM 2.0 NV counter with an NV index, or an HSM. Here it is a file in a directory of its
+    own, written atomically (temporary file, fsync, rename, directory fsync); that a restore of
+    the witness cannot roll it back is the trust assumption. It is never created over an existing
+    one and never reset: a missing anchor is a lost anchor, which only a re-enrollment (a new
+    generation and a new witness key) replaces. A re-enrolled anchor lists the keys that existed
+    (seed_required); the witness holds nothing it may answer for them until each is seeded."""
+
+    def __init__(self, path: Path, doc: Dict[str, Any]) -> None:
+        self.path = Path(path)
+        self._doc = doc
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _check(doc: Any, witness_id: str, generation: int) -> None:
+        if not isinstance(doc, dict) or doc.get("anchor") != ANCHOR_FORMAT:
+            raise AnchorError("anchor format unknown")
+        if doc.get("witness_id") != witness_id:
+            raise AnchorError(f"anchor belongs to {doc.get('witness_id')!r}, not {witness_id!r}")
+        if not _is_int(doc.get("generation")) or doc["generation"] != generation:
+            raise AnchorError(f"anchor generation {doc.get('generation')!r}, configured {generation}")
+        if doc.get("origin") not in ("fresh", "reenrolled"):
+            raise AnchorError("anchor origin unknown")
+        enrolled = doc.get("enrolled_at")
+        if isinstance(enrolled, bool) or not isinstance(enrolled, (int, float)) or not math.isfinite(enrolled):
+            raise AnchorError("anchor enrolment time malformed")
+        if not isinstance(doc.get("quiet_done", False), bool):
+            raise AnchorError("anchor quiet_done malformed")                  # change 37
+        counter, keys, need = doc.get("counter"), doc.get("keys"), doc.get("seed_required")
+        if not _is_int(counter) or counter < 0 or not isinstance(keys, dict) or not isinstance(need, list):
+            raise AnchorError("anchor malformed")
+        if not all(isinstance(k, str) for k in need) or len(set(need)) != len(need) or set(need) & set(keys):
+            raise AnchorError("anchor seed list malformed")
+        seen: Set[int] = set()
+        for kid, rec in keys.items():
+            if not (isinstance(kid, str) and isinstance(rec, dict) and set(rec) == {"c", "h", "seq", "sd"}
+                    and all(_is_int(rec[f]) for f in ("c", "h", "seq")) and _is_hex64(rec["sd"])):
+                raise AnchorError(f"anchor record for {kid!r} malformed")
+            if not (1 <= rec["c"] <= counter) or rec["c"] in seen or rec["h"] < 0 or rec["seq"] < 0:
+                raise AnchorError(f"anchor record for {kid!r} disagrees with the counter")
+            seen.add(rec["c"])
+
+    @staticmethod
+    def _write(path: Path, doc: Dict[str, Any], committed: Optional[Callable[[], None]] = None) -> None:
+        """Write doc in place of the anchor. The rename is the commit point: `committed` runs
+        right after it, before the directory is synced, so a failure there leaves the caller
+        agreeing with the file."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "wb") as f:
+            f.write(canonical_json(doc))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        if committed is not None:
+            committed()
+        dfd = os.open(str(path.parent), os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+
+    @classmethod
+    def create(cls, path: Any, witness_id: str, generation: int, origin: str = "fresh",
+               seed_required: Tuple[str, ...] = ()) -> "WitnessAnchor":
+        path = Path(path)
+        if path.exists():
+            raise AnchorError(f"anchor {path} exists: an anchor is never overwritten")
+        doc = {"anchor": ANCHOR_FORMAT, "witness_id": witness_id, "generation": generation, "origin": origin,
+               "enrolled_at": time.time(), "counter": 0, "seed_required": sorted(set(seed_required)), "keys": {}}
+        cls._check(doc, witness_id, generation)
+        cls._write(path, doc)
+        return cls(path, doc)
+
+    @classmethod
+    def open(cls, path: Any, witness_id: str, generation: int) -> "WitnessAnchor":
+        path = Path(path)
+        try:
+            raw = path.read_bytes()
+        except FileNotFoundError:
+            raise AnchorError(f"no anchor at {path}: a lost anchor needs re-enrollment, never a reset") from None
+        except OSError as exc:
+            raise AnchorError(f"anchor {path} unreadable: {exc}") from None
+        try:
+            doc = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise AnchorError(f"anchor {path} is not JSON") from None
+        cls._check(doc, witness_id, generation)
+        return cls(path, doc)
+
+    @property
+    def witness_id(self) -> str:
+        return str(self._doc["witness_id"])
+
+    @property
+    def generation(self) -> int:
+        return int(self._doc["generation"])
+
+    @property
+    def origin(self) -> str:
+        return str(self._doc["origin"])
+
+    @property
+    def counter(self) -> int:
+        return int(self._doc["counter"])
+
+    def keys(self) -> List[str]:
+        return list(self._doc["keys"])
+
+    def record(self, kid: str) -> Optional[Dict[str, Any]]:
+        rec = self._doc["keys"].get(kid)
+        return None if rec is None else dict(rec)
+
+    def needs_seed(self, kid: str) -> bool:
+        return kid in self._doc["seed_required"] and kid not in self._doc["keys"]
+
+    @property
+    def quiet_done(self) -> bool:
+        """Change 37. Whether a re-enrolled witness has once kept its whole quiet period (a fresh
+        anchor needs none). Before change 37 the period ended at enrolled_at plus
+        ANCHOR_REENROLL_QUIET_S on wall time, which a forward clock step shortened."""
+        return self.origin != "reenrolled" or bool(self._doc.get("quiet_done", False))
+
+    def mark_quiet_done(self) -> None:
+        """Change 37. Record that the quiet period has once run its whole length."""
+        with self._lock:
+            if self._doc.get("quiet_done"):
+                return
+            doc = json.loads(json.dumps(self._doc))
+            doc["quiet_done"] = True
+            self._write(self.path, doc, committed=lambda: setattr(self, "_doc", doc))
+
+    def advance(self, kid: str, h: int, seq: int, sd: str) -> int:
+        """Bind a new state of `kid`; returns its counter. It only goes forward: a state not ahead
+        of the key's record (height and seq each no lower, not both equal) is refused."""
+        if not (isinstance(kid, str) and _is_int(h) and _is_int(seq) and h >= 0 and seq >= 0 and _is_hex64(sd)):
+            raise AnchorError("anchor advance malformed")
+        with self._lock:
+            rec = self._doc["keys"].get(kid)
+            if rec is not None and (h < rec["h"] or seq < rec["seq"] or (h, seq) == (rec["h"], rec["seq"])):
+                raise AnchorError(f"anchor for {kid!r} never goes back or repeats a sequence number")
+            doc = json.loads(json.dumps(self._doc))
+            c = doc["counter"] + 1
+            doc["counter"] = c
+            doc["keys"][kid] = {"c": c, "h": h, "seq": seq, "sd": sd}
+            if kid in doc["seed_required"]:
+                doc["seed_required"].remove(kid)
+            self._write(self.path, doc, committed=lambda: setattr(self, "_doc", doc))
+            return c
+
+
+class QuietPeriod:
+    """Change 37. A re-enrolled witness's quiet period, timed on time.monotonic() from the start of
+    the witness process. That is CLOCK_MONOTONIC on Linux: it never steps (wall-clock and NTP
+    steps do not move it), NTP slews it by at most 500 ppm (CLOCK_RATE_ERROR allows twice that),
+    it stops while the host is suspended (so the period only grows in real time), and it starts
+    again at every reboot. Elapsed time across a restart cannot be known, so every process start
+    of a witness whose anchor has not recorded quiet_done begins the whole period again; once it
+    has run its whole length the anchor records it and later starts need none."""
+
+    def __init__(self, anchor: Optional[WitnessAnchor], clock: Callable[[], float] = time.monotonic) -> None:
+        self._anchor, self._clock = anchor, clock
+        self._start = clock()
+
+    def active(self) -> bool:
+        a = self._anchor
+        if a is None or a.quiet_done:
+            return False
+        if self._clock() - self._start < ANCHOR_REENROLL_QUIET_S:
+            return True
+        try:
+            a.mark_quiet_done()
+        except (AnchorError, OSError):
+            pass                                  # not recorded: the next process start keeps a whole period again
+        return False
+
+
+_ROW_FIELDS = "height, max_seq, max_round, lock_round, lock_val, op_digest"
+
+
+def _anchored_put_row(cur: sqlite3.Cursor, kid: str, t: Tuple[Any, ...], c: int) -> None:
+    cur.execute(f"INSERT OR REPLACE INTO watermarks (key_id, {_ROW_FIELDS}) VALUES (?, ?, ?, ?, ?, ?, ?)", (kid,) + tuple(t))
+    cur.execute("INSERT OR REPLACE INTO anchor_binding (key_id, ctr) VALUES (?, ?)", (kid, c))
+
+
+def _anchored_row_ok(cur: sqlite3.Cursor, kid: str, rec: Dict[str, Any]) -> Optional[Tuple[Any, ...]]:
+    row = cur.execute(f"SELECT {_ROW_FIELDS} FROM watermarks WHERE key_id=?", (kid,)).fetchone()
+    b = cur.execute("SELECT ctr FROM anchor_binding WHERE key_id=?", (kid,)).fetchone()
+    if (row is not None and b is not None and b[0] == rec["c"] and (row[0], row[1]) == (rec["h"], rec["seq"])
+            and witness_state_digest(kid, *row) == rec["sd"]):
+        return tuple(row)
+    return None
+
+
+def reconcile_witness_db(conn: sqlite3.Connection, anchor: WitnessAnchor) -> Dict[str, str]:
+    """Change 36. At start-up, make the database agree with the anchor, which is the authority.
+    Per key: an intent the anchor bound is completed ("promoted"); every other intent was never
+    bound and never acknowledged, and is dropped. A row whose counter and state digest equal the
+    anchor's is kept ("ok"); any other row (restored, tampered, half-written) is deleted, and the
+    key is answered from the anchor until its plaintext comes back ("plaintext_lost"). A row for a
+    key the anchor never held is deleted ("dropped_unanchored")."""
+    status: Dict[str, str] = {}
+    cur = conn.cursor()
+    cur.execute("BEGIN IMMEDIATE")
+    try:
+        for r in cur.execute(f"SELECT key_id, ctr, {_ROW_FIELDS} FROM anchor_intent").fetchall():
+            kid, c, t = r[0], r[1], tuple(r[2:])
+            rec = anchor.record(kid)
+            if (rec is not None and c == rec["c"] and (t[0], t[1]) == (rec["h"], rec["seq"])
+                    and witness_state_digest(kid, *t) == rec["sd"]):
+                _anchored_put_row(cur, kid, t, c)
+                status[kid] = "promoted"
+        cur.execute("DELETE FROM anchor_intent")
+        in_db = {r[0] for r in cur.execute("SELECT key_id FROM watermarks").fetchall()}
+        in_db |= {r[0] for r in cur.execute("SELECT key_id FROM anchor_binding").fetchall()}
+        for kid in sorted(in_db | set(anchor.keys())):
+            if kid in status:
+                continue
+            rec = anchor.record(kid)
+            if rec is not None and _anchored_row_ok(cur, kid, rec) is not None:
+                status[kid] = "ok"
+                continue
+            cur.execute("DELETE FROM watermarks WHERE key_id=?", (kid,))
+            cur.execute("DELETE FROM anchor_binding WHERE key_id=?", (kid,))
+            status[kid] = "plaintext_lost" if rec is not None else "dropped_unanchored"
+        cur.execute("COMMIT")
+    except BaseException:
+        if conn.in_transaction:
+            cur.execute("ROLLBACK")
+        raise
+    return status
+
+
+def anchored_state(conn: sqlite3.Connection, db_lock: threading.Lock, anchor: WitnessAnchor, kid: str) -> Dict[str, Any]:
+    """Change 36. What an anchored witness holds for a key, read from the anchor: "unseeded" (a
+    re-enrolled witness's key, never answered), "nothing", "full" (the row agrees with the anchor:
+    the plaintext tuple) or "anchored_only" (height, seq and state digest, the row being gone)."""
+    with db_lock:
+        rec = anchor.record(kid)
+        if rec is None:
+            return {"kind": "unseeded"} if anchor.needs_seed(kid) else {"kind": "nothing"}
+        base = {"h": rec["h"], "seq": rec["seq"], "sd": rec["sd"], "c": rec["c"]}
+        t = _anchored_row_ok(conn.cursor(), kid, rec)
+        return {"kind": "full", "tuple": t, **base} if t is not None else {"kind": "anchored_only", **base}
+
+
+def _anchored_write_new(conn: sqlite3.Connection, anchor: WitnessAnchor, kid: str, t: Tuple[Any, ...], sd: str) -> Tuple[Optional[str], int]:
+    """The write path of a new state (caller holds the database lock): intent, anchor, row. A
+    receipt is signed only after this returns without an error, so none precedes its anchor."""
+    cur = conn.cursor()
+    try:
+        cur.execute("BEGIN IMMEDIATE")
+        cur.execute(f"INSERT OR REPLACE INTO anchor_intent (key_id, ctr, {_ROW_FIELDS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (kid, anchor.counter + 1) + tuple(t))
+        cur.execute("COMMIT")
+    except Exception:
+        if conn.in_transaction:
+            cur.execute("ROLLBACK")
+        return "storage_error", 0
+    try:
+        c = anchor.advance(kid, t[0], t[1], sd)
+    except (AnchorError, OSError, ValueError):
+        return "anchor_error", 0
+    try:
+        cur.execute("BEGIN IMMEDIATE")
+        _anchored_put_row(cur, kid, t, c)
+        cur.execute("DELETE FROM anchor_intent WHERE key_id=?", (kid,))
+        cur.execute("COMMIT")
+    except Exception:
+        if conn.in_transaction:
+            cur.execute("ROLLBACK")
+        return "storage_error", c                    # bound but not cached: answered anchored-only until reconciled
+    return None, c
+
+
+def anchored_store_advance(
+    conn: sqlite3.Connection, db_lock: threading.Lock, anchor: WitnessAnchor, kid: str, h: int, seq: int, mr: int,
+    lr: int, lv: str, digest: str,
+) -> Tuple[Optional[str], int]:
+    """Change 36. The storage rule of changes 20 and 24, decided on the anchor: neither height
+    nor seq goes below the anchored state; an equal (height, seq) is a replay iff the state digest
+    is equal, and a replay rewrites a lost row. Returns (error or None, counter of the held state)."""
+    t = (h, seq, mr, lr, lv, digest)
+    sd = witness_state_digest(kid, *t)
+    with db_lock:
+        rec = anchor.record(kid)
+        if rec is None and anchor.needs_seed(kid):
+            return "anchor_unseeded", 0
+        if rec is not None:
+            if h < rec["h"] or seq < rec["seq"]:
+                return "monotonic_regression", rec["c"]
+            if (h, seq) == (rec["h"], rec["seq"]):
+                if sd != rec["sd"]:
+                    return "conflicting_equal_sequence_advance", rec["c"]
+                cur = conn.cursor()
+                if _anchored_row_ok(cur, kid, rec) is None:      # the plaintext comes back with the replay
+                    try:
+                        cur.execute("BEGIN IMMEDIATE")
+                        _anchored_put_row(cur, kid, t, rec["c"])
+                        cur.execute("COMMIT")
+                    except Exception:
+                        if conn.in_transaction:
+                            cur.execute("ROLLBACK")
+                return None, rec["c"]
+        return _anchored_write_new(conn, anchor, kid, t, sd)
+
+
+def sign_witness_receipt(
+    seed: bytes, witness_id: str, kid: str, state: Tuple[Any, ...], generation: Optional[int] = None,
+    counter: int = 0, nonce: Optional[str] = None, anchored_only: bool = False, state_digest: Optional[str] = None,
+) -> Dict[str, Any]:
+    """A witness's receipt for `state` (height, seq, max round, lock round, lock value, digest).
+    generation None: protocol 2, exactly as before change 36. Otherwise protocol 3 (change 36):
+    the signature also covers the generation, the anchor counter, the state digest, whether the
+    plaintext fields are left out (anchored_only) and the nonce of a seeding query."""
+    h, seq, mr, lr, lv, digest = state
+    if generation is None:
+        body = canonical_json({"v": WITNESS_PROTOCOL, "w": witness_id, "k": kid, "h": h, "seq": seq,
+                               "mr": mr, "lr": lr, "lv": lv, "d": digest})
+        return {
+            "ok": True, "v": WITNESS_PROTOCOL, "witness_id": witness_id, "key_id": kid,
+            "height": h, "max_seq": seq, "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest,
+            "sig_hex": ed25519_sign_any(seed, body).hex(),
+        }
+    sd = state_digest if state_digest is not None else witness_state_digest(kid, *state)
+    if anchored_only:
+        mr = lr = lv = digest = None
+    body = canonical_json({"v": WITNESS_PROTOCOL_ANCHORED, "w": witness_id, "g": generation, "c": counter, "k": kid,
+                           "h": h, "seq": seq, "mr": mr, "lr": lr, "lv": lv, "d": digest, "sd": sd,
+                           "ao": anchored_only, "n": nonce})
+    return {
+        "ok": True, "v": WITNESS_PROTOCOL_ANCHORED, "witness_id": witness_id, "generation": generation,
+        "anchor_counter": counter, "key_id": kid, "height": h, "max_seq": seq, "max_round": mr, "lock_round": lr,
+        "lock_val": lv, "op_digest": digest, "state_digest": sd, "anchored_only": anchored_only, "nonce": nonce,
+        "sig_hex": ed25519_sign_any(seed, body).hex(),
+    }
+
+
+def receipt_signed_body(resp: Dict[str, Any], generation: Optional[int]) -> Optional[bytes]:
+    """The bytes a witness's receipt must be signed over, for a witness pinned at `generation`
+    (None: an unanchored witness, protocol 2), or None if the receipt is not one that witness may
+    give. Change 36: a protocol-3 receipt must name the pinned generation, and its state digest
+    must be the digest of its plaintext (or, anchored-only, stand without plaintext)."""
+    if generation is None:
+        if resp.get("v") != WITNESS_PROTOCOL:
+            return None
+        return canonical_json({"v": resp["v"], "w": resp["witness_id"], "k": resp["key_id"], "h": resp["height"],
+                               "seq": resp["max_seq"], "mr": resp["max_round"], "lr": resp["lock_round"],
+                               "lv": resp["lock_val"], "d": resp["op_digest"]})
+    if resp.get("v") != WITNESS_PROTOCOL_ANCHORED or not _is_int(resp.get("generation")) or resp["generation"] != generation:
+        return None
+    ao, sd, n, c = resp.get("anchored_only"), resp.get("state_digest"), resp.get("nonce"), resp.get("anchor_counter")
+    if not (isinstance(ao, bool) and _is_hex64(sd) and (n is None or _is_hex64(n)) and _is_int(c) and c >= 0):
+        return None
+    if not (_is_int(resp.get("height")) and _is_int(resp.get("max_seq"))):
+        return None
+    plain = (resp.get("max_round"), resp.get("lock_round"), resp.get("lock_val"), resp.get("op_digest"))
+    if ao:
+        if any(x is not None for x in plain):
+            return None
+    elif witness_state_digest(resp.get("key_id"), resp["height"], resp["max_seq"], *plain) != sd:
+        return None
+    return canonical_json({"v": WITNESS_PROTOCOL_ANCHORED, "w": resp["witness_id"], "g": generation, "c": c,
+                           "k": resp["key_id"], "h": resp["height"], "seq": resp["max_seq"], "mr": plain[0],
+                           "lr": plain[1], "lv": plain[2], "d": plain[3], "sd": sd, "ao": ao, "n": n})
+
+
+def verify_seed_answers(
+    witness_id: str, peers: Dict[str, Dict[str, Any]], kid: str, nonce: str, state: Tuple[Any, ...], answers: Any,
+) -> Optional[str]:
+    """Change 36. Whether `answers` let a re-enrolled witness anchor `state` for `kid`: one signed
+    answer from every other witness of the set (peers: witness id -> pinned key and generation),
+    each to this seeding's nonce, each for this key and this exact state (height, seq and state
+    digest). None if so, else the reason. Why every other witness and not two: an operation backed
+    before the seeding began is held, at it or later, by at least one honest witness among the
+    others, so all of them agreeing puts the seed at or past it; two can be a liar and an honest
+    witness that is behind (WitnessAnchor.tla, the SEED_ALL = FALSE control)."""
+    if not isinstance(answers, list) or len(answers) > 16:
+        return "seed_bad_request"
+    others = {w for w in peers if w != witness_id}
+    sd = witness_state_digest(kid, *state)
+    seen: Set[str] = set()
+    for a in answers:
+        if not isinstance(a, dict):
+            return "seed_bad_request"
+        w = a.get("witness_id")
+        if w not in others or w in seen:
+            continue
+        if a.get("nonce") != nonce:
+            return "seed_nonce_mismatch"
+        try:
+            body = receipt_signed_body(a, peers[w]["g"])
+            ok = body is not None and ed25519_verify_any(bytes.fromhex(peers[w]["pub"]), body, bytes.fromhex(a["sig_hex"]))
+        except Exception:
+            ok = False
+        if not ok:
+            return "seed_bad_signature"
+        if a.get("key_id") != kid or (a.get("height"), a.get("max_seq"), a.get("state_digest")) != (state[0], state[1], sd):
+            return "seed_answers_disagree"
+        seen.add(w)
+    return None if seen == others else "seed_needs_every_other_witness"
+
+
+def answer_matches(r: Optional[Dict[str, Any]], x: Tuple[Any, ...]) -> bool:
+    """Whether a witness's answer holds exactly target x = (key, height, seq, max round, lock round,
+    lock value, digest). Change 36: an anchored-only answer holds x iff its height, seq and state
+    digest are x's; any other answer iff it states x field for field (as before)."""
+    if r is None or r.get("key_id") != x[0]:
+        return False
+    if r.get("anchored_only") is True and r.get("v") == WITNESS_PROTOCOL_ANCHORED:   # signed only in protocol 3
+        return (r.get("height"), r.get("max_seq")) == (x[1], x[2]) and r.get("state_digest") == witness_state_digest(*x)
+    return receipt_states(r) == tuple(x)
+
+
 def run_witness_daemon(cfg_path: str) -> None:
     cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
     witness_id: str = cfg["witness_id"]
     seed = bytes.fromhex(cfg["seed_hex"])
     pin_to_key: Dict[str, str] = cfg["pin_to_key"]
     db_lock = threading.Lock()
-    conn = open_witness_db(cfg["db_path"])
+    # Change 36: a witness with an anchor_path is anchored. Its anchor must exist and be its own,
+    # of the configured generation (AnchorError otherwise: the witness does not start), and its
+    # database is made to agree with it before any request is served.
+    anchor: Optional[WitnessAnchor] = None
+    generation: Optional[int] = None
+    if cfg.get("anchor_path") is not None:
+        generation = int(cfg["anchor_generation"])
+        anchor = WitnessAnchor.open(cfg["anchor_path"], witness_id, generation)
+    conn = open_witness_db(cfg["db_path"], anchored=anchor is not None)
+    if anchor is not None:
+        reconcile_witness_db(conn, anchor)
+    quiet = QuietPeriod(anchor)                      # change 37: from this process's start, before anything is served
+    nonces: Dict[str, Tuple[str, float]] = {}       # change 36: key -> (seeding nonce, expiry), one each
+    nonce_lock = threading.Lock()
 
     srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
@@ -980,13 +1876,48 @@ def run_witness_daemon(cfg_path: str) -> None:
     srv_ctx.verify_mode = ssl.CERT_REQUIRED
 
     def sign_receipt(kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str) -> Dict[str, Any]:
-        body = canonical_json({"v": WITNESS_PROTOCOL, "w": witness_id, "k": kid, "h": h, "seq": seq,
-                               "mr": mr, "lr": lr, "lv": lv, "d": digest})
-        return {
-            "ok": True, "v": WITNESS_PROTOCOL, "witness_id": witness_id, "key_id": kid,
-            "height": h, "max_seq": seq, "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest,
-            "sig_hex": ed25519_sign(seed, body).hex(),
-        }
+        return sign_witness_receipt(seed, witness_id, kid, (h, seq, mr, lr, lv, digest))
+
+    def anchored_answer(kid: str, nonce: Optional[str]) -> Dict[str, Any]:
+        """Change 36: a QUERY answered from the anchor."""
+        assert anchor is not None and generation is not None
+        st = anchored_state(conn, db_lock, anchor, kid)
+        if st["kind"] == "unseeded":
+            return {"ok": False, "error": "anchor_unseeded"}
+        if st["kind"] == "nothing":
+            return sign_witness_receipt(seed, witness_id, kid, NOTHING_STATE, generation, 0, nonce)
+        if st["kind"] == "full":
+            return sign_witness_receipt(seed, witness_id, kid, st["tuple"], generation, st["c"], nonce)
+        return sign_witness_receipt(seed, witness_id, kid, (st["h"], st["seq"], None, None, None, None), generation,
+                                    st["c"], nonce, anchored_only=True, state_digest=st["sd"])
+
+    def seed_key(req: Dict[str, Any], kid: str) -> Dict[str, Any]:
+        """Change 36: anchor the state that every other witness, asked with this witness's nonce,
+        holds exactly (verify_seed_answers). The nonce is used up by any attempt."""
+        assert anchor is not None and generation is not None
+        nonce = req.get("nonce")
+        with nonce_lock:
+            issued = nonces.pop(kid, None)
+        if issued is None or not _is_hex64(nonce) or not hmac.compare_digest(issued[0], nonce) or time.monotonic() > issued[1]:
+            return {"ok": False, "error": "seed_unknown_nonce"}
+        st = req.get("state")
+        if not (isinstance(st, list) and len(st) == 6 and witness_request_storable(*st)):
+            return {"ok": False, "error": "bad_request"}
+        state = tuple(st)
+        try:
+            peers = json.loads(Path(cfg["peers_path"]).read_text(encoding="utf-8"))
+        except (KeyError, OSError, ValueError):
+            return {"ok": False, "error": "seed_no_peers"}
+        err = verify_seed_answers(witness_id, peers, kid, nonce, state, req.get("answers"))
+        if err is not None:
+            return {"ok": False, "error": err}
+        with db_lock:
+            if not anchor.needs_seed(kid):
+                return {"ok": False, "error": "not_unseeded"}
+            err, c = _anchored_write_new(conn, anchor, kid, state, witness_state_digest(kid, *state))
+        if err is not None:
+            return {"ok": False, "error": err}
+        return sign_witness_receipt(seed, witness_id, kid, state, generation, c)
 
     class Handler(socketserver.BaseRequestHandler):
         def handle(self) -> None:
@@ -1026,11 +1957,32 @@ def run_witness_daemon(cfg_path: str) -> None:
                             req.get("height"), req.get("seq"), req.get("max_round"), req.get("lock_round"),
                             req.get("lock_val"), req.get("op_digest")):
                         resp = {"ok": False, "error": "bad_request"}      # change 14
+                    elif op == "ADVANCE" and anchor is not None:          # change 36
+                        t = (req["height"], req["seq"], req["max_round"], req["lock_round"], req["lock_val"], req["op_digest"])
+                        error, ctr = anchored_store_advance(conn, db_lock, anchor, kid, *t)
+                        resp = (sign_witness_receipt(seed, witness_id, kid, t, generation, ctr) if error is None
+                                else {"ok": False, "error": error})
                     elif op == "ADVANCE":
                         h, seq = req["height"], req["seq"]
                         mr, lr, lv, digest = req["max_round"], req["lock_round"], req["lock_val"], req["op_digest"]
                         error = witness_store_advance(conn, db_lock, kid, h, seq, mr, lr, lv, digest)
                         resp = sign_receipt(kid, h, seq, mr, lr, lv, digest) if error is None else {"ok": False, "error": error}
+                    elif op == "QUERY" and anchor is not None:            # change 36
+                        nonce = req.get("nonce")
+                        resp = ({"ok": False, "error": "bad_request"} if nonce is not None and not _is_hex64(nonce)
+                                else anchored_answer(kid, nonce))
+                    elif op in ("SEED_CHALLENGE", "SEED") and anchor is not None and quiet.active():
+                        resp = {"ok": False, "error": "anchor_quiet"}       # changes 36, 37: ANCHOR_REENROLL_QUIET_S
+                    elif op == "SEED_CHALLENGE" and anchor is not None:   # change 36
+                        if anchor.needs_seed(kid):
+                            fresh = os.urandom(32).hex()
+                            with nonce_lock:
+                                nonces[kid] = (fresh, time.monotonic() + ANCHOR_SEED_NONCE_TTL_S)
+                            resp = {"ok": True, "witness_id": witness_id, "nonce": fresh}
+                        else:
+                            resp = {"ok": False, "error": "not_unseeded"}
+                    elif op == "SEED" and anchor is not None:             # change 36
+                        resp = seed_key(req, kid)
                     elif op == "QUERY":
                         with db_lock:
                             row = conn.execute(
@@ -1068,6 +2020,27 @@ class WitnessEndpoint:
     port: int
     ed25519_pub_hex: str
     tls_cert_sha256: str
+    anchor_generation: Optional[int] = None      # change 36: an anchored witness, pinned at this generation
+
+
+def advance_request_key(payload: Dict[str, Any]) -> Tuple[Any, ...]:
+    """Change 34. What identifies one ADVANCE request: key, height, sequence number, digest."""
+    return (payload.get("key_id"), payload.get("height"), payload.get("seq"), payload.get("op_digest"))
+
+
+def parse_witness_refusal(raw: bytes) -> Optional[str]:
+    """Change 34. The error code of a witness's refusal ({"ok": false, "error": "<code>"}), or None
+    for anything else. Only codes of lower-case letters and underscores, at most 64 long."""
+    try:
+        resp = json.loads(raw.decode("utf-8"))
+    except Exception:
+        return None
+    if not isinstance(resp, dict) or resp.get("ok") is not False:
+        return None
+    err = resp.get("error")
+    if not isinstance(err, str) or not 0 < len(err) <= 64 or any(c not in "abcdefghijklmnopqrstuvwxyz_" for c in err):
+        return None
+    return err
 
 
 def parse_witness_reply(raw: bytes, ep: WitnessEndpoint, verify_sig: bool) -> Optional[Dict[str, Any]]:
@@ -1081,15 +2054,13 @@ def parse_witness_reply(raw: bytes, ep: WitnessEndpoint, verify_sig: bool) -> Op
             return None
         if verify_sig and resp.get("witness_id") != ep.witness_id:
             return None                              # a receipt must name the witness that signed it
-        if verify_sig and resp.get("v") != WITNESS_PROTOCOL:
-            return None                              # change 24: and speak this protocol
         if verify_sig:
-            body = canonical_json({
-                "v": resp["v"], "w": resp["witness_id"], "k": resp["key_id"], "h": resp["height"],
-                "seq": resp["max_seq"], "mr": resp["max_round"],
-                "lr": resp["lock_round"], "lv": resp["lock_val"], "d": resp["op_digest"],
-            })
-            if not ed25519_verify(bytes.fromhex(ep.ed25519_pub_hex), body, bytes.fromhex(resp["sig_hex"])):
+            # Change 24: and speak this protocol. Change 36: an anchored witness speaks protocol 3,
+            # at its pinned generation, with a state digest that is that of its plaintext.
+            body = receipt_signed_body(resp, ep.anchor_generation)
+            if body is None:
+                return None
+            if not ed25519_verify_any(bytes.fromhex(ep.ed25519_pub_hex), body, bytes.fromhex(resp["sig_hex"])):
                 return None
         return resp
     except Exception:
@@ -1097,6 +2068,79 @@ def parse_witness_reply(raw: bytes, ep: WitnessEndpoint, verify_sig: bool) -> Op
 
 
 WITNESS_EXCHANGE_DEADLINE_S = 1.5     # for one whole exchange with a witness: connect, handshake, request and reply
+
+# Change 37 (owner's decision of 2026-11-27): a whole witness round has one deadline, set before
+# its first exchange is dispatched. A reply counts only if it was read before that deadline, and
+# no exchange is dispatched after it, so every receipt a round counts was given within
+# WITNESS_ROUND_LIMIT_S of the round's start, however the signer is paused. Before, each exchange
+# had its own deadline from its own launch and the round's deadline was taken after the loop that
+# launched them, so a pause inside that loop spread one round's receipts without bound
+# (WitnessRecoveryTime.tla, rt_adv_spread4; verification/test_p5_round_deadline.py).
+# The round lasts one exchange deadline plus WITNESS_ROUND_SLACK_S, as the old round's deadline
+# did (2.5 s), but measured from before its first exchange is dispatched.
+WITNESS_ROUND_SLACK_S = 1.0
+
+
+def witness_round_limit_s() -> float:
+    """Change 37. The length of a whole witness round (read at each round)."""
+    return WITNESS_EXCHANGE_DEADLINE_S + WITNESS_ROUND_SLACK_S
+
+
+WITNESS_ROUND_LIMIT_S = witness_round_limit_s()
+# Change 37: the start-up check (verify_continuity) counts answers from several rounds (its
+# first query, a re-query after seeding, a change-35 repair), so the whole check is one decision
+# with its own window: every round and exchange it makes ends by this long after it began.
+# Without it, a pause between two of those rounds let one start count an answer given before a
+# witness's re-enrolment and a receipt given after its seeding (test_p5_round_deadline.py,
+# StartupWindowTest). Longer than one round, so a first round that waits out a slow witness still
+# leaves time for a repair, and checked against the quiet period like the round.
+WITNESS_DECISION_LIMIT_S = 4.0
+# The largest rate error assumed for the elapsed-time clocks below over one interval: NTP slews
+# CLOCK_MONOTONIC and CLOCK_BOOTTIME by at most 500 ppm, and never steps them; this is twice that.
+CLOCK_RATE_ERROR = 0.001
+
+def probe_round_clock(tm: Any = time) -> Tuple[str, Callable[[], float], bool]:
+    """Change 37. The clock witness rounds are timed on, as (name, clock, suspend_aware).
+    CLOCK_BOOTTIME (Linux) if the OS has it and reading it works: it never steps, NTP may slew it
+    within CLOCK_RATE_ERROR, and it keeps counting while the host is suspended, so a suspended
+    signer cannot hold a round open past its deadline unseen. Otherwise time.monotonic(): it never
+    steps, but on some systems (macOS, for one) it stops while the host is suspended, so a round
+    could outlast its deadline in real time; such a clock is not suspend-aware. A missing
+    attribute and a clock_gettime that fails (an old kernel) both give the fallback."""
+    clock_id = getattr(tm, "CLOCK_BOOTTIME", None)
+    gettime = getattr(tm, "clock_gettime", None)
+    if clock_id is not None and gettime is not None:
+        try:
+            gettime(clock_id)
+        except (OSError, ValueError):
+            pass
+        else:
+            return "CLOCK_BOOTTIME", lambda: gettime(clock_id), True
+    return "monotonic", tm.monotonic, False
+
+
+ROUND_CLOCK_NAME, _ROUND_CLOCK, ROUND_CLOCK_SUSPEND_AWARE = probe_round_clock()
+
+
+def round_clock() -> float:
+    """Change 37. Elapsed time for witness rounds and start-up checks (probe_round_clock). A client
+    with any anchored witness refuses to run unless it is suspend-aware (PinnedMTLSWitnessClient)."""
+    return _ROUND_CLOCK()
+
+
+def check_timing_bounds(round_limit_s: float, quiet_s: float, rate_error: float) -> None:
+    """Change 37. The longest a round can last, read on a clock that may run slow by rate_error,
+    must be strictly shorter than the shortest quiet period, read on a clock that may run fast by
+    rate_error: round_limit_s * (1 + rate_error) < quiet_s * (1 - rate_error). Otherwise one round
+    could hold a receipt from a re-enrolled witness's old generation and one given after it is
+    seeded (WitnessRecoveryTime.tla). ValueError if not."""
+    if not (0 <= rate_error < 1 and round_limit_s > 0 and round_limit_s * (1 + rate_error) < quiet_s * (1 - rate_error)):
+        raise ValueError(f"timing bound violated: round {round_limit_s} s, quiet period {quiet_s} s, "
+                         f"clock rate error {rate_error}")
+
+
+check_timing_bounds(WITNESS_ROUND_LIMIT_S, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)     # and again at every round
+check_timing_bounds(WITNESS_DECISION_LIMIT_S, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)  # and at every start-up check
 
 
 def read_reply_line(sock: Any, deadline_s: float, clock: Callable[[], float] = time.monotonic) -> bytes:
@@ -1150,6 +2194,14 @@ class PinnedMTLSWitnessClient:
         for what, values in (("identities", [ep.witness_id for ep in endpoints]), ("signing keys", keys), ("TLS pins", pins)):
             if len(set(values)) != len(values):
                 raise SignerRejection(f"Witness set refused: {what} are not pairwise distinct")
+        # Change 37 (owner's review of 9a4fed9): an anchored witness's quiet period separates its
+        # old generation from its new one only if no round outlasts it in real time. A round clock
+        # that stops while this host is suspended cannot promise that, so any anchored endpoint,
+        # one in a mixed set included, needs a working CLOCK_BOOTTIME; an unanchored set keeps the
+        # time.monotonic() fallback.
+        if any(ep.anchor_generation is not None for ep in endpoints) and not ROUND_CLOCK_SUSPEND_AWARE:
+            raise SignerRejection(f"Witness set refused: an anchored witness needs a working CLOCK_BOOTTIME "
+                                  f"round clock, and this host has {ROUND_CLOCK_NAME}")
         self.endpoints = endpoints
         self.threshold = threshold
         self._busy: Dict[str, bool] = {}             # change 26: witnesses still inside an earlier exchange
@@ -1163,11 +2215,17 @@ class PinnedMTLSWitnessClient:
     def _exchange(self, ep: WitnessEndpoint, payload: Dict[str, Any]) -> Optional[bytes]:
         """One request to one witness over pinned mTLS; the raw reply, or None if it cannot be had.
         Change 23: connecting, the handshake, the request and the reply share one deadline, so
-        no witness holds a request longer than WITNESS_EXCHANGE_DEADLINE_S."""
+        no witness holds a request longer than WITNESS_EXCHANGE_DEADLINE_S.
+        Change 37: inside a round (_rpc_all, which sets this thread's round deadline) the
+        exchange also ends at the round's deadline: one that has not begun by then sends nothing,
+        and a reply read after it is no reply."""
         end = time.monotonic() + WITNESS_EXCHANGE_DEADLINE_S
+        round_end: Optional[float] = getattr(self.__dict__.setdefault("_round_tls", threading.local()), "deadline", None)
 
         def left() -> float:
             remaining = end - time.monotonic()
+            if round_end is not None:
+                remaining = min(remaining, round_end - round_clock())
             if remaining <= 0:
                 raise TimeoutError("witness exchange deadline")       # an OSError: caught below
             return remaining
@@ -1182,13 +2240,42 @@ class PinnedMTLSWitnessClient:
                     ssock.settimeout(left())
                     ssock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
                     buf = read_reply_line(ssock, left())
+            if round_end is not None and round_clock() > round_end:
+                return None                                           # change 37: read too late for its round
             return buf or None
         except (ssl.SSLError, OSError, ValueError):
             return None
 
     def rpc_one(self, ep: WitnessEndpoint, payload: Dict[str, Any], verify_sig: bool = True) -> Optional[Dict[str, Any]]:
         raw = self._exchange(ep, payload)
-        return None if raw is None else parse_witness_reply(raw, ep, verify_sig)
+        reply = None if raw is None else parse_witness_reply(raw, ep, verify_sig)
+        if payload.get("op") in ("QUERY", "SEED_CHALLENGE", "SEED"):
+            # Change 36: what this witness last refused about this key, per operation (cleared by
+            # any other outcome), e.g. anchor_unseeded from a re-enrolled witness.
+            seen = self.__dict__.setdefault("_op_refusals", {})
+            err = None if raw is None or reply is not None else parse_witness_refusal(raw)
+            with self.__dict__.setdefault("_refusal_lock", threading.Lock()):
+                seen[(ep.witness_id, payload.get("key_id"), payload["op"])] = err
+        if raw is not None and payload.get("op") == "ADVANCE":
+            # Change 34 (O6): remember what this witness last said about this exact request. The
+            # answer came over the connection pinned to this witness's certificate.
+            refusals, lock = self.__dict__.setdefault("_refusals", {}), self.__dict__.setdefault("_refusal_lock", threading.Lock())
+            key = advance_request_key(payload)
+            with lock:
+                if reply is not None:
+                    refusals.pop(ep.witness_id, None)
+                else:
+                    err = parse_witness_refusal(raw)
+                    if err is not None:
+                        refusals[ep.witness_id] = (key, err)
+        return reply
+
+    def refused_by(self, payload: Dict[str, Any], error: str) -> List[str]:
+        """Change 34. The witnesses whose last answer to this exact ADVANCE request was `error`."""
+        key = advance_request_key(payload)
+        refusals, lock = self.__dict__.setdefault("_refusals", {}), self.__dict__.setdefault("_refusal_lock", threading.Lock())
+        with lock:
+            return sorted(w for w, (k, e) in refusals.items() if k == key and e == error)
 
     def _rpc_all(
         self, payload: Dict[str, Any], enough: Optional[Callable[[List[Optional[Dict[str, Any]]]], bool]] = None,
@@ -1203,17 +2290,36 @@ class PinnedMTLSWitnessClient:
         witness holds one thread, not one per request.
         A request that arrives late can only be one that was backed, or one that is still
         pending and will be repeated unchanged (changes 17 and 25): the signer sends nothing
-        else. A witness stores it if it is ahead of what it holds and refuses it otherwise."""
+        else. A witness stores it if it is ahead of what it holds and refuses it otherwise.
+        Change 37: the round has one deadline, witness_round_limit_s() on round_clock() from
+        before its first exchange is dispatched. No exchange is dispatched after it, each
+        exchange ends at it at the latest (_exchange), and a reply read after it is no reply. So
+        every result this returns was read, and every receipt in it given, within one round
+        window, however long the signer is paused in between; a round that runs out leaves its
+        caller without the receipts, and a journalled request stays pending unchanged. Before, a
+        pause inside the dispatch loop gave the later exchanges fresh deadlines and the round's
+        own deadline was taken after the loop."""
         busy = self._busy
         done: "queue.Queue[Tuple[int, Optional[Dict[str, Any]]]]" = queue.Queue()
+        tls = self.__dict__.setdefault("_round_tls", threading.local())
+        limit = witness_round_limit_s()
+        check_timing_bounds(limit, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)    # a misconfigured round is refused
+        deadline = round_clock() + limit
+        decision = getattr(tls, "decision", None)    # change 37: inside a start-up check, its window too
+        if decision is not None:
+            deadline = min(deadline, decision)
 
         def ask(i: int, ep: WitnessEndpoint) -> None:
             reply: Optional[Dict[str, Any]] = None
+            tls.deadline = deadline
             try:
                 reply = self.rpc_one(ep, payload)
+                if round_clock() > deadline:
+                    reply = None                     # change 37: too late for this round
             except Exception:
                 reply = None
             finally:
+                tls.deadline = None
                 busy[ep.witness_id] = False
                 done.put((i, reply))
 
@@ -1222,6 +2328,8 @@ class PinnedMTLSWitnessClient:
         for i, ep in enumerate(self.endpoints):
             if busy.get(ep.witness_id) or (only is not None and i not in only):
                 continue
+            if round_clock() >= deadline:
+                break                                # change 37: nothing is dispatched after the deadline
             busy[ep.witness_id] = True
             try:
                 threading.Thread(target=ask, args=(i, ep), daemon=True).start()
@@ -1229,15 +2337,73 @@ class PinnedMTLSWitnessClient:
                 busy[ep.witness_id] = False
                 continue
             waiting += 1
-        give_up = time.monotonic() + WITNESS_EXCHANGE_DEADLINE_S + 1.0
         while waiting and not (enough is not None and enough(results)):
             try:
-                i, reply = done.get(timeout=max(0.0, give_up - time.monotonic()))
+                i, reply = done.get(timeout=max(0.0, deadline - round_clock()))
             except queue.Empty:
                 break
             results[i] = reply
             waiting -= 1
         return results
+
+    # ---- change 36: seeding a re-enrolled witness ---------------------------------------------
+    def last_refusal(self, ep: WitnessEndpoint, kid: str, op: str = "QUERY") -> Optional[str]:
+        """Change 36. What `ep` refused the last time it was sent `op` about `kid`, or None."""
+        with self.__dict__.setdefault("_refusal_lock", threading.Lock()):
+            return self.__dict__.setdefault("_op_refusals", {}).get((ep.witness_id, kid, op))
+
+    def seed_challenge(self, ep: WitnessEndpoint, kid: str) -> Optional[str]:
+        """Change 36. A fresh nonce from a witness that must be seeded for `kid`, or None."""
+        r = self.rpc_one(ep, {"op": "SEED_CHALLENGE", "key_id": kid}, verify_sig=False)
+        if r is None or r.get("witness_id") != ep.witness_id or not _is_hex64(r.get("nonce")):
+            return None
+        return str(r["nonce"])
+
+    def query_nonce(self, ep: WitnessEndpoint, kid: str, nonce: str) -> Optional[Dict[str, Any]]:
+        """Change 36. A witness's signed answer about `kid`, bound to a seeding nonce, or None."""
+        r = self.rpc_one(ep, {"op": "QUERY", "key_id": kid, "nonce": nonce})
+        return r if r is not None and r.get("key_id") == kid and r.get("nonce") == nonce else None
+
+    def send_seed(self, ep: WitnessEndpoint, kid: str, nonce: str, state: Tuple[Any, ...],
+                  answers: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """Change 36. Ask `ep` to anchor `state` for `kid` on the strength of `answers`; its receipt
+        for exactly that state, or None (last_refusal(ep, kid, "SEED") says why)."""
+        r = self.rpc_one(ep, {"op": "SEED", "key_id": kid, "nonce": nonce, "state": list(state), "answers": answers})
+        return r if answer_matches(r, (kid,) + tuple(state)) and r.get("anchored_only") is False else None
+
+    def seed_unseeded(self, kid: str, candidates: Tuple[Tuple[Any, ...], ...] = (),
+                      only: Optional[Set[int]] = None) -> List[str]:
+        """Change 36. Seed every re-enrolled witness that must be seeded for `kid` (or those whose
+        indexes are in `only`): for each, a nonce from it, then the nonce-bound answers of every
+        other witness, which must all hold one exact state; the witness checks them itself
+        (verify_seed_answers), so nothing here is trusted. The plaintext comes from an answer that
+        has it, or from `candidates` (states this signer knows) by state digest. Returns the
+        witnesses seeded. Only a fully anchored witness set can seed."""
+        if any(ep.anchor_generation is None for ep in self.endpoints):
+            return []
+        seeded: List[str] = []
+        n = len(self.endpoints)
+        for i in sorted(range(n) if only is None else only):
+            ep = self.endpoints[i]
+            nonce = self.seed_challenge(ep, kid)
+            if nonce is None:
+                continue
+            others = [j for j in range(n) if j != i]
+            got = self._rpc_all({"op": "QUERY", "key_id": kid, "nonce": nonce}, only=set(others))
+            answers = [got[j] for j in others]
+            ok = [a for a in answers if a is not None and a.get("key_id") == kid and a.get("nonce") == nonce]
+            if len(ok) != len(others) or len({(a["height"], a["max_seq"], a["state_digest"]) for a in ok}) != 1:
+                continue                              # every other witness, on one exact state, or nothing
+            full = next((a for a in ok if a.get("anchored_only") is False), None)
+            if full is not None:
+                state: Optional[Tuple[Any, ...]] = receipt_states(full)[1:]
+            else:
+                state = next((tuple(c) for c in candidates if witness_state_digest(kid, *c) == ok[0]["state_digest"]), None)
+            if state is None:
+                continue
+            if self.send_seed(ep, kid, nonce, state, ok) is not None:
+                seeded.append(ep.witness_id)
+        return seeded
 
     def attest_advance(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str) -> None:
         # Change 23: a receipt backs this request only if it states this request.
@@ -1247,13 +2413,89 @@ class PinnedMTLSWitnessClient:
         def backed(results: List[Optional[Dict[str, Any]]]) -> bool:
             return sum(1 for r in results if r is not None and receipt_states(r) == want) >= self.threshold
 
-        results = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": h, "seq": seq,
-                                 "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest}, enough=backed)
+        payload = {"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": h, "seq": seq,
+                   "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest}
+        results = self._rpc_all(payload, enough=backed)
         if not backed(results):
             ok = sum(1 for r in results if r is not None and receipt_states(r) == want)
+            # Change 34 (O6): two distinct witnesses hold another operation under this sequence
+            # number. One witness saying so is not enough: one faulty witness must not stop a
+            # validator. Two cannot both be wrong within the fault model, and only another live
+            # copy of this key asks for another operation at the same number.
+            conflicting = self.refused_by(payload, "conflicting_equal_sequence_advance")
+            if len(conflicting) >= 2:
+                raise DuplicateSignerDetected(
+                    f"another live copy of {kid} holds seq {seq} at height {h} on witnesses {', '.join(conflicting)}; "
+                    f"this copy halts and signs nothing more (remove one copy)")
             raise WitnessShortfall(f"mTLS witness quorum failed: {ok} < {self.threshold}")
 
+    def register_key(self, kid: str, digest: str) -> None:
+        """Change 30. Bootstrap registration: every witness of the set, not three, stores the
+        registration watermark (0, 0, -1, -1, Nil, digest) and returns a receipt for it. It is an
+        ADVANCE request at seq 0, so a witness that holds anything for the key refuses it
+        (monotonic_regression, or conflicting_equal_sequence_advance for another digest at
+        seq 0) and one that already holds this registration answers it as a replay.
+        Nothing is written unless every witness first answers that it holds nothing for the key
+        or exactly this registration. Any other answer means the key has a history: that is
+        final (RegistrationRefused), and no witness is written to. A witness that does not
+        answer makes it undecided (WitnessShortfall), again with nothing written. Found in the
+        contract review of cf68550: as first written the ADVANCE went out at once, so a failed
+        registration still left the seq-0 watermark on witnesses that had lost their databases;
+        the start-up replay of change 27 then took them for witnesses that were behind and
+        brought them up to a stale copy's state, and with two wiped witnesses that copy started."""
+        want = (kid, 0, 0, -1, -1, "Nil", digest)
+        nothing = (kid, 0, 0, -1, -1, "Nil", "")
+        everyone = len(self.endpoints)
+        # Change 36: an answer counts for what it holds; an anchored-only answer (a wiped
+        # anchored witness) is matched by its state digest, so it is history unless it is exactly
+        # this registration. An anchored witness never answers "nothing" for a key it anchored.
+        held = [None if r is None or r.get("key_id") != kid
+                else ("clean" if answer_matches(r, nothing) or answer_matches(r, want) else "history")
+                for r in self._rpc_all({"op": "QUERY", "key_id": kid})]
+        history = [s for s in held if s == "history"]
+        if history:
+            raise RegistrationRefused(f"{len(history)} of {everyone} witnesses hold a history for this key")
+        if any(s is None for s in held):
+            raise WitnessShortfall(f"bootstrap registration needs every witness to answer: "
+                                   f"{sum(s is not None for s in held)} of {everyone}")
+
+        def backed(results: List[Optional[Dict[str, Any]]]) -> bool:
+            return sum(1 for r in results if r is not None and receipt_states(r) == want) >= everyone
+
+        results = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": 0, "seq": 0,
+                                 "max_round": -1, "lock_round": -1, "lock_val": "Nil", "op_digest": digest},
+                                enough=backed)
+        if not backed(results):
+            ok = sum(1 for r in results if r is not None and receipt_states(r) == want)
+            raise WitnessShortfall(f"bootstrap registration needs every witness: {ok} of {everyone}")
+
     def verify_continuity(
+        self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str,
+        pending: Optional[Tuple[int, int, int, int, str, str]] = None,
+    ) -> bool:
+        """The start-up check (_continuity_check, below) as one decision (change 37): every round
+        and every exchange it makes ends by WITNESS_DECISION_LIMIT_S on round_clock() after it
+        began, so every answer and receipt it counts was given within one window shorter than a
+        re-enrolled witness's quiet period, however long the signer pauses between its rounds.
+        Answers that come too late are silence, so a check that runs out is undecided
+        (WitnessShortfall), never a mismatch, and is made again from the start.
+        The window is checked once more before either result is returned (owner's review of
+        9a4fed9): a signer paused after its answers were in, and resuming after the window, has
+        neither a start nor a final mismatch it can vouch for, so that is undecided too."""
+        check_timing_bounds(WITNESS_DECISION_LIMIT_S, ANCHOR_REENROLL_QUIET_S, CLOCK_RATE_ERROR)
+        tls = self.__dict__.setdefault("_round_tls", threading.local())
+        saved = (getattr(tls, "decision", None), getattr(tls, "deadline", None))
+        decision = round_clock() + WITNESS_DECISION_LIMIT_S
+        tls.decision = tls.deadline = decision                     # direct exchanges too (seeding)
+        try:
+            same = self._continuity_check(kid, h, seq, mr, lr, lv, digest, pending)
+        finally:
+            tls.decision, tls.deadline = saved
+        if round_clock() > decision:
+            raise WitnessShortfall(f"start-up check outlasted its {WITNESS_DECISION_LIMIT_S} s window: undecided")
+        return same
+
+    def _continuity_check(
         self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str,
         pending: Optional[Tuple[int, int, int, int, str, str]] = None,
     ) -> bool:
@@ -1272,43 +2514,108 @@ class PinnedMTLSWitnessClient:
         a witness stores it only if it is ahead of what the witness holds. It is sent to no
         other witness, and never to one that holds nothing for the key: that is what a
         witness that lost its database looks like, and such a witness cannot say that nothing
-        newer was backed."""
-        state = (kid, h, seq, mr, lr, lv, digest)
-        fits = [state] + ([(kid,) + tuple(pending)] if pending is not None else [])
+        newer was backed.
+        Change 32 (owner's decision of 2026-11-25): the operation is sent only when at least
+        threshold - 1 witnesses (two of four) already hold the signer's state or its journalled
+        request. A stale copy then needs two witnesses at exactly its stale state before any
+        witness is brought up to it; witnesses put back to an older state they once held (a
+        restored backup, or a wiped one that a second copy's registration landed on) no longer
+        make up the difference. Until two hold it, the lagging witnesses are counted as
+        reachable only if the silent ones could still make two, so a start that can no longer
+        reach the threshold is still final. Earlier behaviour: one witness holding the state was
+        enough to bring two that were behind up to it, and with two wiped witnesses and a second
+        copy's late registration a stale copy started (registration_race_probe.py on 26a2cc2).
+        Change 35 (owner's decision O1-32B, EXACT_TARGET, Revision 3 ruling of 2026-11-25): one
+        exact state at a time. Changes 25 to 32 counted a witness holding the recorded state and
+        one holding the journalled request toward one total, and replayed the recorded state.
+        Now each target (the journalled request first, then the recorded state) is counted on
+        its own, by equality of the whole tuple (key, height, seq, max round, lock round, lock
+        value, digest) and never added to the other's count:
+          start   iff  some target is held exactly by the threshold of witnesses;
+          repair  at most one target, the journalled request first: one with a digest that
+                  threshold - 1 witnesses hold exactly, sent only to the witnesses that hold an
+                  older state of the key (height and seq each no greater, not both equal; never
+                  one that holds nothing, a conflicting state at the same seq, or a newer one).
+                  Only a receipt for exactly that target counts, and it replaces that witness's
+                  answer; a witness that gives none counts as silent. Start iff that target then
+                  has the threshold of exact receipts;
+          wait    (ExactTargetWait, RECOVERY_WAIT_EXACT_TARGET) iff some target could still reach
+                  the threshold: its holders plus the silent witnesses reach it, or, for a target
+                  with a digest, reach threshold - 1 and, with the witnesses behind it, the threshold;
+          final   mismatch otherwise.
+        `pending` is validated before this is called (_restore_pending). Starting is not signing:
+        a journalled request still settles through settle_pending and three exact ADVANCE
+        receipts before anything is released. The cost (with one faulty witness too): two
+        witnesses at the recorded state, one at the journalled request and one silent now wait,
+        where they used to start; and the journalled request may now be the one sent at start-up."""
+        t = self.threshold
+        recorded = (kid, h, seq, mr, lr, lv, digest)
+        journalled = None if pending is None else (kid,) + tuple(pending)
+        targets = ([journalled] if journalled is not None and journalled != recorded else []) + [recorded]
         nothing = (kid, 0, 0, -1, -1, "Nil", "")
 
-        def holds(r: Optional[Dict[str, Any]]) -> bool:
-            return r is not None and r.get("key_id") == kid and receipt_states(r) in fits
+        def held(r: Optional[Dict[str, Any]]) -> Optional[Tuple[Any, ...]]:
+            return receipt_states(r) if r is not None and r.get("key_id") == kid else None
 
-        def behind(r: Optional[Dict[str, Any]]) -> bool:
-            if r is None or r.get("key_id") != kid or not (_is_int(r.get("height")) and _is_int(r.get("max_seq"))):
+        def count(rs: List[Optional[Dict[str, Any]]], x: Tuple[Any, ...]) -> int:
+            # Change 36: an anchored-only answer holds x iff its state digest is x's.
+            return sum(1 for r in rs if held(r) is not None and answer_matches(r, x))
+
+        def behind(r: Optional[Dict[str, Any]], x: Tuple[Any, ...]) -> bool:
+            s = held(r)
+            if s is None or s == nothing or not (_is_int(s[1]) and _is_int(s[2])):
                 return False
-            if receipt_states(r) == nothing:
-                return False
-            return r["height"] <= h and r["max_seq"] <= seq and (r["height"], r["max_seq"]) != (h, seq)
+            return s[1] <= x[1] and s[2] <= x[2] and (s[1], s[2]) != (x[1], x[2])
 
-        results = self._rpc_all({"op": "QUERY", "key_id": kid}, enough=lambda rs: sum(map(holds, rs)) >= self.threshold)
-        same = sum(map(holds, results))
-        answers = sum(1 for r in results if r is not None and r.get("key_id") == kid)
-        lagging = {i for i, r in enumerate(results) if behind(r)}
-        if same < self.threshold and digest and lagging:
-            def brought_up(replies: List[Optional[Dict[str, Any]]]) -> int:
-                return sum(1 for new in replies if new is not None and receipt_states(new) == state)
+        # Change 36: with anchored witnesses the first query waits for every answer (at most one
+        # exchange deadline), so that a re-enrolled witness's refusal is seen and it can be seeded
+        # before anything is counted. Seeding is safe whoever drives it (verify_seed_answers).
+        anchored = any(ep.anchor_generation is not None for ep in self.endpoints)
+        results = self._rpc_all({"op": "QUERY", "key_id": kid},
+                                enough=None if anchored else (lambda rs: any(count(rs, x) >= t for x in targets)))
+        unseeded: Set[int] = set()
+        if anchored:
+            unseeded = {i for i, ep in enumerate(self.endpoints)
+                        if results[i] is None and self.last_refusal(ep, kid) == "anchor_unseeded"}
+            seeded = set(self.seed_unseeded(kid, tuple(x[1:] for x in targets), only=unseeded)) if unseeded else set()
+            again = {i for i, ep in enumerate(self.endpoints) if ep.witness_id in seeded}
+            unseeded -= again
+            if again:
+                replies = self._rpc_all({"op": "QUERY", "key_id": kid}, only=again)
+                for i in again:
+                    results[i] = replies[i]
 
-            replayed = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": h, "seq": seq,
-                                      "max_round": mr, "lock_round": lr, "lock_val": lv, "op_digest": digest},
-                                     enough=lambda rs: same + brought_up(rs) >= self.threshold, only=lagging)
-            same += brought_up(replayed)
-            # A witness that was sent the operation and gave no receipt for it has said nothing
-            # final: it may take it the next time. Until then it is as good as silent.
-            answers -= len(lagging) - brought_up(replayed)
-        silent = len(self.endpoints) - answers
-        if same >= self.threshold:
+        def start() -> bool:
+            # Change 36: a seed needs every other witness on one exact state; one that was behind
+            # may only now have been brought up by the repair, so the rest are tried once more.
+            if unseeded:
+                self.seed_unseeded(kid, tuple(x[1:] for x in targets), only=unseeded)
             return True
-        if same + silent < self.threshold:
-            return False
-        raise WitnessShortfall(f"start-up check undecided: {same} of {answers} answers hold this state, "
-                               f"{silent} of {len(self.endpoints)} witnesses silent")
+
+        if any(count(results, x) >= t for x in targets):
+            return start()
+        chosen = next((x for x in targets if x[-1] and count(results, x) >= t - 1
+                       and any(behind(r, x) for r in results)), None)
+        if chosen is not None:
+            lagging = {i for i, r in enumerate(results) if behind(r, chosen)}
+            have = count(results, chosen)
+            _, ch, cs, cm, cl, cv, cd = chosen
+            replies = self._rpc_all({"op": "ADVANCE", "v": WITNESS_PROTOCOL, "key_id": kid, "height": ch, "seq": cs,
+                                     "max_round": cm, "lock_round": cl, "lock_val": cv, "op_digest": cd},
+                                    enough=lambda rs: have + sum(1 for i in lagging if held(rs[i]) == chosen) >= t,
+                                    only=lagging)
+            for i in lagging:                            # replace, never add: one answer per witness
+                results[i] = replies[i] if held(replies[i]) == chosen else None
+            if count(results, chosen) >= t:
+                return start()
+        silent = sum(1 for r in results if held(r) is None)
+        for x in targets:
+            potential = count(results, x) + silent
+            older = sum(1 for r in results if behind(r, x))
+            if potential >= t or (x[-1] and potential >= t - 1 and potential + older >= t):
+                raise ExactTargetWait({json.dumps(list(y[1:]), separators=(",", ":")): count(results, y) for y in targets},
+                                      silent, None if journalled is None else list(journalled[1:]))
+        return False
 
 
 # =============================================================================
@@ -1359,6 +2666,12 @@ CREATE TRIGGER IF NOT EXISTS no_upd_slots BEFORE UPDATE ON signed_slots BEGIN SE
 CREATE TRIGGER IF NOT EXISTS no_del_slots BEFORE DELETE ON signed_slots BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 CREATE TRIGGER IF NOT EXISTS no_upd_hc BEFORE UPDATE ON height_commits BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 CREATE TRIGGER IF NOT EXISTS no_del_hc BEFORE DELETE ON height_commits BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TABLE IF NOT EXISTS key_registration (
+    id     INTEGER PRIMARY KEY CHECK (id = 1),
+    digest TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS no_upd_reg BEFORE UPDATE ON key_registration BEGIN SELECT RAISE(ABORT, 'append-only'); END;
+CREATE TRIGGER IF NOT EXISTS no_del_reg BEFORE DELETE ON key_registration BEGIN SELECT RAISE(ABORT, 'append-only'); END;
 """
 
 
@@ -1398,9 +2711,17 @@ class MultiHeightDurableSigner:
         unlock_enabled: bool = True,
         timeout_duration_s: float = 0.30,
         clock: Callable[[], float] = time.monotonic,
+        timeout_floor_s: Optional[float] = None,
+        bootstrap_registration: bool = False,
     ) -> None:
         if genesis_epoch not in pinned_rosters:
             raise SignerRejection("GenesisEpoch not in PinnedPolicy")
+        # Change 29: the lowest base timeout this signer accepts; by default the configured one.
+        floor_s = float(timeout_duration_s if timeout_floor_s is None else timeout_floor_s)
+        if not (math.isfinite(floor_s) and 0.0 < floor_s <= timeout_duration_s):
+            raise SignerRejection("Timeout floor must be positive and at most the base timeout")
+        self.timeout_floor_s = floor_s
+        self.bootstrap_registration = bootstrap_registration      # change 30
         self.validator_id = validator_id
         self.genesis_epoch = genesis_epoch
         self.pinned_rosters = pinned_rosters
@@ -1448,10 +2769,12 @@ class MultiHeightDurableSigner:
         self.min_new_signing_round: int = 0
         self.quarantined: bool = True
         self.continuity_undecided: bool = False                      # change 23: too few witnesses answered at start-up
+        self.recovery_wait_diagnostic: Optional[Dict[str, Any]] = None   # change 35: RECOVERY_WAIT_EXACT_TARGET
         self._step_started: Dict[Tuple[int, int, str], float] = {}
         self._latest_round_started: Tuple[int, int] = (-1, -1)      # (height, round) of the newest step clock
         self._pending: Optional[PendingAttempt] = None              # change 17: the request the witnesses have yet to back
         self.resumed_request: bool = False                           # change 25: start-up found a journalled request
+        self.duplicate_detected: bool = False                        # change 34: another live copy split the witnesses
         self.committed_chain: Dict[int, Tuple[int, int, str, QuorumCert]] = {}
         self.attest_ms: List[float] = []
         self._startup_reconstruct()
@@ -1489,6 +2812,14 @@ class MultiHeightDurableSigner:
             raise SignerRejection("Step clock refused: the prevote step begins with this validator's prevote")
         self._step_started.setdefault((height, round_num, step), self._clock())
         self._latest_round_started = (height, round_num)
+
+    def set_timeout_base(self, base_s: float) -> float:
+        """Change 29. Set the base timeout, never below this signer's floor. Returns the base."""
+        b = float(base_s)
+        if not math.isfinite(b):
+            raise SignerRejection("Timeout base must be finite")
+        self.timeout_duration_s = max(self.timeout_floor_s, b)
+        return self.timeout_duration_s
 
     def _verify_timeout(self, ev: TimeoutEvidence, exp_r: int, exp_step: str) -> None:
         key = (self.height, exp_r, exp_step)
@@ -1631,12 +2962,32 @@ class MultiHeightDurableSigner:
             rec_val, rec_round = next(iter(at_max))
             rec_str = rec_val
 
+        # Change 30: a database that has signed nothing, committed nothing and journalled nothing
+        # registers its key on every witness before anything else, and records that only once
+        # all four have stored it. Until then the start-up is undecided, as with too few answers.
+        reg_row = self._conn.execute("SELECT digest FROM key_registration WHERE id=1").fetchone()
+        if reg_row is None and self.bootstrap_registration and not all_rows and not hc_rows and not journal:
+            reg_digest = registration_digest(self.validator_id)
+            try:
+                self.fence.register_key(self.validator_id, reg_digest)
+            except WitnessShortfall:
+                self.continuity_undecided = True
+                self._quarantine()
+                return
+            except RegistrationRefused:
+                self._quarantine()                   # final: the key already has a history
+                return
+            self._conn.execute("INSERT INTO key_registration (id, digest) VALUES (1, ?)", (reg_digest,))
+            reg_row = (reg_digest,)
+
         # Change 24: the witnesses also hold the digest of the last operation they backed.
         if act_rows:
             local_digest = vote_digest(bytes(act_rows[-1][6]))
         elif hc_rows:
             p_h, p_ep, _p_rn, p_val, p_next, _p_qc = hc_rows[-1]
             local_digest = advance_digest(self.pinned_rosters[p_ep].domain, p_ep, p_h, p_val, p_next, self.validator_id)
+        elif reg_row is not None:
+            local_digest = str(reg_row[0])            # change 30: registered, nothing signed yet
         else:
             local_digest = ""
 
@@ -1653,9 +3004,10 @@ class MultiHeightDurableSigner:
                 self.validator_id, active_h, local_seq, local_max_r, rec_round, rec_str, local_digest,
                 None if resumed is None else (resumed.height, resumed.seq, resumed.max_round,
                                               resumed.lock_round, resumed.lock_val, resumed.op_digest))
-        except WitnessShortfall:
+        except WitnessShortfall as exc:
             # Change 23: too few witnesses answered. Nothing is decided and nothing may be signed;
             # the caller opens the signer again later (open_signer_when_witnesses_answer).
+            self.recovery_wait_diagnostic = getattr(exc, "diagnostic", None)     # change 35
             self.continuity_undecided = True
             self._quarantine()
             return
@@ -2025,8 +3377,20 @@ class MultiHeightDurableSigner:
         request is pending is its last recorded operation, again, to a witness that is behind
         at start-up: change 27. That operation is older than the pending request.)"""
         self._pending = attempt
-        self.fence.attest_advance(self.validator_id, attempt.height, attempt.seq,
-                                  attempt.max_round, attempt.lock_round, attempt.lock_val, attempt.op_digest)
+        if self.duplicate_detected:
+            raise DuplicateSignerDetected("halted: another live copy of this key was detected (change 34)")
+        try:
+            self.fence.attest_advance(self.validator_id, attempt.height, attempt.seq,
+                                      attempt.max_round, attempt.lock_round, attempt.lock_val, attempt.op_digest)
+        except DuplicateSignerDetected:
+            # Change 34 (O6): halt. The request stays journalled. A restarted process does not
+            # reach it: its start-up check finds at most two witnesses holding its state (the
+            # others hold the other copy's operation at the same sequence number), so it is
+            # quarantined (exit code 3) until one copy is removed
+            # (test_a_restarted_halted_copy_is_quarantined).
+            self.duplicate_detected = True
+            self._quarantine()
+            raise
 
     def _record(self, attempt: PendingAttempt) -> Tuple[str, Any, Optional[QuorumCert]]:
         """The witnesses backed the request: sign and record what it was for. Only when that has
@@ -2065,11 +3429,16 @@ def open_signer_when_witnesses_answer(
 ) -> MultiHeightDurableSigner:
     """Change 23. Open the signer. While too few witnesses answer for its start-up check to be
     decided, close it, wait retry_s and open it again, until give_up_at. A check that was
-    decided, either way, is final: a mismatch is never waited out."""
+    decided, either way, is final: a mismatch is never waited out.
+    Change 35: each retry of an exact-target wait writes its diagnostic (RECOVERY_WAIT_EXACT_TARGET)
+    as one JSON line to stderr. Running out of time grants nothing: the signer stays quarantined."""
     pause = max(retry_s, 0.05)                       # never a busy loop, whatever the configured timeout
     waits = 0
     signer = make()
     while signer.quarantined and signer.continuity_undecided and clock() + pause <= give_up_at:
+        diagnostic = getattr(signer, "recovery_wait_diagnostic", None)
+        if diagnostic is not None:
+            print(json.dumps(diagnostic, sort_keys=True), file=sys.stderr, flush=True)
         signer.close()
         sleep(pause)
         waits += 1
@@ -2081,6 +3450,106 @@ def open_signer_when_witnesses_answer(
 # =============================================================================
 # 6. LIVE MULTI-PROCESS VALIDATOR NODE DAEMON (PINNED mTLS PEER MESH)
 # =============================================================================
+
+PEER_MSG_MAX = 262144
+
+
+class PeerTransport:
+    """Change 33 (O11). One pinned TLS connection per peer, reused for every message. Before,
+    every message to every peer opened its own TCP connection and TLS 1.3 handshake, which is
+    most of the about 1 s a height took on the loopback testnet. Each connection is checked
+    against the peer's pinned certificate hash when it is opened, exactly as before. Delivery
+    stays best effort: a send that fails drops the connection and is tried once more on a fresh
+    one (the peer may have restarted); a fresh connection that fails is not retried. A message
+    written into a connection the peer has already closed can be lost without an error; the
+    node's rebroadcast every 0.2 s covers that, as it covered failed connections before."""
+
+    def __init__(self, peers: Dict[str, Tuple[str, int, str]], ctx: ssl.SSLContext,
+                 connect_timeout_s: float = 0.3, io_timeout_s: float = 0.5) -> None:
+        self._peers = peers
+        self._ctx = ctx
+        self.connect_timeout_s = connect_timeout_s
+        self.io_timeout_s = io_timeout_s
+        self._links: Dict[str, Any] = {}
+        self._lock = threading.Lock()
+        self.connects = 0                  # TLS connections opened that passed the pin check
+        self.send_failures = 0
+
+    def _connect(self, peer_id: str) -> Optional[Any]:
+        host, port, pin = self._peers[peer_id]
+        raw = socket.create_connection((host, port), timeout=self.connect_timeout_s)
+        try:
+            raw.settimeout(self.io_timeout_s)
+            ssock = self._ctx.wrap_socket(raw, server_hostname=host)
+        except BaseException:
+            raw.close()
+            raise
+        der = ssock.getpeercert(binary_form=True)
+        if not der or not hmac.compare_digest(hashlib.sha256(der).hexdigest(), pin):
+            ssock.close()
+            return None
+        self.connects += 1
+        return ssock
+
+    def _drop(self, peer_id: str) -> None:
+        s = self._links.pop(peer_id, None)
+        if s is not None:
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    def send(self, peer_id: str, data: bytes) -> bool:
+        """True if the bytes were handed to an open, pinned connection to the peer."""
+        with self._lock:
+            for _ in range(2):
+                s = self._links.get(peer_id)
+                fresh = s is None
+                if fresh:
+                    try:
+                        s = self._connect(peer_id)
+                    except (ssl.SSLError, OSError):
+                        return False
+                    if s is None:
+                        return False
+                    self._links[peer_id] = s
+                try:
+                    s.sendall(data)
+                    return True
+                except (ssl.SSLError, OSError):
+                    self.send_failures += 1
+                    self._drop(peer_id)
+                    if fresh:
+                        return False
+            return False
+
+    def close(self) -> None:
+        with self._lock:
+            for peer_id in list(self._links):
+                self._drop(peer_id)
+
+
+def read_peer_lines(recv: Callable[[int], bytes], max_len: int = PEER_MSG_MAX) -> Any:
+    """Change 33 (O11). Yield each newline-terminated message of one peer connection, in order,
+    until the connection closes. Stops (and the caller closes the connection) once more than
+    max_len bytes arrive without a newline. A last fragment without a newline is dropped: every
+    sender ends each message with one."""
+    buf = b""
+    while True:
+        chunk = recv(65536)
+        if not chunk:
+            return
+        buf += chunk
+        while True:
+            i = buf.find(b"\n")
+            if i < 0:
+                break
+            line, buf = buf[:i], buf[i + 1:]
+            if line:
+                yield line
+        if len(buf) > max_len:
+            return
+
 
 def run_validator_node(cfg_path: str) -> int:
     cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
@@ -2094,6 +3563,14 @@ def run_validator_node(cfg_path: str) -> int:
     byzantine_equivocate: bool = bool(cfg.get("byzantine_equivocate", False))
     timeout_s: float = float(cfg.get("timeout_s", 0.30))
     status_path = Path(cfg["status_path"])
+    # Change 29: both options are absent unless a harness sets them.
+    adaptive_cfg: Optional[Dict[str, Any]] = cfg.get("adaptive_timeout")
+    net_delay: Optional[Dict[str, Any]] = cfg.get("net_delay")
+    estimator: Optional[AdaptiveTimeoutEstimator] = None
+    if adaptive_cfg is not None:
+        estimator = AdaptiveTimeoutEstimator(
+            timeout_s, float(adaptive_cfg["ceiling_s"]), eps=float(adaptive_cfg.get("eps", 0.05)),
+            alpha=float(adaptive_cfg.get("alpha", 0.125)), warmup=int(adaptive_cfg.get("warmup", 4)))
 
     wit_eps = tuple(WitnessEndpoint(**ep) for ep in cfg["witness_endpoints"])
     fence = PinnedMTLSWitnessClient(
@@ -2103,12 +3580,16 @@ def run_validator_node(cfg_path: str) -> int:
         lambda: MultiHeightDurableSigner(
             vid, genesis_epoch, pinned_rosters, kr, Path(cfg["db_path"]), fence,
             unlock_enabled=True, timeout_duration_s=timeout_s,
+            timeout_floor_s=None if adaptive_cfg is None else float(adaptive_cfg["floor_s"]),
+            bootstrap_registration=bool(cfg.get("bootstrap_registration", True)),
         ),
         retry_s=timeout_s, give_up_at=time.monotonic() + float(cfg.get("max_runtime_s", 25.0)),
     )
     if signer.quarantined:
         status_path.write_text(json.dumps({"validator_id": vid, "quarantined": True,
-                                           "witnesses_silent": signer.continuity_undecided}), encoding="utf-8")
+                                           "witnesses_silent": signer.continuity_undecided,
+                                           "recovery_wait": getattr(signer, "recovery_wait_diagnostic", None)}),
+                                encoding="utf-8")
         signer.close()
         return 3
 
@@ -2117,6 +3598,14 @@ def run_validator_node(cfg_path: str) -> int:
         k: (v["host"], int(v["port"]), v["pin"]) for k, v in cfg["peers"].items()
     }
     valid_peer_pins: Set[str] = {p[2] for p in peer_map.values()}
+    pin_to_vid: Dict[str, str] = {p[2]: k for k, p in peer_map.items()}
+    axis_of: Dict[str, str] = {}
+    for r_pin in pinned_rosters.values():
+        axis_of.update({x: "W" for x in r_pin.warp})
+        axis_of.update({x: "E" for x in r_pin.weft})
+    delay_rng = random.Random(f"{net_delay.get('seed', 0)}:{vid}") if net_delay is not None else None
+    delay_lock = threading.Lock()
+    node_t0 = time.monotonic()
 
     srv_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     srv_ctx.minimum_version = ssl.TLSVersion.TLSv1_3
@@ -2143,19 +3632,32 @@ def run_validator_node(cfg_path: str) -> int:
                 ssock = srv_ctx.wrap_socket(self.request, server_side=True)
             except (ssl.SSLError, OSError):
                 return
+            sender: Optional[str] = None
             try:
                 der = ssock.getpeercert(binary_form=True)
                 if not der or hashlib.sha256(der).hexdigest() not in valid_peer_pins:
                     return
-                buf = b""
-                while not buf.endswith(b"\n") and len(buf) < 262144:
-                    c = ssock.recv(8192)
-                    if not c:
-                        break
-                    buf += c
-                if buf:
-                    inbox.put(json.loads(buf.decode("utf-8")))
-            except (ssl.SSLError, OSError, json.JSONDecodeError):
+                sender = pin_to_vid.get(hashlib.sha256(der).hexdigest())
+                # Change 33 (O11): the connection stays open and carries every message the peer
+                # sends, one per line, until the peer closes it.
+                ssock.settimeout(None)
+                for line in read_peer_lines(ssock.recv):
+                    try:
+                        got = json.loads(line.decode("utf-8"))
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        return
+                    if net_delay is not None and delay_rng is not None:
+                        # Change 29 (harness only): hand the message over after the injected one-way
+                        # delay. A timer per message, so one delayed message holds up no other.
+                        with delay_lock:
+                            u = delay_rng.random()
+                        t = threading.Timer(injected_delay_s(net_delay, axis_of.get(sender or ""), axis_of.get(vid),
+                                                             time.monotonic() - node_t0, u), inbox.put, args=(got,))
+                        t.daemon = True
+                        t.start()
+                    else:
+                        inbox.put(got)
+            except (ssl.SSLError, OSError):
                 return
             finally:
                 try:
@@ -2172,23 +3674,16 @@ def run_validator_node(cfg_path: str) -> int:
     srv_thread = threading.Thread(target=srv.serve_forever, daemon=True)
     srv_thread.start()
 
+    transport = PeerTransport(peer_map, cli_ctx)        # change 33 (O11)
+
     def send_one(peer_id: str, msg: Dict[str, Any]) -> None:
-        host, port, pin = peer_map[peer_id]
         raw_bytes = (json.dumps(msg, separators=(",", ":")) + "\n").encode("utf-8")
-        try:
-            with socket.create_connection((host, port), timeout=0.3) as raw:
-                raw.settimeout(0.5)
-                with cli_ctx.wrap_socket(raw, server_hostname=host) as ssock:
-                    der = ssock.getpeercert(binary_form=True)
-                    if not der or not hmac.compare_digest(hashlib.sha256(der).hexdigest(), pin):
-                        return
-                    ssock.sendall(raw_bytes)
-                    metrics["msgs_sent"] += 1
-                    by_type = metrics.setdefault("sent_by_type", {})
-                    by_type[msg.get("type", "?")] = by_type.get(msg.get("type", "?"), 0) + 1
-                    metrics["bytes_sent"] += len(raw_bytes)
-        except (ssl.SSLError, OSError):
-            pass
+        if transport.send(peer_id, raw_bytes):
+            metrics["msgs_sent"] += 1
+            by_type = metrics.setdefault("sent_by_type", {})
+            by_type[msg.get("type", "?")] = by_type.get(msg.get("type", "?"), 0) + 1
+            metrics["bytes_sent"] += len(raw_bytes)
+        metrics["peer_connects"] = transport.connects
 
     def bcast(msg: Dict[str, Any]) -> None:
         inbox.put(msg)
@@ -2248,6 +3743,17 @@ def run_validator_node(cfg_path: str) -> int:
 
     learn_lock_cert(signer.lock_proof()[1])      # a lock that survived a restart
 
+    # Change 29: when each proposal and vote was processed, and the rounds already measured.
+    arrived: Dict[Tuple[Any, ...], float] = {}
+    measured: Set[Tuple[str, int, int]] = set()
+
+    def measure(channel: str, sample_s: float) -> None:
+        if estimator is None:
+            return
+        estimator.observe(channel, sample_s)
+        metrics["timeout_base_s"] = round(signer.set_timeout_base(estimator.base_s()), 4)
+        metrics["timeout_samples"] = metrics.get("timeout_samples", 0) + 1
+
     cur_round = max(0, signer.min_new_signing_round)
     step = "PROPOSE"
     sign_retry_at = 0.0      # change 16: after a witness shortfall, nothing is signed before this time
@@ -2268,6 +3774,8 @@ def run_validator_node(cfg_path: str) -> int:
         """The signer has advanced past old_h: start round 0 of the new height."""
         nonlocal cur_round, step, height_start_s
         lock_certs.pop((old_ep, old_h), None)
+        for a_key in [k for k in arrived if k[2] <= old_h]:
+            del arrived[a_key]
         metrics["commit_latencies_ms"].append(round((time.monotonic() - height_start_s) * 1000.0, 2))
         cur_round = 0
         step = "PROPOSE"
@@ -2283,9 +3791,19 @@ def run_validator_node(cfg_path: str) -> int:
 
     signal.signal(signal.SIGTERM, lambda *_: stop_evt.set())
     deadline = time.monotonic() + float(cfg.get("max_runtime_s", 25.0))
+    exit_code = 0
 
     try:
         while not stop_evt.is_set() and time.monotonic() < deadline:
+            if signer.duplicate_detected:
+                # Change 34 (O6): another live copy of this key split the witnesses. Stop, and say
+                # so: an operator has to remove one copy. Nothing more is signed by this process.
+                metrics["duplicate_signer_halted"] = True
+                write_status()
+                sys.stdout.write(f"DUPLICATE_SIGNER_HALT {signer.height}\n")
+                sys.stdout.flush()
+                exit_code = 4
+                break
             now = time.monotonic()
             h, ep, roster = signer.height, signer.epoch, signer.roster
             is_member = vid in roster.all_validators
@@ -2331,6 +3849,8 @@ def run_validator_node(cfg_path: str) -> int:
                             try:
                                 signer.verify_proposal(p, p.height, p.round_num)
                                 proposals.setdefault((p.epoch, p.height, p.round_num), p)
+                                if estimator is not None:
+                                    arrived.setdefault(("P", p.epoch, p.height, p.round_num), time.monotonic())
                                 learn_lock_cert(p.proof_qc)
                             except SignerRejection:
                                 pass
@@ -2340,6 +3860,8 @@ def run_validator_node(cfg_path: str) -> int:
                         if vote_fits_certificate(v, pinned_rosters) and kr.verify_hex(v.signer, v.body_bytes(), v.sig_hex):
                             bucket = prevotes if v.kind == "PREVOTE" else precommits
                             bucket.setdefault((v.epoch, v.height, v.round_num, v.value), {})[v.signer] = v
+                            if estimator is not None:
+                                arrived.setdefault((v.kind, v.epoch, v.height, v.round_num, v.value, v.signer), time.monotonic())
                         if msg.get("lock_cert") is not None:
                             learn_lock_cert(QuorumCert.from_dict(msg["lock_cert"]))
                     elif mtype == "COMMIT_CERT":
@@ -2462,6 +3984,12 @@ def run_validator_node(cfg_path: str) -> int:
                 now = time.monotonic()
                 if step == "PROPOSE":
                     prop = proposals.get((ep, h, cur_round))
+                    if prop is not None and estimator is not None and ("P", h, cur_round) not in measured:
+                        measured.add(("P", h, cur_round))
+                        t_start = signer._step_started.get((h, cur_round, "PROPOSE"))
+                        t_got = arrived.get(("P", ep, h, cur_round))
+                        if t_start is not None and t_got is not None:
+                            measure("PROPOSAL", t_got - t_start)
                     if prop is not None:
                         v_pv: Optional[SignedVote] = None
                         try:
@@ -2485,7 +4013,7 @@ def run_validator_node(cfg_path: str) -> int:
                             bcast({"type": "VOTE", "payload": v_pv.to_dict()})
                             step = "PREVOTE"
                             signer.start_step_clock(h, cur_round, "PREVOTE")
-                    elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(timeout_s, cur_round):
+                    elif now - signer._step_started.get((h, cur_round, "PROPOSE"), now) >= round_timeout(signer.timeout_duration_s, cur_round):
                         try:
                             v_pv = signer.sign_prevote_nil(cur_round, TimeoutEvidence(cur_round, "PROPOSE", now))
                         except WitnessShortfall as exc:
@@ -2502,6 +4030,15 @@ def run_validator_node(cfg_path: str) -> int:
                     prop = proposals.get((ep, h, cur_round))
                     pv_map = prevotes.get((ep, h, cur_round, prop.value), {}) if prop is not None else {}
                     if prop is not None and roster.is_quorum(set(pv_map.keys())):
+                        if estimator is not None and ("V", h, cur_round) not in measured:
+                            measured.add(("V", h, cur_round))
+                            t_start = signer._step_started.get((h, cur_round, "PREVOTE"))
+                            for channel, members, need in (("WARP", roster.warp, roster.qw), ("WEFT", roster.weft, roster.qe)):
+                                times = sorted(arrived[("PREVOTE", ep, h, cur_round, prop.value, s_id)]
+                                               for s_id in pv_map if s_id in members
+                                               and ("PREVOTE", ep, h, cur_round, prop.value, s_id) in arrived)
+                                if t_start is not None and len(times) >= need:
+                                    measure(channel, times[need - 1] - t_start)
                         qc_pv = QuorumCert(roster.domain, ep, h, cur_round, "PREVOTE", prop.value, tuple(pv_map.values()))
                         try:
                             v_pc = signer.sign_precommit_and_lock(cur_round, prop, qc_pv)
@@ -2515,7 +4052,7 @@ def run_validator_node(cfg_path: str) -> int:
                             shortfall(f"h={h} r={cur_round} PREVOTE", exc)
                         except SignerRejection as exc:
                             metrics["last_reject"] = f"h={h} r={cur_round} PREVOTE: {exc}"
-                    elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(timeout_s, cur_round):
+                    elif now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= round_timeout(signer.timeout_duration_s, cur_round):
                         try:
                             v_pc = signer.sign_precommit_nil(cur_round, TimeoutEvidence(cur_round, "PREVOTE", now))
                         except WitnessShortfall as exc:
@@ -2530,7 +4067,7 @@ def run_validator_node(cfg_path: str) -> int:
                             signer.start_step_clock(h, cur_round, "PROPOSE")
 
                 elif step == "PRECOMMIT":
-                    if now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= 2.0 * round_timeout(timeout_s, cur_round):
+                    if now - signer._step_started.get((h, cur_round, "PREVOTE"), now) >= 2.0 * round_timeout(signer.timeout_duration_s, cur_round):
                         cur_round += 1
                         step = "PROPOSE"
                         signer.start_step_clock(h, cur_round, "PROPOSE")
@@ -2550,10 +4087,11 @@ def run_validator_node(cfg_path: str) -> int:
                         bcast({"type": "VOTE", "payload": sv.to_dict()})
     finally:
         write_status()
+        transport.close()
         srv.shutdown()
         srv.server_close()
         signer.close()
-    return 0
+    return exit_code
 
 
 # =============================================================================
@@ -2604,7 +4142,7 @@ def _percentile(vals: List[float], p: float) -> float:
 
 
 class TestnetRig:
-    def __init__(self, root: Path, all_vids: Tuple[str, ...]) -> None:
+    def __init__(self, root: Path, all_vids: Tuple[str, ...], anchored: bool = False) -> None:
         self.root = root
         self.root.mkdir(parents=True, exist_ok=True)
         self.wit_ids = ("wit1", "wit2", "wit3", "wit4")
@@ -2615,24 +4153,47 @@ class TestnetRig:
         self.val_ports = {v: _free_port() for v in all_vids}
         self.wit_procs: Dict[str, subprocess.Popen] = {}
         self.val_procs: Dict[str, subprocess.Popen] = {}
+        # Change 36: anchored witnesses. Anchors live in a directory of their own, which the tests'
+        # restores and wipes of witness databases never touch (the trust assumption).
+        self.anchored = anchored
+        self.wit_seeds: Dict[str, bytes] = dict(self.wit_kr._seeds)
+        self.wit_pubs: Dict[str, str] = {w: self.wit_kr.pub_hex(w) for w in self.wit_ids}
+        self.wit_gens: Dict[str, int] = {w: 0 for w in self.wit_ids}
+        self.eps: List[Dict[str, Any]] = []
 
-    def start_witnesses(self) -> List[Dict[str, Any]]:
-        pin_to_key = {self.pki.validator_certs[v][2]: v for v in self.all_vids}
-        eps = []
-        for w in self.wit_ids:
-            key, crt, pin = self.pki.witness_certs[w]
-            cfg = {
-                "witness_id": w, "port": self.wit_ports[w], "db_path": str(self.root / f"{w}.db"),
-                "seed_hex": self.wit_kr._seeds[w].hex(), "ca_crt": str(self.pki.ca_crt),
-                "srv_crt": str(crt), "srv_key": str(key), "pin_to_key": pin_to_key,
-            }
-            cfg_p = self.root / f"cfg_{w}.json"
-            cfg_p.write_text(json.dumps(cfg), encoding="utf-8")
-            self.wit_procs[w] = subprocess.Popen([sys.executable, __file__, "--witness", str(cfg_p)])
-            eps.append({
-                "witness_id": w, "host": "127.0.0.1", "port": self.wit_ports[w],
-                "ed25519_pub_hex": self.wit_kr.pub_hex(w), "tls_cert_sha256": pin,
-            })
+    def witness_seed(self, w: str) -> bytes:
+        return self.wit_seeds[w]
+
+    def anchor_path(self, w: str) -> Path:
+        return self.root / "anchors" / f"{w}.anchor"
+
+    def _write_witness_cfg(self, w: str) -> Path:
+        key, crt, _ = self.pki.witness_certs[w]
+        cfg: Dict[str, Any] = {
+            "witness_id": w, "port": self.wit_ports[w], "db_path": str(self.root / f"{w}.db"),
+            "seed_hex": self.wit_seeds[w].hex(), "ca_crt": str(self.pki.ca_crt),
+            "srv_crt": str(crt), "srv_key": str(key),
+            "pin_to_key": {self.pki.validator_certs[v][2]: v for v in self.all_vids},
+        }
+        if self.anchored:
+            cfg.update({"anchor_path": str(self.anchor_path(w)), "anchor_generation": self.wit_gens[w],
+                        "peers_path": str(self.root / "witness_peers.json")})
+        cfg_p = self.root / f"cfg_{w}.json"
+        cfg_p.write_text(json.dumps(cfg), encoding="utf-8")
+        return cfg_p
+
+    def _write_peers(self) -> None:
+        peers = {w: {"pub": self.wit_pubs[w], "g": self.wit_gens[w]} for w in self.wit_ids}
+        (self.root / "witness_peers.json").write_text(json.dumps(peers), encoding="utf-8")
+
+    def _endpoint(self, w: str) -> Dict[str, Any]:
+        ep: Dict[str, Any] = {"witness_id": w, "host": "127.0.0.1", "port": self.wit_ports[w],
+                              "ed25519_pub_hex": self.wit_pubs[w], "tls_cert_sha256": self.pki.witness_certs[w][2]}
+        if self.anchored:
+            ep["anchor_generation"] = self.wit_gens[w]
+        return ep
+
+    def _wait_for_witnesses(self, eps: List[Dict[str, Any]], only: Optional[Set[str]] = None) -> None:
         # Wait for pinned mTLS PING from validator 0
         v0 = self.all_vids[0]
         v0_key, v0_crt, _ = self.pki.validator_certs[v0]
@@ -2640,6 +4201,8 @@ class TestnetRig:
             tuple(WitnessEndpoint(**e) for e in eps), self.pki.ca_crt, v0_crt, v0_key, production_mode=False
         )
         for ep in cli.endpoints:
+            if only is not None and ep.witness_id not in only:
+                continue
             t0 = time.monotonic()
             while time.monotonic() - t0 < 5.0:
                 if cli.rpc_one(ep, {"op": "PING"}, verify_sig=False) is not None:
@@ -2647,11 +4210,54 @@ class TestnetRig:
                 time.sleep(0.03)
             else:
                 raise RuntimeError(f"Witness {ep.witness_id} failed to start")
-        return eps
+
+    def start_witnesses(self) -> List[Dict[str, Any]]:
+        if self.anchored:
+            self._write_peers()
+        for w in self.wit_ids:
+            if self.anchored and not self.anchor_path(w).exists():
+                WitnessAnchor.create(self.anchor_path(w), w, self.wit_gens[w])     # enrolled: a fresh anchor
+            cfg_p = self._write_witness_cfg(w)
+            self.wit_procs[w] = subprocess.Popen([sys.executable, __file__, "--witness", str(cfg_p)])
+        self.eps = [self._endpoint(w) for w in self.wit_ids]
+        self._wait_for_witnesses(self.eps)
+        return [dict(e) for e in self.eps]
+
+    def reenroll_witness(self, w: str, wait_quiet: bool = True) -> List[Dict[str, Any]]:
+        """Change 36. Controlled re-enrollment of a witness whose anchor is lost (the machine is
+        replaced): its database and anchor are gone; it comes back under the next generation with a
+        new signing key and a new anchor that must seed every key of the set before answering for
+        it. The witness peers file and the endpoints the signers pin are updated (a roster act:
+        signers must be given the returned endpoints). The TLS certificate is kept here. With
+        wait_quiet, returns once the witness's quiet period (ANCHOR_REENROLL_QUIET_S) is over:
+        change 37 times it from the witness process's start, which is before it first answers."""
+        if not self.anchored:
+            raise RuntimeError("re-enrollment is for anchored witnesses")
+        p = self.wit_procs.pop(w, None)
+        if p is not None and p.poll() is None:
+            p.terminate()
+            p.wait(timeout=5)
+        for f in (self.root / f"{w}.db", self.anchor_path(w)):
+            if f.exists():
+                f.unlink()
+        g = self.wit_gens[w] + 1
+        self.wit_gens[w] = g
+        self.wit_seeds[w] = hashlib.sha256(f"woven-p5-wit-ed25519-reenrolled:{w}:{g}".encode()).digest()
+        s = self.wit_seeds[w]
+        self.wit_pubs[w] = (_LIBCRYPTO.public_key(s) if _LIBCRYPTO is not None else ed25519_public_key(s)).hex()
+        WitnessAnchor.create(self.anchor_path(w), w, g, origin="reenrolled", seed_required=tuple(self.all_vids))
+        self._write_peers()
+        self.wit_procs[w] = subprocess.Popen([sys.executable, __file__, "--witness", str(self._write_witness_cfg(w))])
+        self.eps = [self._endpoint(x) for x in self.wit_ids]
+        self._wait_for_witnesses(self.eps, only={w})
+        if wait_quiet:
+            time.sleep(ANCHOR_REENROLL_QUIET_S + 0.1)    # change 37: its quiet period began before it answered
+        return [dict(e) for e in self.eps]
 
     def start_validator(
         self, vid: str, wit_eps: List[Dict[str, Any]], pinned_rosters: Dict[int, Roster],
         height_values: Dict[int, str], target_heights: int, byz: bool = False, timeout_s: float = 0.30,
+        extra_cfg: Optional[Dict[str, Any]] = None,
     ) -> subprocess.Popen:
         key, crt, _ = self.pki.validator_certs[vid]
         peers = {
@@ -2671,6 +4277,8 @@ class TestnetRig:
             "db_path": str(self.root / f"val_{vid}.db"),
             "status_path": str(self.root / f"status_{vid}.json"),
         }
+        if extra_cfg:
+            cfg.update(extra_cfg)                    # change 29: harness options (adaptive_timeout, net_delay, max_runtime_s)
         cfg_p = self.root / f"cfg_val_{vid}.json"
         cfg_p.write_text(json.dumps(cfg), encoding="utf-8")
         p = subprocess.Popen(
@@ -2908,7 +4516,7 @@ def main() -> int:
         "suite": "WOVEN_P5_MULTIHEIGHT_MTLS_TESTNET_LOOPBACK",
         "disposition": "RESEARCH_GO_PRODUCTION_NO_GO",
         "gates_status": {"P2": "OPEN", "P3": "OPEN", "P4": "OPEN", "P5": "OPEN", "P6_P7": "OPEN", "G2": "OPEN"},
-        "harness": {"usable_cpus": _usable_cpus(), "time_scale": TIME_SCALE},
+        "harness": {"usable_cpus": _usable_cpus(), "time_scale": TIME_SCALE, "ed25519_backend": ED25519_BACKEND},
         "results": results,
     }, indent=2, sort_keys=True) + "\n").encode("utf-8")
     out_path.write_bytes(raw)

@@ -1,0 +1,89 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 18 and seed 5979093470367303712 with 2 workers on 4 cores with 3040MB heap and 64MB offheap memory [pid: 26912] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.7F4xSMXdu5/WovenP2_InductiveLocal.tla
+Parsing file /tmp/tmp.7F4xSMXdu5/WovenP2_Inductive.tla
+Parsing file /tmp/tmp.7F4xSMXdu5/WovenP2_Core.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Inductive
+Semantic processing of module WovenP2_InductiveLocal
+Starting... (2026-11-29 05:15:12)
+Computing initial states...
+Computed 2 initial states...
+Computed 4 initial states...
+Computed 8 initial states...
+Computed 16 initial states...
+Computed 32 initial states...
+Computed 64 initial states...
+Computed 128 initial states...
+Computed 256 initial states...
+Computed 512 initial states...
+Computed 1024 initial states...
+Computed 2048 initial states...
+Computed 4096 initial states...
+Computed 8192 initial states...
+Computed 16384 initial states...
+Computed 32768 initial states...
+Computed 65536 initial states...
+Computed 131072 initial states...
+Computed 262144 initial states...
+Computed 524288 initial states...
+Finished computing initial states: 676480 states generated, with 339368 of them distinct at 2026-11-29 05:15:41.
+Error: Invariant J3 is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ byzPrecommits = { [r |-> 0, v |-> v1, s |-> e1],
+  [r |-> 0, v |-> v2, s |-> e1],
+  [r |-> 1, v |-> v1, s |-> e1],
+  [r |-> 1, v |-> v2, s |-> e1] }
+/\ precommits = {[r |-> 0, v |-> v1, s |-> w1]}
+/\ curRound = (w1 :> 1)
+/\ pvProofHist = (w1 :> (0 :> -1 @@ 1 :> -1))
+/\ rMaxSigned = (w1 :> 0)
+/\ lockedRound = (w1 :> 0)
+/\ qcPC = {}
+/\ step = (w1 :> "PROPOSE")
+/\ prevotes = {}
+/\ qcPV = {<<0, v1>>}
+/\ decided = (w1 :> Nil)
+/\ lockedVal = (w1 :> v1)
+/\ byzPrevotes = { [r |-> 0, v |-> v1, s |-> e1],
+  [r |-> 0, v |-> v2, s |-> e1],
+  [r |-> 1, v |-> v1, s |-> e1],
+  [r |-> 1, v |-> v2, s |-> e1] }
+
+State 2: <LocNext line 43, col 13 to line 43, col 44 of module WovenP2_InductiveLocal>
+/\ byzPrecommits = { [r |-> 0, v |-> v1, s |-> e1],
+  [r |-> 0, v |-> v2, s |-> e1],
+  [r |-> 1, v |-> v1, s |-> e1],
+  [r |-> 1, v |-> v2, s |-> e1] }
+/\ precommits = {[r |-> 0, v |-> v1, s |-> w1]}
+/\ curRound = (w1 :> 1)
+/\ pvProofHist = (w1 :> (0 :> -1 @@ 1 :> -1))
+/\ rMaxSigned = (w1 :> 1)
+/\ lockedRound = (w1 :> 0)
+/\ qcPC = {}
+/\ step = (w1 :> "PREVOTE")
+/\ prevotes = {[r |-> 1, v |-> v2, s |-> w1]}
+/\ qcPV = {<<0, v1>>}
+/\ decided = (w1 :> Nil)
+/\ lockedVal = (w1 :> v1)
+/\ byzPrevotes = { [r |-> 0, v |-> v1, s |-> e1],
+  [r |-> 0, v |-> v2, s |-> e1],
+  [r |-> 1, v |-> v1, s |-> e1],
+  [r |-> 1, v |-> v2, s |-> e1] }
+
+743895 states generated, 339370 distinct states found, 330398 states left on queue.
+The depth of the complete state graph search is 2.
+The average outdegree of the complete state graph is 0 (minimum is 0, the maximum 0 and the 95th percentile is 0).
+Finished in 29s at (2026-11-29 05:15:42)
+exit=12 wall_s=30

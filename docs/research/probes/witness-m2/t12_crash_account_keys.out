@@ -1,0 +1,98 @@
+# python3 -I <listing script> verification/test_witness_m2_crash.py: the crash suite run in-process, then its ACCOUNT keys listed (the 75 classified cases); the script imports the suite and runs load_tests unchanged
+# commit 5b5c9bbf411ce2ad5e1475e4abca0d4f303edbc4; git status --porcelain: not clean, but only documentation, state.json, claims.jsonl and the workflow file were modified, none of which the suite reads (kernel/ and verification/ were as committed)
+# started 2026-11-29T14:38:44Z on 4 CPUs, 6.18.44-fc-v880, as root
+# the listing script:
+#   import importlib.util, sys, unittest, json, collections
+#   p = sys.argv[1]
+#   spec = importlib.util.spec_from_file_location("crash", p); m = importlib.util.module_from_spec(spec); sys.modules["crash"] = m; spec.loader.exec_module(m)
+#   suite = m.load_tests(unittest.TestLoader(), None, None)
+#   m.setUpModule()
+#   try:
+#       r = unittest.TextTestRunner(stream=open("/dev/null", "w")).run(suite)
+#   finally:
+#       m.tearDownModule() if hasattr(m, "tearDownModule") else None
+#   keys = m.ACCOUNT["exact"] + m.ACCOUNT["accepted"] + m.ACCOUNT["unexpected"]
+#   print("ok", r.wasSuccessful(), "total", len(keys))
+#   c = collections.Counter(k.split(":")[0] if not k.startswith("S") else k.split(".")[0] for k in keys)
+#   print(dict(c))
+#   print([k for k in keys if "dir" in k and k.startswith("C5")])
+#   for k in keys: print(" ", k)
+ok True total 75
+{'C1': 2, 'C10': 2, 'C11': 2, 'C2': 2, 'C3': 2, 'C3.n': 14, 'C4': 3, 'C5.n': 27, 'C6': 2, 'C7': 2, 'C8': 2, 'C9': 1, 'S1': 3, 'S2': 2, 'S3:storage': 1, 'S4': 4, 'S5': 2, 'S6:storage': 1, 'kill_with_open_connections': 1}
+['C5.n:strace:openat(dir O_RDONLY|O_CLOEXEC)#1', 'C5.n:strace:sync(dir)#1', 'C5.n:strace:close(dir)#1', 'C5.n:strace:openat(dir O_RDONLY|O_CLOEXEC)#2', 'C5.n:strace:sync(dir)#2', 'C5.n:strace:close(dir)#2', 'C5.n:strace:barrier:openat(dir O_RDONLY|O_CLOEXEC)#1', 'C5.n:strace:barrier:sync(dir)#1', 'C5.n:strace:barrier:close(dir)#1']
+  C1:barrier:B0
+  C1:strace:C1
+  C10:barrier:BR
+  C10:strace:C10
+  C11:barrier:BR
+  C11:strace:C11
+  C2:barrier:B1
+  C2:strace:C2
+  C3:barrier:B2
+  C3:strace:C3
+  C3.n:strace:stat(db)#1
+  C3.n:strace:getpid()#1
+  C3.n:strace:stat(db)#2
+  C3.n:strace:openat(journal O_RDWR|O_CREAT|O_NOFOLLOW|O_CLOEXEC)#1
+  C3.n:strace:fstat(journal)#1
+  C3.n:strace:geteuid()#1
+  C3.n:strace:fchown(journal)#1
+  C3.n:strace:pwrite64(journal 512@0)#1
+  C3.n:strace:pwrite64(journal 4@512)#1
+  C3.n:strace:pwrite64(journal 4096@516)#1
+  C3.n:strace:pwrite64(journal 4@4612)#1
+  C3.n:strace:pwrite64(journal 4@4616)#1
+  C3.n:strace:pwrite64(journal 4096@4620)#1
+  C3.n:strace:pwrite64(journal 4@8716)#1
+  C4:barrier:B3
+  C4:barrier:B4
+  C4:strace:C4
+  C5.n:strace:fcntl(db F_SETLK F_WRLCK 1073741824+1)#1
+  C5.n:strace:fcntl(db F_SETLK F_WRLCK 1073741826+510)#1
+  C5.n:strace:pwrite64(journal 4@8720)#1
+  C5.n:strace:pwrite64(journal 4096@8724)#1
+  C5.n:strace:pwrite64(journal 4@12820)#1
+  C5.n:strace:pread64(journal 8@13312)#1
+  C5.n:strace:sync(journal)#1
+  C5.n:strace:openat(dir O_RDONLY|O_CLOEXEC)#1
+  C5.n:strace:sync(dir)#1
+  C5.n:strace:close(dir)#1
+  C5.n:strace:pwrite64(journal 12@0)#1
+  C5.n:strace:sync(journal)#2
+  C5.n:strace:pwrite64(db 4096@0)#1
+  C5.n:strace:pwrite64(db 4096@4096)#1
+  C5.n:strace:pwrite64(db 4096@8192)#1
+  C5.n:strace:sync(db)#1
+  C5.n:strace:close(journal)#1
+  C5.n:strace:unlink(journal)#1
+  C5.n:strace:openat(dir O_RDONLY|O_CLOEXEC)#2
+  C5.n:strace:sync(dir)#2
+  C5.n:strace:close(dir)#2
+  C5.n:strace:fcntl(db F_SETLK F_RDLCK 1073741826+510)#1
+  C5.n:strace:fcntl(db F_SETLK F_UNLCK 1073741824+2)#1
+  C5.n:strace:fcntl(db F_SETLK F_UNLCK 0+0)#1
+  C5.n:strace:barrier:openat(dir O_RDONLY|O_CLOEXEC)#1
+  C5.n:strace:barrier:sync(dir)#1
+  C5.n:strace:barrier:close(dir)#1
+  C6:barrier:B5
+  C6:strace:C6
+  C7:barrier:B6
+  C7:strace:C7
+  C8:barrier:B7
+  C8:strace:C8
+  C9:strace:C9
+  S1.journal:storage
+  S1.db:storage
+  S1.full:storage
+  S2.file:storage
+  S2.dir:storage
+  S3:storage
+  S4.sync(journal)#1:storage
+  S4.sync(dir)#1:storage
+  S4.sync(journal)#2:storage
+  S4.sync(db)#1:storage
+  S5.once:storage
+  S5.persist:storage
+  S6:storage
+  kill_with_open_connections
+# exit status 0

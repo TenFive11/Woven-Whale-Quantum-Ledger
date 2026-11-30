@@ -1,0 +1,62 @@
+826 cases; issuing certificates ...
+rig up in 28.7s
+  ... 50/826 done, 0 with anomalies, 45s
+  ... 100/826 done, 0 with anomalies, 60s
+  ... 150/826 done, 0 with anomalies, 78s
+  ... 200/826 done, 0 with anomalies, 93s
+  ... 250/826 done, 0 with anomalies, 102s
+  ... 300/826 done, 0 with anomalies, 116s
+  ... 350/826 done, 0 with anomalies, 131s
+  ... 400/826 done, 0 with anomalies, 145s
+  ... 450/826 done, 0 with anomalies, 159s
+  ... 500/826 done, 0 with anomalies, 175s
+  ... 550/826 done, 0 with anomalies, 184s
+  ... 600/826 done, 0 with anomalies, 198s
+  ... 650/826 done, 0 with anomalies, 213s
+  ... 700/826 done, 0 with anomalies, 228s
+  ... 750/826 done, 0 with anomalies, 242s
+  ... 800/826 done, 0 with anomalies, 256s
+EXACT-TARGET WAIT first_nil_prevote/wit0/dead3 (s0019): life2 {'[0,0,-1,-1,"Nil","c29ab4a35acc01f70f6c2a17ca7de50278e0d567846d7850d0420c90b0d5386f"]': 2, '[0,1,0,-1,"Nil","ebbf1e7c5e421fe9eed09c4f8756ae812f80592e7273566b1cdccba0fd966a7d"]': 1}
+EXACT-TARGET WAIT first_nil_prevote/wit3/dead0 (s0021): life2 {'[0,0,-1,-1,"Nil","71812947f74ab13b043bc2e369a1444f5889c4b2a7783256f52ad734ec10ed59"]': 2, '[0,1,0,-1,"Nil","abf71dc6c6132b9ebaee2b97f5ebb5214e54c0ce02713d21c1ee2677df8d9172"]': 1}
+EXACT-TARGET WAIT first_nil_prevote/wit01/dead0 (s0024): life2 {'[0,0,-1,-1,"Nil","f2599cf6984395124a375bb37cad7aeb70322f4dee0c60b8aede4f3fc51d543f"]': 2, '[0,1,0,-1,"Nil","b3ce2803a8565268b2c04403b43d6c9016596fc6a54bafe0ee2ed2393a0d96e2"]': 1}
+EXACT-TARGET WAIT nil_precommit_same_round/wit0/dead3 (s0078): life2 {'[0,3,1,-1,"Nil","8d64182fb386ad57d6d847b48135b5c8835211c0ab918602ac5793c2eb831c5d"]': 2, '[0,4,1,-1,"Nil","cce6dd41715c80c807945d90eb25a16e99d2fe9a15884ca700b3ef6e5e3e1a0f"]': 1}
+EXACT-TARGET WAIT nil_precommit_same_round/wit3/dead0 (s0080): life2 {'[0,3,1,-1,"Nil","b35195bf859a79c8fa65224c12a77acbb23324a68897852d244ae99cfff6d6a7"]': 2, '[0,4,1,-1,"Nil","98353a72fbec43252b2883a48cf38ffb68c967af20fac8fc101a5939e9f50661"]': 1}
+EXACT-TARGET WAIT nil_precommit_same_round/wit01/dead0 (s0083): life2 {'[0,3,1,-1,"Nil","645611e104a3857ac24dab4860d585a73af8ba61644cff63db3a5a0d05e3b04b"]': 2, '[0,4,1,-1,"Nil","cb4509d6da67d35ac93c285fb7c41b76b4169b507475e14eaa29ac70440bba58"]': 1}
+EXACT-TARGET WAIT nil_prevote_later_round/wit0/dead3 (s0137): life2 {'[0,2,0,-1,"Nil","6165af87d9639f59b66080464432a0ee598a68584fa7111e1fd7a2a164920e8b"]': 2, '[0,3,1,-1,"Nil","7422079025dcf4a776d4fa4bb9bd522ef42b7ebf409bba5597886e0299d8242d"]': 1}
+EXACT-TARGET WAIT nil_prevote_later_round/wit3/dead0 (s0139): life2 {'[0,2,0,-1,"Nil","9086b821b8ef6e320b683c994bb696fdf06ce1426a4e84965da75960bffbf42c"]': 2, '[0,3,1,-1,"Nil","a57e32c32c1209c1b5c9da66a831489fc136ce1ce604ad3044936e14b7099d38"]': 1}
+EXACT-TARGET WAIT nil_prevote_later_round/wit01/dead0 (s0142): life2 {'[0,2,0,-1,"Nil","e89ba96172d25ac5f2e31c284b102668a1f160be9b3c26243fbb6ca03da0f818"]': 2, '[0,3,1,-1,"Nil","cf8e394154aff61adeb2dc663796091908039f5920d792da5694d2cdeeefe58b"]': 1}
+EXACT-TARGET WAIT value_prevote/wit0/dead3 (s0196): life2 {'[0,2,0,-1,"Nil","00d5c9ba05abd8d83a510992a9d7ce10ba393b38f54fe573e35363b3f769dcc0"]': 2, '[0,3,1,-1,"Nil","af7fdb05f90d22438ea86c57a6a131c8fb7692462a5a10b7d8a692113e525ff6"]': 1}
+EXACT-TARGET WAIT value_prevote/wit3/dead0 (s0198): life2 {'[0,2,0,-1,"Nil","7b3003d8edd82fbbddcd8f6814b451ec3e6278f0f7d7d97707a1649f5bcdc747"]': 2, '[0,3,1,-1,"Nil","3df6a137d9951fab8555bd3ea69aa50b54ae770da999c863fe1ba67298789ef2"]': 1}
+EXACT-TARGET WAIT value_prevote/wit01/dead0 (s0201): life2 {'[0,2,0,-1,"Nil","51465caf04899692cfd6cf405c38b3f5cb940ef40cf1f222e25d88ab6d47826f"]': 2, '[0,3,1,-1,"Nil","6a66ff161015fc9643ec18efab42038750a3b4a874d2729e9dc42872c2d2405c"]': 1}
+EXACT-TARGET WAIT locking_precommit/wit0/dead3 (s0255): life2 {'[0,3,1,-1,"Nil","ffdb0840088e2ab06bc5019c13c6faed90f5bdbaf8f5a6a3cb2c3208458f3e0c"]': 2, '[0,4,1,1,"V","c8d9719574aed44d5a7738a55c5bbba2dba02b4caebd247f1de3de1a488c9905"]': 1}
+EXACT-TARGET WAIT locking_precommit/wit3/dead0 (s0257): life2 {'[0,3,1,-1,"Nil","73d6fb5ff503eb2aad8ebdf8d313fa93ffbc67e710ba1c597bce458ffd69a179"]': 2, '[0,4,1,1,"V","c6f1850f467fddbd179b4f536bbd018419fb7421255ca1c87077473dd6c35a06"]': 1}
+EXACT-TARGET WAIT locking_precommit/wit01/dead0 (s0260): life2 {'[0,3,1,-1,"Nil","a652f1ada04f263984526272fb62469dfa3ad063f91d87c7bdba7d8a20946047"]': 2, '[0,4,1,1,"V","43e140c1418fcf3cf4747b6ad6b1cd24eb1739bdc063fb2ccba6de97e029d8a0"]': 1}
+EXACT-TARGET WAIT vote_after_round_skip/wit0/dead3 (s0314): life2 {'[0,2,0,-1,"Nil","8e3e89bd4f13cf5d8426255f04996e755ea471f6ea4df741befdd27e4e15324f"]': 2, '[0,3,4,-1,"Nil","6d09e2b8aef60d61d0cd00295e0a8f0a3d67f1994c1f19c0b7326ef18743bf74"]': 1}
+EXACT-TARGET WAIT vote_after_round_skip/wit3/dead0 (s0316): life2 {'[0,2,0,-1,"Nil","68f5b49f651adc57d6483adf16f2d73945e75b6c9d580412bf99d8ea14789553"]': 2, '[0,3,4,-1,"Nil","d04336235e4aedbfc541535f1ba37c60e0f63075812838ae91da31ff018b913d"]': 1}
+EXACT-TARGET WAIT vote_after_round_skip/wit01/dead0 (s0319): life2 {'[0,2,0,-1,"Nil","6391511839c637d83dab6ec3ed608d2dccbbfb0b38deae585e4805288980f729"]': 2, '[0,3,4,-1,"Nil","8f243cb21db629cd3a1525fd11d98f285aaf3ce4c2c77ad0a9151ada93ef3ab1"]': 1}
+EXACT-TARGET WAIT prevote_with_unlock_proof/wit0/dead3 (s0373): life2 {'[0,2,0,0,"V","30c26544e346c649cc43a8058a9b0822781969fbcf53c9f1e501d2791d258b63"]': 2, '[0,3,1,0,"V","aa72c52205a64e229cbc77c5f677aef29f29b67d5d725f8050c778db582d6459"]': 1}
+EXACT-TARGET WAIT prevote_with_unlock_proof/wit3/dead0 (s0375): life2 {'[0,2,0,0,"V","a8a18ecf9c65b2feb7d81e65eb67ad144559a4bdecfb52dd88dd816a8941da72"]': 2, '[0,3,1,0,"V","01e88dc0e6aa66311848f7305b44848129d23ed82244f420e6dcb6c3782a795b"]': 1}
+EXACT-TARGET WAIT prevote_with_unlock_proof/wit01/dead0 (s0378): life2 {'[0,2,0,0,"V","8846bba2c417b0bff2216925b5c21373f89703d357373b0972e2673a0f718b3e"]': 2, '[0,3,1,0,"V","dcce79b71e9dd401669dd0f861f93edaf92f969f3a9084a389a242e9205524ac"]': 1}
+EXACT-TARGET WAIT relock_precommit_after_unlock/wit0/dead3 (s0432): life2 {'[0,3,1,0,"V","91a8e2b05ce68b83ea2e9ccac9f0e93904aaef87284a7d5a3a919d69e2959e4c"]': 2, '[0,4,1,1,"W","ac574bcc407d2989f854a086810fb79c40d8add226110fdc347440d8067b6f55"]': 1}
+EXACT-TARGET WAIT relock_precommit_after_unlock/wit3/dead0 (s0434): life2 {'[0,3,1,0,"V","7f3e9c132fe35efe1e9753abc729bebb976036073e50d5ecb51d295b8ee574c1"]': 2, '[0,4,1,1,"W","013cdd6897695d63a79eb55d6e46c82383ac62f1632cc8e81c4c3c79217f6999"]': 1}
+EXACT-TARGET WAIT relock_precommit_after_unlock/wit01/dead0 (s0437): life2 {'[0,3,1,0,"V","654197ab4e7b67209aa6627ffcb4b0a4b800d05433c78148a0a483067b0dc1fd"]': 2, '[0,4,1,1,"W","421cde0c289a4f656f239be9130e8e43a558e9e39abc3f234704a30fd3767d21"]': 1}
+EXACT-TARGET WAIT height_advance/wit0/dead3 (s0491): life2 {'[0,2,0,0,"blk","194d5d76036492cac75231204de12451c3b0adabaaf3b0b03a61a03144371ad1"]': 2, '[1,2,-1,-1,"Nil","a2b016a62630f6064429d529325260176340d7e7f072c6020d8dcf18dd71ba15"]': 1}
+EXACT-TARGET WAIT height_advance/wit3/dead0 (s0493): life2 {'[0,2,0,0,"blk","b26088b8c8609201ed870626058c1fcbce11c2a53ee9ca43e9507ee8f1b6b4c1"]': 2, '[1,2,-1,-1,"Nil","5926114fc5fd098c32d406207e649c0ba259070a234f2f29d0d19d72cefd2c63"]': 1}
+EXACT-TARGET WAIT height_advance/wit01/dead0 (s0496): life2 {'[0,2,0,0,"blk","173d85d2f571400c25d3d0efdaa1ed052af07ecf44a49012270716b42f92ba8a"]': 2, '[1,2,-1,-1,"Nil","a672ecdd0f4f540749a03a7ae2b6d2180f1cfe2572f79928aee8a793e4e96f54"]': 1}
+EXACT-TARGET WAIT height_advance_epoch_change/wit0/dead3 (s0550): life2 {'[0,1,0,-1,"Nil","94fa77a696b2dc64b3d62edaa5662acd1158ceba62214ba239006401fbe14939"]': 2, '[1,1,-1,-1,"Nil","d3c9548760036cdeac5d0951c95a5dd54fd915167da2296d02ab92e9f404ce50"]': 1}
+EXACT-TARGET WAIT height_advance_epoch_change/wit3/dead0 (s0552): life2 {'[0,1,0,-1,"Nil","c3882a93e638439d101d8776cf95216994005978bdfb621df1b87f57eff5ef0a"]': 2, '[1,1,-1,-1,"Nil","c34f12229b8f683a93b7d4140ec00a5cb092d0b1e218eff4c0d2d38c82f96929"]': 1}
+EXACT-TARGET WAIT height_advance_epoch_change/wit01/dead0 (s0555): life2 {'[0,1,0,-1,"Nil","c583a525c4e8e7e04a4d62355b33123c0865659add090709e10c6ba393d42614"]': 2, '[1,1,-1,-1,"Nil","82dcfb63d57ef32172e6bebcae61979af7e6d18b4dfabd9f33b4d03dc6025f56"]': 1}
+EXACT-TARGET WAIT height_advance_no_votes/wit0/dead3 (s0609): life2 {'[0,0,-1,-1,"Nil","b268d0c9cd562c338e04b7037af22953058d511c72da42668579b3a6256beeca"]': 2, '[1,0,-1,-1,"Nil","019a735be0c0e5bf6a8ca2e500ca7d6a1251efaf1286497bc6a76bf396f75edd"]': 1}
+EXACT-TARGET WAIT height_advance_no_votes/wit3/dead0 (s0611): life2 {'[0,0,-1,-1,"Nil","9b33bc36595e9144a27536f78e41a5b8d25dbf3a803a47c14d95761544351fbd"]': 2, '[1,0,-1,-1,"Nil","2c0652e8165dfbf0f78e467b3ba815b55b934acab5b5bc2e573ecd84e6a7c8ae"]': 1}
+EXACT-TARGET WAIT height_advance_no_votes/wit01/dead0 (s0614): life2 {'[0,0,-1,-1,"Nil","420864a9f0db43e19e40b36bc27344562525fa2f730fda934c06f9637b1f0e01"]': 2, '[1,0,-1,-1,"Nil","dd4af21a542dd10d0b53383d329eaf41742f538429bb0e435e8aa562398f42ac"]': 1}
+EXACT-TARGET WAIT first_vote_of_new_height/wit0/dead3 (s0668): life2 {'[1,1,-1,-1,"Nil","76cedf103db6d1b076d58d5d95b1cf9e58ad15c1a2a39a6c74473d48a201bf05"]': 2, '[1,2,0,-1,"Nil","0d612f6f84ad489b773e2277b91ac973d2f993a00f70bb9a72ebe0dbfeda9ccd"]': 1}
+EXACT-TARGET WAIT first_vote_of_new_height/wit3/dead0 (s0670): life2 {'[1,1,-1,-1,"Nil","6720f0d2b7d697583e189c5de33941d0967747754c05e8e7bac1095dca05de37"]': 2, '[1,2,0,-1,"Nil","93ea14701b6676ef4076b1ce235ace6d4e11fd2b8297da937c09ab2d2a79631b"]': 1}
+EXACT-TARGET WAIT first_vote_of_new_height/wit01/dead0 (s0673): life2 {'[1,1,-1,-1,"Nil","a7c857b0df8ee39295ee5ffa51ac0ee2c8ef3e23cb7a2493355bccb88c0eecc4"]': 2, '[1,2,0,-1,"Nil","7823c3ba259b8aa8ddfb1cdf6ff6f74a12c39ac4d210c34dd3355a4057f3ba3a"]': 1}
+EXACT-TARGET WAIT first_vote_of_new_epoch/wit0/dead3 (s0727): life2 {'[1,1,-1,-1,"Nil","7e3c9510045a949c094cabc4d97ee0415733ed42738e028934cdc2ef9ec6f6c2"]': 2, '[1,2,0,-1,"Nil","757d9a4b5734d9b3bc5de820abf65a509eb90fdce8f656324b0d4700bf2d4591"]': 1}
+EXACT-TARGET WAIT first_vote_of_new_epoch/wit3/dead0 (s0729): life2 {'[1,1,-1,-1,"Nil","8259e5f3cb30af0a5092200ef3f6370610e132515ef139779932d6a300732928"]': 2, '[1,2,0,-1,"Nil","7f11a0d5cacde02920ab70f517f88b5c9c629b6c5bde8a3790d55ca55a12f7ed"]': 1}
+EXACT-TARGET WAIT first_vote_of_new_epoch/wit01/dead0 (s0732): life2 {'[1,1,-1,-1,"Nil","e2d0a3eb8372af774ed4e484cef6e9ff91fc7a345d64f303be8e42b271412350"]': 2, '[1,2,0,-1,"Nil","8d324fca972ec913cf4ee4fdb333a9897e50a9da555b8d3609ce611938cd4416"]': 1}
+EXACT-TARGET WAIT third_height_no_votes/wit0/dead3 (s0786): life2 {'[2,0,-1,-1,"Nil","26e36ac6fa80c8dd67adc7c91ce0b393d69a59bcb55101d5830c3d6cb9940fb8"]': 2, '[3,0,-1,-1,"Nil","82237a33832103869cb9304324ccbdc991744dd8cb4dd5fade5be1131d5ab35c"]': 1}
+EXACT-TARGET WAIT third_height_no_votes/wit3/dead0 (s0788): life2 {'[2,0,-1,-1,"Nil","91edcdad14b74dc2c35c2caab8008d03743bccaceac26ba538a66eb0432532d4"]': 2, '[3,0,-1,-1,"Nil","9ac9968637eb6d9e7e2a456455693e2ad779090837b7ec9176cba404d4357466"]': 1}
+EXACT-TARGET WAIT third_height_no_votes/wit01/dead0 (s0791): life2 {'[2,0,-1,-1,"Nil","0d0181ee5a036b0df4d36f5e742e34af8a1c65e76f82ce14e0aee11ed20f7f88"]': 2, '[3,0,-1,-1,"Nil","05d679f7673c1055353c0509a085b7d11f12130c91aad57702c89f543cb3b4b7"]': 1}
+
+SUMMARY: 826 cases, 0 with anomalies, 0 waited for a fourth witness, 42 exact-target waits (change 35), 261s

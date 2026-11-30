@@ -1,0 +1,33 @@
+test_alternating_locks_height_commits (__main__.HiddenLockLiveness.test_alternating_locks_height_commits) ... [test_alternating_locks_height_commits] committed 'blk_h1_hidden' in round 1; highest lock before that round: e4 on 'blk_h1_hidden' from round 0; first proposal with a certificate from another honest proposer: round 1 by w3; planted: [('e4', 'blk_h1_hidden', 0)]
+ok
+test_control_proposal_without_the_pair_prevotes_commits (__main__.HiddenLockLiveness.test_control_proposal_without_the_pair_prevotes_commits) ... ok
+test_control_silent_pair_height_commits (__main__.HiddenLockLiveness.test_control_silent_pair_height_commits) ... ok
+test_double_hidden_lock_height_commits (__main__.HiddenLockLiveness.test_double_hidden_lock_height_commits) ... [test_double_hidden_lock_height_commits] committed 'blk_h1_hidden' in round 1; highest lock before that round: e4 on 'blk_h1_hidden' from round 0; first proposal with a certificate from another honest proposer: round 1 by w3; planted: [('e4', 'blk_h1_hidden', 0)]
+ok
+test_hidden_lock_height_commits (__main__.HiddenLockLiveness.test_hidden_lock_height_commits) ... [test_hidden_lock_height_commits] committed 'blk_h1_hidden' in round 1; highest lock before that round: e4 on 'blk_h1_hidden' from round 0; first proposal with a certificate from another honest proposer: round 1 by w3; planted: [('e4', 'blk_h1_hidden', 0)]
+ok
+test_malformed_messages_do_not_stop_a_validator (__main__.HiddenLockLiveness.test_malformed_messages_do_not_stop_a_validator) ... [malformed] committed 'blk_h1' in round 1
+ok
+test_precommits_unfit_for_a_certificate_do_not_halt_validators (__main__.HiddenLockLiveness.test_precommits_unfit_for_a_certificate_do_not_halt_validators) ... [poison_precommit] committed 'blk_h1' in round 1
+ok
+test_prevotes_unfit_for_a_certificate_do_not_block_precommits (__main__.HiddenLockLiveness.test_prevotes_unfit_for_a_certificate_do_not_block_precommits) ... [poison_prevote] committed 'blk_h1' in round 1
+ok
+test_signed_proposal_with_a_value_that_is_not_a_string_is_ignored (__main__.HiddenLockLiveness.test_signed_proposal_with_a_value_that_is_not_a_string_is_ignored) ... [odd_proposal] committed 'blk_h1' in round 1
+ok
+test_signed_proposal_with_a_value_that_is_not_utf8_text_is_ignored (__main__.HiddenLockLiveness.test_signed_proposal_with_a_value_that_is_not_utf8_text_is_ignored) ... [surrogate_proposal] committed 'blk_h1' in round 1
+ok
+test_signed_proposal_with_a_value_too_long_for_a_witness_is_ignored (__main__.HiddenLockLiveness.test_signed_proposal_with_a_value_too_long_for_a_witness_is_ignored) ... [long_proposal] committed 'blk_h1' in round 1
+ok
+test_validators_killed_during_a_witness_outage_resume_their_request (__main__.HiddenLockLiveness.test_validators_killed_during_a_witness_outage_resume_their_request) ... [restart_in_outage] killed and restarted (seconds into the outage): {'e2': 0.31, 'w1': 0.36}; journalled requests resumed: {'w1': 1, 'e2': 1}; start-up checks repeated while the witnesses were down: {'w1': 4, 'e2': 5}; pending requests backed on a repeat: {'w1': 1, 'e2': 1}; committed 'blk_h1' in round 1
+ok
+test_validators_started_while_witnesses_are_down_wait_for_them (__main__.HiddenLockLiveness.test_validators_started_while_witnesses_are_down_wait_for_them) ... [startup_outage] all 6 validators waited for the witnesses (start-up checks repeated: {'w1': 6, 'w3': 6, 'w4': 6, 'e2': 6, 'e3': 6, 'e4': 6}) and committed 'blk_h1' in round 1
+ok
+test_witness_outage_does_not_end_the_validators (__main__.HiddenLockLiveness.test_witness_outage_does_not_end_the_validators) ... [witness_outage] committed 'blk_h1' in round 1; signing attempts refused during the outage: {'w1': 6, 'w3': 6, 'w4': 5, 'e2': 6, 'e3': 6, 'e4': 6}; pending requests backed on a repeat: {'w1': 1, 'w3': 1, 'w4': 1, 'e2': 1, 'e3': 1, 'e4': 1}
+ok
+test_witness_requests_that_cannot_be_stored_do_not_stop_the_witnesses (__main__.HiddenLockLiveness.test_witness_requests_that_cannot_be_stored_do_not_stop_the_witnesses) ... [witness_requests] committed 'blk_h1' in round 1
+ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 89.241s
+
+OK

@@ -1,0 +1,272 @@
+name: witness
+
+# Rust witness, milestone 2 (docs/superpowers/specs/2026-11-29-rust-witness-m2-design.md, sections
+# 8 and 11): the release and crash-barriers builds, the woven-witness tests, the four witness_m2
+# suites against the pinned, unmodified Python reference, the refinement oracle (R1b), the
+# availability CTMC (A1/O13) and the sixteen planted faults; and the S1/O3 permanent TLC controls.
+# check.yml and kernel.yml are unchanged; the M1 kernel suite stays in kernel.yml.
+#
+# The suites run from $RUNNER_TEMP with `python3 -I`, never with -O (their checks are asserts).
+# The runner's python3 is the reference's interpreter. Its OpenSSL and SQLite must be an
+# environment recorded in verification/witness_m2/reference_outcomes.json; an unrecorded or
+# changed reference outcome fails the run by design (spec 11) and is never re-recorded here.
+#
+# Root: the Python suites and the planted-fault runner run as root (sudo), as every local
+# recording did. S2 starts the witness under `setpriv --inh-caps=-all --bounding-set=-all`, which
+# needs CAP_SETPCAP and fails as the runner user ("apply bounding set: Operation not permitted").
+# `cargo test` (default features and crash-barriers) stays as the runner user: as root, three
+# store tests re-run their test binary as uid 65534, which then has to traverse the checkout, so
+# the crash-barriers step also checks that uid 65534 can reach its target directory (no 0700
+# directory above it). sudo resets the environment, so the variables the suites read are passed
+# with --preserve-env, and PATH (which sudo's secure_path replaces) with `env`.
+#
+# crash-barriers: the feature-gated Rust tests (barriers_order_commit_before_receipt,
+# barrier_b2_blocks_until_go, panic_inside_the_transaction_rolls_back, the B4 unwind test) are
+# the ptrace-independent guards of commit-before-receipt and the rollback on unwind; they run
+# here, and clippy -D warnings runs on that build too (final review I1, m3).
+#
+# strace: the crash cuts, storage faults and kill cases attach to a running witness
+# (`strace -p`). The probe step lowers yama's ptrace_scope on this throwaway VM and then checks,
+# as root like the suites, that an attach works. If it is still refused, PTRACE_REFUSED holds the
+# reason, every strace case is skipped, only the cases that need no strace run, and the job
+# FAILS (final review I1: those cases and the planted faults guard invariant R and the
+# durability ruling). Only the repository variable WITNESS_ALLOW_PTRACE_SKIP set to 'true'
+# turns that into a recorded decision to skip: then each skip is a ::warning:: line, the job
+# stays green, and the strace cases' evidence is the local run recorded in
+# docs/research/probes/witness-m2/README.md.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SUITE_ENV: WOVEN_WITNESS_BIN,WOVEN_WITNESS_BARRIER_BIN,PTRACE_REFUSED,WOVEN_M2_SEED,WOVEN_M2_BURST_REPS,WOVEN_ED25519_BACKEND,WOVEN_P5_TIME_SCALE
+
+jobs:
+  witness-m2:
+    # Runs on pushes and on pull requests, like `check`: a skipped required check can satisfy
+    # branch protection.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from kernel/rust-toolchain.toml (1.97.0)
+        working-directory: kernel
+        run: |
+          rustup toolchain install
+          rustup show
+      - name: strace
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y strace
+          strace -V | head -1
+      - name: ptrace probe (strace attach to a running process, as root)
+        env:
+          ALLOW_PTRACE_SKIP: ${{ vars.WITNESS_ALLOW_PTRACE_SKIP }}
+        run: |
+          echo "ptrace_scope before: $(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo n/a)"
+          sudo sysctl -w kernel.yama.ptrace_scope=0 || true
+          err="$RUNNER_TEMP/ptrace-probe.err"
+          sudo bash -c '
+            sleep 60 & target=$!
+            strace -o /dev/null -p "$target" 2>"$1" & tracer=$!
+            for _ in $(seq 50); do
+              grep -q attached "$1" && break
+              kill -0 "$tracer" 2>/dev/null || break
+              sleep 0.1
+            done
+            kill "$tracer" "$target" 2>/dev/null || true
+            wait 2>/dev/null || true
+            chmod a+r "$1"' probe "$err"
+          if grep -q attached "$err"; then
+            echo "ptrace: strace attaches; the strace cases run"
+          else
+            reason="$(tr '\n' ' ' <"$err")"
+            echo "PTRACE_REFUSED=strace -p: ${reason:-no attach within 5 s}" >>"$GITHUB_ENV"
+            if [ "$ALLOW_PTRACE_SKIP" = true ]; then
+              echo "::warning::ptrace refused (${reason:-no attach within 5 s}); the strace cases will be skipped (WITNESS_ALLOW_PTRACE_SKIP is 'true')"
+            else
+              echo "::error::ptrace refused (${reason:-no attach within 5 s}); the strace cases cannot run, so this job will fail after the cases that need no strace. Set the repository variable WITNESS_ALLOW_PTRACE_SKIP to 'true' only to record a decision to skip them."
+            fi
+          fi
+      - name: Release build (locked)
+        working-directory: kernel
+        run: cargo build --locked --release
+      - name: Crash-barriers test build (locked, its own target directory)
+        working-directory: kernel
+        run: cargo build --locked --release -p woven-witness --features crash-barriers --target-dir target/barriers
+      - name: woven-witness tests (locked, as the runner user)
+        working-directory: kernel
+        run: cargo test --locked -p woven-witness
+      - name: clippy on the crash-barriers build (locked, -D warnings)
+        working-directory: kernel
+        run: cargo clippy --locked -p woven-witness --features crash-barriers --all-targets --target-dir target/barriers -- -D warnings
+      - name: woven-witness crash-barriers tests (locked, as the runner user)
+        working-directory: kernel
+        run: |
+          # Run privileged (another image, a self-hosted runner), three store tests re-run this
+          # test binary as uid 65534, which must traverse every directory above it. Give o+x to
+          # the runner user's own directories on the way (search only, not read; a throwaway
+          # VM), then check that uid 65534 can reach the target directory, so a 0700 directory
+          # fails here with its name. As the runner user the tests take their non-root branch.
+          mkdir -p target/barriers
+          d="$(cd target/barriers && pwd -P)"
+          p="$d"
+          while [ "$p" != / ]; do
+            if [ "$(stat -c %u "$p")" = "$(id -u)" ] && [ $(( 0$(stat -c %a "$p") & 1 )) -eq 0 ]; then
+              chmod o+x "$p"
+            fi
+            p="$(dirname "$p")"
+          done
+          if ! sudo -u '#65534' -g '#65534' test -x "$d"; then
+            namei -l "$d" || true
+            echo "::error::uid 65534 cannot reach $d: a directory above it does not grant search to others"
+            exit 1
+          fi
+          id -u
+          cargo test --locked -p woven-witness --features crash-barriers --target-dir target/barriers
+      - name: Milestone 2 suites (pinned Python reference against the Rust witness, as root)
+        env:
+          WOVEN_WITNESS_BIN: ${{ github.workspace }}/kernel/target/release/woven-witness
+          WOVEN_WITNESS_BARRIER_BIN: ${{ github.workspace }}/kernel/target/barriers/release/woven-witness
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 --version
+          python3 -c 'import ssl, sqlite3; print(ssl.OPENSSL_VERSION, "sqlite", sqlite3.sqlite_version)'
+          v="$GITHUB_WORKSPACE/verification"
+          suite() { sudo --preserve-env="$SUITE_ENV" env "PATH=$PATH" python3 -I -W error::ResourceWarning "$@"; }
+          suite "$v/test_witness_m2_frozen.py"
+          suite "$v/witness_m2/test_history.py"
+          suite "$v/test_witness_m2.py"
+          suite "$v/test_witness_m2_wire.py"
+          if [ -z "${PTRACE_REFUSED:-}" ]; then
+            suite "$v/test_witness_m2_crash.py"
+            suite "$v/test_witness_m2_interop.py"
+          else
+            echo "::warning::SKIPPED (${PTRACE_REFUSED}): crash TestTrace TestCrashCuts TestStorage TestSyncAudit TestDurability TestDurabilityPaths TestQuarantine TestKill TestAccounting; interop TestInterop TestInterruptedThenOther. They ran locally: docs/research/probes/witness-m2/README.md."
+            suite "$v/test_witness_m2_crash.py" TestRControls TestRecoveredControls TestCutVerifyControls \
+              TestSyncAuditControls TestClassifyControls TestDriftControls TestRecorded TestProcesses
+            suite "$v/test_witness_m2_interop.py" TestConcurrency TestBurstControls TestInterleaving TestCI0 \
+              TestProcesses
+          fi
+      - name: Refinement oracle S_A (R1b)
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 -I "$GITHUB_WORKSPACE/verification/refinement/test_s_a.py"
+      - name: Availability CTMC (A1 / O13)
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 -I "$GITHUB_WORKSPACE/verification/test_availability_ctmc.py"
+      - name: Planted-fault runner self-tests
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 -I "$GITHUB_WORKSPACE/kernel/mutants/test_run_witness_faults.py"
+      - name: ptrace gate (a refused attach fails the job unless WITNESS_ALLOW_PTRACE_SKIP is 'true')
+        if: env.PTRACE_REFUSED != ''
+        env:
+          ALLOW_PTRACE_SKIP: ${{ vars.WITNESS_ALLOW_PTRACE_SKIP }}
+        run: |
+          if [ "$ALLOW_PTRACE_SKIP" = true ]; then
+            echo "::warning::the strace cases were skipped (${PTRACE_REFUSED}); WITNESS_ALLOW_PTRACE_SKIP is 'true'"
+            exit 0
+          fi
+          echo "::error::the strace cases were skipped (${PTRACE_REFUSED}): C4/C7/C8, the sync audit, S7, Q1 to Q8 and the interop strace classes did not run. Failing; set the repository variable WITNESS_ALLOW_PTRACE_SKIP to 'true' only to record a decision to skip them."
+          exit 1
+
+  witness-faults:
+    # The sixteen planted faults (spec 8.7, the durability ruling and spec 12.7, M2.1 Task 4 and
+    # its review), each caught by its intended test at its intended violation. Seventeen copies of
+    # kernel/ are built twice each at two jobs (thirteen took 1760 s locally), so this job has its
+    # own time limit. The runner runs
+    # as root (its intended tests include S7 and the sync audit, as root locally); cargo inside it
+    # then uses the runner user's toolchain and crate cache through PATH, CARGO_HOME and
+    # RUSTUP_HOME.
+    # The limit is 120 minutes: the sixteen faults took 2270 s (38 min) on the 4-CPU machine
+    # (m2_1_witness_faults.out, aca351e), which left 60 minutes under 2x headroom, and a hosted
+    # ubuntu-24.04 runner has fewer CPUs (each fault is two cargo builds and a suite slice).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain from kernel/rust-toolchain.toml (1.97.0)
+        working-directory: kernel
+        run: |
+          rustup toolchain install
+          rustup show
+      - name: Locked crates (the copies build with --offline)
+        working-directory: kernel
+        run: cargo fetch --locked
+      - name: strace
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y strace
+          strace -V | head -1
+      - name: ptrace probe (strace attach to a running process, as root)
+        env:
+          ALLOW_PTRACE_SKIP: ${{ vars.WITNESS_ALLOW_PTRACE_SKIP }}
+        run: |
+          echo "ptrace_scope before: $(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo n/a)"
+          sudo sysctl -w kernel.yama.ptrace_scope=0 || true
+          err="$RUNNER_TEMP/ptrace-probe.err"
+          sudo bash -c '
+            sleep 60 & target=$!
+            strace -o /dev/null -p "$target" 2>"$1" & tracer=$!
+            for _ in $(seq 50); do
+              grep -q attached "$1" && break
+              kill -0 "$tracer" 2>/dev/null || break
+              sleep 0.1
+            done
+            kill "$tracer" "$target" 2>/dev/null || true
+            wait 2>/dev/null || true
+            chmod a+r "$1"' probe "$err"
+          if grep -q attached "$err"; then
+            echo "ptrace: strace attaches; the planted faults run"
+          else
+            reason="$(tr '\n' ' ' <"$err")"
+            echo "PTRACE_REFUSED=strace -p: ${reason:-no attach within 5 s}" >>"$GITHUB_ENV"
+            if [ "$ALLOW_PTRACE_SKIP" = true ]; then
+              echo "::warning::ptrace refused (${reason:-no attach within 5 s}); the planted faults will be skipped (WITNESS_ALLOW_PTRACE_SKIP is 'true')"
+            else
+              echo "::error::ptrace refused (${reason:-no attach within 5 s}); the planted faults cannot run and this job fails. Set the repository variable WITNESS_ALLOW_PTRACE_SKIP to 'true' only to record a decision to skip them."
+              exit 1
+            fi
+          fi
+      - name: Sixteen planted faults (run_witness_faults.py, as root)
+        run: |
+          if [ -n "${PTRACE_REFUSED:-}" ]; then
+            # Reached only with WITNESS_ALLOW_PTRACE_SKIP 'true': otherwise the probe failed the job.
+            echo "::warning::SKIPPED (${PTRACE_REFUSED}): no planted fault ran (the intended tests of eleven of the sixteen need strace). The 16-of-16 record on a committed tree is docs/research/probes/witness-m2/m2_1_witness_faults.out."
+            exit 0
+          fi
+          cd "$RUNNER_TEMP"
+          sudo --preserve-env="$SUITE_ENV" env "PATH=$PATH" "HOME=$HOME" \
+            "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+            python3 -I "$GITHUB_WORKSPACE/kernel/mutants/run_witness_faults.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/faults"
+
+  s1-controls:
+    # The S1/O3 permanent controls (docs/research/probes/s1-induction/README.md, 5.6): each
+    # must-fail control must report its invariant violated, each must-pass control "No error has
+    # been found". run_core.sh downloads tla2tools v1.7.4 and checks its sha256 before use; Java
+    # is the runner image's.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Java
+        run: java -version
+      - name: S1 controls (TLC, one worker)
+        run: formal/tlc/run_s1_controls.sh

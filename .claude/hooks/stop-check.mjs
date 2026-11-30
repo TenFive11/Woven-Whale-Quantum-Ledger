@@ -8,15 +8,16 @@
 //      changed file must match its files_to_change.
 //   3. The contract's `checks` (default `npm run check`) must pass when app
 //      files changed. A passing tree is fingerprinted so it is not re-checked.
+//   4. Without a contract, at most one file may have changed since the session
+//      started (session-start records the starting commit).
 // Exit 2 keeps Claude working and sends the problems back. After MAX_BLOCKS
-// consecutive blocks (budget exit), or as soon as the same failure repeats
-// (stall exit), it lets Claude stop and warns the user instead, so an unfixable
-// problem cannot loop forever. Every stop appends a trace line with
-// the turn's token usage.
+// consecutive blocks (retry cap), as soon as the same failure repeats (stall
+// exit), or once the contract's budget_output_tokens is spent (budget exit), it
+// lets Claude stop and warns the user instead, so an unfixable problem cannot
+// loop forever. Every stop appends a trace line with the turn's token usage.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -33,7 +34,9 @@ import {
   loadApprovals,
   loadContract,
   projectDir,
+  readMemo,
   readPayload,
+  sessionMemoFile,
   tail,
   trace,
   usageDelta,
@@ -73,6 +76,29 @@ export function tamperProblems(root, changes, approvals, base = "<base>") {
   return problems;
 }
 
+/**
+ * Without a contract, more than one file changed since the session started (committed or
+ * not) is a multi-file task done without a finish line (CLAUDE.md, Task contract).
+ */
+export function missingContractProblem(root, startHead) {
+  const changed = changedFiles(root, startHead)
+    .filter((c) => c.path !== TRACE_FILE && !EXEMPT.has(c.path))
+    .map((c) => c.path)
+    .sort();
+  if (changed.length <= 1) return null;
+  const shown = changed.slice(0, 5).join(", ") + (changed.length > 5 ? `, and ${changed.length - 5} more` : "");
+  return (
+    `${changed.length} files changed in this session (${shown}) and there is no ${CONTRACT_FILE}: ` +
+    `a task that changes more than one file needs one first. Copy .claude/contract.template.json ` +
+    `to ${CONTRACT_FILE} and fill it in (CLAUDE.md, Task contract).`
+  );
+}
+
+/** Output tokens of the whole session, summed over models. */
+export function sessionOutputTokens(usage) {
+  return Object.values(usage).reduce((s, t) => s + (t.output ?? 0), 0);
+}
+
 /** Changed files that the contract's files_to_change does not cover. */
 export function scopeProblems(changes, contract) {
   const allowed = contract.files_to_change.map(globToRegExp);
@@ -106,23 +132,13 @@ function runCommands(root, commands) {
   return { ran, failed: null };
 }
 
-function loadMemo(file) {
-  try {
-    return { green: null, blocks: 0, usage: {}, ...JSON.parse(readFileSync(file, "utf8")) };
-  } catch {
-    return { green: null, blocks: 0, usage: {} };
-  }
-}
-
 function main() {
   const started = Date.now();
   const payload = readPayload();
   const root = projectDir(payload);
-  const dir = path.join(os.tmpdir(), "claude-stop-check");
-  mkdirSync(dir, { recursive: true });
-  const session = String(payload.session_id ?? "default").replace(/[^\w-]/g, "_");
-  const memoFile = path.join(dir, `${session}.json`);
-  const memo = loadMemo(memoFile);
+  const memoFile = sessionMemoFile(payload);
+  // Shared with session-start (startHead); never committed.
+  const memo = { green: null, blocks: 0, usage: {}, ...readMemo(memoFile) };
 
   const usage = payload.transcript_path ? usageFromTranscript(payload.transcript_path) : {};
   const record = { tokens_turn: usageDelta(usage, memo.usage), tokens_session: usage };
@@ -146,6 +162,12 @@ function main() {
         : changes;
       problems.push(...scopeProblems(scoped, contract.doc));
     }
+  } else if (contract === null && memo.startHead) {
+    const missing = missingContractProblem(root, memo.startHead);
+    if (missing) {
+      problems.push(missing);
+      record.missing_contract = true;
+    }
   }
 
   const commands = contract?.doc?.checks ?? DEFAULT_CHECKS;
@@ -163,10 +185,21 @@ function main() {
     if (!failed) memo.green = print;
   }
   record.problems = problems.length + (failed ? 1 : 0);
+  const budget = contract?.doc?.budget_output_tokens;
+  const spent = sessionOutputTokens(usage);
+  const overBudget = budget !== undefined && spent > budget;
+  if (overBudget) record.over_budget = true;
 
   if (!problems.length && !failed) {
     save({ blocks: 0, lastFailure: null });
     trace(root, payload, { ...record, ok: true, ms: Date.now() - started });
+    if (overBudget) {
+      process.stdout.write(
+        JSON.stringify({
+          systemMessage: `Green, but this task is over its token budget (${spent} > ${budget} output tokens in this session).`,
+        }) + "\n",
+      );
+    }
     return;
   }
 
@@ -176,6 +209,19 @@ function main() {
     ...(failed ? [`- \`${failed.command}\` fails:\n${failed.output}`] : []),
   ].join("\n");
   const failure = failureFingerprint(report);
+  if (overBudget && memo.blocks > 0) {
+    // Budget exit: the contract's token budget is spent, so more attempts cost more than they
+    // are worth. Hand over to a human rather than block again. Only after at least one block:
+    // the agent writes the contract, so a budget must never let a red stop through unseen.
+    save({ blocks: 0, lastFailure: null });
+    trace(root, payload, { ...record, ok: false, blocks, ms: Date.now() - started });
+    process.stdout.write(
+      JSON.stringify({
+        systemMessage: `Finish gate: the token budget is spent (${spent} > ${budget} output tokens in this session), so it stops blocking and hands over. Not green:\n${report}`,
+      }) + "\n",
+    );
+    return;
+  }
   if (memo.blocks > 0 && memo.lastFailure === failure) {
     // Stall exit: another attempt at the same failure will not change it.
     save({ blocks: 0, lastFailure: null });

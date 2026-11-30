@@ -1,0 +1,12 @@
+ERROR scripts/test/secret-scan.test.mjs:130 > secret scan: rules > finds every rule's synthetic secret in text, with its line number > private-key not found in: value: -----…
+ERROR scripts/test/secret-scan.test.mjs:142 > secret scan: rules > masks a value to a short prefix and its length > the masked value shows more than its prefix
+ERROR scripts/test/secret-scan.test.mjs:151 > secret scan: rules > does not flag low-entropy, placeholder or code values assigned to secret names > The expression evaluated to a falsy value: | assert.ok(entropy(rand(32)) > 4)
+ERROR scripts/test/secret-scan.test.mjs:194 > secret scan: repository > exits 0 with no findings on a clean repository > The input did not match the regular expression /0 findings/. Input: | ''
+ERROR scripts/test/secret-scan.test.mjs:204 > secret scan: repository > finds secrets in the working tree, and prints each one masked > Expected values to be strictly equal: | 0 !== 1
+ERROR scripts/test/secret-scan.test.mjs:218 > secret scan: repository > finds a tracked file that is not yet committed, and an env-style file by its name > Expected values to be strictly equal: | 0 !== 1
+ERROR scripts/test/secret-scan.test.mjs:234 > secret scan: repository > finds a secret that exists only in history, on any ref, with its commit > Expected values to be strictly equal: | 0 !== 1
+ERROR scripts/test/secret-scan.test.mjs:266 > secret scan: repository > reports a blob once, in the tree, when the tree still holds it > Expected values to be strictly equal: | 0 !== 1
+ERROR scripts/test/secret-scan.test.mjs:275 > secret scan: repository > suppresses only an allowlisted fingerprint, and each entry needs a reason > Expected values to be strictly equal: | 0 !== 1
+ERROR scripts/test/secret-scan.test.mjs:298 > secret scan: repository > exits 2 outside a git repository > Expected values to be strictly equal: | 0 !== 2
+PASS 1  FAIL 10  SKIP 0  TODO 0  (0.57s)
+rc=1

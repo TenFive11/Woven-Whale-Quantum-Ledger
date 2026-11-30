@@ -1,0 +1,22 @@
+# git log --oneline --reverse 5564b2f~1..883ba6a   (gate 1: the remediation commits before M2's first code commit)
+# commit 12038cf1092e7e5fd1ab8d08f2f21cab0a198b27
+# git status --porcelain: clean
+# started 2026-11-29T13:37:39Z on 4 CPUs, 6.18.44-fc-v880
+5564b2f M2 design draft: Rust witness replacing the Python witness (mTLS, SQLite, crash cuts, interop, planted faults); builder check pending
+22aae53 Credential scan of the tree and every blob in the history (assessment finding 4)
+91bba52 Package scripts in the repository; failing-first checks accept only the recorded assertion failures (assessment findings 1 and 3)
+8da0876 M2 design: builder-check revisions (per-recv and handshake deadlines, ragged EOF withholds the reply, H2 RST race, read_tls loop, chunk-boundary newlines, unanchored QUERY, config coercions, leaf-policy divergences, syscall-level cuts, S6, policy test)
+6f27c2c Maths and state: O5.1 and the clock assumption reconciled with change 37 (assessment finding 2)
+d71ee30 M2 implementation plan: 12 tasks from the builder-checked design
+be2c417 Secret scan: fail closed on a missing or truncated batch object; name rules on every path a blob was committed under (contract-review notes)
+883ba6a M2 T1: woven-witness skeleton, dependency policy test, advisory checker, offline build (RED: policy test did not compile)
+# exit status 0
+# git log --oneline -3 -- kernel/Cargo.lock
+883ba6a M2 T1: woven-witness skeleton, dependency policy test, advisory checker, offline build (RED: policy test did not compile)
+769c5a7 Kernel M1: workspace, exact pins and the Python-compatible JSON reader (tests first)
+# sha256sum kernel/Cargo.lock
+6dbad79ca437ec5aea0c78e8d46a8ef2f118499c5be16b2653e1eae776b4ec07  kernel/Cargo.lock
+# git diff --stat a616149 HEAD -- verification/test_kernel_parity.py verification/kernel_parity kernel/mutants/run_mutants.py kernel/mutants/test_run_mutants.py kernel/woven-diff verification/run_p5_multiheight_testnet.py   (empty: unchanged)
+# exit status 0
+# sha256sum verification/run_p5_multiheight_testnet.py
+7fa457b61f74c506d4c4205faafd070e2342d7bffcb451240681a4aab376eb9d  verification/run_p5_multiheight_testnet.py

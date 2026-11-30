@@ -1,0 +1,426 @@
+826 cases; issuing certificates ...
+rig up in 32.9s
+ANOMALY first_nil_prevote/wit01/dead- (s0023):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', 'fa7ba7a852ae723431f3ed08936289c89310c2b8debe1ff5d285482da0e66313'), journalled (0, 1, 0, -1, 'Nil', 'fa7ba7a852ae723431f3ed08936289c89310c2b8debe1ff5d285482da0e66313')
+ANOMALY first_nil_prevote/wit0/dead3 (s0019):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[1, 'VOTE', 0, 1, 0, -1, 'Nil', 'ebbf1e7c5e421fe9eed09c4f8756ae812f80592e7273566b1cdccba0fd966a7d']], 'slots': [], 'unresolved': [[1]]}
+ANOMALY first_nil_prevote/wit01/dead3 (s0025):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', '486e893b245fbe7be5876037d68ae780d7b01cffaa5aecbae4aa8e120724c5c6'), journalled (0, 1, 0, -1, 'Nil', '486e893b245fbe7be5876037d68ae780d7b01cffaa5aecbae4aa8e120724c5c6')
+ANOMALY first_nil_prevote/wit3/dead0 (s0021):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[1, 'VOTE', 0, 1, 0, -1, 'Nil', 'abf71dc6c6132b9ebaee2b97f5ebb5214e54c0ce02713d21c1ee2677df8d9172']], 'slots': [], 'unresolved': [[1]]}
+ANOMALY first_nil_prevote/wit01/2wit1 (s0026):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', '66e37962fa9e0f6a00a36baee3d42642933d6b10fcee109f9519683a4356be60'), journalled (0, 1, 0, -1, 'Nil', '66e37962fa9e0f6a00a36baee3d42642933d6b10fcee109f9519683a4356be60')
+ANOMALY first_nil_prevote/wit01/2wit0123 (s0027):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', '78addcec8d029a90d3b2d5f8ac1106f8c9b46d9211cc201026e9c698f7ac3556'), journalled (0, 1, 0, -1, 'Nil', '78addcec8d029a90d3b2d5f8ac1106f8c9b46d9211cc201026e9c698f7ac3556')
+ANOMALY first_nil_prevote/wit01/dead0 (s0024):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[1, 'VOTE', 0, 1, 0, -1, 'Nil', 'b3ce2803a8565268b2c04403b43d6c9016596fc6a54bafe0ee2ed2393a0d96e2']], 'slots': [], 'unresolved': [[1]]}
+ANOMALY first_nil_prevote/wit01/2mid_record_a (s0028):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', '189ea1a8c64f2ced82ebfff8a72ace0158cc0d5b7c16cf5c0a1aebad0adc7931'), journalled (0, 1, 0, -1, 'Nil', '189ea1a8c64f2ced82ebfff8a72ace0158cc0d5b7c16cf5c0a1aebad0adc7931')
+ANOMALY first_nil_prevote/wit01/2mid_record_b (s0029):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', '9075a836618da20e6a15744d16fc5c9700e3b391f395117f74fcd843efc31a41'), journalled (0, 1, 0, -1, 'Nil', '9075a836618da20e6a15744d16fc5c9700e3b391f395117f74fcd843efc31a41')
+ANOMALY first_nil_prevote/wit01/2post_record (s0030):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', 'ec303bc5e617593b72813d0a123d7db28493070ff1a54f000c6fec711b47f287'), journalled (0, 1, 0, -1, 'Nil', 'ec303bc5e617593b72813d0a123d7db28493070ff1a54f000c6fec711b47f287')
+ANOMALY first_nil_prevote/wit012/dead0 (s0033):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', '9df71ff7e44b45dc1d0a15db43b74dc0bc5b5045c8c1407f41cb12e2aa14b401'), journalled (0, 1, 0, -1, 'Nil', '9df71ff7e44b45dc1d0a15db43b74dc0bc5b5045c8c1407f41cb12e2aa14b401')
+ANOMALY first_nil_prevote/wit01/two_down_then_back (s0031):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', '548eaaaff66480edf7e81e50d937d4f18e54f60439c24f021d18c075420b24bc'), journalled (0, 1, 0, -1, 'Nil', '548eaaaff66480edf7e81e50d937d4f18e54f60439c24f021d18c075420b24bc')
+ANOMALY first_nil_prevote/wit012/2wit1 (s0035):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', 'f1a554859866b3c0339fe72679902bdf603e67c50ef503ca9dbc37a1720c2d32'), journalled (0, 1, 0, -1, 'Nil', 'f1a554859866b3c0339fe72679902bdf603e67c50ef503ca9dbc37a1720c2d32')
+ANOMALY first_nil_prevote/wit012/2mid_record_a (s0037):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', 'b45f436f3e7d06e9972f9669e264f0e874362aa099695ffc93e8e0ba2e5a7800'), journalled (0, 1, 0, -1, 'Nil', 'b45f436f3e7d06e9972f9669e264f0e874362aa099695ffc93e8e0ba2e5a7800')
+  ... 50/826 done, 14 with anomalies, 48s
+ANOMALY first_nil_prevote/mid_record_a_3wit/dead0 (s0054):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 1, 0, -1, 'Nil', 'bf717b0a56330401dec87a05f413b5d641edef12382bb7e7df0488e74eb8483b'), journalled (0, 1, 0, -1, 'Nil', 'bf717b0a56330401dec87a05f413b5d641edef12382bb7e7df0488e74eb8483b')
+ANOMALY nil_precommit_same_round/wit01/dead- (s0082):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', '257b6bebb6d0b7086a3bee231b7a80a261b7d5cdb27fda3566dc64286b0baebb'), journalled (0, 4, 1, -1, 'Nil', '257b6bebb6d0b7086a3bee231b7a80a261b7d5cdb27fda3566dc64286b0baebb')
+ANOMALY nil_precommit_same_round/wit0/dead3 (s0078):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[4, 'VOTE', 0, 4, 1, -1, 'Nil', 'cce6dd41715c80c807945d90eb25a16e99d2fe9a15884ca700b3ef6e5e3e1a0f']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'Nil']], 'unresolved': [[4]]}
+ANOMALY nil_precommit_same_round/wit01/dead3 (s0084):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', '61a23d7ee7680736e7465f16781438b8a4d57ccb4e7204799f2ec62fe18a75c8'), journalled (0, 4, 1, -1, 'Nil', '61a23d7ee7680736e7465f16781438b8a4d57ccb4e7204799f2ec62fe18a75c8')
+ANOMALY nil_precommit_same_round/wit3/dead0 (s0080):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[4, 'VOTE', 0, 4, 1, -1, 'Nil', '98353a72fbec43252b2883a48cf38ffb68c967af20fac8fc101a5939e9f50661']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'Nil']], 'unresolved': [[4]]}
+ANOMALY nil_precommit_same_round/wit01/2wit1 (s0085):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', '3d5f1425dd45c03a40f49b77b62db367c0f6c52aa6bcc572dcb6290f2ef85228'), journalled (0, 4, 1, -1, 'Nil', '3d5f1425dd45c03a40f49b77b62db367c0f6c52aa6bcc572dcb6290f2ef85228')
+ANOMALY nil_precommit_same_round/wit01/2wit0123 (s0086):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', '145ca1add551f52bf5e3facc67fadfd1cf0f0ac7c8e0e38dd7a54f73863cd41a'), journalled (0, 4, 1, -1, 'Nil', '145ca1add551f52bf5e3facc67fadfd1cf0f0ac7c8e0e38dd7a54f73863cd41a')
+ANOMALY nil_precommit_same_round/wit01/2mid_record_a (s0087):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', 'edd904fd60a0f359afe0c09bea54f8658a0618f26e0b7b038f806b0972315c96'), journalled (0, 4, 1, -1, 'Nil', 'edd904fd60a0f359afe0c09bea54f8658a0618f26e0b7b038f806b0972315c96')
+ANOMALY nil_precommit_same_round/wit01/dead0 (s0083):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[4, 'VOTE', 0, 4, 1, -1, 'Nil', 'cb4509d6da67d35ac93c285fb7c41b76b4169b507475e14eaa29ac70440bba58']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'Nil']], 'unresolved': [[4]]}
+ANOMALY nil_precommit_same_round/wit01/2mid_record_b (s0088):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', 'e6c5af2e1add2cf76f752604ed4f5d22e95ef21770b55a006febe7ee4db1c909'), journalled (0, 4, 1, -1, 'Nil', 'e6c5af2e1add2cf76f752604ed4f5d22e95ef21770b55a006febe7ee4db1c909')
+ANOMALY nil_precommit_same_round/wit01/2post_record (s0089):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', '9fdcbbf2539d270bd0e0a629ca5239a768b9a425e80eceee03acae2b5dfaf285'), journalled (0, 4, 1, -1, 'Nil', '9fdcbbf2539d270bd0e0a629ca5239a768b9a425e80eceee03acae2b5dfaf285')
+ANOMALY nil_precommit_same_round/wit01/two_down_then_back (s0090):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', 'f52bee4be0a5f0e5bb1ef1a2782c3b19aff9039bc99662845447b11c43e61f08'), journalled (0, 4, 1, -1, 'Nil', 'f52bee4be0a5f0e5bb1ef1a2782c3b19aff9039bc99662845447b11c43e61f08')
+ANOMALY nil_precommit_same_round/wit012/dead0 (s0092):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', '861a1ac657f0831f7b27def263b1e06bd47d772eae85526f021fb780b2be8d8b'), journalled (0, 4, 1, -1, 'Nil', '861a1ac657f0831f7b27def263b1e06bd47d772eae85526f021fb780b2be8d8b')
+ANOMALY nil_precommit_same_round/wit012/2wit1 (s0094):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', '84914daedfa9699939438753409c5e39809f74b819aaf3eca7cdf33700c6d767'), journalled (0, 4, 1, -1, 'Nil', '84914daedfa9699939438753409c5e39809f74b819aaf3eca7cdf33700c6d767')
+  ... 100/826 done, 28 with anomalies, 64s
+ANOMALY nil_precommit_same_round/mid_record_a_3wit/dead0 (s0113):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, -1, 'Nil', '0c5a427c534008c168874aedb0e076c86d695185400e81e3fc1457f7c689486e'), journalled (0, 4, 1, -1, 'Nil', '0c5a427c534008c168874aedb0e076c86d695185400e81e3fc1457f7c689486e')
+ANOMALY nil_prevote_later_round/post_journal/2mid_record_a (s0132):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', 'ebeb2d6c03e74544ea737ceb17cc8bb240ec6c70b5d40b6a02c0717205777813'), journalled (0, 3, 1, -1, 'Nil', 'ebeb2d6c03e74544ea737ceb17cc8bb240ec6c70b5d40b6a02c0717205777813')
+ANOMALY nil_prevote_later_round/wit01/dead- (s0141):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '5d2b3c8e423f4984b35725332927455db4b9de60bcb400e12729a98a48a49167'), journalled (0, 3, 1, -1, 'Nil', '5d2b3c8e423f4984b35725332927455db4b9de60bcb400e12729a98a48a49167')
+ANOMALY nil_prevote_later_round/wit0/dead3 (s0137):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 1, -1, 'Nil', '7422079025dcf4a776d4fa4bb9bd522ef42b7ebf409bba5597886e0299d8242d']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil']], 'unresolved': [[3]]}
+ANOMALY nil_prevote_later_round/wit01/dead3 (s0143):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '4b26cbf7448d60c41542eb4b5c7cad88aabd3ff5ec4a3e0eabe7b2d8c82a2239'), journalled (0, 3, 1, -1, 'Nil', '4b26cbf7448d60c41542eb4b5c7cad88aabd3ff5ec4a3e0eabe7b2d8c82a2239')
+ANOMALY nil_prevote_later_round/wit3/dead0 (s0139):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 1, -1, 'Nil', 'a57e32c32c1209c1b5c9da66a831489fc136ce1ce604ad3044936e14b7099d38']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil']], 'unresolved': [[3]]}
+ANOMALY nil_prevote_later_round/wit01/2wit1 (s0144):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', 'e91a315e2c278ce4871650b48c66c603b12044433d8cca5183e72b4076d90dd5'), journalled (0, 3, 1, -1, 'Nil', 'e91a315e2c278ce4871650b48c66c603b12044433d8cca5183e72b4076d90dd5')
+ANOMALY nil_prevote_later_round/wit01/2wit0123 (s0145):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', 'd385b31c453c4d5eac29b00274f4ccda32600a929434fab1428868242d4e8931'), journalled (0, 3, 1, -1, 'Nil', 'd385b31c453c4d5eac29b00274f4ccda32600a929434fab1428868242d4e8931')
+ANOMALY nil_prevote_later_round/wit01/2mid_record_a (s0146):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '58c5a2ff6444b51c95c0935ebd4f7e2ad600d52866ec25ce61becef381313fe4'), journalled (0, 3, 1, -1, 'Nil', '58c5a2ff6444b51c95c0935ebd4f7e2ad600d52866ec25ce61becef381313fe4')
+ANOMALY nil_prevote_later_round/wit01/dead0 (s0142):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 1, -1, 'Nil', 'cf8e394154aff61adeb2dc663796091908039f5920d792da5694d2cdeeefe58b']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil']], 'unresolved': [[3]]}
+ANOMALY nil_prevote_later_round/wit01/2mid_record_b (s0147):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '4cb557f21992c4ca0a7f56ab5370640c91266a08138b09c13bfd1a3bb7177e52'), journalled (0, 3, 1, -1, 'Nil', '4cb557f21992c4ca0a7f56ab5370640c91266a08138b09c13bfd1a3bb7177e52')
+ANOMALY nil_prevote_later_round/wit01/2post_record (s0148):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', 'd62b479b4b075493ea4f0c0b6d7dfc989e4a207546256634a231ddf4a12ef5bb'), journalled (0, 3, 1, -1, 'Nil', 'd62b479b4b075493ea4f0c0b6d7dfc989e4a207546256634a231ddf4a12ef5bb')
+  ... 150/826 done, 40 with anomalies, 79s
+ANOMALY nil_prevote_later_round/wit01/two_down_then_back (s0149):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', 'e4254666f78ff9b0369f018a1e7edf1d302194396a5570f16dd3333605854988'), journalled (0, 3, 1, -1, 'Nil', 'e4254666f78ff9b0369f018a1e7edf1d302194396a5570f16dd3333605854988')
+ANOMALY nil_prevote_later_round/wit012/dead0 (s0151):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', 'caf6c9085a6386edc9c5e830d87d417a02d0b1333d618308fa5e0302cc612c2f'), journalled (0, 3, 1, -1, 'Nil', 'caf6c9085a6386edc9c5e830d87d417a02d0b1333d618308fa5e0302cc612c2f')
+ANOMALY nil_prevote_later_round/wit012/2wit1 (s0153):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '01c119930b98cc80f2aa88dfaae27cdb8ee03169bb5730ed59adf9c578f3bcc7'), journalled (0, 3, 1, -1, 'Nil', '01c119930b98cc80f2aa88dfaae27cdb8ee03169bb5730ed59adf9c578f3bcc7')
+ANOMALY nil_prevote_later_round/mid_record_a_3wit/dead0 (s0172):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', 'b273b5ff736e69a1e82eca1b15a396259e648fcf0001cd4b381c926237298e47'), journalled (0, 3, 1, -1, 'Nil', 'b273b5ff736e69a1e82eca1b15a396259e648fcf0001cd4b381c926237298e47')
+ANOMALY value_prevote/wit01/dead- (s0200):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', 'd7afc097661aeacac3da55bcb68aac7a45a3a00af612d72fce2537a4b93d18f7'), journalled (0, 3, 1, -1, 'Nil', 'd7afc097661aeacac3da55bcb68aac7a45a3a00af612d72fce2537a4b93d18f7')
+ANOMALY value_prevote/wit0/dead3 (s0196):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 1, -1, 'Nil', 'af7fdb05f90d22438ea86c57a6a131c8fb7692462a5a10b7d8a692113e525ff6']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil']], 'unresolved': [[3]]}
+  ... 200/826 done, 46 with anomalies, 94s
+ANOMALY value_prevote/wit3/dead0 (s0198):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 1, -1, 'Nil', '3df6a137d9951fab8555bd3ea69aa50b54ae770da999c863fe1ba67298789ef2']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil']], 'unresolved': [[3]]}
+ANOMALY value_prevote/wit01/dead3 (s0202):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '37f6e32fb04e67dce18087b23719f62c1ac2e82e1c6b000c786a0165eb5491ae'), journalled (0, 3, 1, -1, 'Nil', '37f6e32fb04e67dce18087b23719f62c1ac2e82e1c6b000c786a0165eb5491ae')
+ANOMALY value_prevote/wit01/2wit1 (s0203):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '5edd9392f48f03dac0d5874392a131fa74639d73b64379a34e80b241354f81c4'), journalled (0, 3, 1, -1, 'Nil', '5edd9392f48f03dac0d5874392a131fa74639d73b64379a34e80b241354f81c4')
+ANOMALY value_prevote/wit01/2wit0123 (s0204):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '042d7f6d7d22b9e27dc980e48bd60b21e3b6ce9c89b315b933a5132af6b38bbe'), journalled (0, 3, 1, -1, 'Nil', '042d7f6d7d22b9e27dc980e48bd60b21e3b6ce9c89b315b933a5132af6b38bbe')
+ANOMALY value_prevote/wit01/dead0 (s0201):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 1, -1, 'Nil', '6a66ff161015fc9643ec18efab42038750a3b4a874d2729e9dc42872c2d2405c']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil']], 'unresolved': [[3]]}
+ANOMALY value_prevote/wit01/2mid_record_a (s0205):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', 'f3cb2d27a0af972eb3d891a716a938f57fcfc5533cebc582dc7de98ef8091ab0'), journalled (0, 3, 1, -1, 'Nil', 'f3cb2d27a0af972eb3d891a716a938f57fcfc5533cebc582dc7de98ef8091ab0')
+ANOMALY value_prevote/wit01/2mid_record_b (s0206):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '7bf0d858311ef84c528b90a4185610cdde871f002d9efde5e911146ca85078eb'), journalled (0, 3, 1, -1, 'Nil', '7bf0d858311ef84c528b90a4185610cdde871f002d9efde5e911146ca85078eb')
+ANOMALY value_prevote/wit01/2post_record (s0207):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '14e3ae166a8ce796f8c10f074fdca171c4f44ffea390ef49b92f32619e07a724'), journalled (0, 3, 1, -1, 'Nil', '14e3ae166a8ce796f8c10f074fdca171c4f44ffea390ef49b92f32619e07a724')
+ANOMALY value_prevote/wit01/two_down_then_back (s0208):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '71294760b50bceecc9249d15afb94b0954c23b9febd458c7cff7ab21ef18ac92'), journalled (0, 3, 1, -1, 'Nil', '71294760b50bceecc9249d15afb94b0954c23b9febd458c7cff7ab21ef18ac92')
+ANOMALY value_prevote/wit012/dead0 (s0210):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', 'ec2159957f3f63178a1ada3270efde9681ed2302d19f05de17809d78c9fa88c0'), journalled (0, 3, 1, -1, 'Nil', 'ec2159957f3f63178a1ada3270efde9681ed2302d19f05de17809d78c9fa88c0')
+ANOMALY value_prevote/wit012/2wit1 (s0212):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '6b3ed986bc43b166a5c49db7907b2bf36e377960f41d6e1cea3a89d0674d92ff'), journalled (0, 3, 1, -1, 'Nil', '6b3ed986bc43b166a5c49db7907b2bf36e377960f41d6e1cea3a89d0674d92ff')
+ANOMALY value_prevote/mid_record_a_3wit/dead0 (s0231):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, -1, 'Nil', '142c80038fe18026338e99cbde58d589f86dff9837b63079cc154159301cf787'), journalled (0, 3, 1, -1, 'Nil', '142c80038fe18026338e99cbde58d589f86dff9837b63079cc154159301cf787')
+  ... 250/826 done, 58 with anomalies, 105s
+ANOMALY locking_precommit/wit01/dead- (s0259):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', 'a1c024c6f65de0135f329af1df799b1298388d26c5ad9e72ab2b961c1a949535'), journalled (0, 4, 1, 1, 'V', 'a1c024c6f65de0135f329af1df799b1298388d26c5ad9e72ab2b961c1a949535')
+ANOMALY locking_precommit/wit0/dead3 (s0255):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[4, 'VOTE', 0, 4, 1, 1, 'V', 'c8d9719574aed44d5a7738a55c5bbba2dba02b4caebd247f1de3de1a488c9905']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'V']], 'unresolved': [[4]]}
+ANOMALY locking_precommit/wit01/dead3 (s0261):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', '0fe4e7df8d9aaba0e268209eae61f5bfc09498cf5b0d95cca0cb9aa87bcf5f53'), journalled (0, 4, 1, 1, 'V', '0fe4e7df8d9aaba0e268209eae61f5bfc09498cf5b0d95cca0cb9aa87bcf5f53')
+ANOMALY locking_precommit/wit3/dead0 (s0257):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[4, 'VOTE', 0, 4, 1, 1, 'V', 'c6f1850f467fddbd179b4f536bbd018419fb7421255ca1c87077473dd6c35a06']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'V']], 'unresolved': [[4]]}
+ANOMALY locking_precommit/wit01/2wit1 (s0262):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', 'e4859fd48998a92dda4ca48f6a26400330a70cfbc6b2e2c9e0dea2b3009343bf'), journalled (0, 4, 1, 1, 'V', 'e4859fd48998a92dda4ca48f6a26400330a70cfbc6b2e2c9e0dea2b3009343bf')
+ANOMALY locking_precommit/wit01/2wit0123 (s0263):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', 'd777814645f34de27f3909bb3b6a1a37b38a8c870f63eb8ca23ca46a63b26671'), journalled (0, 4, 1, 1, 'V', 'd777814645f34de27f3909bb3b6a1a37b38a8c870f63eb8ca23ca46a63b26671')
+ANOMALY locking_precommit/wit01/2mid_record_a (s0264):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', '5a088152cd019950d37ae25ba5cd445d4668014b837e00d4e6cb690d37a70f2a'), journalled (0, 4, 1, 1, 'V', '5a088152cd019950d37ae25ba5cd445d4668014b837e00d4e6cb690d37a70f2a')
+ANOMALY locking_precommit/wit01/2mid_record_b (s0265):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', 'a7a9e09c2acf8f4ffa0b3eea70becc3f45a24b1bb204cd829213179beeb9cbc6'), journalled (0, 4, 1, 1, 'V', 'a7a9e09c2acf8f4ffa0b3eea70becc3f45a24b1bb204cd829213179beeb9cbc6')
+ANOMALY locking_precommit/wit01/dead0 (s0260):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[4, 'VOTE', 0, 4, 1, 1, 'V', '43e140c1418fcf3cf4747b6ad6b1cd24eb1739bdc063fb2ccba6de97e029d8a0']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil'], [3, 1, 0, 1, 'PREVOTE', 'V']], 'unresolved': [[4]]}
+ANOMALY locking_precommit/wit01/2post_record (s0266):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', '22e9901ed67826988fa6d6eeb028229861c5f912ac9a79dcce7b4687d1ff06bf'), journalled (0, 4, 1, 1, 'V', '22e9901ed67826988fa6d6eeb028229861c5f912ac9a79dcce7b4687d1ff06bf')
+ANOMALY locking_precommit/wit012/dead0 (s0269):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', '5fa1169f78c68058e9027dea8676ffab59fa9fd5bb724e7e1a7d9d55e785c34d'), journalled (0, 4, 1, 1, 'V', '5fa1169f78c68058e9027dea8676ffab59fa9fd5bb724e7e1a7d9d55e785c34d')
+ANOMALY locking_precommit/wit01/two_down_then_back (s0267):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', '3a8a84c0bdf4edb6d37fbe6fa851d23a83406816f036bb9b069d8c15ed908ea4'), journalled (0, 4, 1, 1, 'V', '3a8a84c0bdf4edb6d37fbe6fa851d23a83406816f036bb9b069d8c15ed908ea4')
+ANOMALY locking_precommit/wit012/2wit1 (s0271):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', '9438279262afab1ddeaebe84c2e199a57d8acd46e38da2ef9d5966ab6366a650'), journalled (0, 4, 1, 1, 'V', '9438279262afab1ddeaebe84c2e199a57d8acd46e38da2ef9d5966ab6366a650')
+ANOMALY locking_precommit/mid_record_a_3wit/dead0 (s0290):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'V', 'c233328171cb75d13f51fea6a3a25bb12b349b557fc42e5d800a4c578f74d070'), journalled (0, 4, 1, 1, 'V', 'c233328171cb75d13f51fea6a3a25bb12b349b557fc42e5d800a4c578f74d070')
+  ... 300/826 done, 72 with anomalies, 120s
+ANOMALY vote_after_round_skip/post_journal/2mid_record_b (s0310):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', '0290533b85cab368dfa8130084797bd2163feed013a42860fb64d255ca1b3390'), journalled (0, 3, 4, -1, 'Nil', '0290533b85cab368dfa8130084797bd2163feed013a42860fb64d255ca1b3390')
+ANOMALY vote_after_round_skip/wit01/dead- (s0318):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', '9f4d748469e8fa9b29e66e76822236c640bf0d3662f42d4fe0f1c122b29c02f1'), journalled (0, 3, 4, -1, 'Nil', '9f4d748469e8fa9b29e66e76822236c640bf0d3662f42d4fe0f1c122b29c02f1')
+ANOMALY vote_after_round_skip/wit0/dead3 (s0314):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 4, -1, 'Nil', '6d09e2b8aef60d61d0cd00295e0a8f0a3d67f1994c1f19c0b7326ef18743bf74']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil']], 'unresolved': [[3]]}
+ANOMALY vote_after_round_skip/wit3/dead0 (s0316):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 4, -1, 'Nil', 'd04336235e4aedbfc541535f1ba37c60e0f63075812838ae91da31ff018b913d']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil']], 'unresolved': [[3]]}
+ANOMALY vote_after_round_skip/wit01/dead3 (s0320):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', 'd0fdaab80a347e4ad6d7be734bd94a3ce1cd21f6c6786623ae75a86a0155c65b'), journalled (0, 3, 4, -1, 'Nil', 'd0fdaab80a347e4ad6d7be734bd94a3ce1cd21f6c6786623ae75a86a0155c65b')
+ANOMALY vote_after_round_skip/wit01/2wit1 (s0321):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', 'a1cdb8f04d89472d93dd79ea757e60f8862cb38f232c94c8c4059bc6c6fe661d'), journalled (0, 3, 4, -1, 'Nil', 'a1cdb8f04d89472d93dd79ea757e60f8862cb38f232c94c8c4059bc6c6fe661d')
+ANOMALY vote_after_round_skip/wit01/2wit0123 (s0322):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', 'f40eb229a62a32853fe8737938fb21992102a9a5d0d11054af29a205ee33052d'), journalled (0, 3, 4, -1, 'Nil', 'f40eb229a62a32853fe8737938fb21992102a9a5d0d11054af29a205ee33052d')
+ANOMALY vote_after_round_skip/wit01/2mid_record_a (s0323):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', '3aa650f667882e95702dcbf4b04d377dca5456cc39382cf104b712b574490d69'), journalled (0, 3, 4, -1, 'Nil', '3aa650f667882e95702dcbf4b04d377dca5456cc39382cf104b712b574490d69')
+ANOMALY vote_after_round_skip/wit01/2mid_record_b (s0324):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', '8816bb972a81fc945155804828e67b3cbdd5992e465509b0984a79f96bf27370'), journalled (0, 3, 4, -1, 'Nil', '8816bb972a81fc945155804828e67b3cbdd5992e465509b0984a79f96bf27370')
+ANOMALY vote_after_round_skip/wit01/dead0 (s0319):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 4, -1, 'Nil', '8f243cb21db629cd3a1525fd11d98f285aaf3ce4c2c77ad0a9151ada93ef3ab1']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil'], [2, 1, 0, 0, 'PRECOMMIT', 'Nil']], 'unresolved': [[3]]}
+ANOMALY vote_after_round_skip/wit01/2post_record (s0325):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', '77664f6de3547d40b6b846482125fb0c4794ff076d2c7f4ab5f93454ac8d58d4'), journalled (0, 3, 4, -1, 'Nil', '77664f6de3547d40b6b846482125fb0c4794ff076d2c7f4ab5f93454ac8d58d4')
+ANOMALY vote_after_round_skip/wit01/two_down_then_back (s0326):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', 'd773374cb8a76c740e385448f682ae14a21ffaf0cc34050870c98cf50fbbd987'), journalled (0, 3, 4, -1, 'Nil', 'd773374cb8a76c740e385448f682ae14a21ffaf0cc34050870c98cf50fbbd987')
+ANOMALY vote_after_round_skip/wit012/dead0 (s0328):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', '589b6bf5b46a44bc9283a0bce42e94ef930fe5189ee0900f45083711ea5cbfbf'), journalled (0, 3, 4, -1, 'Nil', '589b6bf5b46a44bc9283a0bce42e94ef930fe5189ee0900f45083711ea5cbfbf')
+ANOMALY vote_after_round_skip/wit012/2wit1 (s0330):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', 'f4b4c1abd0baf6f79271e90eef14657c83f52de53abfa338672a7a3f07d8ab53'), journalled (0, 3, 4, -1, 'Nil', 'f4b4c1abd0baf6f79271e90eef14657c83f52de53abfa338672a7a3f07d8ab53')
+ANOMALY vote_after_round_skip/mid_record_a_3wit/dead0 (s0349):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 4, -1, 'Nil', '1c32f7dbf1e3f9e897ca1311cab91c1f0715909822d39d45d33d07fb3cdc1ddb'), journalled (0, 3, 4, -1, 'Nil', '1c32f7dbf1e3f9e897ca1311cab91c1f0715909822d39d45d33d07fb3cdc1ddb')
+  ... 350/826 done, 87 with anomalies, 136s
+ANOMALY prevote_with_unlock_proof/post_journal/2mid_record_a (s0368):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', '2d70afb9db9ecb50345f1a24b3fe3c61c283c7b48da5c548d0e7eb140aeade19'), journalled (0, 3, 1, 0, 'V', '2d70afb9db9ecb50345f1a24b3fe3c61c283c7b48da5c548d0e7eb140aeade19')
+ANOMALY prevote_with_unlock_proof/wit01/dead- (s0377):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', '375cdc4be47b281ea17c389f34d3e0ebf793d7e727c7e59220d4f81471a71b36'), journalled (0, 3, 1, 0, 'V', '375cdc4be47b281ea17c389f34d3e0ebf793d7e727c7e59220d4f81471a71b36')
+ANOMALY prevote_with_unlock_proof/wit0/dead3 (s0373):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 1, 0, 'V', 'aa72c52205a64e229cbc77c5f677aef29f29b67d5d725f8050c778db582d6459']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'V'], [2, 1, 0, 0, 'PRECOMMIT', 'V']], 'unresolved': [[3]]}
+ANOMALY prevote_with_unlock_proof/wit01/dead3 (s0379):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', 'e02dbec9605a720001c91e8eb4d4c91d128704888b511df4f0a0fe6d3df796ee'), journalled (0, 3, 1, 0, 'V', 'e02dbec9605a720001c91e8eb4d4c91d128704888b511df4f0a0fe6d3df796ee')
+ANOMALY prevote_with_unlock_proof/wit3/dead0 (s0375):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 1, 0, 'V', '01e88dc0e6aa66311848f7305b44848129d23ed82244f420e6dcb6c3782a795b']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'V'], [2, 1, 0, 0, 'PRECOMMIT', 'V']], 'unresolved': [[3]]}
+ANOMALY prevote_with_unlock_proof/wit01/2wit1 (s0380):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', '241103074220d9a9569b1a80d0047786de3bf5c6584236a653b3d6cb18b16d9c'), journalled (0, 3, 1, 0, 'V', '241103074220d9a9569b1a80d0047786de3bf5c6584236a653b3d6cb18b16d9c')
+ANOMALY prevote_with_unlock_proof/wit01/2wit0123 (s0381):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', '8ba08be759a69ba0d6cda442eef0be7530b1f67f52af7825978b867667b92a5a'), journalled (0, 3, 1, 0, 'V', '8ba08be759a69ba0d6cda442eef0be7530b1f67f52af7825978b867667b92a5a')
+ANOMALY prevote_with_unlock_proof/wit01/2mid_record_a (s0382):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', '96b840b53aabc783f2c5db30782ec97c6a7f33dccd53ffddc03c9c9ca2719f8b'), journalled (0, 3, 1, 0, 'V', '96b840b53aabc783f2c5db30782ec97c6a7f33dccd53ffddc03c9c9ca2719f8b')
+ANOMALY prevote_with_unlock_proof/wit01/dead0 (s0378):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'VOTE', 0, 3, 1, 0, 'V', 'dcce79b71e9dd401669dd0f861f93edaf92f969f3a9084a389a242e9205524ac']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'V'], [2, 1, 0, 0, 'PRECOMMIT', 'V']], 'unresolved': [[3]]}
+ANOMALY prevote_with_unlock_proof/wit01/2mid_record_b (s0383):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', 'ffb601fc1d3b9e7b9058735b370203c8e8fcd0136306f4f3aa84aa7a0067d9b4'), journalled (0, 3, 1, 0, 'V', 'ffb601fc1d3b9e7b9058735b370203c8e8fcd0136306f4f3aa84aa7a0067d9b4')
+ANOMALY prevote_with_unlock_proof/wit01/2post_record (s0384):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', 'd59f17598b3cf14e7337d393cf7e4c8080fb02370066aa0bbd1be1ae402b550c'), journalled (0, 3, 1, 0, 'V', 'd59f17598b3cf14e7337d393cf7e4c8080fb02370066aa0bbd1be1ae402b550c')
+ANOMALY prevote_with_unlock_proof/wit012/dead0 (s0387):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', '2ae56c180acd1e6c76350907169fc751c0660d84a20a52c33b4f9ff7a51f29d0'), journalled (0, 3, 1, 0, 'V', '2ae56c180acd1e6c76350907169fc751c0660d84a20a52c33b4f9ff7a51f29d0')
+ANOMALY prevote_with_unlock_proof/wit01/two_down_then_back (s0385):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', 'd93533b9abd6fd8ec0b3013f1856b95cf9f4257cae0d80f4a88afedb642b5e3b'), journalled (0, 3, 1, 0, 'V', 'd93533b9abd6fd8ec0b3013f1856b95cf9f4257cae0d80f4a88afedb642b5e3b')
+ANOMALY prevote_with_unlock_proof/wit012/2wit1 (s0389):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', '6fd9ef82f588c28e588cdf85cf0eb13494a56e61272fba94af6ca86cae02d497'), journalled (0, 3, 1, 0, 'V', '6fd9ef82f588c28e588cdf85cf0eb13494a56e61272fba94af6ca86cae02d497')
+  ... 400/826 done, 101 with anomalies, 152s
+ANOMALY prevote_with_unlock_proof/mid_record_a_3wit/dead0 (s0408):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 3, 1, 0, 'V', '0cf2de1d97d018676a8a1081b125d100ab7aa118900fcd8091af3b0481447f3d'), journalled (0, 3, 1, 0, 'V', '0cf2de1d97d018676a8a1081b125d100ab7aa118900fcd8091af3b0481447f3d')
+ANOMALY relock_precommit_after_unlock/wit01/dead- (s0436):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', 'e4b571f4d2507a43f5dc7d9ebae83cac0d6cca11c5ddc1c56c815f61de21c350'), journalled (0, 4, 1, 1, 'W', 'e4b571f4d2507a43f5dc7d9ebae83cac0d6cca11c5ddc1c56c815f61de21c350')
+ANOMALY relock_precommit_after_unlock/wit0/dead3 (s0432):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[4, 'VOTE', 0, 4, 1, 1, 'W', 'ac574bcc407d2989f854a086810fb79c40d8add226110fdc347440d8067b6f55']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'V'], [2, 1, 0, 0, 'PRECOMMIT', 'V'], [3, 1, 0, 1, 'PREVOTE', 'W']], 'unresolved': [[4]]}
+ANOMALY relock_precommit_after_unlock/wit3/dead0 (s0434):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[4, 'VOTE', 0, 4, 1, 1, 'W', '013cdd6897695d63a79eb55d6e46c82383ac62f1632cc8e81c4c3c79217f6999']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'V'], [2, 1, 0, 0, 'PRECOMMIT', 'V'], [3, 1, 0, 1, 'PREVOTE', 'W']], 'unresolved': [[4]]}
+ANOMALY relock_precommit_after_unlock/wit01/dead3 (s0438):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', '7995b6538dfa2e7badf9c5726b968fdbeb3e2a7f71fbcf838ce8a00b89c1cfd6'), journalled (0, 4, 1, 1, 'W', '7995b6538dfa2e7badf9c5726b968fdbeb3e2a7f71fbcf838ce8a00b89c1cfd6')
+ANOMALY relock_precommit_after_unlock/wit01/2wit1 (s0439):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', 'c74b216b87bbe68e13088fce658084bb5c2966dc714b22af9180c76d6bf12ced'), journalled (0, 4, 1, 1, 'W', 'c74b216b87bbe68e13088fce658084bb5c2966dc714b22af9180c76d6bf12ced')
+ANOMALY relock_precommit_after_unlock/wit01/2wit0123 (s0440):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', '1cf327a325bdcb376aebd6f7d94c9d00d46e181d1d4e877cc4879d3c242458b2'), journalled (0, 4, 1, 1, 'W', '1cf327a325bdcb376aebd6f7d94c9d00d46e181d1d4e877cc4879d3c242458b2')
+ANOMALY relock_precommit_after_unlock/wit01/dead0 (s0437):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[4, 'VOTE', 0, 4, 1, 1, 'W', '421cde0c289a4f656f239be9130e8e43a558e9e39abc3f234704a30fd3767d21']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'V'], [2, 1, 0, 0, 'PRECOMMIT', 'V'], [3, 1, 0, 1, 'PREVOTE', 'W']], 'unresolved': [[4]]}
+ANOMALY relock_precommit_after_unlock/wit01/2mid_record_a (s0441):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', '5becf72d690d553c515cc653dda7c97aea39f5c779b0c32d414ac0fc9657977d'), journalled (0, 4, 1, 1, 'W', '5becf72d690d553c515cc653dda7c97aea39f5c779b0c32d414ac0fc9657977d')
+ANOMALY relock_precommit_after_unlock/wit01/2mid_record_b (s0442):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', '8c28ac660f7fd9b0cb69eefd210a4d775d8972238b0d6134003532ca617f0b8f'), journalled (0, 4, 1, 1, 'W', '8c28ac660f7fd9b0cb69eefd210a4d775d8972238b0d6134003532ca617f0b8f')
+ANOMALY relock_precommit_after_unlock/wit01/2post_record (s0443):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', '5d84aa3719d33df759618386104afc620a43c49d4afc5d3b71249aafc5ed0bad'), journalled (0, 4, 1, 1, 'W', '5d84aa3719d33df759618386104afc620a43c49d4afc5d3b71249aafc5ed0bad')
+ANOMALY relock_precommit_after_unlock/wit01/two_down_then_back (s0444):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', '01d68a25e0d4991316f987bc86001265109a3f36bd32e5cb43cfdd9c99a839d8'), journalled (0, 4, 1, 1, 'W', '01d68a25e0d4991316f987bc86001265109a3f36bd32e5cb43cfdd9c99a839d8')
+ANOMALY relock_precommit_after_unlock/wit012/dead0 (s0446):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', 'a60badd1457a83bb387ea7dd7eb8ac14f29f53a3aa3098100809238212882a62'), journalled (0, 4, 1, 1, 'W', 'a60badd1457a83bb387ea7dd7eb8ac14f29f53a3aa3098100809238212882a62')
+ANOMALY relock_precommit_after_unlock/wit012/2wit1 (s0448):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', '5a1efa4382624414d61b8c97ef75f1fb064164a88d1fc4f06eb5444889b707b9'), journalled (0, 4, 1, 1, 'W', '5a1efa4382624414d61b8c97ef75f1fb064164a88d1fc4f06eb5444889b707b9')
+  ... 450/826 done, 115 with anomalies, 168s
+ANOMALY relock_precommit_after_unlock/mid_record_a_3wit/dead0 (s0467):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (0, 4, 1, 1, 'W', 'ac22d18b2d49c92e91cd57e0b66aefc574e728121ba6191cf139d4a1455040d9'), journalled (0, 4, 1, 1, 'W', 'ac22d18b2d49c92e91cd57e0b66aefc574e728121ba6191cf139d4a1455040d9')
+ANOMALY height_advance/post_journal/2mid_record_b (s0487):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', '133fc4149434ef9d3ef25f2d39e2ae275aab53170acc81e364bb9597a553de0e'), journalled (1, 2, -1, -1, 'Nil', '133fc4149434ef9d3ef25f2d39e2ae275aab53170acc81e364bb9597a553de0e')
+ANOMALY height_advance/wit01/dead- (s0495):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', '59526c273966b5a7d6fd7f1c5c733156d9dbcdb14bb9ce39b7634ef487d7a8f3'), journalled (1, 2, -1, -1, 'Nil', '59526c273966b5a7d6fd7f1c5c733156d9dbcdb14bb9ce39b7634ef487d7a8f3')
+ANOMALY height_advance/wit0/dead3 (s0491):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'HEIGHT', 1, 2, -1, -1, 'Nil', 'a2b016a62630f6064429d529325260176340d7e7f072c6020d8dcf18dd71ba15']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'blk'], [2, 1, 0, 0, 'PRECOMMIT', 'blk']], 'unresolved': [[3]]}
+ANOMALY height_advance/wit3/dead0 (s0493):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'HEIGHT', 1, 2, -1, -1, 'Nil', '5926114fc5fd098c32d406207e649c0ba259070a234f2f29d0d19d72cefd2c63']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'blk'], [2, 1, 0, 0, 'PRECOMMIT', 'blk']], 'unresolved': [[3]]}
+ANOMALY height_advance/wit01/dead3 (s0497):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', '10cc2f60a940b34f6f95492a175727e8cdd5ae730d40c1d688289756ceaf975a'), journalled (1, 2, -1, -1, 'Nil', '10cc2f60a940b34f6f95492a175727e8cdd5ae730d40c1d688289756ceaf975a')
+ANOMALY height_advance/wit01/2wit1 (s0498):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', 'bccc9743db2ac8abc30d5c4ab8018cccab6aab09fbbc73a3e25c31ed5b3c9946'), journalled (1, 2, -1, -1, 'Nil', 'bccc9743db2ac8abc30d5c4ab8018cccab6aab09fbbc73a3e25c31ed5b3c9946')
+ANOMALY height_advance/wit01/2wit0123 (s0499):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', 'f9c6ccf976ec0e7b7ee1ed5f5bb3a46e47fd1bc2db4d5392fe69931988a79855'), journalled (1, 2, -1, -1, 'Nil', 'f9c6ccf976ec0e7b7ee1ed5f5bb3a46e47fd1bc2db4d5392fe69931988a79855')
+ANOMALY height_advance/wit01/dead0 (s0496):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[3, 'HEIGHT', 1, 2, -1, -1, 'Nil', 'a672ecdd0f4f540749a03a7ae2b6d2180f1cfe2572f79928aee8a793e4e96f54']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'blk'], [2, 1, 0, 0, 'PRECOMMIT', 'blk']], 'unresolved': [[3]]}
+  ... 500/826 done, 124 with anomalies, 183s
+ANOMALY height_advance/wit01/2mid_record_a (s0500):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', '7a7e2a22aec92b1c974dc730d30e981ef013732cf3d2be30ba93d474cb228712'), journalled (1, 2, -1, -1, 'Nil', '7a7e2a22aec92b1c974dc730d30e981ef013732cf3d2be30ba93d474cb228712')
+ANOMALY height_advance/wit01/2mid_record_b (s0501):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', 'c6dc8d33aaa2737daa1954716f251a792f066f061773431c0fb6fb2c1dcdd0a7'), journalled (1, 2, -1, -1, 'Nil', 'c6dc8d33aaa2737daa1954716f251a792f066f061773431c0fb6fb2c1dcdd0a7')
+ANOMALY height_advance/wit01/2post_record (s0502):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', '3d2a1c3db09b5f4a80edfda6b70bbb1b97a65abfbf036e0c6aeaa39d9f614438'), journalled (1, 2, -1, -1, 'Nil', '3d2a1c3db09b5f4a80edfda6b70bbb1b97a65abfbf036e0c6aeaa39d9f614438')
+ANOMALY height_advance/wit012/dead0 (s0505):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', '150613abf37660b82aaac2c1dcefa4978cc6ae15365060772efff08379eb8095'), journalled (1, 2, -1, -1, 'Nil', '150613abf37660b82aaac2c1dcefa4978cc6ae15365060772efff08379eb8095')
+ANOMALY height_advance/wit01/two_down_then_back (s0503):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', '4cd8689fb490decdd4af188a0fa172db3f781b68d7ccfbdd58f63594ea430ef3'), journalled (1, 2, -1, -1, 'Nil', '4cd8689fb490decdd4af188a0fa172db3f781b68d7ccfbdd58f63594ea430ef3')
+ANOMALY height_advance/wit012/2wit1 (s0507):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', '0e74068982f9bf184a7ca8dd2139032ddd8803560d1738c8e87af4697b677b9e'), journalled (1, 2, -1, -1, 'Nil', '0e74068982f9bf184a7ca8dd2139032ddd8803560d1738c8e87af4697b677b9e')
+ANOMALY height_advance/mid_record_a_3wit/dead0 (s0526):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, -1, -1, 'Nil', 'e19753ec4530c263f2b0d763e810426c8d7fb341b742d7229edca3626bd6afd0'), journalled (1, 2, -1, -1, 'Nil', 'e19753ec4530c263f2b0d763e810426c8d7fb341b742d7229edca3626bd6afd0')
+  ... 550/826 done, 131 with anomalies, 193s
+ANOMALY height_advance_epoch_change/wit01/dead- (s0554):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', '435c52105eb826f6262596b0f692fff0ebf258227fa84ccd81b1aa2fa4b2e1ec'), journalled (1, 1, -1, -1, 'Nil', '435c52105eb826f6262596b0f692fff0ebf258227fa84ccd81b1aa2fa4b2e1ec')
+ANOMALY height_advance_epoch_change/wit0/dead3 (s0550):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[2, 'HEIGHT', 1, 1, -1, -1, 'Nil', 'd3c9548760036cdeac5d0951c95a5dd54fd915167da2296d02ab92e9f404ce50']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': [[2]]}
+ANOMALY height_advance_epoch_change/wit3/dead0 (s0552):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[2, 'HEIGHT', 1, 1, -1, -1, 'Nil', 'c34f12229b8f683a93b7d4140ec00a5cb092d0b1e218eff4c0d2d38c82f96929']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': [[2]]}
+ANOMALY height_advance_epoch_change/wit01/dead3 (s0556):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', '86f4cfc342d012524ee04ceebdc71e467f28296b6598fdb485038a30e5730bb2'), journalled (1, 1, -1, -1, 'Nil', '86f4cfc342d012524ee04ceebdc71e467f28296b6598fdb485038a30e5730bb2')
+ANOMALY height_advance_epoch_change/wit01/2wit1 (s0557):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', 'e94394231f338ca1e4de0fb5bb3d454a82d25075e6fb30ae19405ec8d4d82cbb'), journalled (1, 1, -1, -1, 'Nil', 'e94394231f338ca1e4de0fb5bb3d454a82d25075e6fb30ae19405ec8d4d82cbb')
+ANOMALY height_advance_epoch_change/wit01/2wit0123 (s0558):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', '8f15e8a5c3c168a337b77bf277083e86ec888720871cab60c7b4d9e69589d68e'), journalled (1, 1, -1, -1, 'Nil', '8f15e8a5c3c168a337b77bf277083e86ec888720871cab60c7b4d9e69589d68e')
+ANOMALY height_advance_epoch_change/wit01/2mid_record_a (s0559):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', '81f85801c97667ce946759d4b4500d5bcfda4abcf2e6fff60ba48a091ab5f8aa'), journalled (1, 1, -1, -1, 'Nil', '81f85801c97667ce946759d4b4500d5bcfda4abcf2e6fff60ba48a091ab5f8aa')
+ANOMALY height_advance_epoch_change/wit01/dead0 (s0555):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[2, 'HEIGHT', 1, 1, -1, -1, 'Nil', '82dcfb63d57ef32172e6bebcae61979af7e6d18b4dfabd9f33b4d03dc6025f56']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': [[2]]}
+ANOMALY height_advance_epoch_change/wit01/2mid_record_b (s0560):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', '94a71248ef81a013e5144c5428d20e786fe14a2cec5c9cdb0a04d3a3d894bcec'), journalled (1, 1, -1, -1, 'Nil', '94a71248ef81a013e5144c5428d20e786fe14a2cec5c9cdb0a04d3a3d894bcec')
+ANOMALY height_advance_epoch_change/wit01/2post_record (s0561):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', 'a9568533ad5380c2c490b5c7fc4489352dbddf49478249e59fe31583b433ca40'), journalled (1, 1, -1, -1, 'Nil', 'a9568533ad5380c2c490b5c7fc4489352dbddf49478249e59fe31583b433ca40')
+ANOMALY height_advance_epoch_change/wit01/two_down_then_back (s0562):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', '843bdb14cdc9d775c7cb2a198a73f628d65fa656c1ba67498e9c36a1b17dc0f2'), journalled (1, 1, -1, -1, 'Nil', '843bdb14cdc9d775c7cb2a198a73f628d65fa656c1ba67498e9c36a1b17dc0f2')
+ANOMALY height_advance_epoch_change/wit012/dead0 (s0564):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', '74d82549c5800f4a99ade9f0e9dc4c0cb3c5a3bc045ba700ca1c3b4cd5d70d60'), journalled (1, 1, -1, -1, 'Nil', '74d82549c5800f4a99ade9f0e9dc4c0cb3c5a3bc045ba700ca1c3b4cd5d70d60')
+ANOMALY height_advance_epoch_change/wit012/2wit1 (s0566):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', 'f7ad42a0f8745de42ae82fba16f030c04e9707e2891a4a10165c0452488596ab'), journalled (1, 1, -1, -1, 'Nil', 'f7ad42a0f8745de42ae82fba16f030c04e9707e2891a4a10165c0452488596ab')
+ANOMALY height_advance_epoch_change/mid_record_a_3wit/dead0 (s0585):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 1, -1, -1, 'Nil', '79eee0f2c0f51ad5414b0d4ad2c20be585414fc1315cc552ddfa980d0e4ca31c'), journalled (1, 1, -1, -1, 'Nil', '79eee0f2c0f51ad5414b0d4ad2c20be585414fc1315cc552ddfa980d0e4ca31c')
+  ... 600/826 done, 145 with anomalies, 208s
+ANOMALY height_advance_no_votes/post_journal/2mid_record_a (s0604):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', '93dc43f6fc3579e7f6c57dac0a986e871fbcf5d20eec96458c6425169c936b5c'), journalled (1, 0, -1, -1, 'Nil', '93dc43f6fc3579e7f6c57dac0a986e871fbcf5d20eec96458c6425169c936b5c')
+ANOMALY height_advance_no_votes/wit01/dead- (s0613):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', '535a9c9d80dde541500bb32b940f15c91156ee6e498b767a3aaedc4604f29e74'), journalled (1, 0, -1, -1, 'Nil', '535a9c9d80dde541500bb32b940f15c91156ee6e498b767a3aaedc4604f29e74')
+ANOMALY height_advance_no_votes/wit0/dead3 (s0609):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[1, 'HEIGHT', 1, 0, -1, -1, 'Nil', '019a735be0c0e5bf6a8ca2e500ca7d6a1251efaf1286497bc6a76bf396f75edd']], 'slots': [], 'unresolved': [[1]]}
+ANOMALY height_advance_no_votes/wit3/dead0 (s0611):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[1, 'HEIGHT', 1, 0, -1, -1, 'Nil', '2c0652e8165dfbf0f78e467b3ba815b55b934acab5b5bc2e573ecd84e6a7c8ae']], 'slots': [], 'unresolved': [[1]]}
+ANOMALY height_advance_no_votes/wit01/dead3 (s0615):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', '05cc082d94dce1a76acbb5b5140765d467c4b2b6d819ddd9c061bfbcfcc7c446'), journalled (1, 0, -1, -1, 'Nil', '05cc082d94dce1a76acbb5b5140765d467c4b2b6d819ddd9c061bfbcfcc7c446')
+ANOMALY height_advance_no_votes/wit01/2wit1 (s0616):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', 'f2df89e7cd662c46376935f6734288fa48ad60ca04b503a3291893041260c2c7'), journalled (1, 0, -1, -1, 'Nil', 'f2df89e7cd662c46376935f6734288fa48ad60ca04b503a3291893041260c2c7')
+ANOMALY height_advance_no_votes/wit01/2wit0123 (s0617):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', '1ee8bc6605f447ad20cb96cc6dcc0cc09e7b9934221439782b132369f6a9bb42'), journalled (1, 0, -1, -1, 'Nil', '1ee8bc6605f447ad20cb96cc6dcc0cc09e7b9934221439782b132369f6a9bb42')
+ANOMALY height_advance_no_votes/wit01/dead0 (s0614):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [], 'journal': [[1, 'HEIGHT', 1, 0, -1, -1, 'Nil', 'dd4af21a542dd10d0b53383d329eaf41742f538429bb0e435e8aa562398f42ac']], 'slots': [], 'unresolved': [[1]]}
+ANOMALY height_advance_no_votes/wit01/2mid_record_a (s0618):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', '7449b6c3bc8d3644066c0fe3491981cfba597618443d1d156fbc8ac2e010ee20'), journalled (1, 0, -1, -1, 'Nil', '7449b6c3bc8d3644066c0fe3491981cfba597618443d1d156fbc8ac2e010ee20')
+ANOMALY height_advance_no_votes/wit01/2mid_record_b (s0619):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', 'e161061c0f77d671d21c7aff9d1f773f1df053dbb4bca135846c38677c3dacfd'), journalled (1, 0, -1, -1, 'Nil', 'e161061c0f77d671d21c7aff9d1f773f1df053dbb4bca135846c38677c3dacfd')
+ANOMALY height_advance_no_votes/wit01/2post_record (s0620):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', '0e22c85a0826529248a4e9151b7eb2078126f0fc924bdf8e9206aa1366f7bc5c'), journalled (1, 0, -1, -1, 'Nil', '0e22c85a0826529248a4e9151b7eb2078126f0fc924bdf8e9206aa1366f7bc5c')
+ANOMALY height_advance_no_votes/wit01/two_down_then_back (s0621):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', 'dd5a1b0dde0edb4a5633583f582290b495af216f199a3fc020b81672deeb8c98'), journalled (1, 0, -1, -1, 'Nil', 'dd5a1b0dde0edb4a5633583f582290b495af216f199a3fc020b81672deeb8c98')
+ANOMALY height_advance_no_votes/wit012/dead0 (s0623):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', 'a9d12c4f5eb8ceb459d4edc26918787798a1ff8549c8addf58884c83a77dac11'), journalled (1, 0, -1, -1, 'Nil', 'a9d12c4f5eb8ceb459d4edc26918787798a1ff8549c8addf58884c83a77dac11')
+ANOMALY height_advance_no_votes/wit012/2wit1 (s0625):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', '341695dd351d71e84f5ce602ec89da61fe15c149c74393dfce51e90d30fa6958'), journalled (1, 0, -1, -1, 'Nil', '341695dd351d71e84f5ce602ec89da61fe15c149c74393dfce51e90d30fa6958')
+ANOMALY height_advance_no_votes/mid_record_a_3wit/dead0 (s0644):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 0, -1, -1, 'Nil', 'bafe8a10684b7a2cc59c6bfe462120abc8d8c449f3ce21516ea0ed4c4b212ce7'), journalled (1, 0, -1, -1, 'Nil', 'bafe8a10684b7a2cc59c6bfe462120abc8d8c449f3ce21516ea0ed4c4b212ce7')
+  ... 650/826 done, 160 with anomalies, 223s
+ANOMALY first_vote_of_new_height/wit01/dead- (s0672):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '4d93fc578dbe6ca6673f4ac1b0e7e8cd71245e18a8aafa5c9db1e801376c195b'), journalled (1, 2, 0, -1, 'Nil', '4d93fc578dbe6ca6673f4ac1b0e7e8cd71245e18a8aafa5c9db1e801376c195b')
+ANOMALY first_vote_of_new_height/wit0/dead3 (s0668):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk', 1]], 'journal': [[3, 'VOTE', 1, 2, 0, -1, 'Nil', '0d612f6f84ad489b773e2277b91ac973d2f993a00f70bb9a72ebe0dbfeda9ccd']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': [[3]]}
+ANOMALY first_vote_of_new_height/wit3/dead0 (s0670):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk', 1]], 'journal': [[3, 'VOTE', 1, 2, 0, -1, 'Nil', '93ea14701b6676ef4076b1ce235ace6d4e11fd2b8297da937c09ab2d2a79631b']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': [[3]]}
+ANOMALY first_vote_of_new_height/wit01/dead3 (s0674):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', 'b46f6727873998e6d987b1d73ba39c31cf42816f3f0b143521151f0c763d2824'), journalled (1, 2, 0, -1, 'Nil', 'b46f6727873998e6d987b1d73ba39c31cf42816f3f0b143521151f0c763d2824')
+ANOMALY first_vote_of_new_height/wit01/2wit1 (s0675):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '21d4e94d358fe2623041267aca61393332132488a7270a3dd24644d1b204d080'), journalled (1, 2, 0, -1, 'Nil', '21d4e94d358fe2623041267aca61393332132488a7270a3dd24644d1b204d080')
+ANOMALY first_vote_of_new_height/wit01/2wit0123 (s0676):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', 'b944dcab0cb91948163fef20630f6fbd4bb92916e3e70cd56e7e60f37a0b7137'), journalled (1, 2, 0, -1, 'Nil', 'b944dcab0cb91948163fef20630f6fbd4bb92916e3e70cd56e7e60f37a0b7137')
+ANOMALY first_vote_of_new_height/wit01/dead0 (s0673):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk', 1]], 'journal': [[3, 'VOTE', 1, 2, 0, -1, 'Nil', '7823c3ba259b8aa8ddfb1cdf6ff6f74a12c39ac4d210c34dd3355a4057f3ba3a']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': [[3]]}
+ANOMALY first_vote_of_new_height/wit01/2mid_record_a (s0677):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', 'a8ee6b7433b26fda0d646804d3e6d18d9fdeac97f799a6660920aaddc3d28b7e'), journalled (1, 2, 0, -1, 'Nil', 'a8ee6b7433b26fda0d646804d3e6d18d9fdeac97f799a6660920aaddc3d28b7e')
+ANOMALY first_vote_of_new_height/wit01/2mid_record_b (s0678):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '4d680aaa0922d8913f8af66a51773a8c7e1925d7a02da95b9bb3d06ae7a3c035'), journalled (1, 2, 0, -1, 'Nil', '4d680aaa0922d8913f8af66a51773a8c7e1925d7a02da95b9bb3d06ae7a3c035')
+ANOMALY first_vote_of_new_height/wit01/2post_record (s0679):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '69e3f7d8d26587215960c40455469a325827a1ad9306475f3adf3bf9a963c5fc'), journalled (1, 2, 0, -1, 'Nil', '69e3f7d8d26587215960c40455469a325827a1ad9306475f3adf3bf9a963c5fc')
+ANOMALY first_vote_of_new_height/wit012/dead0 (s0682):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '910bc37eaae90213f4a41fcb0e16ba561931536a1f7d0cd9bb0695c75fb12d1b'), journalled (1, 2, 0, -1, 'Nil', '910bc37eaae90213f4a41fcb0e16ba561931536a1f7d0cd9bb0695c75fb12d1b')
+ANOMALY first_vote_of_new_height/wit01/two_down_then_back (s0680):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', 'd098fe614e0b21548a074d45052c3ec839973b05dd82081654650298aa7ed551'), journalled (1, 2, 0, -1, 'Nil', 'd098fe614e0b21548a074d45052c3ec839973b05dd82081654650298aa7ed551')
+ANOMALY first_vote_of_new_height/wit012/2wit1 (s0684):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', 'b439bef309f027f2ceb95368dc2c6b80ca78175c58702794143369b2c787875e'), journalled (1, 2, 0, -1, 'Nil', 'b439bef309f027f2ceb95368dc2c6b80ca78175c58702794143369b2c787875e')
+  ... 700/826 done, 173 with anomalies, 239s
+ANOMALY first_vote_of_new_height/mid_record_a_3wit/dead0 (s0703):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '89906210528baed79e1cd65a2b233991ee31aa5cfd784d0fc9d6e69eb32bc197'), journalled (1, 2, 0, -1, 'Nil', '89906210528baed79e1cd65a2b233991ee31aa5cfd784d0fc9d6e69eb32bc197')
+ANOMALY first_vote_of_new_epoch/wit01/dead- (s0731):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', 'e1ba4ca26e068648cfe5c8c1b96b3490a728483cf68e613ea45dc3e903fe8e2c'), journalled (1, 2, 0, -1, 'Nil', 'e1ba4ca26e068648cfe5c8c1b96b3490a728483cf68e613ea45dc3e903fe8e2c')
+ANOMALY first_vote_of_new_epoch/wit0/dead3 (s0727):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk|next_epoch=2', 2]], 'journal': [[3, 'VOTE', 1, 2, 0, -1, 'Nil', '757d9a4b5734d9b3bc5de820abf65a509eb90fdce8f656324b0d4700bf2d4591']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': [[3]]}
+ANOMALY first_vote_of_new_epoch/wit3/dead0 (s0729):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk|next_epoch=2', 2]], 'journal': [[3, 'VOTE', 1, 2, 0, -1, 'Nil', '7f11a0d5cacde02920ab70f517f88b5c9c629b6c5bde8a3790d55ca55a12f7ed']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': [[3]]}
+ANOMALY first_vote_of_new_epoch/wit01/dead3 (s0733):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '4cc2589411439687a1a0c6b7067e9fa8aa76a6572ec821acd7c83e0181883e83'), journalled (1, 2, 0, -1, 'Nil', '4cc2589411439687a1a0c6b7067e9fa8aa76a6572ec821acd7c83e0181883e83')
+ANOMALY first_vote_of_new_epoch/wit01/2wit1 (s0734):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', 'de9ad1b9081a544bba6d90de1434f1e9a2e0483e61e6e482995f4f43ec6b5aa9'), journalled (1, 2, 0, -1, 'Nil', 'de9ad1b9081a544bba6d90de1434f1e9a2e0483e61e6e482995f4f43ec6b5aa9')
+ANOMALY first_vote_of_new_epoch/wit01/2wit0123 (s0735):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '91a900f5f1850772e5008ba50f5c976f564eada5ed157828e03b17c51761e873'), journalled (1, 2, 0, -1, 'Nil', '91a900f5f1850772e5008ba50f5c976f564eada5ed157828e03b17c51761e873')
+ANOMALY first_vote_of_new_epoch/wit01/2mid_record_a (s0736):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '69aa9b47f578a82adef6d256cfda5ca164f968c3d3c548fc22a6dda2706632c4'), journalled (1, 2, 0, -1, 'Nil', '69aa9b47f578a82adef6d256cfda5ca164f968c3d3c548fc22a6dda2706632c4')
+ANOMALY first_vote_of_new_epoch/wit01/dead0 (s0732):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'blk|next_epoch=2', 2]], 'journal': [[3, 'VOTE', 1, 2, 0, -1, 'Nil', '8d324fca972ec913cf4ee4fdb333a9897e50a9da555b8d3609ce611938cd4416']], 'slots': [[1, 1, 0, 0, 'PREVOTE', 'Nil']], 'unresolved': [[3]]}
+ANOMALY first_vote_of_new_epoch/wit01/2mid_record_b (s0737):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', 'bc761a8d8e7127ff6b4b28ea897dd974ee918bb49b28649a920f3924d7e3a0f7'), journalled (1, 2, 0, -1, 'Nil', 'bc761a8d8e7127ff6b4b28ea897dd974ee918bb49b28649a920f3924d7e3a0f7')
+ANOMALY first_vote_of_new_epoch/wit01/2post_record (s0738):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '376cfa634f436ef338ef74b9f57b7fbf322c9cbe46e3600aeadffcf2fd87ad70'), journalled (1, 2, 0, -1, 'Nil', '376cfa634f436ef338ef74b9f57b7fbf322c9cbe46e3600aeadffcf2fd87ad70')
+ANOMALY first_vote_of_new_epoch/wit012/dead0 (s0741):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', 'ada308444d495d78432ea3a7c34bcf5f03305fd3db85c56129667206a3f2cb74'), journalled (1, 2, 0, -1, 'Nil', 'ada308444d495d78432ea3a7c34bcf5f03305fd3db85c56129667206a3f2cb74')
+ANOMALY first_vote_of_new_epoch/wit01/two_down_then_back (s0739):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '5ff129743ff8b1ea3fed6a6359c1e7128caccb70acaa6e70b3b1d4bcfc75f70a'), journalled (1, 2, 0, -1, 'Nil', '5ff129743ff8b1ea3fed6a6359c1e7128caccb70acaa6e70b3b1d4bcfc75f70a')
+ANOMALY first_vote_of_new_epoch/wit012/2wit1 (s0743):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', '3cac53e7e62a715dbf336a49aeb18709b564fe3f5fbbdc19c7f968330849ea23'), journalled (1, 2, 0, -1, 'Nil', '3cac53e7e62a715dbf336a49aeb18709b564fe3f5fbbdc19c7f968330849ea23')
+  ... 750/826 done, 187 with anomalies, 255s
+ANOMALY first_vote_of_new_epoch/mid_record_a_3wit/dead0 (s0762):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (1, 2, 0, -1, 'Nil', 'ae29ea4fa40a7aad03a69b153f4c68d71ac01ff9e61c4393f16c5330f411bfd5'), journalled (1, 2, 0, -1, 'Nil', 'ae29ea4fa40a7aad03a69b153f4c68d71ac01ff9e61c4393f16c5330f411bfd5')
+ANOMALY third_height_no_votes/wit01/dead- (s0790):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', '37ebfb3b167d4e622029b7ad142084bde3141253e96891df412d16ab6701a2dc'), journalled (3, 0, -1, -1, 'Nil', '37ebfb3b167d4e622029b7ad142084bde3141253e96891df412d16ab6701a2dc')
+ANOMALY third_height_no_votes/wit0/dead3 (s0786):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'a', 1], [1, 1, 'b', 1]], 'journal': [[3, 'HEIGHT', 3, 0, -1, -1, 'Nil', '82237a33832103869cb9304324ccbdc991744dd8cb4dd5fade5be1131d5ab35c']], 'slots': [], 'unresolved': [[3]]}
+ANOMALY third_height_no_votes/wit3/dead0 (s0788):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'a', 1], [1, 1, 'b', 1]], 'journal': [[3, 'HEIGHT', 3, 0, -1, -1, 'Nil', '9ac9968637eb6d9e7e2a456455693e2ad779090837b7ec9176cba404d4357466']], 'slots': [], 'unresolved': [[3]]}
+ANOMALY third_height_no_votes/wit01/dead3 (s0792):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', '49ece2ba58199d663175cd639d33a887b883048c390e0f7a0cbd2c8f2dd2c7a9'), journalled (3, 0, -1, -1, 'Nil', '49ece2ba58199d663175cd639d33a887b883048c390e0f7a0cbd2c8f2dd2c7a9')
+ANOMALY third_height_no_votes/wit01/2wit1 (s0793):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', '8abff3bc8e2b3ccd0430a87ed15b82010b9efe43df6a1fa8646de92c8d3ea464'), journalled (3, 0, -1, -1, 'Nil', '8abff3bc8e2b3ccd0430a87ed15b82010b9efe43df6a1fa8646de92c8d3ea464')
+ANOMALY third_height_no_votes/wit01/2wit0123 (s0794):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', 'edd0ecce17d41bfe7c87a75e9a6f07e12f3d875b284bd21488693e9fa5c49762'), journalled (3, 0, -1, -1, 'Nil', 'edd0ecce17d41bfe7c87a75e9a6f07e12f3d875b284bd21488693e9fa5c49762')
+ANOMALY third_height_no_votes/wit01/dead0 (s0791):
+    life2: QUARANTINED (undecided=True) with 3 witnesses up; state={'heights': [[0, 1, 'a', 1], [1, 1, 'b', 1]], 'journal': [[3, 'HEIGHT', 3, 0, -1, -1, 'Nil', '05d679f7673c1055353c0509a085b7d11f12130c91aad57702c89f543cb3b4b7']], 'slots': [], 'unresolved': [[3]]}
+ANOMALY third_height_no_votes/wit01/2mid_record_a (s0795):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', '8d345ce5aa9d99def5310b161a9b02b09661c7e5f74bc5dfa2165dd98d501b46'), journalled (3, 0, -1, -1, 'Nil', '8d345ce5aa9d99def5310b161a9b02b09661c7e5f74bc5dfa2165dd98d501b46')
+ANOMALY third_height_no_votes/wit01/2mid_record_b (s0796):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', '2c90e41fcbbdda2b24d6c7ec55a6c98b8adf54b35582db87326eddb75843fb49'), journalled (3, 0, -1, -1, 'Nil', '2c90e41fcbbdda2b24d6c7ec55a6c98b8adf54b35582db87326eddb75843fb49')
+ANOMALY third_height_no_votes/wit01/2post_record (s0797):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', 'bcbcf1795d073e67cf8347f69cede349193949fe04b43cf108782c72f5a4b336'), journalled (3, 0, -1, -1, 'Nil', 'bcbcf1795d073e67cf8347f69cede349193949fe04b43cf108782c72f5a4b336')
+ANOMALY third_height_no_votes/wit01/two_down_then_back (s0798):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', 'b153466274ce2a565e371b02565cf2c943c896fbc999dc988762e776dcc43391'), journalled (3, 0, -1, -1, 'Nil', 'b153466274ce2a565e371b02565cf2c943c896fbc999dc988762e776dcc43391')
+  ... 800/826 done, 199 with anomalies, 271s
+ANOMALY third_height_no_votes/wit012/dead0 (s0800):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', '7f5e06601fac117aef52b2a0a66dca999dfb3880f94465edc863934ba7c397ad'), journalled (3, 0, -1, -1, 'Nil', '7f5e06601fac117aef52b2a0a66dca999dfb3880f94465edc863934ba7c397ad')
+ANOMALY third_height_no_votes/wit012/2wit1 (s0802):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', '761763ca172206da32cdbff7b2313e7ad2b45b9bb3d8239de5e08c670ae71148'), journalled (3, 0, -1, -1, 'Nil', '761763ca172206da32cdbff7b2313e7ad2b45b9bb3d8239de5e08c670ae71148')
+ANOMALY third_height_no_votes/wit012/2mid_record_a (s0804):
+    life3: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', '23c6022dba968c0a27f02867f8297a785b54fd3974dde618fe0f9cdaf2e782d0'), journalled (3, 0, -1, -1, 'Nil', '23c6022dba968c0a27f02867f8297a785b54fd3974dde618fe0f9cdaf2e782d0')
+ANOMALY third_height_no_votes/mid_record_a_3wit/dead0 (s0821):
+    life2: START-UP REPLAY IS NOT THE RECORDED STATE: sent (3, 0, -1, -1, 'Nil', 'e6757a16298585550082de77b9a02b7652ca98e32aefcc44cd499015583f20ad'), journalled (3, 0, -1, -1, 'Nil', 'e6757a16298585550082de77b9a02b7652ca98e32aefcc44cd499015583f20ad')
+
+SUMMARY: 826 cases, 203 with anomalies, 0 waited for a fourth witness, 276s

@@ -1,0 +1,49 @@
+# KERNEL_DIFF_BIN=kernel/target/release/woven-diff python3 -I verification/kernel_parity/run_extended.py --steps 200000 --seed 1990529179
+# commit 88be3d27661c895144f9503f35d24c5d615375dd
+# git status --porcelain: clean
+# started 2026-11-30T02:24:25Z on 4 CPUs, 6.18.44-fc-v880, uid 0, load 1.85 1.50 1.44
+python=3.13.18 sign_backend=openssl libcrypto=OpenSSL 3.0.13 30 Jan 2024 libcrypto_path=/lib/x86_64-linux-gnu/libcrypto.so.3 ssl_openssl=OpenSSL 3.5.9 29 Sep 2026
+seed=1990529179
+seed=1990529179
+batch 1 (mutator_seed=1990529179): compared so far 5589 of 200000
+batch 2 (mutator_seed=1990529180): compared so far 11120 of 200000
+batch 3 (mutator_seed=1990529181): compared so far 16654 of 200000
+batch 4 (mutator_seed=1990529182): compared so far 22095 of 200000
+batch 5 (mutator_seed=1990529183): compared so far 27671 of 200000
+batch 6 (mutator_seed=1990529184): compared so far 33213 of 200000
+batch 7 (mutator_seed=1990529185): compared so far 38631 of 200000
+batch 8 (mutator_seed=1990529186): compared so far 44241 of 200000
+batch 9 (mutator_seed=1990529187): compared so far 49872 of 200000
+batch 10 (mutator_seed=1990529188): compared so far 55396 of 200000
+batch 11 (mutator_seed=1990529189): compared so far 60819 of 200000
+batch 12 (mutator_seed=1990529190): compared so far 66416 of 200000
+batch 13 (mutator_seed=1990529191): compared so far 71934 of 200000
+batch 14 (mutator_seed=1990529192): compared so far 77429 of 200000
+batch 15 (mutator_seed=1990529193): compared so far 83045 of 200000
+batch 16 (mutator_seed=1990529194): compared so far 88698 of 200000
+batch 17 (mutator_seed=1990529195): compared so far 94265 of 200000
+batch 18 (mutator_seed=1990529196): compared so far 99891 of 200000
+batch 19 (mutator_seed=1990529197): compared so far 105536 of 200000
+batch 20 (mutator_seed=1990529198): compared so far 110942 of 200000
+batch 21 (mutator_seed=1990529199): compared so far 116503 of 200000
+batch 22 (mutator_seed=1990529200): compared so far 122157 of 200000
+batch 23 (mutator_seed=1990529201): compared so far 127663 of 200000
+batch 24 (mutator_seed=1990529202): compared so far 133337 of 200000
+batch 25 (mutator_seed=1990529203): compared so far 138781 of 200000
+batch 26 (mutator_seed=1990529204): compared so far 144444 of 200000
+batch 27 (mutator_seed=1990529205): compared so far 149947 of 200000
+batch 28 (mutator_seed=1990529206): compared so far 155546 of 200000
+batch 29 (mutator_seed=1990529207): compared so far 161017 of 200000
+batch 30 (mutator_seed=1990529208): compared so far 166584 of 200000
+batch 31 (mutator_seed=1990529209): compared so far 172111 of 200000
+batch 32 (mutator_seed=1990529210): compared so far 177666 of 200000
+batch 33 (mutator_seed=1990529211): compared so far 183066 of 200000
+batch 34 (mutator_seed=1990529212): compared so far 188582 of 200000
+batch 35 (mutator_seed=1990529213): compared so far 194111 of 200000
+batch 36 (mutator_seed=1990529214): compared so far 199633 of 200000
+batch 37 (mutator_seed=1990529215): compared so far 205174 of 200000
+vectors=74000 compared=205174 out_of_scope=77688 excluded=0 bad_exclusions=0 disagreements=0
+outcomes={"receipt": 120280, "refusal": 58407, "silence": 26487}
+operators={"add_field": 7260, "delete_byte": 7381, "drop_field": 7435, "dup_key": 7360, "duplicate_span": 7405, "escape_string": 7425, "flip_bit": 7263, "insert_byte": 7491, "key_change": 7482, "op_change": 7307, "respell_number": 7402, "retype_field": 7455, "seq_conflict": 6772, "seq_regression": 6829, "seq_replay": 6467, "truncate": 7336, "whitespace": 7293}
+signatures_checked=120280 libcrypto_checked=120280
+# exit status 0 after 641 s

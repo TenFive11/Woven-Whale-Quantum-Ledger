@@ -1,0 +1,182 @@
+# python3 -I kernel/mutants/run_witness_faults.py <repo> <workdir>
+# commit 0237b2d3ac723c73c5368ca65e2d02d81d21b9a7
+# git status --porcelain: clean
+# started 2026-11-30T06:00:39Z on 4 CPUs, 6.18.44-fc-v880, uid 0, load 1.95 1.88 1.75
+unpatched copy
+  built in 130s
+  unpatched-0: TestCrashCuts.test_c4 -> ('passed', 1) in 2s (output: <workdir>/faults/unpatched-0.out)
+  unpatched-1: TestAuthentication.test_a10 -> ('passed', 1) in 1s (output: <workdir>/faults/unpatched-1.out)
+  unpatched-2: TestAuthentication.test_a11 -> ('passed', 1) in 2s (output: <workdir>/faults/unpatched-2.out)
+  unpatched-3: TestConcurrency.test_conflicting_equal_seq_burst -> ('passed', 1) in 13s (output: <workdir>/faults/unpatched-3.out)
+  unpatched-4: TestSyncAudit.test_sync_audit -> ('passed', 1) in 1s (output: <workdir>/faults/unpatched-4.out)
+  unpatched-5: TestAcceptance.test_acc_python_client_rust_witness -> ('passed', 1) in 2s (output: <workdir>/faults/unpatched-5.out)
+  unpatched-6: TestInterleaving.test_interleaving_paused_at_B2 -> ('passed', 1) in 4s (output: <workdir>/faults/unpatched-6.out)
+  unpatched-7: TestSyncAudit.test_sync_audit TestDurability.test_s7 -> ('passed', 2) in 2s (output: <workdir>/faults/unpatched-7.out)
+  unpatched-8: TestQuarantine.test_q2_later_sync_succeeds -> ('passed', 1) in 1s (output: <workdir>/faults/unpatched-8.out)
+  unpatched-9: TestQuarantine.test_q6b_concurrent_at_sign -> ('passed', 1) in 3s (output: <workdir>/faults/unpatched-9.out)
+  unpatched-10: TestQuarantine.test_q6a_concurrent_at_authorize -> ('passed', 1) in 3s (output: <workdir>/faults/unpatched-10.out)
+  unpatched-11: TestQuarantine.test_q6c_replay_concurrent_at_sign -> ('passed', 1) in 3s (output: <workdir>/faults/unpatched-11.out)
+  unpatched-12: TestQuarantine.test_q6d_query_concurrent_at_sign -> ('passed', 1) in 3s (output: <workdir>/faults/unpatched-12.out)
+  unpatched-13: store::tests::authorize_refuses_a_quarantined_guard -> ('passed', 1) in 17s (output: <workdir>/faults/unpatched-13.out)
+
+fault receipt_before_commit
+  guard:commit_call -> let permit = { if let Some(line) = receipt(&cfg, pending.watermark().clone()).response_line { let _ = s.send_all(&line, SOCKET_TIMEOUT); } let _ = pending.commit(); return }; // guard:commit_call
+  intended: test_witness_m2_crash.py TestCrashCuts.test_c4, tag VIOLATION:receipt_without_commit
+  built in 128s
+  receipt_before_commit: TestCrashCuts.test_c4 -> ('failed', 3) in 2s (output: <workdir>/faults/receipt_before_commit.out)
+    AssertionError: VIOLATION:receipt_without_commit: a receipt for A1 at (1, 2, 0, -1, 'Nil', '0000000000000000000000000000000000000000000000000000000000000002') was delivered, and that state is not committed (committed: [('A1', (1, 1, 0, -1, 
+    AssertionError: VIOLATION:receipt_without_commit: a receipt for A1 at (1, 2, 0, -1, 'Nil', '0000000000000000000000000000000000000000000000000000000000000002') was delivered, and that state is not committed (committed: [('A1', (1, 1, 0, -1, 
+  => CAUGHT (caught)
+
+fault pin_unenforced
+  guard:pin -> let Some(bound) = sh.pin_to_key.get(&pin).or_else(|| sh.pin_to_key.values().next()) else { let _ = s.send_all(UNAUTHORIZED_PIN_LINE, SOCKET_TIMEOUT); return }; // guard:pin
+  intended: test_witness_m2_wire.py TestAuthentication.test_a10, tag VIOLATION:unregistered_pin_bound
+  built in 130s
+  pin_unenforced: TestAuthentication.test_a10 -> ('failed', 1) in 2s (output: <workdir>/faults/pin_unenforced.out)
+    : A10: recorded as accepted (TLS segmentation and unread-data termination (spec §4.4)), measured unexpected: ["VIOLATION:unregistered_pin_bound: an unregistered certificate's requests were served past H2 (reply {'ok': False, 'error': 'cross
+  => CAUGHT (caught)
+
+fault cross_validator
+  guard:key_binding -> let _ = &cfg.bound_key_id; // guard:key_binding
+  intended: test_witness_m2_wire.py TestAuthentication.test_a11, tag VIOLATION:cross_validator_accepted
+  built in 131s
+  cross_validator: TestAuthentication.test_a11 -> ('failed', 1) in 2s (output: <workdir>/faults/cross_validator.out)
+    : A11: unexpected under OpenSSL 3.5.9 29 Sep 2026 (["VIOLATION:cross_validator_accepted: a request for another key was served past H7 (reply {'ok': True, 'v': 2, 'witness_id': 'w1', 'key_id': 'A1', 'height': 0, 'max_seq': 0, 'max_round': -1
+  => CAUGHT (caught)
+
+fault equal_seq_accept
+  guard:equal_seq -> if (h, seq) == (p.height, p.max_seq) { return Ok(Store::Write); } // guard:equal_seq
+  intended: test_witness_m2_interop.py TestConcurrency.test_conflicting_equal_seq_burst, tag VIOLATION:two_accepted_at_one_seq
+  built in 129s
+  equal_seq_accept: TestConcurrency.test_conflicting_equal_seq_burst -> ('failed', 1) in 9s (output: <workdir>/faults/equal_seq_accept.out)
+    AssertionError: VIOLATION:two_accepted_at_one_seq: rust conflicting n=2 rep=0: receipts for different states at one (key, h, seq): [('A1', 1, 2, [(1, 2, 0, -1, 'blk_h1_rot|next_epoch=2', '0000000000000000000000000000000000000000000000000000
+  => CAUGHT (caught)
+
+fault sync_off
+  guard:sync_full -> pub const PRAGMA_SYNC: &str = "PRAGMA synchronous=OFF;"; // guard:sync_full
+  guard:sync_readback -> let _ = sync; // guard:sync_readback
+  intended: test_witness_m2_crash.py TestSyncAudit.test_sync_audit, tag VIOLATION:commit_without_fsync
+  built in 133s
+  sync_off: TestSyncAudit.test_sync_audit -> ('failed', 1) in 1s (output: <workdir>/faults/sync_off.out)
+    AssertionError: VIOLATION:commit_without_fsync: the journal is not synced after its last write and before the database is written
+  => CAUGHT (caught)
+
+fault query_swap
+  guard:query_row -> let w = row.cloned().map(|mut w| { std::mem::swap(&mut w.max_round, &mut w.lock_round); w }).unwrap_or_else(nothing_recorded); // guard:query_row
+  intended: test_witness_m2.py TestAcceptance.test_acc_python_client_rust_witness, tag VIOLATION:query_mismatch
+  built in 128s
+  query_swap: TestAcceptance.test_acc_python_client_rust_witness -> ('failed', 1) in 2s (output: <workdir>/faults/query_swap.out)
+    AssertionError: Lists differ: ['VIOLATION:query_mismatch: step 11 (query[18909 chars]n\''] != []
+    'VIOLATION:query_mismatch: step 11 (query, A2): replies differ\n  request: {\'op\': \'QUERY\', \'key_id\': \'A2\'}\n  python:  b\'{"ok": true, "v": 2, "witness_id": "w1", "key_id": "A2", "height": 3, "max_seq": 2, "max_round": 3, "lock_roun
+  => CAUGHT (caught)
+
+fault lost_serialization
+  guard:serialize -> let fresh: &'static Mutex<Guarded> = Box::leak(Box::new(Mutex::new(Guarded { conn: { let c = Connection::open(sqlite_path(&self.path)).expect("a second connection"); let _ = c.busy_timeout(Duration::from_millis(BUSY_TIMEOUT_MS)); c }, health: Health::Healthy, marker: marker_path(&self.path) }))); let mut tx = Tx { g: fresh.lock().unwrap_or_else(PoisonError::into_inner), armed: true }; let early = read_row(&tx, kid); // guard:serialize
+  guard:read_in_tx -> let prior = match early { Ok(p) => p, Err(()) => { let a = fail(&tx); return done(tx, a) } }; // guard:read_in_tx
+  intended: test_witness_m2_interop.py TestInterleaving.test_interleaving_paused_at_B2, tag VIOLATION:lost_serialization
+  built in 127s
+  lost_serialization: TestInterleaving.test_interleaving_paused_at_B2 -> ('failed', 1) in 2s (output: <workdir>/faults/lost_serialization.out)
+    AssertionError: VIOLATION:lost_serialization: request 2 (conflict) reached B0 (conn [3]) while request 1 (conn 2) held the store at B2
+  => CAUGHT (caught)
+
+fault extra_downgrade
+  guard:sync_full -> pub const PRAGMA_SYNC: &str = "PRAGMA synchronous=FULL;"; // guard:sync_full
+  guard:sync_readback -> if sync != 2 { return Err(OpenError::Pragma("synchronous")); } // guard:sync_readback
+  intended: test_witness_m2_crash.py TestSyncAudit.test_sync_audit, tag VIOLATION:directory_sync_missing
+  built in 134s
+  extra_downgrade: TestSyncAudit.test_sync_audit -> ('failed', 1) in 1s (output: <workdir>/faults/extra_downgrade.out)
+    raise AssertionError(fail + "VIOLATION:directory_sync_missing: SQLite did not sync the directory between the "
+    AssertionError: VIOLATION:commit_without_fsync: VIOLATION:directory_sync_missing: SQLite did not sync the directory between the journal unlink and the end of the transaction (synchronous=EXTRA; FULL does not)
+  => CAUGHT (caught)
+
+fault barrier_removed
+  guard:durability_barrier -> let _ = dir; Ok(()) // guard:durability_barrier
+  intended: test_witness_m2_crash.py TestSyncAudit.test_sync_audit TestDurability.test_s7, tag VIOLATION:receipt_without_durability_barrier
+  built in 128s
+  barrier_removed: TestSyncAudit.test_sync_audit TestDurability.test_s7 -> ('failed', 2) in 1s (output: <workdir>/faults/barrier_removed.out)
+    raise AssertionError(fail + "VIOLATION:receipt_without_durability_barrier: the directory is not synced between "
+    AssertionError: VIOLATION:commit_without_fsync: VIOLATION:receipt_without_durability_barrier: the directory is not synced between the end of the transaction and the receipt (the durability barrier)
+  => CAUGHT (caught)
+
+fault quarantine_bypass
+  guard:authorize_receipt -> if tx.g.health != Health::Healthy { if sync_dir(&self.dir).is_err() { return None; } tx.g.health = Health::Healthy; } // guard:authorize_receipt
+  guard:quarantine_before_begin -> let _ = tx.g.health; // guard:quarantine_before_begin
+  guard:quarantine_before_read -> let _ = tx.g.health; // guard:quarantine_before_read
+  intended: test_witness_m2_crash.py TestQuarantine.test_q2_later_sync_succeeds, tag VIOLATION:quarantine_bypass
+  built in 126s
+  quarantine_bypass: TestQuarantine.test_q2_later_sync_succeeds -> ('failed', 1) in 1s (output: <workdir>/faults/quarantine_bypass.out)
+    AssertionError: VIOLATION:quarantine_bypass: a fresh ADVANCE once the directory syncs again: b'{"ok": true, "v": 2, "witness_id": "w1", "key_id": "A1", "height": 1, "max_seq": 3, "max_round": 0, "lock_round": -1, "lock_val": "Nil", "op_dige
+  => CAUGHT (caught)
+
+fault released_at_authorize
+  guard:authorize_receipt -> if tx.g.health != Health::Healthy { return None; } drop(tx); let decoy: &'static Mutex<Guarded> = Box::leak(Box::new(Mutex::new(Guarded { conn: Connection::open_in_memory().expect("decoy"), health: Health::Healthy, marker: PathBuf::new() }))); hit("BQ"); return Some(SigningPermit { held: Tx { g: decoy.lock().unwrap_or_else(PoisonError::into_inner), armed: false }, row }); // guard:authorize_receipt
+  intended: test_witness_m2_crash.py TestQuarantine.test_q6b_concurrent_at_sign, tag VIOLATION:signed_after_quarantine:quarantined_while_paused
+  built in 125s
+  released_at_authorize: TestQuarantine.test_q6b_concurrent_at_sign -> ('failed', 1) in 3s (output: <workdir>/faults/released_at_authorize.out)
+  => NOT CAUGHT (the run reports a setup or infrastructure failure)
+
+fault relocked_without_recheck
+  guard:authorize_receipt -> if tx.g.health != Health::Healthy { return None; } drop(tx); hit("BQ"); return Some(SigningPermit { held: Tx { g: self.lock(), armed: false }, row }); // guard:authorize_receipt
+  intended: test_witness_m2_crash.py TestQuarantine.test_q6a_concurrent_at_authorize, tag VIOLATION:signed_after_quarantine:quarantined_while_paused
+  built in 124s
+  relocked_without_recheck: TestQuarantine.test_q6a_concurrent_at_authorize -> ('failed', 1) in 3s (output: <workdir>/faults/relocked_without_recheck.out)
+  => NOT CAUGHT (the run reports a setup or infrastructure failure)
+
+fault checked_at_emit
+  guard:sign_committed -> let line = { let w = permit.row().cloned(); drop(permit); let line = w.and_then(|w| signed(|| receipt(&cfg, w))); line.filter(|_| sh.store.health() == crate::store::Health::Healthy) }; // guard:sign_committed
+  intended: test_witness_m2_crash.py TestQuarantine.test_q6b_concurrent_at_sign, tag VIOLATION:signed_after_quarantine:quarantined_while_paused
+  built in 128s
+  checked_at_emit: TestQuarantine.test_q6b_concurrent_at_sign -> ('failed', 1) in 3s (output: <workdir>/faults/checked_at_emit.out)
+  => NOT CAUGHT (the run reports a setup or infrastructure failure)
+
+fault signed_outside_permit
+  guard:sign_receipt -> drop(permit); signed(|| receipt(cfg, w)) // guard:sign_receipt
+  intended: test_witness_m2_crash.py TestQuarantine.test_q6b_concurrent_at_sign, tag VIOLATION:signed_after_quarantine:quarantined_while_paused
+  built in 122s
+  signed_outside_permit: TestQuarantine.test_q6b_concurrent_at_sign -> ('failed', 1) in 3s (output: <workdir>/faults/signed_outside_permit.out)
+  => NOT CAUGHT (the run reports a setup or infrastructure failure)
+
+fault replay_signed_outside_permit
+  guard:sign_replay -> Decided::Replay(permit) => { let w = permit.row().cloned(); drop(permit); w.and_then(|w| signed(|| receipt(&cfg, w))) } // guard:sign_replay
+  intended: test_witness_m2_crash.py TestQuarantine.test_q6c_replay_concurrent_at_sign, tag VIOLATION:signed_after_quarantine:quarantined_while_paused
+  built in 123s
+  replay_signed_outside_permit: TestQuarantine.test_q6c_replay_concurrent_at_sign -> ('failed', 1) in 3s (output: <workdir>/faults/replay_signed_outside_permit.out)
+  => NOT CAUGHT (the run reports a setup or infrastructure failure)
+
+fault query_signed_outside_permit
+  guard:sign_query -> let row = permit.row().cloned(); drop(permit); signed(|| query_receipt(cfg, row.as_ref())) // guard:sign_query
+  intended: test_witness_m2_crash.py TestQuarantine.test_q6d_query_concurrent_at_sign, tag VIOLATION:signed_after_quarantine:quarantined_while_paused
+  built in 123s
+  query_signed_outside_permit: TestQuarantine.test_q6d_query_concurrent_at_sign -> ('failed', 1) in 3s (output: <workdir>/faults/query_signed_outside_permit.out)
+  => NOT CAUGHT (the run reports a setup or infrastructure failure)
+
+fault authorize_check_removed
+  guard:authorize_receipt -> if tx.g.health != Health::Healthy && false { return None; } // guard:authorize_receipt
+  intended: woven-witness --lib store::tests::authorize_refuses_a_quarantined_guard, tag VIOLATION:permit_while_quarantined
+  built in 128s
+  authorize_check_removed: store::tests::authorize_refuses_a_quarantined_guard -> ('failed', 1) in 18s (output: <workdir>/faults/authorize_check_removed.out)
+    VIOLATION:permit_while_quarantined: AuthorizeReceipt gave a permit (Some(Watermark { height: 1, max_seq: 1, max_round: 0, lock_round: -1, lock_val: PyStr([118]), op_digest: "1111111111111111111111111111111111111111111111111111111111111111" 
+  => CAUGHT (caught)
+
+fault | unpatched | patched | caught
+receipt_before_commit | ('passed', 1) | ('failed', 3) | yes
+pin_unenforced | ('passed', 1) | ('failed', 1) | yes
+cross_validator | ('passed', 1) | ('failed', 1) | yes
+equal_seq_accept | ('passed', 1) | ('failed', 1) | yes
+sync_off | ('passed', 1) | ('failed', 1) | yes
+query_swap | ('passed', 1) | ('failed', 1) | yes
+lost_serialization | ('passed', 1) | ('failed', 1) | yes
+extra_downgrade | ('passed', 1) | ('failed', 1) | yes
+barrier_removed | ('passed', 2) | ('failed', 2) | yes
+quarantine_bypass | ('passed', 1) | ('failed', 1) | yes
+released_at_authorize | ('passed', 1) | ('failed', 1) | no
+relocked_without_recheck | ('passed', 1) | ('failed', 1) | no
+checked_at_emit | ('passed', 1) | ('failed', 1) | no
+signed_outside_permit | ('passed', 1) | ('failed', 1) | no
+replay_signed_outside_permit | ('passed', 1) | ('failed', 1) | no
+query_signed_outside_permit | ('passed', 1) | ('failed', 1) | no
+authorize_check_removed | ('passed', 1) | ('failed', 1) | yes
+
+11 of 17 caught
+runtime: 2410s
+# exit status 1 after 2410 s

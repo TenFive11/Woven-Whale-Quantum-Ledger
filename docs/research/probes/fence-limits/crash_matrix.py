@@ -1,16 +1,37 @@
 #!/usr/bin/env python3
 """Deterministic crash-point matrix for change 25, on real witness daemons with real SIGKILL.
 
-usage: python3 -I crash_matrix.py <verification dir> <workdir> [filter-substring] [--jobs N]
+usage: python3 -I crash_matrix.py <verification dir> <workdir> [filter-substring] [--jobs N] [--registration]
+                                    [--anchored [--recovery]] [--controlled] [--stops-from <log>]
+
+With --registration every signer is opened with bootstrap_registration (change 30): its key is
+registered on all four witnesses before life 1 signs anything.
+
+With --anchored the four witnesses are anchored (change 36, protocol 3) and the signers pin their
+generations. With --recovery (O5.1, needs --anchored) every signer's client is built with
+recovery=True: an exact-target wait of the recovery pattern (two witnesses at the recorded state,
+one at the journalled request, one silent) is then an anomaly, because the recovery must resume
+that request in the same life; a start through the recovery is counted (RECOVERY_RESUMED) and must
+still resume the journal row unchanged. Code without O5.1 is refused before any case runs.
+
+With --controlled every ADVANCE a signer sends outside its crash point is delivered to every
+witness, one after the other, each reply awaited (crash_driver.py), so no witness falls behind
+through a busy skip or a late reply. With --stops-from <log> only the cases named in that log's
+EXACT-TARGET WAIT lines run (the acceptance replay of O5.1: the 42 baseline stops). The summary
+always tallies each case's life-2 start-up shape (SHAPE lines).
 
 Every case is a fresh validator key. Life 1 runs a prelude and a target operation and is killed
 (SIGKILL, by itself, at an exact point). Life 2 reopens the same database (optionally with a
 witness down, optionally killed again while it resumes). The last life reopens with every
 witness up. After every life the parent checks:
-  * the signer is not quarantined when at least three witnesses answer (one case is counted
-    apart and must start in the next life: three answer, one of them holds nothing for the
-    key, which the start-up replay of change 27 does not write to);
+  * the signer is not quarantined when at least three witnesses answer (two cases are counted
+    apart and must start in the next life, when every witness is up: three answer and one of
+    them holds nothing for the key, which the start-up replay of change 27 does not write to;
+    and, since change 35, an exact-target wait, RECOVERY_WAIT_EXACT_TARGET, with one witness
+    down);
   * a journalled request is resumed, and every ADVANCE sent for it equals the journal row;
+    at start-up only the recorded operation (change 27) or, since change 35, the journalled
+    request exactly may be sent (the check before change 35 allowed the recorded one only);
   * the vote finally recorded has exactly the journalled bytes;
   * a signature is made only when >= 3 witness databases hold the request's digest;
   * the signer signs again afterwards (new round, height advance, first vote of the new height).
@@ -30,6 +51,11 @@ HERE = Path(__file__).resolve().parent
 MODULE_DIR = str(Path(sys.argv[1]).resolve())
 sys.path.insert(0, MODULE_DIR)
 import run_p5_multiheight_testnet as m  # noqa: E402
+
+ANCHORED = "--anchored" in sys.argv
+RECOVERY = "--recovery" in sys.argv
+CONTROLLED = "--controlled" in sys.argv
+STOPS_FROM = sys.argv[sys.argv.index("--stops-from") + 1] if "--stops-from" in sys.argv else None
 
 CASES: List[Tuple[str, List[str], str]] = [
     ("first_nil_prevote", [], "nilpv"),
@@ -129,6 +155,9 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
     db = root / f"val_{sid}.db"
     anomalies: List[str] = []
     waits: List[str] = []
+    exact_waits: List[str] = []
+    recovered: List[str] = []
+    shape: Optional[str] = None
     lives_out = []
     journal_before: List[Tuple[Any, ...]] = []
     for li, life in enumerate(case["lives"]):
@@ -139,6 +168,7 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
             "module_dir": MODULE_DIR, "sid": sid, "db": str(db), "out": str(out), "wit_dbs": ctx["wit_dbs"], "eps": ctx["eps"],
             "dead": life.get("dead", []), "dead_port": ctx["dead_port"], "ca": ctx["ca"], "crt": str(crt), "key": str(key),
             "ops": life["ops"], "crash": life.get("crash"), "open_wait_s": life.get("open_wait_s", 6.0),
+            "registration": ctx["registration"], "recovery": RECOVERY, "controlled": CONTROLLED,
         }))
         try:
             proc = subprocess.run([sys.executable, "-I", str(HERE / "crash_driver.py"), str(cfgp)], capture_output=True, text=True, timeout=120)
@@ -149,6 +179,8 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
         lives_out.append({"rc": rc, "events": evs, "stderr": err})
         tag = f"life{li + 1}"
         opened = next((e for e in evs if e["event"] == "open"), None)
+        if li == 1:
+            shape = life2_shape(opened, evs)
         if opened is None:
             anomalies.append(f"{tag}: no open event rc={rc} stderr={err!r}")
             break
@@ -166,6 +198,22 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
             waits.append(tag)
             journal_before = read_journal(db)
             continue
+        if opened["quarantined"] and opened["undecided"] and live == 3 and \
+                (opened.get("wait_diag") or {}).get("event") == "RECOVERY_WAIT_EXACT_TARGET":
+            # Change 35 (O1-32B): an exact-target wait with one witness down (for example two
+            # witnesses at the recorded state and one at the journalled request), the one-fault
+            # cost the owner accepted. Counted, not an anomaly; the next life, with every witness
+            # up, must start. Before change 35 this was an anomaly (it did not occur).
+            # O5.1 (--recovery): the recovery pattern must not wait.
+            if RECOVERY and recovery_pattern(opened["wait_diag"]):
+                anomalies.append(f"{tag}: RECOVERY PATTERN WAITED: {opened['wait_diag']}")
+            exact_waits.append(f"{tag} {opened['wait_diag']['held_targets']}")
+            journal_before = read_journal(db)
+            continue
+        if opened.get("recovery_resumed") is not None:
+            if not RECOVERY:
+                anomalies.append(f"{tag}: RECOVERY_RESUMED without --recovery: {opened['recovery_resumed']}")
+            recovered.append(f"{tag} {opened['recovery_resumed'].get('receipts')}")
         if opened["quarantined"]:
             anomalies.append(f"{tag}: QUARANTINED (undecided={opened['undecided']}) with {live} witnesses up; state={opened['state']}")
             break
@@ -187,8 +235,10 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
                             # Change 27: during the start-up check the signer's last recorded operation may be
                             # sent again to a witness that is behind. It is the operation just before the
                             # journalled one: a vote is numbered one above it, a height advance one height above.
+                            # Change 35 (O1-32B): or the journalled request itself, exactly, once two
+                            # witnesses hold it exactly. Nothing else may be sent at start-up.
                             before = (row[2], row[3] - 1) if row[1] == "VOTE" else (row[2] - 1, row[3])
-                            if got[:2] != before:
+                            if got[:2] != before and got != tuple(row[2:8]):
                                 anomalies.append(f"{tag}: START-UP REPLAY IS NOT THE RECORDED STATE: sent {got}, journalled {row[2:8]}")
                         elif got != tuple(row[2:8]):
                             anomalies.append(f"{tag}: RESUMED REQUEST DIFFERS: sent {got}, journalled {row[2:8]}")
@@ -225,23 +275,71 @@ def run_case(ctx: Dict[str, Any], case: Dict[str, Any], sid: str) -> Dict[str, A
             if end is not None and (end["state"]["journal"] or end["state"]["unresolved"]):
                 anomalies.append(f"{tag}: journal/intent left at a clean end: {end['state']['journal']} {end['state']['unresolved']}")
         journal_before = read_journal(db)
-    return {"name": case["name"], "sid": sid, "anomalies": anomalies, "waits": waits, "lives": lives_out}
+    return {"name": case["name"], "sid": sid, "anomalies": anomalies, "waits": waits, "exact_waits": exact_waits,
+            "recovered": recovered, "shape2": shape, "lives": lives_out}
+
+
+def life2_shape(opened: Optional[Dict[str, Any]], evs: List[Dict[str, Any]]) -> str:
+    """How life 2 came up: resumed by recovery (its precondition is R, R, J, silent), started after
+    a start-up repair (change 27 or 35), started directly, or waited, with the exact-target shape
+    (R = witnesses at the recorded state, J = at the journalled request, other = neither, silent)."""
+    if opened is None:
+        return "no open event"
+    if opened.get("recovery_resumed") is not None:
+        return "R,R,J,silent: resumed by recovery"
+    diag = opened.get("wait_diag") or {}
+    if opened["quarantined"] and diag.get("event") == "RECOVERY_WAIT_EXACT_TARGET":
+        held = diag.get("held_targets") or {}
+        jk = None if diag.get("journalled_state") is None else json.dumps(diag["journalled_state"], separators=(",", ":"))
+        j = held.get(jk, 0) if jk is not None else 0
+        r = sum(v for k, v in held.items() if k != jk)
+        sil = diag.get("silent_witnesses", 0)
+        other = 4 - j - r - sil
+        return ",".join(["R"] * r + ["J"] * j + ["other"] * other + ["silent"] * sil) + ": waited (exact target)"
+    if opened["quarantined"]:
+        return "quarantined" + (" (undecided)" if opened.get("undecided") else "")
+    first_open = next(i for i, e in enumerate(evs) if e["event"] == "open")
+    repaired = any(e["event"] == "advance_request" and e.get("only") is not None for e in evs[:first_open])
+    return "started after a start-up repair" if repaired else "started"
+
+
+def recovery_pattern(diag: Dict[str, Any]) -> bool:
+    """Whether an exact-target wait is the O5.1 pattern: the journalled request held by one
+    witness, the recorded state by two, one witness silent."""
+    j = diag.get("journalled_state")
+    held = diag.get("held_targets") or {}
+    if j is None or diag.get("silent_witnesses") != 1 or len(held) != 2:
+        return False
+    jk = json.dumps(j, separators=(",", ":"))
+    return held.get(jk) == 1 and sum(held.values()) == 3
 
 
 def main() -> int:
-    args = [a for a in sys.argv[2:] if not a.startswith("--")]
+    args = [a for i, a in enumerate(sys.argv) if i >= 2 and not a.startswith("--") and sys.argv[i - 1] != "--stops-from"]
     jobs = 3
     for i, a in enumerate(sys.argv):
         if a == "--jobs":
             jobs = int(sys.argv[i + 1])
     args = [a for a in args if not a.isdigit()]
     root = Path(args[0]).resolve()
+    if RECOVERY and not ANCHORED:
+        print("REFUSED: --recovery needs --anchored (O5.1 recovers on anchored witness sets only)", flush=True)
+        return 2
+    if RECOVERY and not hasattr(m, "RECOVERY_RECEIPTS_NEEDED"):
+        print(f"REFUSED: --recovery, but {m.__file__} has no O5.1 recovery (no RECOVERY_RECEIPTS_NEEDED)", flush=True)
+        return 2
     flt = args[1] if len(args) > 1 else ""
     cases = [c for c in plan() if flt in c["name"]]
+    if STOPS_FROM is not None:
+        named = {ln.split()[2] for ln in Path(STOPS_FROM).read_text().splitlines() if ln.startswith("EXACT-TARGET WAIT ")}
+        cases = [c for c in cases if c["name"] in named]
+        if len(cases) != len(named):
+            print(f"REFUSED: {len(named)} stops named in {STOPS_FROM}, {len(cases)} found in the plan", flush=True)
+            return 2
     sids = [f"s{i:04d}" for i in range(len(cases))]
     print(f"{len(cases)} cases; issuing certificates ...", flush=True)
     t0 = time.monotonic()
-    rig = m.TestnetRig(root, tuple(sids))
+    rig = m.TestnetRig(root, tuple(sids), anchored=ANCHORED)
     eps = rig.start_witnesses()
     print(f"rig up in {time.monotonic() - t0:.1f}s", flush=True)
     kr_cache: Dict[str, Any] = {}
@@ -252,7 +350,8 @@ def main() -> int:
         return kr_cache[sid]
 
     ctx = {"root": root, "eps": eps, "wit_dbs": [str(root / f"{w}.db") for w in rig.wit_ids], "dead_port": m._free_port(),
-           "ca": str(rig.pki.ca_crt), "certs": rig.pki.validator_certs, "keys": keys}
+           "ca": str(rig.pki.ca_crt), "certs": rig.pki.validator_certs, "keys": keys,
+           "registration": "--registration" in sys.argv}
     results = []
     try:
         with cf.ThreadPoolExecutor(jobs) as ex:
@@ -273,7 +372,24 @@ def main() -> int:
     waited = [r for r in results if r["waits"]]
     for r in waited:
         print(f"WAITED {r['name']} ({r['sid']}): {', '.join(r['waits'])} waited for the witness that was down (another held nothing for the key)")
-    print(f"\nSUMMARY: {len(results)} cases, {len(bad)} with anomalies, {len(waited)} waited for a fourth witness, {time.monotonic() - t0:.0f}s")
+    exact = [r for r in results if r["exact_waits"]]
+    for r in exact:
+        print(f"EXACT-TARGET WAIT {r['name']} ({r['sid']}): {'; '.join(r['exact_waits'])}")
+    rec = [r for r in results if r["recovered"]]
+    for r in rec:
+        print(f"RECOVERY_RESUMED {r['name']} ({r['sid']}): {'; '.join(r['recovered'])}")
+    shapes: Dict[str, int] = {}
+    for r in results:
+        if r.get("shape2") is not None:
+            shapes[r["shape2"]] = shapes.get(r["shape2"], 0) + 1
+    print()
+    for k, v in sorted(shapes.items(), key=lambda kv: (-kv[1], kv[0])):
+        print(f"SHAPE (life 2) {v:4d}  {k}")
+    mode = (("anchored" if ANCHORED else "unanchored") + (", recovery on" if RECOVERY else ", recovery off")
+            + (", controlled delivery" if CONTROLLED else "") + (f", stops from {Path(STOPS_FROM).name}" if STOPS_FROM else ""))
+    print(f"\nSUMMARY: {len(results)} cases, {len(bad)} with anomalies, {len(waited)} waited for a fourth witness, "
+          f"{len(exact)} exact-target waits (change 35), {len(rec)} resumed by recovery (O5.1), {mode}, "
+          f"{time.monotonic() - t0:.0f}s")
     return 1 if bad else 0
 
 

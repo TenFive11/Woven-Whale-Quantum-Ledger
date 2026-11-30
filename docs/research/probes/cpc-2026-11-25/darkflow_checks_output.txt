@@ -1,0 +1,11 @@
+1. E||D||^2 against N*G (uniform multinomial, subnets on a unit ring)
+   N=3 S=3: exact 3.000000   N*G 3.000000   (N/S)*G 1.000000   equal to N*G: True
+   N=4 S=3: exact 4.000000   N*G 4.000000   (N/S)*G 1.333333   equal to N*G: True
+   N=5 S=4: exact 5.000000   N*G 5.000000   (N/S)*G 1.250000   equal to N*G: True
+   N=6 S=4: exact 6.000000   N*G 6.000000   (N/S)*G 1.500000   equal to N*G: True
+   N=6 S=5: exact 6.000000   N*G 6.000000   (N/S)*G 1.200000   equal to N*G: True
+2. Largest change of ||D|| from one migration (unit ring, p_max = 1)
+   S=4: max ||p_dst - p_src|| = 2.000000  (> p_max = 1: True)
+   S=6: max ||p_dst - p_src|| = 2.000000  (> p_max = 1: True)
+   S=8: max ||p_dst - p_src|| = 2.000000  (> p_max = 1: True)
+   S=7: max ||p_dst - p_src|| = 1.949856  (> p_max = 1: True)

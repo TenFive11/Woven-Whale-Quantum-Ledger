@@ -1,0 +1,51 @@
+........FF.FFF...
+======================================================================
+FAIL: test_a_final_mismatch_decided_after_the_window_is_undecided (__main__.StartupFinalDeadlineTest.test_a_final_mismatch_decided_after_the_window_is_undecided)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/fu2/old/test_p5_round_deadline.py", line 792, in test_a_final_mismatch_decided_after_the_window_is_undecided
+    self.assertTrue(late.continuity_undecided, "a mismatch decided after the window is undecided, not final")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : a mismatch decided after the window is undecided, not final
+
+======================================================================
+FAIL: test_a_start_decided_after_the_window_is_undecided (__main__.StartupFinalDeadlineTest.test_a_start_decided_after_the_window_is_undecided)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/fu2/old/test_p5_round_deadline.py", line 773, in test_a_start_decided_after_the_window_is_undecided
+    self.assertTrue(late.quarantined, "a start decided after the window must not be taken")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : a start decided after the window must not be taken
+
+======================================================================
+FAIL: test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock (__main__.SuspendAwareClockTest.test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock) [all anchored]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/fu2/old/test_p5_round_deadline.py", line 731, in test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock
+    self.fail(f"{name}: accepted with a fallback round clock")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: all anchored: accepted with a fallback round clock
+
+======================================================================
+FAIL: test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock (__main__.SuspendAwareClockTest.test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock) [one anchored]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/fu2/old/test_p5_round_deadline.py", line 731, in test_an_anchored_or_mixed_set_is_refused_with_a_fallback_clock
+    self.fail(f"{name}: accepted with a fallback round clock")
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: one anchored: accepted with a fallback round clock
+
+======================================================================
+FAIL: test_the_probe_needs_the_attribute_and_a_working_clock (__main__.SuspendAwareClockTest.test_the_probe_needs_the_attribute_and_a_working_clock)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/fu2/old/test_p5_round_deadline.py", line 692, in test_the_probe_needs_the_attribute_and_a_working_clock
+    self.assertTrue(hasattr(m, "probe_round_clock"), "no probe_round_clock in this code")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : no probe_round_clock in this code
+
+----------------------------------------------------------------------
+Ran 16 tests in 54.460s
+
+FAILED (failures=5)
+exit 1

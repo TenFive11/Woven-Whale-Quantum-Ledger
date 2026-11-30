@@ -1,0 +1,62 @@
+# M2.1-09: CI status of .github/workflows/witness.yml, as observed (not a run in this repository)
+# observed 2026-11-30T02:15Z with the GitHub MCP tools actions_list (list_workflow_runs,
+# list_workflow_jobs) and actions_get (get_workflow_job, get_workflow_run_logs_url); no gh CLI.
+# owner TenFive11, repo Woven-Whale-Quantum-Ledger, workflow witness.yml (workflow_id 434676045),
+# branch claude/superpowers-workflow-install-jfz2iv; total_count 52 runs on the branch.
+# Latest pushed head: e2ac03488a6970084e5c2fe8c6109defc695489d. The M2.1 Task 6 commits after it
+# (88be3d2 and later) are not pushed, so no hosted run exists for them.
+
+run 46339157842  run_number 51  event push          head_sha e2ac034  status completed  conclusion failure
+  created 2026-11-30T02:09:52Z  updated 2026-11-30T02:09:55Z
+  job 141586436997  witness-m2      conclusion failure  started 02:09:52Z completed 02:09:55Z  runner_id 0  runner_name ""  runner_group_id 0
+  job 141586437186  s1-controls     conclusion failure  started 02:09:52Z completed 02:09:55Z
+  job 141586437371  witness-faults  conclusion failure  started 02:09:53Z completed 02:09:54Z  runner_id 0  runner_name ""  runner_group_id 0
+
+run 46339163877  run_number 52  event pull_request  head_sha e2ac034  status completed  conclusion failure  (PR #2)
+  created 2026-11-30T02:09:55Z  updated 2026-11-30T02:09:58Z
+  job 141586455097  s1-controls     conclusion failure  started 02:09:56Z completed 02:09:58Z
+  job 141586455236  witness-faults  conclusion failure  started 02:09:56Z completed 02:09:58Z
+  job 141586455493  witness-m2      conclusion failure  started 02:09:56Z completed 02:09:58Z  runner_id 0  runner_name ""  runner_group_id 0
+
+The earlier runs listed for the branch (run_number 48 to 50, heads 5ab85f8 and 2f7a66c) are also
+completed / failure, each within 3 to 4 seconds of creation.
+
+Reading: every job ended in 1 to 3 seconds with runner_id 0 and an empty runner name, that is,
+no runner was assigned and no step ran. The jobs fetched with get_workflow_job list no steps.
+get_workflow_run_logs_url returned a logs-archive URL for run 46339157842; the archive was not
+downloaded. No job log shows a step of the workflow running. This is an account-level runner
+allocation failure, not a result of the workflow's checks: the workflow's suites have not been
+observed on a hosted runner. CI is NOT passing; it is BLOCKED (no runner assigned). No
+owner-approved substitute run exists. The workflow was not changed because of runner allocation
+(the only witness.yml change in Task 6 is the witness-faults timeout, 60 -> 120 minutes, in
+88be3d2, for the measured 2270 s fault run).
+
+# ---------------------------------------------------------------------------------------------
+# Second observation, appended 2026-11-30T03:55Z (the observation above is kept unchanged; its
+# lines saying that 88be3d2 and later are not pushed were true at 02:15Z and are superseded by
+# this one). Same tools (GitHub MCP actions_list, actions_get), same workflow and branch.
+# The branch has since been pushed: origin is at 6c2d8b9fe7c32d22d293557746f159fbfdfdc1a8.
+# total_count 56 runs on the branch. The listing has no run for 88be3d2 or 830cb16 (runs 53 to
+# 56 are for 2c99380 and 6c2d8b9, runs 51 and 52 for e2ac034), so they reached origin in the same
+# push as 2c99380 (inferred from the listing). Runs 53 to 56 carry 88be3d2's witness.yml
+# (witness-faults timeout-minutes 120).
+
+run 46349433443  run_number 55  event push          head_sha 6c2d8b9  status completed  conclusion failure
+  created 2026-11-30T03:49:25Z  updated 2026-11-30T03:49:28Z
+  job 141619295321  s1-controls     conclusion failure  started 03:49:25Z completed 03:49:27Z  runner_id 0  runner_name ""  runner_group_id 0
+  job 141619295601  witness-faults  conclusion failure  started 03:49:25Z completed 03:49:27Z  runner_id 0  runner_name ""  runner_group_id 0
+  job 141619295661  witness-m2      conclusion failure  started 03:49:25Z completed 03:49:27Z
+
+run 46349438680  run_number 56  event pull_request  head_sha 6c2d8b9  status completed  conclusion failure  (PR #2)
+  created 2026-11-30T03:49:28Z  updated 2026-11-30T03:49:32Z
+  job 141619313541  witness-faults  conclusion failure  started 03:49:29Z completed 03:49:31Z
+  job 141619313783  s1-controls     conclusion failure  started 03:49:29Z completed 03:49:30Z
+  job 141619313863  witness-m2      conclusion failure  started 03:49:29Z completed 03:49:31Z  runner_id 0  runner_name ""  runner_group_id 0
+
+runs 46349246779 (run_number 53, push) and 46349251727 (54, pull_request) at head 2c99380:
+  completed / failure, each within 4 seconds of creation.
+
+Reading: unchanged. Every job ended in 1 to 2 seconds; the three jobs fetched show runner_id 0
+and an empty runner name, so no runner was assigned and no step ran, also with the raised
+timeout. CI is NOT passing; it is BLOCKED (no runner assigned, account level). No
+owner-approved substitute run exists.

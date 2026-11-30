@@ -136,26 +136,44 @@ class ModelWitnesses:
 
     def verify_continuity(self, kid: str, h: int, seq: int, mr: int, lr: int, lv: str, digest: str,
                           pending: Optional[tuple] = None) -> bool:
-        # As the client decides: three that hold the signer's state, or the request it journalled,
-        # start the signer; a mismatch only if not even the silent witnesses could make three;
-        # otherwise nothing is decided. Change 27: before that, a witness that answers with an
-        # older state is sent the signer's last recorded operation again.
-        fits = [(h, seq, mr, lr, lv, digest)] + ([tuple(pending)] if pending is not None else [])
+        # As the client decides (change 35, O1-32B EXACT_TARGET): each target, the journalled
+        # request first and then the recorded state, is counted on its own by its whole tuple,
+        # never added to the other. Three exact holders start the signer. Otherwise one target
+        # that two hold exactly is sent to the witnesses that hold an older state (never to one
+        # that holds nothing), and three exact receipts start it. Otherwise a wait if some target
+        # could still be reached by the silent witnesses (and, with two, by those behind it), else
+        # a mismatch. The liar agrees with every target. Changes 27 and 32 before it: one total
+        # for both, and the recorded state replayed once two held either.
+        recorded = (h, seq, mr, lr, lv, digest)
+        targets = ([tuple(pending)] if pending is not None and tuple(pending) != recorded else []) + [recorded]
         up = [i for i in range(4) if i not in self.down]
-        same = sum(1 for i in up if i == self.liar or self.held(i, kid) in fits)
-        if digest and same < 3:
-            for i in up:
-                at = self.held(i, kid)
-                has_nothing = at == (0, 0, -1, -1, "Nil", "")       # may have lost its database: never written to
-                if i != self.liar and not has_nothing and at[0] <= h and at[1] <= seq and at[:2] != (h, seq):
-                    self.catch_ups.append(i)
-                    same += m.witness_store_advance(self.conns[i], self.lock, kid, h, seq, mr, lr, lv, digest) is None
-        silent = len(self.down & {0, 1, 2, 3})
-        if same >= 3:
+        nothing = (0, 0, -1, -1, "Nil", "")                          # may have lost its database: never written to
+
+        def count(x: tuple) -> int:
+            return sum(1 for i in up if i == self.liar or self.held(i, kid) == x)
+
+        refused: set = set()                                         # sent the target, no receipt: silent
+
+        def behind(x: tuple) -> list:
+            return [i for i in up if i != self.liar and i not in refused and self.held(i, kid) != nothing
+                    and self.held(i, kid)[0] <= x[0] and self.held(i, kid)[1] <= x[1] and self.held(i, kid)[:2] != x[:2]]
+
+        if any(count(x) >= 3 for x in targets):
             return True
-        if same + silent < 3:
-            return False
-        raise m.WitnessShortfall(f"model witnesses: {same} agree and {silent} of 4 are silent: the start-up check is undecided")
+        chosen = next((x for x in targets if x[5] and count(x) >= 2 and behind(x)), None)
+        if chosen is not None:
+            for i in behind(chosen):
+                self.catch_ups.append(i)
+                if m.witness_store_advance(self.conns[i], self.lock, kid, *chosen) is not None:
+                    refused.add(i)
+            if count(chosen) >= 3:
+                return True
+        silent = len(self.down & {0, 1, 2, 3}) + len(refused)
+        for x in targets:
+            if count(x) + silent >= 3 or (x[5] and count(x) + silent >= 2 and count(x) + silent + len(behind(x)) >= 3):
+                raise m.WitnessShortfall(f"model witnesses: exact counts {[count(y) for y in targets]}, {silent} of 4 "
+                                         "silent: the start-up check is undecided")
+        return False
 
 
 class RoundTimeoutTest(unittest.TestCase):
@@ -1114,10 +1132,22 @@ class SignerSequenceTest(unittest.TestCase):
         self.assert_resumes_the_round_1_prevote(again)
         self.assertEqual(self.nil_prevote(again, 2).round_num, 2)
 
-    def test_restart_with_one_holding_the_request_and_another_down_still_votes(self) -> None:
-        # Change 25. Witness 0 holds the request, witness 3 is down at the restart and stays
-        # down. Before, the validator could not vote until the fourth witness returned.
-        again = self.unbacked_then_restart(recorded_by=1, down_at_restart=frozenset({3}))
+    def test_restart_with_one_holding_the_request_and_another_down_waits_then_votes(self) -> None:
+        # Change 25. Witness 0 holds the request, witness 3 is down at the restart.
+        # KNOWN_DIFFERENCE_O1_32B (change 35, owner's decision O1-32B EXACT_TARGET, Revision 3
+        # ruling of 2026-11-25; this test was ..._another_down_still_votes). Two witnesses hold the
+        # recorded state, one the request and one is silent: neither target has three and neither
+        # may be repaired, so the signer waits. This is the one-fault availability cost the owner
+        # accepted (the ruling's row "D1/D2: D1 D1 D2 silent"). Until change 35 the counts were
+        # added and the validator voted with witness 3 down for good. It starts once witness 3
+        # answers for the start-up check, and then carries on with three witnesses as before.
+        waiting = self.unbacked_then_restart(recorded_by=1, down_at_restart=frozenset({3}))
+        self.assertEqual((waiting.quarantined, waiting.continuity_undecided), (True, True), "a wait, not a mismatch")
+        self.assertEqual(self.witnesses.catch_ups, [], "nothing is sent")
+        waiting.close()
+        self.witnesses.down = set()
+        again = self.open()
+        self.witnesses.down = {3}
         self.assert_resumes_the_round_1_prevote(again)
         self.assertEqual(self.nil_prevote(again, 2).round_num, 2, "and it carries on with three witnesses")
         self.assertEqual(self.marks()[:3], [(0, 3, 2, -1, "Nil")] * 3)
@@ -1167,6 +1197,16 @@ class SignerSequenceTest(unittest.TestCase):
             self.nil_prevote(self.signer, 2)
         self.signer.close()
         self.witnesses.down = {1}
+        # KNOWN_DIFFERENCE_O1_32B (change 35, owner's decision O1-32B EXACT_TARGET, Revision 3
+        # ruling of 2026-11-25). With witness 1 down the witnesses hold the request, the recorded
+        # state and an older state: one exact holder of each target, so nothing is sent and the
+        # signer waits (the ruling's row "D1/D2: D1 D2 D0 silent"). Until change 35 the two
+        # holders were added and the signer started here at once. It starts once witness 1, which
+        # holds the recorded state, answers; from there the test is as before.
+        waiting = self.open()
+        self.assertEqual((waiting.quarantined, waiting.continuity_undecided, self.witnesses.catch_ups), (True, True, []))
+        waiting.close()
+        self.witnesses.down = set()
         again = self.open()
         self.assertEqual((again.quarantined, again.resumed_request, self.witnesses.catch_ups), (False, True, [3]))
         self.assertEqual(again.pending_attempt(), (0, 3, 2, -1, "Nil"))
@@ -1617,9 +1657,9 @@ class StartupContinuityTest(unittest.TestCase):
 
     def test_a_signer_that_is_behind_gains_nothing_from_the_catch_up(self) -> None:
         # A copy of the database taken before the last two votes, and one witness (3) that is
-        # older still. The copy's last operation is sent to witness 3, which takes it; the other
-        # three hold a newer state and are not asked. One witness is not three, with or without
-        # a witness that agrees with everything.
+        # older still. One witness is not three, with or without a witness that agrees with
+        # everything. Change 32: no witness holds the copy's state (the liar is one), so its last
+        # operation is no longer sent to witness 3 at all; before change 32 witness 3 took it.
         first = self.make()
         self.sign_rounds(first, 0)
         self.witnesses.down = {3}                               # witness 3 misses everything after the first vote
@@ -1628,12 +1668,14 @@ class StartupContinuityTest(unittest.TestCase):
         shutil.copyfile(Path(self._tmp.name) / "w1.db", stale)
         self.sign_rounds(first, 2, 3)
         newest = self.witnesses.held(0, "w1")
+        older = self.witnesses.held(3, "w1")
         for liar in (None, 0):
             with self.subTest(liar=liar):
                 self.witnesses.down, self.witnesses.liar = set(), liar
                 self.assertEqual(self.open_copy(stale), (True, False))
                 self.assertEqual([self.witnesses.held(i, "w1") for i in (0, 1, 2)], [newest] * 3, "no witness went back")
-        self.assertEqual((self.witnesses.catch_ups[0], self.witnesses.held(3, "w1")[:2]), (3, (0, 2)), "(witness 3 did take the copy's operation)")
+        self.assertEqual((self.witnesses.catch_ups, self.witnesses.held(3, "w1")), ([], older),
+                         "change 32: nothing was sent to witness 3, which still holds what it held")
         self.witnesses.liar = None
         self.sign_rounds(first, 4)
         self.assertEqual(self.witnesses.held(3, "w1"), self.witnesses.held(0, "w1"), "and the original carries on, with all four")
@@ -1739,17 +1781,20 @@ class StartupContinuityTest(unittest.TestCase):
         self.assertEqual(self.witnesses.held(3, "w1")[:2], (0, 4), "three operations behind, brought up in one step")
 
     def test_witnesses_put_back_to_an_older_state_are_a_recorded_limit(self) -> None:
-        # What the rule does not cover. A witness restored from an old backup holds an older
-        # state, not nothing, and looks like a witness that is behind. Two of those and a third
-        # that agrees with everything bring a signer that is behind to three. Three faulty
-        # witnesses of four: no rule holds against that; before change 27 it took three witnesses
-        # at exactly the signer's old state.
+        # A witness restored from an old backup holds an older state, not nothing, and looks like
+        # a witness that is behind. Until change 32, two of those and a third that agrees with
+        # everything brought a signer that is behind to three (this test asserted that start as
+        # the recorded limit). Change 32 sends the replay only when two witnesses already hold
+        # the signer's state, so that is now refused. What stays recorded: witnesses restored to
+        # EXACTLY the stale copy's state hold it, and two of those with one that agrees with
+        # everything are three (three faulty witnesses of four; before change 27 the same).
         first = self.make()
         self.sign_rounds(first, 0)
         backup = [self.witnesses.held(i, "w1") for i in (2, 3)]     # what two witnesses held after one operation
         self.sign_rounds(first, 1)
         stale = Path(self._tmp.name) / "stale.db"
         shutil.copyfile(Path(self._tmp.name) / "w1.db", stale)
+        at_copy = [self.witnesses.held(i, "w1") for i in (2, 3)]   # what they held when the copy was taken
         self.sign_rounds(first, 2, 3)
         first.close()
         self.lose_database(2, 3)
@@ -1757,7 +1802,14 @@ class StartupContinuityTest(unittest.TestCase):
             self.assertIsNone(m.witness_store_advance(self.witnesses.conns[i], self.witnesses.lock, "w1", *held))
         self.assertEqual(self.open_copy(stale), (True, False), "two restored witnesses: two, not three")
         self.witnesses.liar = 0
-        self.assertEqual(self.open_copy(stale), (False, False), "recorded limit: two restored witnesses and one that agrees with everything")
+        self.assertEqual(self.open_copy(stale), (True, False),
+                         "change 32: two restored witnesses and one that agrees with everything no longer start the copy")
+        self.assertEqual(self.witnesses.catch_ups, [], "and nothing was replayed to the restored witnesses")
+        self.lose_database(2, 3)                                # now restore both to exactly what the copy holds
+        for i, held in zip((2, 3), at_copy):
+            self.assertIsNone(m.witness_store_advance(self.witnesses.conns[i], self.witnesses.lock, "w1", *held))
+        self.assertEqual(self.open_copy(stale), (False, False),
+                         "still recorded: two witnesses restored to exactly the copy's state and one that agrees with everything")
 
     def test_no_reachable_agreement_is_a_mismatch_even_with_silent_witnesses(self) -> None:
         for conn in self.witnesses.conns[:2]:                   # two witnesses hold another state, two are silent
@@ -1955,10 +2007,29 @@ class WitnessReplyTest(unittest.TestCase):
                 with self.assertRaises(m.WitnessShortfall):
                     check(*answers)
         self.assertFalse(check(hold, self.signed(op_digest=D2), other, other), "the same numbers for another operation do not agree")
-        # Change 25: a witness that recorded the journalled request holds the signer's state too.
+        # KNOWN_DIFFERENCE_O1_32B (change 35, owner's decision O1-32B EXACT_TARGET, Revision 3
+        # ruling of 2026-11-25). Until change 35 a witness holding the journalled request counted
+        # toward the same total as one holding the recorded state (change 25), and both lines
+        # below were assertTrue. The recorded state and the journalled request are now separate
+        # exact targets whose counts are never added:
         ahead, pending = self.signed(max_seq=3, max_round=1, op_digest=D2), (0, 3, 1, -1, "Nil", D2)
-        self.assertTrue(check(hold, hold, ahead, None, pending))
-        self.assertTrue(check(ahead, ahead, hold, None, pending))
+        with self.assertRaises(m.ExactTargetWait, msg="two at the recorded state and one at the request are not three"):
+            check(hold, hold, ahead, None, pending)
+        # Two exact holders of the request: the witness at the recorded state is sent the request,
+        # and the start needs its exact receipt. This fixture answers every exchange with the same
+        # static reply, so the write is simulated: wit2 answers the ADVANCE with a receipt for it.
+        client = self.client({"wit0": ahead, "wit1": ahead, "wit2": hold, "wit3": None})
+        old_exchange, writes = client._exchange, []
+
+        def exchange(ep: "m.WitnessEndpoint", payload: dict) -> object:
+            if payload["op"] == "ADVANCE":
+                writes.append((ep.witness_id, payload["seq"], payload["op_digest"]))
+                return (json.dumps(ahead) + "\n").encode() if ep.witness_id == "wit2" else None
+            return old_exchange(ep, payload)
+
+        client._exchange = exchange
+        self.assertTrue(client.verify_continuity("w1", 0, 2, 0, -1, "Nil", D, pending))
+        self.assertEqual(writes, [("wit2", 3, D2)], "only the witness behind the request is written to, with the request")
         self.assertTrue(check(ahead, ahead, ahead, ahead, pending), "backed by all four and never recorded")
         with self.assertRaises(m.WitnessShortfall, msg="without the journalled request this decides nothing"):
             check(hold, hold, ahead, None)
@@ -2010,10 +2081,19 @@ class WitnessReplyTest(unittest.TestCase):
         self.assertEqual(check({"wit0": hold, "wit1": hold, "wit2": elsewhere, "wit3": None}), ("undecided", []),
                          "nothing is sent when no witness is behind")
         self.assertEqual(check({"wit0": hold, "wit1": hold, "wit2": hold, "wit3": older}), (True, []), "nor when three already hold it")
-        self.assertEqual(check({"wit0": elsewhere, "wit1": elsewhere, "wit2": older, "wit3": elsewhere}), (False, ["wit2"]),
-                         "one witness brought up is not three")
-        self.assertEqual(check({"wit0": hold, "wit1": older, "wit2": older, "wit3": None}, takes=("wit1", "wit2")), (True, ["wit1", "wit2"]),
-                         "two that are behind, each with an older state of its own")
+        # Change 32 (owner's decision of 2026-11-25): the operation is sent only when two witnesses
+        # already hold the state. Before it these two expectations were (False, ["wit2"]) and
+        # (True, ["wit1", "wit2"]): one holder (or none) was enough to bring witnesses that were
+        # behind up to it, and with two wiped witnesses that a second copy's late registration
+        # put back a stale copy started (registration_race_probe.py on 26a2cc2).
+        self.assertEqual(check({"wit0": elsewhere, "wit1": elsewhere, "wit2": older, "wit3": elsewhere}), (False, []),
+                         "no holder: nothing is sent, and three can never be reached")
+        self.assertEqual(check({"wit0": hold, "wit1": older, "wit2": older, "wit3": None}, takes=("wit1", "wit2")), ("undecided", []),
+                         "one holder and one silent: nothing is sent until a second holder answers")
+        self.assertEqual(check({"wit0": hold, "wit1": older, "wit2": older, "wit3": hold}, takes=("wit1", "wit2")), (True, ["wit1", "wit2"]),
+                         "with two holders the two that are behind are brought up, each from an older state of its own")
+        self.assertEqual(check({"wit0": hold, "wit1": older, "wit2": older, "wit3": elsewhere}, takes=("wit1", "wit2")), (False, []),
+                         "one holder, nobody silent: two can never be reached, so it is final")
 
     def test_the_client_never_writes_to_a_witness_that_holds_nothing(self) -> None:
         # A witness with no record for the key may have lost its database. It is not sent the

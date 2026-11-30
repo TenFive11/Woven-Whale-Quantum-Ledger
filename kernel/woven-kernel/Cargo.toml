@@ -1,0 +1,10 @@
+[package]
+name = "woven-kernel"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[dependencies]
+ed25519-dalek = { workspace = true }
+sha2 = { workspace = true }

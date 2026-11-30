@@ -1,0 +1,682 @@
+trial=0 LAN              FIXED    finished=True wall=  3.36s med=356.51 p90=456.11 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=0 LAN              ADAPTIVE finished=True wall=  3.41s med=333.63 p90=435.77 nil_to=0 later_rounds=0 conflicts=0 base=[0.2235]..
+trial=0 LAN              ADAPTIVE_K4 finished=True wall=  2.86s med=290.56 p90=373.19 nil_to=0 later_rounds=0 conflicts=0 base=[0.0838]..
+trial=0 DEAD_PROPOSERS   FIXED    finished=True wall=  3.84s med=280.75 p90=919.67 nil_to=24 later_rounds=2 conflicts=0 base=[0.3]..
+trial=0 DEAD_PROPOSERS   ADAPTIVE finished=True wall=  4.87s med=289.25 p90=1795.25 nil_to=20 later_rounds=2 conflicts=0 base=[0.7448]..
+trial=0 DEAD_PROPOSERS   ADAPTIVE_K4 finished=True wall=  4.11s med=288.66 p90=1094.34 nil_to=20 later_rounds=2 conflicts=0 base=[0.3584]..
+trial=0 WAN_UNIFORM_60   FIXED    finished=True wall=  4.69s med=437.1 p90=481.87 nil_to=3 later_rounds=1 conflicts=0 base=[0.3]..
+trial=0 WAN_UNIFORM_60   ADAPTIVE finished=True wall=  4.11s med=457.13 p90=513.29 nil_to=0 later_rounds=0 conflicts=0 base=[0.2683]..
+trial=0 WAN_UNIFORM_60   ADAPTIVE_K4 finished=True wall=  4.79s med=447.13 p90=504.62 nil_to=3 later_rounds=1 conflicts=0 base=[0.4107]..
+trial=0 WAN_SPLIT_10_90  FIXED    finished=True wall=  4.78s med=524.13 p90=647.56 nil_to=2 later_rounds=0 conflicts=0 base=[0.3]..
+trial=0 WAN_SPLIT_10_90  ADAPTIVE finished=True wall=  4.83s med=541.9 p90=668.01 nil_to=0 later_rounds=0 conflicts=0 base=[0.5611]..
+trial=0 WAN_SPLIT_10_90  ADAPTIVE_K4 finished=True wall=  5.39s med=558.06 p90=651.61 nil_to=4 later_rounds=1 conflicts=0 base=[0.3596]..
+trial=0 WAN_HEAVY_180    FIXED    finished=True wall=  7.24s med=867.33 p90=932.33 nil_to=8 later_rounds=0 conflicts=0 base=[0.3]..
+trial=0 WAN_HEAVY_180    ADAPTIVE finished=True wall=  7.14s med=851.38 p90=920.27 nil_to=4 later_rounds=0 conflicts=0 base=[0.5775]..
+trial=0 WAN_HEAVY_180    ADAPTIVE_K4 finished=True wall=  7.24s med=851.86 p90=964.38 nil_to=5 later_rounds=0 conflicts=0 base=[0.4316]..
+trial=0 SPIKE_20_TO_160  FIXED    finished=True wall=  3.06s med=329.7 p90=369.5 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=0 SPIKE_20_TO_160  ADAPTIVE finished=True wall=  2.86s med=310.65 p90=339.52 nil_to=0 later_rounds=0 conflicts=0 base=[0.1321]..
+trial=0 SPIKE_20_TO_160  ADAPTIVE_K4 finished=True wall=  2.90s med=299.24 p90=373.06 nil_to=1 later_rounds=0 conflicts=0 base=[0.0968]..
+trial=1 LAN              ADAPTIVE_K4 finished=True wall=  2.87s med=301.48 p90=379.37 nil_to=1 later_rounds=0 conflicts=0 base=[0.1319]..
+trial=1 LAN              ADAPTIVE finished=True wall=  2.88s med=299.72 p90=370.11 nil_to=0 later_rounds=0 conflicts=0 base=[0.1452]..
+trial=1 LAN              FIXED    finished=True wall=  2.92s med=322.04 p90=386.44 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=1 DEAD_PROPOSERS   ADAPTIVE_K4 finished=True wall=  4.13s med=373.73 p90=959.53 nil_to=24 later_rounds=2 conflicts=0 base=[0.1651]..
+trial=1 DEAD_PROPOSERS   ADAPTIVE finished=True wall=  4.61s med=258.69 p90=1771.62 nil_to=20 later_rounds=2 conflicts=0 base=[0.7047]..
+trial=1 DEAD_PROPOSERS   FIXED    finished=True wall=  3.87s med=275.48 p90=927.59 nil_to=24 later_rounds=2 conflicts=0 base=[0.3]..
+trial=1 WAN_UNIFORM_60   ADAPTIVE_K4 finished=True wall=  4.20s med=446.4 p90=656.45 nil_to=0 later_rounds=0 conflicts=0 base=[0.2308]..
+trial=1 WAN_UNIFORM_60   ADAPTIVE finished=True wall=  4.23s med=466.16 p90=577.75 nil_to=0 later_rounds=0 conflicts=0 base=[0.2848]..
+trial=1 WAN_UNIFORM_60   FIXED    finished=True wall=  4.45s med=493.83 p90=612.12 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=1 WAN_SPLIT_10_90  ADAPTIVE_K4 finished=True wall=  5.14s med=559.64 p90=728.98 nil_to=0 later_rounds=0 conflicts=0 base=[0.2931]..
+trial=1 WAN_SPLIT_10_90  ADAPTIVE finished=True wall=  5.51s med=561.15 p90=677.5 nil_to=4 later_rounds=1 conflicts=0 base=[0.8407]..
+trial=1 WAN_SPLIT_10_90  FIXED    finished=True wall=  5.46s med=546.8 p90=1193.14 nil_to=3 later_rounds=1 conflicts=0 base=[0.3]..
+trial=1 WAN_HEAVY_180    ADAPTIVE_K4 finished=True wall=  7.96s med=872.78 p90=930.26 nil_to=15 later_rounds=1 conflicts=0 base=[0.3734]..
+trial=1 WAN_HEAVY_180    ADAPTIVE finished=True wall=  7.27s med=859.72 p90=963.89 nil_to=5 later_rounds=0 conflicts=0 base=[0.5927]..
+trial=1 WAN_HEAVY_180    FIXED    finished=True wall=  7.24s med=863.26 p90=935.0 nil_to=10 later_rounds=0 conflicts=0 base=[0.3]..
+trial=1 SPIKE_20_TO_160  ADAPTIVE_K4 finished=True wall=  3.38s med=353.3 p90=470.92 nil_to=0 later_rounds=0 conflicts=0 base=[0.1039]..
+trial=1 SPIKE_20_TO_160  ADAPTIVE finished=True wall=  3.13s med=331.63 p90=392.07 nil_to=0 later_rounds=0 conflicts=0 base=[0.1614]..
+trial=1 SPIKE_20_TO_160  FIXED    finished=True wall=  3.10s med=341.06 p90=371.57 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=2 LAN              FIXED    finished=True wall=  2.97s med=316.81 p90=414.77 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=2 LAN              ADAPTIVE finished=True wall=  2.85s med=306.24 p90=387.48 nil_to=0 later_rounds=0 conflicts=0 base=[0.2263]..
+trial=2 LAN              ADAPTIVE_K4 finished=True wall=  2.89s med=311.77 p90=390.93 nil_to=0 later_rounds=0 conflicts=0 base=[0.1325]..
+trial=2 DEAD_PROPOSERS   FIXED    finished=True wall=  4.01s med=291.89 p90=944.35 nil_to=24 later_rounds=2 conflicts=0 base=[0.3]..
+trial=2 DEAD_PROPOSERS   ADAPTIVE finished=True wall=  5.17s med=279.56 p90=2194.4 nil_to=21 later_rounds=2 conflicts=0 base=[0.8286]..
+trial=2 DEAD_PROPOSERS   ADAPTIVE_K4 finished=True wall=  4.20s med=302.75 p90=1176.22 nil_to=21 later_rounds=2 conflicts=0 base=[0.3631]..
+trial=2 WAN_UNIFORM_60   FIXED    finished=True wall=  4.19s med=430.51 p90=484.08 nil_to=1 later_rounds=0 conflicts=0 base=[0.3]..
+trial=2 WAN_UNIFORM_60   ADAPTIVE finished=True wall=  5.45s med=458.2 p90=502.29 nil_to=7 later_rounds=1 conflicts=0 base=[0.7223]..
+trial=2 WAN_UNIFORM_60   ADAPTIVE_K4 finished=True wall=  5.80s med=468.63 p90=599.6 nil_to=10 later_rounds=1 conflicts=0 base=[0.3874]..
+trial=2 WAN_SPLIT_10_90  FIXED    finished=True wall=  4.63s med=529.85 p90=612.78 nil_to=1 later_rounds=0 conflicts=0 base=[0.3]..
+trial=2 WAN_SPLIT_10_90  ADAPTIVE finished=True wall=  4.82s med=530.94 p90=641.75 nil_to=0 later_rounds=0 conflicts=0 base=[0.6618]..
+trial=2 WAN_SPLIT_10_90  ADAPTIVE_K4 finished=True wall=  4.53s med=503.5 p90=593.68 nil_to=1 later_rounds=0 conflicts=0 base=[0.3041]..
+trial=2 WAN_HEAVY_180    FIXED    finished=True wall=  8.01s med=863.88 p90=938.37 nil_to=22 later_rounds=1 conflicts=0 base=[0.3]..
+trial=2 WAN_HEAVY_180    ADAPTIVE finished=True wall=  7.35s med=871.92 p90=948.21 nil_to=4 later_rounds=0 conflicts=0 base=[0.5853]..
+trial=2 WAN_HEAVY_180    ADAPTIVE_K4 finished=True wall=  7.28s med=863.9 p90=920.45 nil_to=3 later_rounds=0 conflicts=0 base=[0.408]..
+trial=2 SPIKE_20_TO_160  FIXED    finished=True wall=  2.82s med=304.85 p90=339.91 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=2 SPIKE_20_TO_160  ADAPTIVE finished=True wall=  2.85s med=310.49 p90=342.61 nil_to=0 later_rounds=0 conflicts=0 base=[0.1055]..
+trial=2 SPIKE_20_TO_160  ADAPTIVE_K4 finished=True wall=  2.88s med=313.55 p90=332.69 nil_to=0 later_rounds=0 conflicts=0 base=[0.0888]..
+trial=3 LAN              ADAPTIVE_K4 finished=True wall=  3.08s med=301.88 p90=396.27 nil_to=0 later_rounds=0 conflicts=0 base=[0.2618]..
+trial=3 LAN              ADAPTIVE finished=True wall=  2.93s med=302.69 p90=405.81 nil_to=0 later_rounds=0 conflicts=0 base=[0.1107]..
+trial=3 LAN              FIXED    finished=True wall=  2.85s med=268.8 p90=358.21 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=3 DEAD_PROPOSERS   ADAPTIVE_K4 finished=True wall=  4.00s med=257.36 p90=1126.35 nil_to=22 later_rounds=2 conflicts=0 base=[0.3829]..
+trial=3 DEAD_PROPOSERS   ADAPTIVE finished=True wall=  5.08s med=297.12 p90=2058.49 nil_to=22 later_rounds=2 conflicts=0 base=[0.8052]..
+trial=3 DEAD_PROPOSERS   FIXED    finished=True wall=  3.85s med=303.75 p90=895.08 nil_to=24 later_rounds=2 conflicts=0 base=[0.3]..
+trial=3 WAN_UNIFORM_60   ADAPTIVE_K4 finished=True wall=  4.23s med=465.5 p90=540.46 nil_to=0 later_rounds=0 conflicts=0 base=[0.2575]..
+trial=3 WAN_UNIFORM_60   ADAPTIVE finished=True wall=  4.28s med=450.78 p90=600.13 nil_to=1 later_rounds=0 conflicts=0 base=[0.4512]..
+trial=3 WAN_UNIFORM_60   FIXED    finished=True wall=  4.29s med=476.12 p90=597.97 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=3 WAN_SPLIT_10_90  ADAPTIVE_K4 finished=True wall=  4.93s med=553.63 p90=689.6 nil_to=0 later_rounds=0 conflicts=0 base=[0.3885]..
+trial=3 WAN_SPLIT_10_90  ADAPTIVE finished=True wall= 15.77s med=577.96 p90=11359.54 nil_to=38 later_rounds=1 conflicts=0 base=[0.6534]..
+trial=3 WAN_SPLIT_10_90  FIXED    finished=True wall=  4.78s med=522.46 p90=636.96 nil_to=2 later_rounds=0 conflicts=0 base=[0.3]..
+trial=3 WAN_HEAVY_180    ADAPTIVE_K4 finished=True wall=  7.95s med=866.62 p90=912.69 nil_to=17 later_rounds=1 conflicts=0 base=[0.4127]..
+trial=3 WAN_HEAVY_180    ADAPTIVE finished=True wall=  7.34s med=866.85 p90=912.44 nil_to=3 later_rounds=0 conflicts=0 base=[0.7002]..
+trial=3 WAN_HEAVY_180    FIXED    finished=True wall=  7.71s med=864.83 p90=942.74 nil_to=19 later_rounds=1 conflicts=0 base=[0.3]..
+trial=3 SPIKE_20_TO_160  ADAPTIVE_K4 finished=True wall=  3.15s med=315.7 p90=349.35 nil_to=1 later_rounds=0 conflicts=0 base=[0.0616]..
+trial=3 SPIKE_20_TO_160  ADAPTIVE finished=True wall=  2.80s med=302.21 p90=333.81 nil_to=0 later_rounds=0 conflicts=0 base=[0.0977]..
+trial=3 SPIKE_20_TO_160  FIXED    finished=True wall=  2.88s med=307.98 p90=362.94 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=4 LAN              FIXED    finished=True wall=  2.77s med=284.88 p90=375.79 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=4 LAN              ADAPTIVE finished=True wall=  2.67s med=270.19 p90=354.46 nil_to=0 later_rounds=0 conflicts=0 base=[0.1572]..
+trial=4 LAN              ADAPTIVE_K4 finished=True wall=  3.27s med=347.95 p90=450.61 nil_to=0 later_rounds=0 conflicts=0 base=[0.1997]..
+trial=4 DEAD_PROPOSERS   FIXED    finished=True wall=  3.85s med=255.16 p90=969.82 nil_to=24 later_rounds=2 conflicts=0 base=[0.3]..
+trial=4 DEAD_PROPOSERS   ADAPTIVE finished=True wall=  5.00s med=274.71 p90=2034.4 nil_to=20 later_rounds=2 conflicts=0 base=[0.784]..
+trial=4 DEAD_PROPOSERS   ADAPTIVE_K4 finished=True wall=  3.46s med=279.14 p90=892.42 nil_to=23 later_rounds=2 conflicts=0 base=[0.1689]..
+trial=4 WAN_UNIFORM_60   FIXED    finished=True wall=  4.09s med=443.05 p90=568.65 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=4 WAN_UNIFORM_60   ADAPTIVE finished=True wall=  4.26s med=460.12 p90=510.43 nil_to=2 later_rounds=0 conflicts=0 base=[0.2964]..
+trial=4 WAN_UNIFORM_60   ADAPTIVE_K4 finished=True wall=  3.99s med=441.13 p90=493.07 nil_to=0 later_rounds=0 conflicts=0 base=[0.1835]..
+trial=4 WAN_SPLIT_10_90  FIXED    finished=True wall=  5.34s med=522.85 p90=710.92 nil_to=3 later_rounds=1 conflicts=0 base=[0.3]..
+trial=4 WAN_SPLIT_10_90  ADAPTIVE finished=True wall=  4.64s med=512.9 p90=618.59 nil_to=0 later_rounds=0 conflicts=0 base=[0.6787]..
+trial=4 WAN_SPLIT_10_90  ADAPTIVE_K4 finished=True wall=  4.58s med=522.62 p90=624.11 nil_to=1 later_rounds=0 conflicts=0 base=[0.2902]..
+trial=4 WAN_HEAVY_180    FIXED    finished=True wall=  8.57s med=874.08 p90=1530.27 nil_to=32 later_rounds=2 conflicts=0 base=[0.3]..
+trial=4 WAN_HEAVY_180    ADAPTIVE finished=True wall=  7.50s med=886.23 p90=962.37 nil_to=5 later_rounds=0 conflicts=0 base=[0.5854]..
+trial=4 WAN_HEAVY_180    ADAPTIVE_K4 finished=True wall=  7.71s med=870.6 p90=941.58 nil_to=15 later_rounds=1 conflicts=0 base=[0.4848]..
+trial=4 SPIKE_20_TO_160  FIXED    finished=True wall=  2.92s med=306.44 p90=354.75 nil_to=0 later_rounds=0 conflicts=0 base=[0.3]..
+trial=4 SPIKE_20_TO_160  ADAPTIVE finished=True wall=  3.24s med=350.74 p90=397.71 nil_to=0 later_rounds=0 conflicts=0 base=[0.2285]..
+trial=4 SPIKE_20_TO_160  ADAPTIVE_K4 finished=True wall=  2.97s med=310.73 p90=337.55 nil_to=0 later_rounds=0 conflicts=0 base=[0.1027]..
+{
+ "DEAD_PROPOSERS": {
+  "adaptive_k4_vs_fixed": {
+   "mann_whitney_u": 15.0,
+   "median_change_pct": 2.8,
+   "p_two_sided_exact": 0.6905
+  },
+  "adaptive_vs_fixed": {
+   "mann_whitney_u": 11.0,
+   "median_change_pct": -0.4,
+   "p_two_sided_exact": 0.8413
+  },
+  "arms": {
+   "ADAPTIVE": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     2,
+     2,
+     2,
+     2,
+     2
+    ],
+    "median_of_run_medians_ms": 279.6,
+    "median_wall_s": 5.0,
+    "nil_votes_on_timeout_per_run": [
+     20,
+     20,
+     21,
+     22,
+     20
+    ],
+    "run_medians_ms": [
+     289.25,
+     258.69,
+     279.56,
+     297.12,
+     274.71
+    ],
+    "runs": 5
+   },
+   "ADAPTIVE_K4": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     2,
+     2,
+     2,
+     2,
+     2
+    ],
+    "median_of_run_medians_ms": 288.7,
+    "median_wall_s": 4.11,
+    "nil_votes_on_timeout_per_run": [
+     20,
+     24,
+     21,
+     22,
+     23
+    ],
+    "run_medians_ms": [
+     288.66,
+     373.73,
+     302.75,
+     257.36,
+     279.14
+    ],
+    "runs": 5
+   },
+   "FIXED": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     2,
+     2,
+     2,
+     2,
+     2
+    ],
+    "median_of_run_medians_ms": 280.8,
+    "median_wall_s": 3.85,
+    "nil_votes_on_timeout_per_run": [
+     24,
+     24,
+     24,
+     24,
+     24
+    ],
+    "run_medians_ms": [
+     280.75,
+     275.48,
+     291.89,
+     303.75,
+     255.16
+    ],
+    "runs": 5
+   }
+  }
+ },
+ "LAN": {
+  "adaptive_k4_vs_fixed": {
+   "mann_whitney_u": 12.0,
+   "median_change_pct": -4.7,
+   "p_two_sided_exact": 1.0
+  },
+  "adaptive_vs_fixed": {
+   "mann_whitney_u": 11.0,
+   "median_change_pct": -4.5,
+   "p_two_sided_exact": 0.8413
+  },
+  "arms": {
+   "ADAPTIVE": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 302.7,
+    "median_wall_s": 2.88,
+    "nil_votes_on_timeout_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "run_medians_ms": [
+     333.63,
+     299.72,
+     306.24,
+     302.69,
+     270.19
+    ],
+    "runs": 5
+   },
+   "ADAPTIVE_K4": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 301.9,
+    "median_wall_s": 2.89,
+    "nil_votes_on_timeout_per_run": [
+     0,
+     1,
+     0,
+     0,
+     0
+    ],
+    "run_medians_ms": [
+     290.56,
+     301.48,
+     311.77,
+     301.88,
+     347.95
+    ],
+    "runs": 5
+   },
+   "FIXED": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 316.8,
+    "median_wall_s": 2.92,
+    "nil_votes_on_timeout_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "run_medians_ms": [
+     356.51,
+     322.04,
+     316.81,
+     268.8,
+     284.88
+    ],
+    "runs": 5
+   }
+  }
+ },
+ "SPIKE_20_TO_160": {
+  "adaptive_k4_vs_fixed": {
+   "mann_whitney_u": 14.0,
+   "median_change_pct": 1.8,
+   "p_two_sided_exact": 0.8413
+  },
+  "adaptive_vs_fixed": {
+   "mann_whitney_u": 15.0,
+   "median_change_pct": 0.8,
+   "p_two_sided_exact": 0.6905
+  },
+  "arms": {
+   "ADAPTIVE": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 310.6,
+    "median_wall_s": 2.86,
+    "nil_votes_on_timeout_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "run_medians_ms": [
+     310.65,
+     331.63,
+     310.49,
+     302.21,
+     350.74
+    ],
+    "runs": 5
+   },
+   "ADAPTIVE_K4": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 313.6,
+    "median_wall_s": 2.97,
+    "nil_votes_on_timeout_per_run": [
+     1,
+     0,
+     0,
+     1,
+     0
+    ],
+    "run_medians_ms": [
+     299.24,
+     353.3,
+     313.55,
+     315.7,
+     310.73
+    ],
+    "runs": 5
+   },
+   "FIXED": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 308.0,
+    "median_wall_s": 2.92,
+    "nil_votes_on_timeout_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "run_medians_ms": [
+     329.7,
+     341.06,
+     304.85,
+     307.98,
+     306.44
+    ],
+    "runs": 5
+   }
+  }
+ },
+ "WAN_HEAVY_180": {
+  "adaptive_k4_vs_fixed": {
+   "mann_whitney_u": 13.0,
+   "median_change_pct": 0.2,
+   "p_two_sided_exact": 1.0
+  },
+  "adaptive_vs_fixed": {
+   "mann_whitney_u": 12.0,
+   "median_change_pct": 0.2,
+   "p_two_sided_exact": 1.0
+  },
+  "arms": {
+   "ADAPTIVE": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 866.9,
+    "median_wall_s": 7.34,
+    "nil_votes_on_timeout_per_run": [
+     4,
+     5,
+     4,
+     3,
+     5
+    ],
+    "run_medians_ms": [
+     851.38,
+     859.72,
+     871.92,
+     866.85,
+     886.23
+    ],
+    "runs": 5
+   },
+   "ADAPTIVE_K4": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     1,
+     0,
+     1,
+     1
+    ],
+    "median_of_run_medians_ms": 866.6,
+    "median_wall_s": 7.71,
+    "nil_votes_on_timeout_per_run": [
+     5,
+     15,
+     3,
+     17,
+     15
+    ],
+    "run_medians_ms": [
+     851.86,
+     872.78,
+     863.9,
+     866.62,
+     870.6
+    ],
+    "runs": 5
+   },
+   "FIXED": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     0,
+     1,
+     1,
+     2
+    ],
+    "median_of_run_medians_ms": 864.8,
+    "median_wall_s": 7.71,
+    "nil_votes_on_timeout_per_run": [
+     8,
+     10,
+     22,
+     19,
+     32
+    ],
+    "run_medians_ms": [
+     867.33,
+     863.26,
+     863.88,
+     864.83,
+     874.08
+    ],
+    "runs": 5
+   }
+  }
+ },
+ "WAN_SPLIT_10_90": {
+  "adaptive_k4_vs_fixed": {
+   "mann_whitney_u": 16.0,
+   "median_change_pct": 5.6,
+   "p_two_sided_exact": 0.5476
+  },
+  "adaptive_vs_fixed": {
+   "mann_whitney_u": 18.0,
+   "median_change_pct": 3.4,
+   "p_two_sided_exact": 0.3095
+  },
+  "arms": {
+   "ADAPTIVE": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     1,
+     0,
+     1,
+     0
+    ],
+    "median_of_run_medians_ms": 541.9,
+    "median_wall_s": 4.83,
+    "nil_votes_on_timeout_per_run": [
+     0,
+     4,
+     0,
+     38,
+     0
+    ],
+    "run_medians_ms": [
+     541.9,
+     561.15,
+     530.94,
+     577.96,
+     512.9
+    ],
+    "runs": 5
+   },
+   "ADAPTIVE_K4": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 553.6,
+    "median_wall_s": 4.93,
+    "nil_votes_on_timeout_per_run": [
+     4,
+     0,
+     1,
+     0,
+     1
+    ],
+    "run_medians_ms": [
+     558.06,
+     559.64,
+     503.5,
+     553.63,
+     522.62
+    ],
+    "runs": 5
+   },
+   "FIXED": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     1,
+     0,
+     0,
+     1
+    ],
+    "median_of_run_medians_ms": 524.1,
+    "median_wall_s": 4.78,
+    "nil_votes_on_timeout_per_run": [
+     2,
+     3,
+     1,
+     2,
+     3
+    ],
+    "run_medians_ms": [
+     524.13,
+     546.8,
+     529.85,
+     522.46,
+     522.85
+    ],
+    "runs": 5
+   }
+  }
+ },
+ "WAN_UNIFORM_60": {
+  "adaptive_k4_vs_fixed": {
+   "mann_whitney_u": 14.0,
+   "median_change_pct": 0.9,
+   "p_two_sided_exact": 0.8413
+  },
+  "adaptive_vs_fixed": {
+   "mann_whitney_u": 15.0,
+   "median_change_pct": 3.4,
+   "p_two_sided_exact": 0.6905
+  },
+  "arms": {
+   "ADAPTIVE": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     0,
+     0,
+     1,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 458.2,
+    "median_wall_s": 4.26,
+    "nil_votes_on_timeout_per_run": [
+     0,
+     0,
+     7,
+     1,
+     2
+    ],
+    "run_medians_ms": [
+     457.13,
+     466.16,
+     458.2,
+     450.78,
+     460.12
+    ],
+    "runs": 5
+   },
+   "ADAPTIVE_K4": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     1,
+     0,
+     1,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 447.1,
+    "median_wall_s": 4.23,
+    "nil_votes_on_timeout_per_run": [
+     3,
+     0,
+     10,
+     0,
+     0
+    ],
+    "run_medians_ms": [
+     447.13,
+     446.4,
+     468.63,
+     465.5,
+     441.13
+    ],
+    "runs": 5
+   },
+   "FIXED": {
+    "conflicting_commits": 0,
+    "finished": 5,
+    "heights_needing_a_later_round_per_run": [
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median_of_run_medians_ms": 443.1,
+    "median_wall_s": 4.29,
+    "nil_votes_on_timeout_per_run": [
+     3,
+     0,
+     1,
+     0,
+     0
+    ],
+    "run_medians_ms": [
+     437.1,
+     493.83,
+     430.51,
+     476.12,
+     443.05
+    ],
+    "runs": 5
+   }
+  }
+ }
+}
+summary.json SHA-256 6b9610d0b080c82e95ed5262bdaf543039f02a768b93dfcab113322cc545bf7b
+exit=0

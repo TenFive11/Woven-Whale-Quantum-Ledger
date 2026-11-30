@@ -1,0 +1,45 @@
+# WitnessFence.tla sha256 16fe5f95a954e461; config cfg/x1_f1_wipe_restore.cfg; TLC 1.7.4; WORKERS=3; cap 2400s
+Picked up JAVA_TOOL_OPTIONS: 
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 83 and seed 7521646554891747446 with 3 workers on 4 cores with 3040MB heap and 64MB offheap memory [pid: 16176] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.cmt2u43f5v/WitnessFence.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module WitnessFence
+Starting... (2026-11-25 23:54:52)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-25 23:54:52.
+Progress(11) at 2026-11-25 23:54:55: 372,815 states generated (372,815 s/min), 90,839 distinct states found (90,839 ds/min), 48,520 states left on queue.
+Progress(17) at 2026-11-25 23:55:55: 11,870,372 states generated (11,497,557 s/min), 1,797,879 distinct states found (1,707,040 ds/min), 632,209 states left on queue.
+Progress(18) at 2026-11-25 23:56:55: 23,566,867 states generated (11,696,495 s/min), 3,090,491 distinct states found (1,292,612 ds/min), 879,574 states left on queue.
+Progress(19) at 2026-11-25 23:57:55: 35,100,965 states generated (11,534,098 s/min), 4,144,561 distinct states found (1,054,070 ds/min), 901,639 states left on queue.
+Progress(21) at 2026-11-25 23:58:55: 47,124,034 states generated (12,023,069 s/min), 5,168,427 distinct states found (1,023,866 ds/min), 834,240 states left on queue.
+Progress(22) at 2026-11-25 23:59:55: 59,130,384 states generated (12,006,350 s/min), 6,124,898 distinct states found (956,471 ds/min), 719,199 states left on queue.
+Progress(23) at 2026-11-26 00:00:55: 71,170,415 states generated (12,040,031 s/min), 7,342,910 distinct states found (1,218,012 ds/min), 862,427 states left on queue.
+Progress(24) at 2026-11-26 00:01:55: 83,104,519 states generated (11,934,104 s/min), 8,759,590 distinct states found (1,416,680 ds/min), 1,229,718 states left on queue.
+Progress(25) at 2026-11-26 00:02:55: 95,072,062 states generated (11,967,543 s/min), 10,030,302 distinct states found (1,270,712 ds/min), 1,435,338 states left on queue.
+Progress(26) at 2026-11-26 00:03:55: 106,958,776 states generated (11,886,714 s/min), 11,206,882 distinct states found (1,176,580 ds/min), 1,567,998 states left on queue.
+Progress(27) at 2026-11-26 00:04:55: 119,023,626 states generated (12,064,850 s/min), 12,211,512 distinct states found (1,004,630 ds/min), 1,504,798 states left on queue.
+Progress(27) at 2026-11-26 00:05:55: 131,012,550 states generated (11,988,924 s/min), 13,167,039 distinct states found (955,527 ds/min), 1,418,784 states left on queue.
+Progress(28) at 2026-11-26 00:06:55: 143,217,079 states generated (12,204,529 s/min), 14,016,494 distinct states found (849,455 ds/min), 1,190,367 states left on queue.
+Progress(29) at 2026-11-26 00:07:55: 155,709,768 states generated (12,492,689 s/min), 14,798,044 distinct states found (781,550 ds/min), 871,345 states left on queue.
+Progress(30) at 2026-11-26 00:08:55: 168,030,984 states generated (12,321,216 s/min), 15,449,833 distinct states found (651,789 ds/min), 447,154 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.4E-4
+  based on the actual fingerprints:  val = 5.2E-5
+177036782 states generated, 15797830 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 37.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 11 and the 95th percentile is 3).
+Finished in 14min 46s at (2026-11-26 00:09:39)
+rc=0 elapsed=887s

@@ -83,5 +83,85 @@
     "title": "Independent merge review of commit b30f8f2 (WOVEN_B30F8F2_MERGE_REVIEW_2026-11-24.md), supplied on 2026-11-24 and kept outside the repository",
     "url": "docs/research/probes/fence-limits/README.md",
     "kind": "post"
+  },
+  "post:uploads-2026-11-25-cpc": {
+    "title": "Three PDFs supplied on 2026-11-25: 'CPC-Consensus Integration Architecture' report, its Python source printed to PDF (MedicalChainCore v4.0, Contextual Proof-of-Condition), and 'Holographic Micro-Token Networks' ('Dark flow proofs'); kept outside the repository",
+    "url": "docs/research/cpc-uploads-2026-11-25-assessment.md",
+    "kind": "post"
+  },
+  "post:uploads-2026-11-25-r3": {
+    "title": "Revision 3 uploads of 2026-11-25: the independent PR #2 ruling, the Revision 3 maths and assessments (CPC, Dark Flow, O1-32C model review, PR #3 Track B checklist), the 32B candidate, diagnostic and protected-test diffs, reproduce_r3.py and r3_math.json; kept outside the repository",
+    "url": "docs/research/r3-uploads-2026-11-25-assessment.md",
+    "kind": "post"
+  },
+  "repo:witness-anchor-2026-11-26": {
+    "title": "Change 36 (O5): the witness anchor's tests, its TLA+ model with controls, and their logs",
+    "url": "formal/witness_fence/README.md",
+    "kind": "repo"
+  },
+  "repo:probes-r3-2026-11-25": {
+    "title": "This repository's reproductions of the Revision 3 numerical claims (r3_checks.py and its output) and the change-35 tests",
+    "url": "docs/research/probes/r3-2026-11-25/r3_checks.out",
+    "kind": "repo"
+  },
+  "repo:round-deadline-2026-11-27": {
+    "title": "Change 37: one deadline per witness round and an elapsed-time quiet period; tests before and after, and the regression",
+    "url": "docs/research/probes/round-deadline/README.md",
+    "kind": "repo"
+  },
+  "repo:witness-time-model-2026-11-27": {
+    "title": "O5.1 promotion gate: WitnessRecoveryTime.tla (explicit time), its configs, TLC logs and invariant argument",
+    "url": "formal/witness_fence/README.md",
+    "kind": "repo"
+  },
+  "repo:recovery-o5-1-tests-2026-11-27": {
+    "title": "O5.1 regression tests written before the code, their test oracle, mutation controls and the anchored crash matrix, with logs",
+    "url": "docs/research/probes/recovery-o5-1/README.md",
+    "kind": "repo"
+  },
+  "repo:kernel-m1-2026-11-28": {
+    "title": "Kernel milestone 1: the Rust witness kernel against the pinned Python handler; parity logs (Python 3.13 and 3.12), extended run, Rust mutants and lock-age record",
+    "url": "docs/research/probes/kernel-m1/README.md",
+    "kind": "repo"
+  },
+  "repo:witness-m2-2026-11-29": {
+    "title": "Milestone 2: the Rust witness against the pinned Python witness and client; the gate-by-gate evidence package with suite, fault, regression and build logs, each naming the commit it ran on",
+    "url": "docs/research/probes/witness-m2/README.md",
+    "kind": "repo"
+  },
+  "repo:research-m2-parallel-2026-11-29": {
+    "title": "The research packages run beside milestone 2: R1 refinement (docs/research/refinement/), A1/O13 availability CTMC, S1/O3 inductive invariant (docs/research/probes/s1-induction/) and L1/O2 liveness (docs/research/probes/l1-liveness/)",
+    "url": "docs/research/probes/s1-induction/README.md",
+    "kind": "repo"
+  },
+  "repo:witness-m2-1-2026-11-29": {
+    "title": "Milestone 2.1 (owner ruling 2026-11-29, spec section 12): acceptance and durability closure of the Rust witness; evidence README section 13 (gates M2.1-01 to M2.1-07) and section 11 (historical exceptions), with the m2_1_* logs, each naming the commit it ran on",
+    "url": "docs/research/probes/witness-m2/README.md",
+    "kind": "repo"
+  },
+  "repo:witness-m2-1-verification-2026-11-30": {
+    "title": "Milestone 2.1 Task 6 (gates M2.1-08 to M2.1-10): the complete M1 and M2 runs on one committed tree (88be3d2), each m21_* log naming that commit and a clean status, the CI status as observed, and the final-review status; evidence README section 13",
+    "url": "docs/research/probes/witness-m2/README.md",
+    "kind": "repo"
+  },
+  "repo:s1-proof-2026-11-30": {
+    "title": "S1 / O3 written proof (2026-11-30; one independent review, no machine check; not a project claim of unbounded cross-round safety, per the owner's directive): a written argument for J's inductiveness and safety for every finite set of rounds, every roster and every Byzantine set, under H1 and H2; proof.md, the decision-erased and lemma models, the N1 runs and 25 controls; README section 12",
+    "url": "docs/research/probes/s1-induction/README.md",
+    "kind": "repo"
+  },
+  "repo:l1-d4-2026-11-30": {
+    "title": "L1 / O2 under owner ruling D4 (research only): the late-lock counterexample preserved, the blocking transition located, and the candidate correction (wait before proposing plus re-sent certificate) checked; README section 8",
+    "url": "docs/research/probes/l1-liveness/README.md",
+    "kind": "repo"
+  },
+  "repo:witness-m2-1-final-fixes-2026-11-30": {
+    "title": "Milestone 2.1 final-review fix wave (m1 to m6; code commits 0237b2d and 703d771): the AuthorizeReceipt unit test and planted fault 17, Q6's per-finding tags, the permit-before-Emit self-test, the EINTR fix of the server test client, and the reruns on 703d771 (m21f_* logs); evidence README section 13.1",
+    "url": "docs/research/probes/witness-m2/README.md",
+    "kind": "repo"
+  },
+  "repo:witness-m2-1-owner-acceptance-2026-11-30": {
+    "title": "Owner acceptance of Milestone 2.1 at 53d90b2 (2026-11-30), including the approved substitute for gate M2.1-09 (the local committed-tree evidence in place of a hosted CI run); recorded in the evidence README section 13.1 and .claude/state.json",
+    "url": "docs/research/probes/witness-m2/README.md",
+    "kind": "repo"
   }
 }

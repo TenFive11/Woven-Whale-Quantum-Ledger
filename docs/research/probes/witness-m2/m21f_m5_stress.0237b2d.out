@@ -1,0 +1,80 @@
+# m5 on the commit: stop/continue x10, 30 full crash-barriers cargo test runs, 30 rounds of 4 concurrent tests/server.rs copies (/var/tmp/m21fix/m5_on_commit.sh <repo>)
+# commit 0237b2d3ac723c73c5368ca65e2d02d81d21b9a7
+# git status --porcelain: clean
+# started 2026-11-30T05:47:41Z on 4 CPUs, 6.18.44-fc-v880, uid 0, load 1.34 1.64 1.82
+test binary: <repo>/kernel/target/barriers/debug/deps/server-1f4d3e6e86382df1
+(a) stop/continue, barriers_order_commit_before_receipt alone, 10 runs
+  run 1: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.31s test exit status 0 
+  run 2: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.30s test exit status 0 
+  run 3: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.32s test exit status 0 
+  run 4: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.29s test exit status 0 
+  run 5: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.33s test exit status 0 
+  run 6: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.29s test exit status 0 
+  run 7: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.31s test exit status 0 
+  run 8: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.32s test exit status 0 
+  run 9: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.34s test exit status 0 
+  run 10: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 1.31s test exit status 0 
+(b) cargo test --locked --offline -p woven-witness --features crash-barriers --target-dir target/barriers, 30 runs
+  run 1: exit 0, 9 ok result lines, failures: none
+  run 2: exit 0, 9 ok result lines, failures: none
+  run 3: exit 0, 9 ok result lines, failures: none
+  run 4: exit 0, 9 ok result lines, failures: none
+  run 5: exit 0, 9 ok result lines, failures: none
+  run 6: exit 0, 9 ok result lines, failures: none
+  run 7: exit 0, 9 ok result lines, failures: none
+  run 8: exit 0, 9 ok result lines, failures: none
+  run 9: exit 0, 9 ok result lines, failures: none
+  run 10: exit 0, 9 ok result lines, failures: none
+  run 11: exit 0, 9 ok result lines, failures: none
+  run 12: exit 0, 9 ok result lines, failures: none
+  run 13: exit 0, 9 ok result lines, failures: none
+  run 14: exit 0, 9 ok result lines, failures: none
+  run 15: exit 0, 9 ok result lines, failures: none
+  run 16: exit 0, 9 ok result lines, failures: none
+  run 17: exit 0, 9 ok result lines, failures: none
+  run 18: exit 0, 9 ok result lines, failures: none
+  run 19: exit 0, 9 ok result lines, failures: none
+  run 20: exit 0, 9 ok result lines, failures: none
+  run 21: exit 0, 9 ok result lines, failures: none
+  run 22: exit 0, 9 ok result lines, failures: none
+  run 23: exit 0, 9 ok result lines, failures: none
+  run 24: exit 0, 9 ok result lines, failures: none
+  run 25: exit 0, 9 ok result lines, failures: none
+  run 26: exit 0, 9 ok result lines, failures: none
+  run 27: exit 0, 9 ok result lines, failures: none
+  run 28: exit 0, 9 ok result lines, failures: none
+  run 29: exit 0, 9 ok result lines, failures: none
+  run 30: exit 0, 9 ok result lines, failures: none
+(c) 4 concurrent copies of the tests/server.rs binary (release_has_no_barriers skipped), 30 rounds
+  round 1: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 2: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 3: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 4: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 5: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 6: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 7: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 8: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 9: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 10: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 11: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 12: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 13: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 14: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 15: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 16: copy 1 exit 101 test barrier_bs_is_inside_the_permit ... FAILED handshake: Custom { kind: Other, error: InvalidCertificate(BadSignature) } ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 17: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 18: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 19: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 20: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 21: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 22: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 23: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 24: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 25: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 26: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 27: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 28: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 29: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+  round 30: copy 1 exit 0 ; copy 2 exit 0 ; copy 3 exit 0 ; copy 4 exit 0 ;
+runs not passing: 1
+# exit status 0 after 530 s

@@ -1,0 +1,58 @@
+# 2026-11-30T00:23:25Z commit 1ac883f42a32c0db670e768b3955c474a765c9b3; config sha256 c9c7d9183203801d96724d4ed7e31c092e0b2ee030b67539edea7adac33f4ead; module sha256 5b538f34838eb7aba686c2ace84a9cb743252452777855933207bda1cbd60efb
+# sha256 of every module in formal/formal_p2_corrected: WovenP2_Core.tla=59b47c27ffb1040596470b295125581843e6aa8b19f11092a643c45dd10a4f35 WovenP2_Inductive.tla=d296cf50b0768753f59b26ab80cd64f6b10901fcd39b4eb3d33ad36db785db8d WovenP2_InductiveLocal.tla=516af1df92b32251c8a0b2d4dfdcaa467335c18f44e542ecab293ac3869fa130 WovenP2_Live.tla=c20748ce18af63bdc63a99245653e7d2267292b153caeee499dc52d4af8912ec WovenP2_LiveFix.tla=3ee8d478b41d49e976caec947ce0cc83fa08043ad1337dd12ac360af12d652db WovenP2_LiveFixTrace.tla=5b538f34838eb7aba686c2ace84a9cb743252452777855933207bda1cbd60efb WovenP2_LiveFlush.tla=65943f1571863bc5d0feba530ce05d8947889a2975915e61a812c5cda2ef93ff WovenP2_LiveMC.tla=2b37e44704350f5e351efa0b77689912abf16edca2a0d9affa76c8e3f01b1869 WovenP2_LiveTrace.tla=f0c4acadfe99f70e53649032b7bbd0121e4d1f760dc43d8544a3feb06aad7a18 WovenP2_LocalCap.tla=c38704e78a3a2fad562bddde55cffdb9cd5a6dd1bd7106a6938f4ad7908452cc WovenP2_Unask.tla=dc4c2003479f9cb4f0d0651c3272f6aa214548dceba590fe766abad639a58b5a WovenP2_UnaskCrash.tla=0dd4d03b7393406ab14c4a684d2caf74d3ae47d609e33db9bc250a26f628a9e5 WovenP2_UnaskProbes.tla=ef4d4bd268b17328b2fc494456bcc48b51be33fd4ed575109eba0a71b89f6709 WovenP2_UnaskWeak.tla=9f54072f7d0fb18cb32cb2e0ef2690070b0022e810a2c2a299218bfa6a5faf47 
+# WORKERS=1 nice -n 19 timeout 3600 formal/tlc/run_core.sh WovenP2_LiveFixTrace.tla livefix_precert_waitonly_eager.cfg -lncheck final
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 53 and seed 8952585176466959221 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 9111] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.PcYiR2mImQ/WovenP2_LiveFixTrace.tla
+Parsing file /tmp/tmp.PcYiR2mImQ/WovenP2_LiveFlush.tla
+Parsing file /tmp/tmp.PcYiR2mImQ/WovenP2_LiveFix.tla
+Parsing file /tmp/tmp.PcYiR2mImQ/WovenP2_LiveTrace.tla
+Parsing file /tmp/tmp.PcYiR2mImQ/WovenP2_LiveMC.tla
+Parsing file /tmp/tmp.PcYiR2mImQ/WovenP2_Live.tla
+Parsing file /tmp/tmp.PcYiR2mImQ/WovenP2_Core.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/tmp.PcYiR2mImQ/WovenP2_Inductive.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Live
+Semantic processing of module WovenP2_LiveMC
+Semantic processing of module WovenP2_LiveTrace
+Semantic processing of module WovenP2_LiveFlush
+Semantic processing of module WovenP2_Inductive
+Semantic processing of module WovenP2_LiveFix
+Semantic processing of module WovenP2_LiveFixTrace
+Starting... (2026-11-30 00:23:26)
+Implied-temporal checking--satisfiability problem has 1 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-30 00:23:35.
+Progress(7) at 2026-11-30 00:23:38: 1,448 states generated (1,448 s/min), 640 distinct states found (640 ds/min), 442 states left on queue.
+Progress(12) at 2026-11-30 00:24:38: 69,847 states generated (68,399 s/min), 18,490 distinct states found (17,850 ds/min), 6,765 states left on queue.
+Progress(14) at 2026-11-30 00:25:38: 146,629 states generated (76,782 s/min), 36,788 distinct states found (18,298 ds/min), 5,818 states left on queue.
+Progress(17) at 2026-11-30 00:26:38: 212,130 states generated (65,501 s/min), 57,692 distinct states found (20,904 ds/min), 11,657 states left on queue.
+Progress(18) at 2026-11-30 00:27:38: 278,411 states generated (66,281 s/min), 79,305 distinct states found (21,613 ds/min), 20,797 states left on queue.
+Progress(19) at 2026-11-30 00:28:38: 344,274 states generated (65,863 s/min), 99,596 distinct states found (20,291 ds/min), 28,483 states left on queue.
+Progress(19) at 2026-11-30 00:29:38: 412,927 states generated (68,653 s/min), 120,525 distinct states found (20,929 ds/min), 36,441 states left on queue.
+Progress(20) at 2026-11-30 00:30:38: 480,304 states generated (67,377 s/min), 140,703 distinct states found (20,178 ds/min), 43,826 states left on queue.
+Progress(20) at 2026-11-30 00:31:38: 545,882 states generated (65,578 s/min), 159,931 distinct states found (19,228 ds/min), 50,356 states left on queue.
+Progress(20) at 2026-11-30 00:32:38: 611,184 states generated (65,302 s/min), 178,899 distinct states found (18,968 ds/min), 56,787 states left on queue.
+Progress(20) at 2026-11-30 00:33:38: 672,846 states generated (61,662 s/min), 197,469 distinct states found (18,570 ds/min), 63,960 states left on queue.
+Progress(21) at 2026-11-30 00:34:38: 736,032 states generated (63,186 s/min), 216,315 distinct states found (18,846 ds/min), 70,479 states left on queue.
+Progress(21) at 2026-11-30 00:35:38: 798,063 states generated (62,031 s/min), 234,049 distinct states found (17,734 ds/min), 76,313 states left on queue.
+Progress(21) at 2026-11-30 00:36:38: 860,209 states generated (62,146 s/min), 250,951 distinct states found (16,902 ds/min), 80,819 states left on queue.
+Progress(21) at 2026-11-30 00:37:38: 924,358 states generated (64,149 s/min), 269,566 distinct states found (18,615 ds/min), 86,887 states left on queue.
+Progress(21) at 2026-11-30 00:38:38: 990,716 states generated (66,358 s/min), 288,502 distinct states found (18,936 ds/min), 93,860 states left on queue.
+Progress(22) at 2026-11-30 00:39:38: 1,056,580 states generated (65,864 s/min), 306,824 distinct states found (18,322 ds/min), 97,765 states left on queue.
+Progress(22) at 2026-11-30 00:40:38: 1,118,421 states generated (61,841 s/min), 326,811 distinct states found (19,987 ds/min), 109,455 states left on queue.
+Progress(22) at 2026-11-30 00:41:38: 1,183,224 states generated (64,803 s/min), 342,719 distinct states found (15,908 ds/min), 113,395 states left on queue.
+Progress(22) at 2026-11-30 00:42:38: 1,242,119 states generated (58,895 s/min), 361,674 distinct states found (18,955 ds/min), 121,207 states left on queue.
+Progress(22) at 2026-11-30 00:43:38: 1,303,447 states generated (61,328 s/min), 379,272 distinct states found (17,598 ds/min), 127,584 states left on queue.
+# exit 143 after 1263 s
+# stopped by hand (kill of the TLC process) after about 21 minutes, queue growing: PROPERTY Live is checked only at the end of the search. No result. Replaced by livefix_precert_waitonly_eager_faircheck (the fair-stop form, checked during the search).

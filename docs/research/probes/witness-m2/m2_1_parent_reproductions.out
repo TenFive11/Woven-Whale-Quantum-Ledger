@@ -1,0 +1,180 @@
+# M2.1 Task 5 Step 1: parent-revision reproductions (spec 12.8)
+# written by <scratch>/run_parent_repros.sh from the session's checkout at 951fd60d1db87c5d2c2acc5ea472ba332165fb17
+# UTC start 2026-11-30T00:46:03Z; uid 0; 4 CPUs; Linux 6.18.44-fc-v880
+# python 3.13.18 OpenSSL 3.5.9 29 Sep 2026 sqlite 3.53.1
+# Each parent worktree is 'git worktree add --detach <scratch>/p-<sha> <sha>^'; the commit's test file
+# is copied in with 'git show <sha>:<path> > <path>'. Python runs as python3 -I (never -O) from a fresh temp dir.
+
+## 7f660bd (M2 T8: A10 delivery count compared as bounds, ruling R15); parent 69d6539
+# changed: verification/test_witness_m2_wire.py (new TestClauseControls.test_a10_delivery_bounds;
+#   one assertion of TestClauseControls.test_a10_clauses 3 -> 6) and the code it tests,
+#   verification/witness_m2/record_reference.py (left at the parent here)
+# worktree <scratch>/p-7f660bd: HEAD 69d6539eeadd55996905d61dd5c830cfed35032a
+# git status --porcelain:
+#    M verification/test_witness_m2_wire.py
+# diff of the parent worktree against 7f660bd (only record_reference.py may differ):
+#    verification/witness_m2/record_reference.py | 27 +++++----------------------
+#    1 file changed, 5 insertions(+), 22 deletions(-)
+$ (cd <tmp>; python3 -I -W error::ResourceWarning <scratch>/p-7f660bd/verification/test_witness_m2_wire.py -v TestClauseControls )
+test_a10_clauses (__main__.TestClauseControls.test_a10_clauses) ... ok
+test_a10_delivery_bounds (__main__.TestClauseControls.test_a10_delivery_bounds) ... FAIL
+test_alert_clauses (__main__.TestClauseControls.test_alert_clauses) ... ok
+test_config_clauses (__main__.TestClauseControls.test_config_clauses) ... ok
+test_f4_clauses (__main__.TestClauseControls.test_f4_clauses) ... ok
+test_leaf_clauses (__main__.TestClauseControls.test_leaf_clauses) ... ok
+test_malformed_clauses (__main__.TestClauseControls.test_malformed_clauses) ... ok
+test_ragged_rest (__main__.TestClauseControls.test_ragged_rest) ... ok
+
+======================================================================
+FAIL: test_a10_delivery_bounds (__main__.TestClauseControls.test_a10_delivery_bounds)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<scratch>/p-7f660bd/verification/test_witness_m2_wire.py", line 502, in test_a10_delivery_bounds
+    self.assertEqual(cls(ref_n, rust_n), "accepted", (ref_n, rust_n))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'unexpected' != 'accepted'
+- unexpected
++ accepted
+ : (1, 20)
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.722s
+
+FAILED (failures=1)
+# exit status 1 (1 s) [7f660bd on parent]
+
+# control: the same selector on 7f660bd itself
+# worktree <scratch>/c-7f660bd: HEAD 7f660bdb65401b711d6abab3b424cfc83cc22dd9
+# git status --porcelain:
+$ (cd <tmp>; python3 -I -W error::ResourceWarning <scratch>/c-7f660bd/verification/test_witness_m2_wire.py -v TestClauseControls )
+test_a10_clauses (__main__.TestClauseControls.test_a10_clauses) ... ok
+test_a10_delivery_bounds (__main__.TestClauseControls.test_a10_delivery_bounds) ... ok
+test_alert_clauses (__main__.TestClauseControls.test_alert_clauses) ... ok
+test_config_clauses (__main__.TestClauseControls.test_config_clauses) ... ok
+test_f4_clauses (__main__.TestClauseControls.test_f4_clauses) ... ok
+test_leaf_clauses (__main__.TestClauseControls.test_leaf_clauses) ... ok
+test_malformed_clauses (__main__.TestClauseControls.test_malformed_clauses) ... ok
+test_ragged_rest (__main__.TestClauseControls.test_ragged_rest) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.427s
+
+OK
+# exit status 0 (1 s) [7f660bd on itself]
+
+## 0bdcd88 (M2 T9: commit latency measurement and a risk register entry); parent 974913c
+# changed: kernel/woven-witness/tests/durability_latency.rs (new, an ignored measurement),
+#   docs/research/probes/witness-m2/durability-latency.json, .claude/state.json; no non-test code
+# worktree <scratch>/p-0bdcd88: HEAD 974913c4b478125566c8378e80fa11cfe397cb1e
+# git status --porcelain:
+#   ?? kernel/woven-witness/tests/durability_latency.rs
+$ (cd <tmp>; env CARGO_TARGET_DIR=<scratch>/target-0bdcd88 CARGO_BUILD_JOBS=2 WOVEN_LATENCY_DIRS=<scratch>/tmp.UDSM0F6Hey WOVEN_LATENCY_N=1000 cargo test --locked --offline --release -p woven-witness --test durability_latency -- --ignored --nocapture )
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling cc v1.11.2
+   Compiling proc-macro2 v1.0.107
+   Compiling libc v0.2.191
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling semver v1.0.28
+   Compiling rustc_version v0.4.1
+   Compiling ring v0.17.14
+   Compiling syn v2.0.119
+   Compiling curve25519-dalek v5.0.0
+   Compiling cfg-if v1.0.5
+   Compiling typenum v1.20.1
+   Compiling hybrid-array v0.4.15
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling libsqlite3-sys v0.39.1
+   Compiling zeroize v1.9.1
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling const-oid v0.10.3
+   Compiling digest v0.11.3
+   Compiling cpufeatures v0.3.1
+   Compiling subtle v2.6.1
+   Compiling rustls v0.23.46
+   Compiling getrandom v0.2.17
+   Compiling signature v3.0.0
+   Compiling untrusted v0.9.0
+   Compiling ed25519 v3.0.0
+   Compiling sha2 v0.11.1
+   Compiling rustls-pki-types v1.16.0
+   Compiling woven-witness v0.1.0 (<scratch>/p-0bdcd88/kernel/woven-witness)
+   Compiling rustls-webpki v0.103.17
+   Compiling ed25519-dalek v3.0.0
+   Compiling smallvec v1.16.5
+   Compiling once_cell v1.21.4
+   Compiling fallible-iterator v0.3.0
+   Compiling bitflags v2.13.2
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling woven-kernel v0.1.0 (<scratch>/p-0bdcd88/kernel/woven-kernel)
+   Compiling rusqlite v0.41.1
+    Finished `release` profile [optimized] target(s) in 1m 15s
+     Running tests/durability_latency.rs (<scratch>/target-0bdcd88/release/deps/durability_latency-bdfc138e51e50dfd)
+
+running 1 test
+{"sqlite": "3.54.1", "n_per_configuration": 1000, "results": [{"dir": "<scratch>/tmp.UDSM0F6Hey", "filesystem": "ext4 (/dev/vda on /)", "full": {"p50_us": 806, "p95_us": 1024, "p99_us": 1272, "max_us": 2002, "n": 1000}, "extra": {"p50_us": 887, "p95_us": 1196, "p99_us": 1536, "max_us": 2939, "n": 1000}, "extra_barrier": {"p50_us": 964, "p95_us": 1350, "p99_us": 1791, "max_us": 3997, "n": 1000}, "store": {"p50_us": 979, "p95_us": 1548, "p99_us": 1889, "max_us": 3240, "n": 1000}}]}
+test durability_latency ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.75s
+
+# exit status 0 (79 s) [0bdcd88 on parent]
+
+## 2e32508 (M2 T9: barrier build under kernel/target/barriers); parent 6f0f22b
+# changed: verification/test_witness_m2_crash.py (module docstring) and verification/witness_m2/cuts.py
+#   (barrier_binary's docstring and its RuntimeError text); nothing else
+# git diff --stat 6f0f22b 2e32508:
+#    verification/test_witness_m2_crash.py | 2 +-
+#    verification/witness_m2/cuts.py       | 4 ++--
+#    2 files changed, 3 insertions(+), 3 deletions(-)
+# worktree <scratch>/p-2e32508: HEAD 6f0f22b5a572ebcf2b51933fa900679b3bb07456
+# git status --porcelain:
+$ (cd <tmp>; python3 -I -c $'import sys, os; sys.path.insert(0, sys.argv[1]); os.environ.pop("WOVEN_WITNESS_BARRIER_BIN", None)\nfrom witness_m2 import cuts\ntry:\n    cuts.barrier_binary(); print("no error")\nexcept RuntimeError as e:\n    print("RuntimeError:", e)' <scratch>/p-2e32508/verification )
+RuntimeError: WOVEN_WITNESS_BARRIER_BIN is not set (kernel/target-barriers/release/woven-witness)
+# exit status 0 (0 s) [2e32508 parent unpatched]
+
+# after copying both changed files from 2e32508:
+# worktree <scratch>/p-2e32508: HEAD 6f0f22b5a572ebcf2b51933fa900679b3bb07456
+# git status --porcelain:
+#    M verification/test_witness_m2_crash.py
+#    M verification/witness_m2/cuts.py
+# git diff --stat 2e32508 in the patched parent worktree (empty: it is now 2e32508's tree):
+$ (cd <tmp>; python3 -I -c $'import sys, os; sys.path.insert(0, sys.argv[1]); os.environ.pop("WOVEN_WITNESS_BARRIER_BIN", None)\nfrom witness_m2 import cuts\ntry:\n    cuts.barrier_binary(); print("no error")\nexcept RuntimeError as e:\n    print("RuntimeError:", e)' <scratch>/p-2e32508/verification )
+RuntimeError: WOVEN_WITNESS_BARRIER_BIN is not set (kernel/target/barriers/release/woven-witness)
+# exit status 0 (0 s) [2e32508 parent patched]
+
+# UTC end 2026-11-30T00:47:24Z
+
+## 5d8632d (Research R1b: executable S_A oracle and test_s_a.py); parent 0b6ea6a
+# not run: the oracle and its tests were created together in this commit, so the parent has neither
+$ git cat-file -e 0b6ea6a:verification/refinement/s_a.py
+fatal: path 'verification/refinement/s_a.py' exists on disk, but not in '0b6ea6a'
+# exit status 128
+$ git cat-file -e 5d8632d:verification/refinement/s_a.py
+# exit status 0
+$ git cat-file -e 0b6ea6a:verification/refinement/test_s_a.py
+fatal: path 'verification/refinement/test_s_a.py' exists on disk, but not in '0b6ea6a'
+# exit status 128
+$ git cat-file -e 5d8632d:verification/refinement/test_s_a.py
+# exit status 0
+# the after-the-fact control is docs/research/probes/witness-m2/t12_r1b_after_the_fact_control.out (commit 5b5c9bb):
+#   32:test_both_implementations_refine_s_a_on_all_vectors (__main__.MeasuredAgainstSATest.test_both_implementations_refine_s_a_on_all_vectors) ... s_a python-3.13.18: steps=32354 agree=23313 agree_python_only(PING/QUERY, Rust M1 not projected)=8780 out_of_domain=2 disagree=259 signatures_verified=36837
+#   33:  handwritten vectors=73 steps=76 agree=67 agree_python_only=2 out_of_domain=2 disagree=5
+#   34:  captured    vectors=136 steps=1660 agree=1368 agree_python_only=292 out_of_domain=0 disagree=0
+#   35:  mutated     vectors=8000 steps=30618 agree=21878 agree_python_only=8486 out_of_domain=0 disagree=254
+#   85:Ran 14 tests in 91.480s
+#   87:FAILED (failures=1)
+
+## Summary (written after the runs; each line restates the result above)
+# 7f660bd: the new test_a10_delivery_bounds FAILS on the parent (failures=1: (1, 20) classified unexpected,
+#   want accepted) and passes on 7f660bd. The changed test_a10_clauses assertion (3 -> 6) passes on both:
+#   the parent rejects any non-zero reference count, so it cannot fail there.
+# 0bdcd88: the new latency test passes on the parent (1 passed): it is a measurement and the commit
+#   changes no non-test code, so there is no failing state to reproduce.
+# 2e32508: the parent with the commit's two files is the commit's tree (empty diff); the only observable
+#   difference is the RuntimeError text naming the barrier build's path. No test can fail on the parent.
+# 5d8632d: no parent run is possible; the after-the-fact control is not test-first evidence.
+# None of these runs is contemporaneous test-first evidence: each was made on 2026-11-30, after the commit.

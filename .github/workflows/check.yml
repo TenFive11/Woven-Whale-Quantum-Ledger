@@ -42,6 +42,10 @@ jobs:
           cmp woven_p3_p4_rev3_results.json "$GITHUB_WORKSPACE/verification/expected/woven_p3_p4_rev3_results.json"
           # Ed25519: every pure-Python copy against RFC 8032, and against `cryptography` when the runner has it.
           python3 -I "$GITHUB_WORKSPACE/verification/test_ed25519_vectors.py"
+          # Change 31: OpenSSL's Ed25519 (libcrypto, ctypes) against RFC 8032 and the pure-Python code.
+          python3 -I "$GITHUB_WORKSPACE/verification/test_ed25519_libcrypto.py"
+          # Exact availability and safety of the product quorum under correlated failures.
+          python3 -I "$GITHUB_WORKSPACE/verification/test_availability_correlated.py"
 
   p5-testnet:
     # Multi-process loopback testnet (Drop B): liveness unit tests, Byzantine-pair scenarios, then campaigns C1-C4.
@@ -55,6 +59,20 @@ jobs:
         run: python3 -I verification/test_p5_liveness.py
       - name: P0 controls on every current signer and witness in the repo (F1, F2, TLS 1.3, operation digest; live processes)
         run: python3 -I verification/test_p0_f1_f2_controls.py
+      - name: Adaptive base timeout (change 29) and the signer's floor
+        run: python3 -I verification/test_p5_adaptive_timeout.py
+      - name: Bootstrap registration on all four witnesses (change 30; real witness daemons)
+        run: python3 -I verification/test_p5_registration.py
+      - name: Persistent pinned peer connections (change 33; real TLS 1.3)
+        run: python3 -I verification/test_p5_peer_transport.py
+      - name: Two live copies that split the witnesses halt (change 34; real witnesses and a node process)
+        run: python3 -I verification/test_p5_duplicate_signer.py
+      - name: Start-up check by exact target, O1-32B (change 35; real witnesses and a node process)
+        run: python3 -I verification/test_p5_exact_target.py
+      - name: Rollback-resistant witness anchor, O5 (change 36; real witnesses, unanchored controls reproduce the residuals)
+        run: python3 -I verification/test_p5_witness_anchor.py
+      - name: One deadline per witness round and an elapsed-time quiet period (change 37; real witnesses, paused and delayed rounds, two copies across a re-enrolment)
+        run: python3 -I verification/test_p5_round_deadline.py
       - name: The three witness-fence limits of b30f8f2 stay closed (probe; exits 1 if one shows)
         run: python3 -I docs/research/probes/fence-limits/limits_probe.py verification
       - name: One Byzantine validator per axis, witness outages, and validators killed during one (real processes)
