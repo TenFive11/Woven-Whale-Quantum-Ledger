@@ -537,6 +537,8 @@ no reference recording was changed or re-recorded.
 | M2.1-08 | every `m21_*` log below and `../s1-induction/controls.out` | every run `# exit status 0`; **N_unexpected = 0 everywhere** (the parity table above) |
 | M2.1-09 | `m21_ci_status.out` (observed with the GitHub MCP tools, 2026-11-30) | **Blocked, not passing.** Two observations, both kept in the log. First (02:15Z), head `e2ac034`: runs `46339157842` (push) and `46339163877` (pull_request, PR #2). Second (03:55Z), after the branch was pushed to `6c2d8b9`: runs `46349433443` (push) and `46349438680` (pull_request, PR #2); the runs at `2c99380` (53, 54) carry `88be3d2`'s witness.yml. In both, every job (`witness-m2`, `witness-faults`, `s1-controls`) is `conclusion: failure` within 1 to 3 s, with `runner_id: 0`, an empty runner name and no steps. No runner was assigned (account level), also with the raised timeout. No owner-approved substitute exists |
 | M2.1-10 | the controller's contract review and final independent review | **pending final review**; the merge stays the owner's decision |
+| M2.1-09 (owner, 2026-11-30) | owner approval of a substitute | **Met by owner-approved substitute:** the local committed-tree evidence (`m21_*` on `88be3d2`, `m21f_*` on `703d771`) stands in for a hosted CI run. CI itself is still not observed passing; no hosted step has run (c123) |
+| M2.1-10 (2026-11-30) | contract review APPROVE at `9497a98`; final review "Ready to merge, with fixes", fix wave accepted at `53d90b2` | **Met:** owner accepted M2.1 on 2026-11-30 (c124). Merging PR #2 is a separate owner action |
 
 **Every run on `88be3d2`.**
 

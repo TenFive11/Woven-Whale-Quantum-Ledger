@@ -158,5 +158,10 @@
     "title": "Milestone 2.1 final-review fix wave (m1 to m6; code commits 0237b2d and 703d771): the AuthorizeReceipt unit test and planted fault 17, Q6's per-finding tags, the permit-before-Emit self-test, the EINTR fix of the server test client, and the reruns on 703d771 (m21f_* logs); evidence README section 13.1",
     "url": "docs/research/probes/witness-m2/README.md",
     "kind": "repo"
+  },
+  "repo:witness-m2-1-owner-acceptance-2026-11-30": {
+    "title": "Owner acceptance of Milestone 2.1 at 53d90b2 (2026-11-30), including the approved substitute for gate M2.1-09 (the local committed-tree evidence in place of a hosted CI run); recorded in the evidence README section 13.1 and .claude/state.json",
+    "url": "docs/research/probes/witness-m2/README.md",
+    "kind": "repo"
   }
 }
