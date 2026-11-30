@@ -793,7 +793,8 @@ Design: `docs/superpowers/specs/2026-11-28-rust-kernel-design.md`. Evidence:
 
 **5.13 The Rust witness, milestone 2: invariant R, the transaction, the framing function and the
 serializability check (2026-11-29; Measured, with the statements below Argued from the code and
-the spec; nothing here is Proved).**
+the spec; nothing here is Proved at the code). Updated for M2.1 on 2026-11-30: storage health
+and quarantine, the normative sequence, and R stated over it (spec §12).**
 
 Design: `docs/superpowers/specs/2026-11-29-rust-witness-m2-design.md` (spec below). Code:
 `kernel/woven-witness/src/{store,framing,server}.rs`. Evidence:
@@ -801,15 +802,34 @@ Design: `docs/superpowers/specs/2026-11-29-rust-witness-m2-design.md` (spec belo
 a witness process (`--witness cfg`); the oracle is its unmodified client
 `PinnedMTLSWitnessClient`.
 
-- **State.** One witness `W` holds a database `D: Key → {⊥} ∪ Watermark` (§5.1; ⊥ is no row) and,
-  in Rust only, a flag `u ∈ {certain, uncertain}` (durability-uncertain, spec 5). A process
-  starts with `u = uncertain`. `S` is the store rule `T` of §5.12 (`store_rule`), with outcomes
-  `write`, `replay`, `refuse(e)`.
-- **Invariant R (spec 5).** For a key `k` and a state `x`:
-  `ReceiptEmitted(k, x) ⟹ ∃ t < t_emit : DurableCommit(k, x, t)`. For a replay the commit is the
-  earlier one that stored `x`. **The converse is deliberately not required**: a commit whose
-  receipt is lost (a crash after `COMMIT`, a dropped connection, a failed barrier) is legitimate
-  and is exercised (C6 to C8). R has two forms:
+- **State (M2.1, owner rulings D2 and D3, spec §12.3; code at `951fd60`).** One witness `W`
+  holds a database `D: Key → {⊥} ∪ Watermark` (§5.1; ⊥ is no row) and, in Rust only, a health
+  `H ∈ {Healthy} ∪ {Quarantined(r)}` inside the store's mutex-guarded value, with `r` one of
+  `startup_barrier`, `barrier`, `commit`, `rollback`, `query_in_transaction`, `readback` and
+  `poisoned` (the last in test builds only). A process starts only if no marker
+  `<db_path>.quarantined` is present, the synchronous readback gives `3`, and the startup
+  barrier `B` succeeds. Then `H = Healthy`; otherwise it exits 3. `S` is the store rule `T` of
+  §5.12 (`store_rule`), with outcomes `write`, `replay`, `refuse(e)`. **Superseded:** the M2 flag
+  `u ∈ {certain, uncertain}`, with `u = uncertain` at start and cleared by a later successful
+  `B` (the M2 text of this section, at `fd9d860`).
+- **The normative sequence (spec §12.5).** A receipt or signed QUERY answer is emitted only
+  along
+  `CommitSuccess → BarrierSuccess → AuthorizeReceipt → Sign → Emit`.
+  - For a fresh write all five steps occur, in this order.
+  - For an exact replay and for QUERY, CommitSuccess is that of the earlier write that stored
+    the row. BarrierSuccess is that write's barrier or, if the process died between the two
+    (R1c's `crash_after_commit`), the startup barrier of the current process. The request
+    itself runs AuthorizeReceipt → Sign → Emit with no barrier.
+  - AuthorizeReceipt checks `H = Healthy` under the store mutex and returns a `SigningPermit`
+    that holds the mutex guard. Sign is computed while the permit is held. The permit is dropped
+    before Emit, the write to the socket.
+- **Invariant R (spec 5, stated over the sequence since M2.1).** For a key `k` and a state `x`:
+  `ReceiptEmitted(k, x) ⟹ ∃ t < t_emit : DurableCommit(k, x, t)`, where `DurableCommit(k, x, t)`
+  means that `CommitSuccess` and `BarrierSuccess` for the write of `x` both completed by `t`, not
+  that the `COMMIT` call alone returned. For a replay or QUERY the commit is the earlier one that
+  stored `x`. **The converse is deliberately not required**: a commit whose receipt is lost (a
+  crash after `COMMIT`, a dropped connection, a failed barrier) is legitimate and is exercised
+  (C6 to C8). R has two forms:
   - **R_crash** (process crash): `DurableCommit` is "visible to every later open after a SIGKILL".
     Measured by the SIGKILL matrix (C1 to C11, C3.n, C5.n) on both witnesses.
   - **R_power** (power loss): `DurableCommit` is "on stable storage". It holds only under these
@@ -818,48 +838,92 @@ a witness process (`--witness cfg`); the oracle is its unmodified client
     directory-sync error on SQLite's own descriptor (errseq reports a writeback error once per
     file description, so the barrier's fresh descriptor cannot see an error SQLite received and
     ignored: a residual hazard, not a property relied on); and **a sticky directory-sync failure**
-    (final review I2, below). **Not demonstrated by SIGKILL.**
-  - **The sticky-failure assumption (final review I2).** After an observed directory-sync
-    failure (the barrier's own, or SQLite's post-unlink sync reported through `COMMIT`), `u` is
-    cleared by the next successful `B`, which syncs a freshly opened descriptor (the rows
-    "`u = uncertain`, `B` ok → receipt" of the table below). On Linux a descriptor opened after a
-    writeback error does not see that error (errseq), so `B` ok proves the earlier unlink durable
-    only if the filesystem keeps failing after a writeback error until it is repaired, as ext4
-    (journal abort) and xfs (shutdown) do in practice. R_power assumes this. The S7 measurements
-    inject `EIO` with strace, which fails the system call without a writeback failure in the
-    kernel, so they do not exercise it. **OWNER DECISION, not implemented:** the stronger option,
-    "after any observed sync failure, refuse every receipt until an operator restarts", would
-    make `u = uncertain` absorbing for the receipt paths within a process.
+    (final review I2, below; since D2 used only for a start after an observed fault).
+    **Not demonstrated by SIGKILL.**
+  - **The fresh-descriptor sticky-failure assumption (final review I2), now scoped to a start
+    after an observed fault.** On Linux a descriptor opened after a writeback error does not see
+    that error (errseq). So a `B` that succeeds on a freshly opened descriptor proves an earlier
+    unlink durable only if the filesystem keeps failing after a writeback error until it is
+    repaired, as ext4 (journal abort) and xfs (shutdown) do in practice. In the M2 code this
+    justified clearing `u` within a process (the M2 rows "`u = uncertain`, `B` ok → receipt").
+    **Since D2 it is not used within a process**: quarantine never clears, and no later `B`
+    makes a receipt path sign. It stays listed for the restart after an observed fault, as one
+    of the two justifications of the restart premise below. The S7 measurements inject `EIO`
+    with strace, which fails the system call without a writeback failure in the kernel, so they
+    do not exercise it. The M2 "OWNER DECISION, not implemented" (a latch until an operator
+    restarts) is decided by D2: it is the quarantine, the marker and DG-Q.
+  - **The restart premise (R1c, `docs/research/refinement/r1c-quarantined-store.md` §4.6–§4.8,
+    §7).** A start takes the stored rows as established (`start`'s `D := X`). At the code this
+    needs R_power, and, after an observed fault, either operator recovery under DG-Q
+    (diagnosis, `PRAGMA integrity_check`, reconciliation against trusted evidence; spec §12.3) or
+    the sticky-failure assumption. L-H, R-abs and the run-level simulation of `S_A` rest on it.
+    It is not discharged by code: DG-Q is a deployment gate, and a local marker is not proof of
+    recovery (the marker lives on the storage that faulted).
     Physical power-loss qualification is a separate deployment gate. The reference's
     `synchronous=FULL` with DELETE journaling does not sync the directory after the journal
     unlink, so R_power can fail for the reference (recorded as a known limitation).
-- **The transaction as equations (spec 5, `store.rs`).** For an ADVANCE with fields `r` for key
-  `k`, let `w = D(k)` read inside `BEGIN IMMEDIATE`. The step maps `(w, r, u)` to
-  `(D'(k), reply, u')`, with `D'(j) = D(j)` for every `j ≠ k`:
+- **The transaction as equations (spec 5 and §12.3, `store.rs` at `951fd60`).** For an ADVANCE
+  with fields `r` for key `k`, let `w = D(k)` read inside `BEGIN IMMEDIATE`. The step maps
+  `(w, r, H)` to `(D'(k), reply, H')`, with `D'(j) = D(j)` for every `j ≠ k`. `Q(x)` abbreviates
+  `Quarantined(x)`. A transition to `Q(x)` happens only from `Healthy`; once quarantined, the
+  first reason stays.
 
-  | Case | `D'(k)` | reply | `u'` |
+  | Case | `D'(k)` | reply | `H'` |
   |---|---|---|---|
-  | `BEGIN IMMEDIATE` fails (busy past 5 s, I/O error; H10) | `w` | silence | `u` |
-  | a statement in the `try` fails before `COMMIT` returns (H14) | `w` (after `ROLLBACK`) | `storage_error`; silence if that `ROLLBACK` fails | `u` |
-  | `S(w, r) = refuse(e)` (H11, H13) | `w` (`ROLLBACK`) | refusal `e` | `u` |
-  | `S(w, r) = replay` (H12), barrier `B` ok or `u = certain` | `w` (`ROLLBACK`) | `receipt(w)` | `certain` |
-  | `S(w, r) = replay`, `u = uncertain` and `B` fails | `w` | `storage_error` | `uncertain` |
-  | `S(w, r) = write`, `COMMIT` fails | `w` or `r` (SQLite may fail after its commit point) | `storage_error` | `uncertain` |
-  | `S(w, r) = write`, `COMMIT` ok, `B` fails | `r` | `storage_error` | `uncertain` |
-  | `S(w, r) = write`, `COMMIT` ok, `B` ok (H15) | `r` | `receipt(r)`, signed after `B` | `certain` |
+  | `H = Q(·)`: checked under the mutex before `BEGIN IMMEDIATE`; nothing is read or written | `w` | silence | `H` |
+  | `BEGIN IMMEDIATE` fails (busy past 5 s, I/O error; H10) | `w` | silence | `Healthy` |
+  | a statement in the `try` fails before `COMMIT` (the row read, the write; H14), its `ROLLBACK` succeeds | `w` | `storage_error` | `Healthy` |
+  | the same, and that `ROLLBACK` fails (H14) | `w` (the transaction may stay open) | silence | `Q(rollback)` |
+  | `S(w, r) = refuse(e)` (H11, H13), `ROLLBACK` ok | `w` | refusal `e` | `Healthy` |
+  | `S(w, r) = replay` (H12), `ROLLBACK` ok | `w` | `receipt(w)`, signed under the permit | `Healthy` |
+  | `S(w, r) ∈ {refuse(e), replay}`, `ROLLBACK` fails | `w` | `storage_error`, or silence if a second `ROLLBACK` fails too | `Q(rollback)` |
+  | `S(w, r) = write`, `COMMIT` fails (busy included) | `w` or `r` (SQLite may fail after its commit point) | `storage_error`; silence if its `ROLLBACK` fails | `Q(commit)` |
+  | `S(w, r) = write`, `COMMIT` ok, `B` fails | `r` | `storage_error` | `Q(barrier)` |
+  | `S(w, r) = write`, `COMMIT` ok, `B` ok (H15) | `r` | `receipt(r)`, signed under the permit | `Healthy` |
 
   `B` is the durability barrier: open the directory of the file SQLite opened (canonical path),
-  `fsync` it, check the result. A QUERY for `k` maps `(w, u)` to `(w, receipt(w ?: (0, 0, −1, −1,
-  "Nil", "")), certain)` if `u = certain` or `B` succeeds, else to `(w, silence, uncertain)`; a
-  database error is silence (H16). In Rust only (final review m1), QUERY is also silence, before
-  any read, whenever a transaction is open on the connection (H14's failed `ROLLBACK` leaves
-  one) or a `ROLLBACK` has failed earlier in the process; either sets a poison that is never
-  cleared, so no receipt is signed from inside a transaction. Within the `COMMIT` rows, `u` is
-  set to `uncertain` before `COMMIT` is issued and returns to `certain` only after `COMMIT` and
-  `B` both succeed (final review m2). The reference has no `u` and no `B`: its rows are the same
-  with `u` dropped and `B` always "ok", and its `COMMIT` runs at `synchronous=FULL`. Every row
-  that gives a receipt names a state that `COMMIT` has returned for, now (write) or earlier
-  (replay, QUERY), which is R's content at the level of the code (Argued; R_crash Measured).
+  `fsync` it, check the result. The mutex is held from the health check to the end of Sign, so
+  `H` cannot change inside one step. AuthorizeReceipt's own check is then reached only with
+  `H = Healthy`. A QUERY for `k` maps `(w, H)` as follows:
+  - `H = Q(·)`: silence, checked before any database access (R1c review I4). Before the fix a
+    read on the faulted storage could roll back a hot journal.
+  - The connection is not in autocommit (H14's failed `ROLLBACK` left a transaction open):
+    silence, and `H' = Q(query_in_transaction)`.
+  - A database error, or a row outside the parity domain: silence (H16), with `H` unchanged.
+  - Otherwise: `receipt(w ?: (0, 0, −1, −1, "Nil", ""))`, signed under the permit, with `H`
+    unchanged.
+
+  A failed `ROLLBACK` while an armed transaction is dropped also gives `Q(rollback)`. A poisoned
+  mutex gives `Q(poisoned)`, in test builds only. At open, a synchronous readback that errs or
+  is not `3` gives `Q(readback)`, and a failed startup `B` gives `Q(startup_barrier)`. Each of
+  these attempts the marker, prints the line and exits 3. The reference has no `H` and no `B`.
+  Its rows are the same with `H` dropped and `B` always "ok", and its `COMMIT` runs at
+  `synchronous=FULL`. Every row that gives a receipt runs the normative sequence, now (write) or
+  with its first two steps earlier (replay, QUERY). That is R's content at the level of the code
+  (Argued; R_crash Measured).
+- **The two quarantine invariants (spec §12.3).** For a witness `w` and times `t ≤ t′`:
+  - **Q-STABLE:** `Quarantined(w, t) ⟹ Quarantined(w, t′)`. No transition leaves `Quarantined`
+    within the process: no later sync, commit or replay clears it. A restart is refused while
+    the marker is present.
+  - **Q-NOSIGN:** `Quarantined(w, t) ⟹ ¬∃` a signature by `w` computed at `t′`. The transition
+    to `Quarantined` takes the store mutex, and every signature is computed under a
+    `SigningPermit` that holds the same mutex from its `Healthy` check to the end of Sign. So no
+    signature begins at or after the transition. A receipt signed before it attests a state
+    whose durability was already established, and it may still be transmitted afterwards
+    (spec §12.3).
+
+  Status:
+  - **Proved at the level of `S_Q`** (R1c, Q-STABLE and Q-NOSIGN, with Q-NOWRITE: a quarantined
+    ADVANCE runs no statement).
+  - **Argued at the code** (`store.rs`, `server.rs`).
+  - **Measured** by Q1 to Q8 (Q6 as Q6a to Q6d) in the crash suite, and by the planted faults
+    `quarantine_bypass` and the six signing-race faults, 16 of 16 caught on `aca351e` (evidence
+    README §13).
+  - Residual: a release and re-lock of the mutex with no barrier point inside the window has
+    no deterministic test (spec §12.7).
+
+  Neither invariant says anything across a restart. Restart authorization (RA) rests on DG-Q
+  and is **Open** (R1c §4.4).
 - **The framing function (spec 4.2).** A connection's plaintext arrives as TLS records
   `ρ₁, ρ₂, …`. The reader's chunks are `c = min(4096, what is left of the current record)` at a
   time: a record of `n` bytes gives `⌈n / 4096⌉` chunks of 4,096 bytes and one remainder (a
@@ -910,9 +974,21 @@ a witness process (`--witness cfg`); the oracle is its unmodified client
   nondeterminism); the concurrency split varies from run to run. Nine planted faults are each
   caught at their intended violation (9 of 9), and M1's suite is unchanged and passes (7 of 7
   mutants, 0 disagreements on 205,174 extended-run steps).
+- **M2.1 evidence (Measured, 2026-11-29; per-task logs, not yet the full rerun on one tree,
+  which is M2.1-08; `probes/witness-m2/README.md` §13).**
+  - Crash suite on `aca351e` (`m2_1_t4fix_suite_test_witness_m2_crash.out`): `Ran 95 tests`,
+    `OK`, Q1 to Q8 with Q6a to Q6d each `ok`. Its T9
+    parity is `N_total=75 N_exact=68 N_accepted=7 N_unexpected=0` (the 7 S cases under spec
+    §4.4 "Durability quarantine"; it was 75 = 75 + 0 + 0 before D2, on `fd9d860`).
+  - Planted faults: 16 of 16 on `aca351e`. M1: 7 of 7.
+  - R16, the real-time criterion: enforced. Every observed burst class is linearizable. Of the
+    classes accepted earlier, 39 of 57 (33 of 49 under python3.12) recurred, and the other 18
+    (16) are untested under the criterion. It binds in 31 to 83 of 140 bursts per kind.
+  - The reference recordings are byte-identical to `f1a3329`.
 
 - **Not established here.** No part of R, the transaction or the framing function is Proved;
-  R_power is not measured at all (no power-loss test); agreement is over the tested client
+  R_power is not measured at all (no power-loss test); restart authorization (RA) rests on the
+  deployment gate DG-Q and is Open, and a local marker is not proof of recovery; agreement is over the tested client
   behaviour, the two OpenSSL builds (3.5.9 and 3.0.13), Linux and the configurations recorded,
   not over every network environment; the anchored witness, signature-verification policy (M3)
   and hardware anchoring (M5) are out of scope; production is NO-GO and O5.1 is on hold.
@@ -1264,7 +1340,9 @@ linear system `(−Q_TT) T = 1` over the available states (`fence_mean_time_to_l
   3. **No evidence from `Q`.** "`Q` emits no authoritative evidence" is an axiom of the chain. It
      rests on the §12.3 implementation, which checks health under the store mutex and signs only
      under a `SigningPermit` (M2.1-02, implementation work under review). This model does not
-     establish it.
+     establish it. Update (2026-11-30): implemented and reviewed (`337ac95` to `aca351e`). It is
+     Argued at the code and Measured by Q1 to Q8 and the planted faults (§5.13, the quarantine
+     invariants).
 
 *Correlated silent loss of acknowledged state (shock target `B`; review item I1).* An observed
 fault ends in quarantine, which costs availability only. A *silent* loss, for example correlated
@@ -1356,7 +1434,14 @@ threshold, each shorter. The split/shared ratio of losses per year is 1.06× at 
 1.39× at 10⁻⁴ and 1.87× at 10⁻³ (24 h), and 1.34× at 10⁻⁴ (72 h). It approaches 2 only as the
 shock term, which doubles, dominates. Which layout is better therefore depends on how the shock
 rate scales with the number of classes, and that is a deployment fact nobody has measured. For
-silent loss, `split` is worse at equal per-class rate (see the `B` table above).
+silent loss at equal per-class rate (see the `B` table above), `split` is worse in exceedance
+frequency (0.172 against 0.0875 events/yr) and in mean time to the first exceedance (5.82
+against 11.4 yr). In `P(|B_eff| ≥ 2)` it is slightly better (7.06e-4 against 7.72e-4). At equal
+*total* rate, `shared` at `λ_B = 2·10⁻⁵` h⁻¹ against `split` at 10⁻⁵ per class, the two are
+about equal in exceedance frequency: 0.175 against 0.172 events/yr (O13 re-review n2, from the
+first-order limit). Measured exactly on the lumped chain with `fence_budget_stats` (computed on
+2026-11-30 for this sentence, the same crash rates, not printed by the script): `shared` at
+2·10⁻⁵ gives 0.1749 events/yr, `P(|B_eff| ≥ 2) = 1.54e-3` and 5.71 yr to the first exceedance.
 
 The table is a selection of the rows that `python3 -I verification/availability_ctmc.py` prints.
 For example, it omits `shared`, `λ_c = 10⁻³`, at 72 h: `A = 0.922315701345`, `T = 832` h, and a
@@ -1470,7 +1555,7 @@ in this repository.
 | O10 | Late-lock gap (RoF §5.1, end) | A failing timing check first; then a wait before proposing or leaving a round, or a re-send of the lock certificate | engineering |
 | O11 | **Done (change 33, 2026-11-25).** One pinned TLS connection per peer: C1 p50 607–673 ms before, 325–392 ms after. The A/B re-run with a k = 4 arm (90 runs): no adaptive arm significantly different from fixed (smallest p = 0.3095) | Remaining: a multi-host measurement (O7) | — |
 | O12 | The two Ed25519 backends accept different inputs (§7.1): OpenSSL accepts non-canonical encodings of the identity key that the Python code rejects | One strict, versioned policy for both, applied to validator, witness, certificate and roster paths: exact lengths; canonical `y < p` for `A` and `R`; `x = 0` only with sign bit 0; `S < L`; `A` and `R` in the prime-order subgroup and not the identity; duplicate roster keys refused; full admission for any uncached key. The pinned provider fails closed when absent or not the approved build. Negative controls for all 8 torsion points, mixed-order points, non-canonical and negative-zero encodings, lengths and `S ≥ L`; RFC 8032 vectors and the 200 derived keys still pass on both. Not a claim of constant time or key custody (PR #3 Track B, queued behind PR #2) | engineering |
-| O13 | **Done in part (research A1, 2026-11-29; §6.5).** `availability_ctmc.py`: a CTMC over the 4,096 failed-sets of 4 Warp, 4 Weft and 4 shared witnesses, with failure and repair rates per group, the fence term (3 of 4) and common-cause shocks (whole groups, symmetric families, and site lists `(w_i, e_i)` and `(w_i, e_i, f_i)` between validators and witnesses). Exact steady state (Fraction) on the 125-state lumped chain whenever the shocks are symmetric (lumpability Proved, Lemma 6.5.1, and checked exactly); the full chain solved numerically for asymmetric shocks with residual `‖πQ‖∞ ≤ 10⁻¹⁴ q_max` enforced and cross-checked against the exact solution to 1.6e-15. Independent closed form `A_W A_E A_F` Proved and reproduced exactly (15.549339090345335 h/yr at `u = 0.99`); monotonicity in `γ` Proved; outage frequency and mean duration exact. Structural (crash/repair) availability only. **Quarantine and correlated storage faults (owner ruling, 2026-11-29; §6.6):** per-witness states `U`, `D` (restart `μ`), `Q` (observed storage fault; operator recovery `μ_q` only) and optional `B` (`B_eff`); `Q` counts against the threshold, never against `|B_eff| ≤ 1`. A storage-class shock `λ_c` quarantines every Up member of the class in one event, for the `shared` (4) and `split` (2 + 2) layouts. Lumpability Proved and checked exactly; the independent closed form `p_U = 1/(1 + λ/μ + θ/μ_q)`, `frac_Q = (θ/μ_q)/(λ/μ + θ/μ_q)` and the mean time to loss of threshold (Lemma 6.6.3) Proved and reproduced exactly; the limits `λ_c → 0` (Proved continuous, rate Measured) and `μ_q → ∞` for availability (Measured, gap `Θ(1/μ_q)`); the mean time to the first loss does not return to the crash-only value as `μ_q → ∞` (momentary losses). `P(|B_eff| ≥ 2) = 0` exactly from quarantine alone. That is conditional (Argued) on three things: DG-Q (a leak `Q → B` breaks it, tested), operator recovery returning acknowledged state intact or reconciled (a bad recovery is a `Q → B` route), and the §12.3 signing-permit implementation (M2.1-02), which the model assumes for "`Q` emits no evidence". Three planted generator or predicate errors caught. Illustrative only (all rates assumptions): at MTTR_q 24 h, `θ = 1/8760` h⁻¹ and `λ_c = 10⁻⁴` h⁻¹, `A_fence = 0.99641` (shared) and `0.99652` (split), against 0.99941 without quarantine; `frac_Q` 0.78 and 0.76. **Correlated silent loss** (shock to `B`, §6.6): budget exceedance is first order in the shared-class rate and second order without sharing (singleton closed form Proved; first-order limit Measured). At `λ_B = 10⁻⁵` h⁻¹ per class and 72 h re-enrolment (illustrative), there are 0.0875 (shared), 0.172 (2 + 2) and 7.4e-4 (singletons) exceedance events per year (Measured). Deployment constraint (Argued; O16): no two witnesses share a power or storage failure domain in which acknowledged state can be lost silently, unless that domain has passed physical power-loss qualification. Disclosure: `test_residual_check_rejects_a_wrong_law` was never RED, and bc52858's "24 written first" should read 23 (§6.6). Remaining for §6.6: measured storage-fault, operator, common-cause and silent-loss rates; that constraint, written and enforced in deployment; imperfect recovery (`Q → B`) as its own rate; non-exponential and serial operator recovery; a time-to-loss lasting longer than τ; combining quarantine with the validator-witness site shocks. Remaining: correlated parameters estimated from real failure data (all rates in §6.5 are illustrative, not an SLA); compromise transitions (the three-state {HonestUp, Down, Compromised} model is an interface only, 531,441 states or 3,375 lumped); an exact solution for the asymmetric site shocks (a lumping by site); witness availability is not witness agreement on one target (§5.5). Original entry: availability omits repair times; the fence's own term is static only (§9) | A continuous-time Markov model with failure and repair rates per axis, the fence term (3 of 4) included, and common-cause faults between validators and witnesses; exact steady state | engineering |
+| O13 | **Done in part (research A1, 2026-11-29; §6.5).** `availability_ctmc.py`: a CTMC over the 4,096 failed-sets of 4 Warp, 4 Weft and 4 shared witnesses, with failure and repair rates per group, the fence term (3 of 4) and common-cause shocks (whole groups, symmetric families, and site lists `(w_i, e_i)` and `(w_i, e_i, f_i)` between validators and witnesses). Exact steady state (Fraction) on the 125-state lumped chain whenever the shocks are symmetric (lumpability Proved, Lemma 6.5.1, and checked exactly); the full chain solved numerically for asymmetric shocks with residual `‖πQ‖∞ ≤ 10⁻¹⁴ q_max` enforced and cross-checked against the exact solution to 1.6e-15. Independent closed form `A_W A_E A_F` Proved and reproduced exactly (15.549339090345335 h/yr at `u = 0.99`); monotonicity in `γ` Proved; outage frequency and mean duration exact. Structural (crash/repair) availability only. **Quarantine and correlated storage faults (owner ruling, 2026-11-29; §6.6):** a quarantined witness is a third state, distinct from downtime and from Byzantine. It is reachable but emits no authoritative evidence, it leaves only by operator recovery and never by automatic restart, and it counts against the threshold, never against `|B_eff|`. Per-witness states `U`, `D` (restart `μ`), `Q` (observed storage fault; operator recovery `μ_q` only) and optional `B` (`B_eff`); `Q` counts against the threshold, never against `|B_eff| ≤ 1`. A storage-class shock `λ_c` quarantines every Up member of the class in one event, for the `shared` (4) and `split` (2 + 2) layouts. Lumpability Proved and checked exactly; the independent closed form `p_U = 1/(1 + λ/μ + θ/μ_q)`, `frac_Q = (θ/μ_q)/(λ/μ + θ/μ_q)` and the mean time to loss of threshold (Lemma 6.6.3) Proved and reproduced exactly; the limits `λ_c → 0` (Proved continuous, rate Measured) and `μ_q → ∞` for availability (Measured, gap `Θ(1/μ_q)`); the mean time to the first loss does not return to the crash-only value as `μ_q → ∞` (momentary losses). `P(|B_eff| ≥ 2) = 0` exactly from quarantine alone. That is conditional (Argued) on three things: DG-Q (a leak `Q → B` breaks it, tested), operator recovery returning acknowledged state intact or reconciled (a bad recovery is a `Q → B` route), and the §12.3 signing-permit implementation (M2.1-02), which the model assumes for "`Q` emits no evidence". Three planted generator or predicate errors caught. Illustrative only (all rates assumptions): at MTTR_q 24 h, `θ = 1/8760` h⁻¹ and `λ_c = 10⁻⁴` h⁻¹, `A_fence = 0.99641` (shared) and `0.99652` (split), against 0.99941 without quarantine; `frac_Q` 0.78 and 0.76. **Correlated silent loss** (shock to `B`, §6.6): budget exceedance is first order in the shared-class rate and second order without sharing (singleton closed form Proved; first-order limit Measured). At `λ_B = 10⁻⁵` h⁻¹ per class and 72 h re-enrolment (illustrative), there are 0.0875 (shared), 0.172 (2 + 2) and 7.4e-4 (singletons) exceedance events per year (Measured). Deployment constraint (Argued; O16): no two witnesses share a power or storage failure domain in which acknowledged state can be lost silently, unless that domain has passed physical power-loss qualification. Disclosure: `test_residual_check_rejects_a_wrong_law` was never RED, and bc52858's "24 written first" should read 23 (§6.6). Remaining for §6.6: measured storage-fault, operator, common-cause and silent-loss rates; that constraint, written and enforced in deployment; imperfect recovery (`Q → B`) as its own rate; non-exponential and serial operator recovery; a time-to-loss lasting longer than τ; combining quarantine with the validator-witness site shocks. Remaining: correlated parameters estimated from real failure data (all rates in §6.5 are illustrative, not an SLA); compromise transitions (the three-state {HonestUp, Down, Compromised} model is an interface only, 531,441 states or 3,375 lumped); an exact solution for the asymmetric site shocks (a lumping by site); witness availability is not witness agreement on one target (§5.5). Original entry: availability omits repair times; the fence's own term is static only (§9) | A continuous-time Markov model with failure and repair rates per axis, the fence term (3 of 4) included, and common-cause faults between validators and witnesses; exact steady state | engineering |
 | O14 | Witness ADVANCE requests are authenticated by TLS pin only (D5) | Requests signed with the validator key as in rev 3; a negative control | engineering |
 | O15 | Per-axis threshold signatures (from the CPC review); optional | If adopted: a commit certificate carries one aggregate signature per axis from a vetted library; a verifier accepts it iff the signer set holds at least Q_A of axis A, and refuses forged, duplicate and short sets (negative controls); the certificate byte size and latency are measured against the current 6+ Ed25519 signatures. It needs a dependency outside the stdlib-only suites | owner (decision) |
 | O16 | Deployment rule from §6. Witnesses added from §6.6 (2026-11-29, Argued): sharing a power or storage domain in which acknowledged state can be lost silently makes `|B_eff| ≥ 2` a first-order event (one shock on a class of 2 or more exceeds the budget). At illustrative rates (Measured) that is about 120× (all 4 shared) to 230× (2 + 2) the rate with no sharing | Written deployment requirement: axes as independent trust domains (no shared administrators, custody, update roots or crash domains), each axis spread over crash domains; and no two witnesses in one power or storage failure domain in which acknowledged state can be lost silently, unless that domain has passed the physical power-loss qualification of the M2 spec §5 | owner |
@@ -1478,4 +1563,4 @@ in this repository.
 | O18 | CPC/Mu four-state gate (application layer only; reference) | The four-state rule of §9 with typed states from O17; the 1,024-assignment counts reproduced (c068); no fresh draw after a withheld result within an epoch | engineering |
 | O19 | Dark Flow as a read-only observer (research) | Direct per-axis counts of authenticated votes and witness answers alongside any dipole; the rank and null-space audit of the layout; calibration and false-alarm measurement. No path from its output to quorum, lock, witness or signer decisions | engineering |
 | O20 | Merkle audit proofs for applications (research) | Versioned leaf encoding, domain-separated hashes, root, index and size bound to a finalised block; negative controls for tampering, order, index and replay. Inclusion is not validity or finality | engineering |
-| R1 | **Pure witness refinement: specified and Argued (2026-11-29).** See `docs/research/refinement/r1-pure-witness.md`. It defines an abstract transition `S_A` on JSON values and code-point strings, with its own decoder, encoders and RFC 8032 signing; Python is not the authority. The unanchored Python handler and the Rust kernel/witness each refine `S_A`. **Revised after an adversarial review (2026-11-29).** Obligations: **Proved:** R1.5 (under E1, S-SQL and S-TX), R1.6a (replay: the state is unchanged and the bytes are identical within one implementation) and R1.8. **Argued:** R1.6b (the replay receipt equals `S_A`'s; it rests on R1.7's encoder lemma). R1.1, R1.3 and R1.4 are Argued, each with a Proved core. **Argued by reading only:** R1.2 (decoder) and R1.7 (encoders, Ed25519 under assumption A-Ed). The 228,734-step parity is **Python⇄Rust agreement on R-M1 only**. It supports the corollary, not refinement to `S_A`, and cannot detect a divergence both implementations share. **Assumptions for the corollary only:** D2 (the same chunk sequence) and E6 (the same timing). Observations are layered (owner ruling, 2026-11-29). The obligations are over `O_semantic` = (authorisation, decision, durable state, signed evidence). `O_transport` differences (delivered bytes, alerts, termination) are permitted only as rows of the M2 design's §4.4. The H2 property is stated and Argued: an unauthorised connection leaves the state unchanged, gets no receipt and executes no request. Invariants I1 to I5 and I2″ are Proved at the level of `S_A`. I1 is the componentwise monotonic watermark, not `⪰_lex`. I2″ gives one signed tuple per `(k, h, s)` over all receipts, QUERY included; the empty-digest `N₀` is the exception. Client invariant CI-0 (an empty-digest receipt never counts as backing) is Argued from the runner's client; a regression test is wanted. No implementation disagrees with `S_A` inside the domain, by reading. §5.1, §5.2 and §5.12 are corrected in place, each marked "(corrected in R1, 2026-11-29)" | Remaining: R1.9 (durable transaction) and R1.10 (crash and cross-language restart), with the M2 store, barrier and crash-cut tests (R2); R1.11 (concurrency, M2 gate 9) and R1.12 (a refinement mapping from `S_A` to `WitnessFence.tla`'s witness action, part of O1), in R3; mechanising the guard-structure refinement (TLA+/Apalache or Kani), as in the document's §6 | engineering |
+| R1 | **Pure witness refinement: specified and Argued (2026-11-29).** See `docs/research/refinement/r1-pure-witness.md`. It defines an abstract transition `S_A` on JSON values and code-point strings, with its own decoder, encoders and RFC 8032 signing; Python is not the authority. The unanchored Python handler and the Rust kernel/witness each refine `S_A`. **Revised after an adversarial review (2026-11-29).** Obligations: **Proved:** R1.5 (under E1, S-SQL and S-TX), R1.6a (replay: the state is unchanged and the bytes are identical within one implementation) and R1.8. **Argued:** R1.6b (the replay receipt equals `S_A`'s; it rests on R1.7's encoder lemma). R1.1, R1.3 and R1.4 are Argued, each with a Proved core. **Argued by reading only:** R1.2 (decoder) and R1.7 (encoders, Ed25519 under assumption A-Ed). The 228,734-step parity is **Python⇄Rust agreement on R-M1 only**. It supports the corollary, not refinement to `S_A`, and cannot detect a divergence both implementations share. **Assumptions for the corollary only:** D2 (the same chunk sequence) and E6 (the same timing). Observations are layered (owner ruling, 2026-11-29). The obligations are over `O_semantic` = (authorisation, decision, durable state, signed evidence). `O_transport` differences (delivered bytes, alerts, termination) are permitted only as rows of the M2 design's §4.4. The H2 property is stated and Argued: an unauthorised connection leaves the state unchanged, gets no receipt and executes no request. Invariants I1 to I5 and I2″ are Proved at the level of `S_A`. I1 is the componentwise monotonic watermark, not `⪰_lex`. I2″ gives one signed tuple per `(k, h, s)` over all receipts, QUERY included; the empty-digest `N₀` is the exception. Client invariant CI-0 (an empty-digest receipt never counts as backing) is Argued from the runner's client; a regression test is wanted. No implementation disagrees with `S_A` inside the domain, by reading. §5.1, §5.2 and §5.12 are corrected in place, each marked "(corrected in R1, 2026-11-29)". **R1c, refinement over the quarantined store (2026-11-29; `0e7d408`; revision 1, `122b5fb`; `docs/research/refinement/r1c-quarantined-store.md`).** A layer `S_Q` over `S_A` adds health `H`, the connection's open transaction `T`, the marker `M`, the established image `D` and process events, including a crash or power loss between `COMMIT` and the barrier. **Proved at `S_Q`:** Q-STABLE, Q-NOSIGN, the spec §12.5 order, Q-RESTART; Q-NOWRITE (a quarantined ADVANCE runs no statement, and QUERY signs nothing); TX (a healthy store has no open transaction) and Q0 (every §12.3 trigger quarantines); the one-step fail-closed inclusion of `S_Q` in `S_A`; and R1.6a-Q (a replay never changes state and emits exactly `receipt(k, v)` or no signed evidence). **Proved at `S_Q` with the restart premise:** L-H (`Healthy ⟹ X = D`) and R-abs (every signed state is committed and established); a run-level simulation of `S_A` with `X_A = D`; I2″ over runs with crashes and honest power losses. The restart premise is `start`'s `D := X`; at the code it needs R_power and, after an observed fault, operator recovery under DG-Q or the sticky-failure assumption (§5.13). **Argued at the code:** `store.rs` and `server.rs` implement `S_Q`, with the store's critical sections as linearization points; the 25 store lib tests at `0e7d408` are scenario evidence. **Measured on the model:** 60,000 generated events with 0 violations, and nine wrong models caught, among them "retry clears H" and "a failed ROLLBACK does not quarantine". **Finding F1 (at `0e7d408`; fixed in `911e485`):** a quarantined QUERY read the database before it was refused, and with a hot journal that read could write to the faulted storage; QUERY now checks health before any database access (`guard:quarantine_before_read`), reproduced at the wire in S5.once. **Open:** RA (restart authorization after an observed fault, which is DG-Q); R_power (a deployment gate; dishonest power losses break I2″); the fence composition R1.12 | Remaining: R1.9 (durable transaction) and R1.10 (crash and cross-language restart), with the M2 store, barrier and crash-cut tests (R2); R1.11 (concurrency, M2 gate 9) and R1.12 (a refinement mapping from `S_A` to `WitnessFence.tla`'s witness action, part of O1), in R3; mechanising the guard-structure refinement (TLA+/Apalache or Kani), as in the document's §6 | engineering |
