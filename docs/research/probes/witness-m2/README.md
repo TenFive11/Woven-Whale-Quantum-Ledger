@@ -273,6 +273,7 @@ Task 12, commit `fd9d860` unless stated, each log's header naming its commit and
 | `final_build.out`, `final_cargo_test.out`, `final_cargo_test_barriers.out`, `final_clippy.out`, `final_clippy_barriers.out`, `final_suite_test_witness_m2*.py313.out`, `final_suite_test_witness_m2*.py312.out`, `final_witness_faults.out` | the final review fix wave, commit `a86ba31` (section 12) |
 | `t10-interop-concurrency.json` | Task 10's recording of the interop and burst classes, committed in `1ed65e0`, no commit field (section 4) |
 | `m21_*.out` (29 logs) | M2.1 Task 6, the complete M1 and M2 rerun on commit `88be3d2` (section 13.1), each header naming that commit and a clean status; `m21_ci_status.out` is the CI observation of M2.1-09, not a run |
+| `m21f_*.out` (18 logs) | M2.1 final-review fix wave (section 13.1): the reruns on commit `703d771`, each header naming that commit and a clean status; the RED and investigation records `m21f_m1_red_green.out`, `m21f_faults_selftest_red.out` and `m21f_m5_eintr.out`; `m21f_witness_faults.0237b2d.out` and `m21f_m5_stress.0237b2d.out` on `0237b2d` |
 
 How the runs were made: a `git worktree` of the commit, the release and crash-barriers builds in
 it, then one command after another from a fresh temp directory each, with
@@ -596,3 +597,88 @@ inside the window has no deterministic test, spec 12.7); R_power not measured; t
 classes untested under the real-time criterion; A10 and F14 reference-side load sensitivity (not
 seen in this run); the recorded `storage.rust_d2` `why` text in `reference_outcomes.json` keeps the
 pre-Task 6 wording, because the recording is not re-recorded and no test compares that text.
+
+**Final-review fix wave (m1 to m6), rerun on `703d771`.** The final independent review
+(`.superpowers/sdd/2026-11-29-m2-1-acceptance-closure/final-review.md`) found 0 Critical issues,
+1 Important issue (I1, CI: an owner action) and 6 Minor ones. The code fixes are in two commits,
+`0237b2d` and `703d771` (`703d77151b081ea0c280f03774a4416813377de5`). The documents are in the
+commit that adds these logs. Every `m21f_*` log ran on `703d771`, except the RED and
+investigation records: `m21f_m1_red_green.out`, `m21f_faults_selftest_red.out`,
+`m21f_m5_eintr.out`, and the two runs on `0237b2d`, `m21f_witness_faults.0237b2d.out` and
+`m21f_m5_stress.0237b2d.out`:
+- **m1.** A lib unit test now reaches AuthorizeReceipt's own health check:
+  `store::tests::authorize_refuses_a_quarantined_guard`, `VIOLATION:permit_while_quarantined`.
+  The planted fault `authorize_check_removed` is caught by it, which makes 17 faults.
+  - RED is `m21f_m1_red_green.out`: a scratch copy with only `guard:authorize_receipt` disabled.
+  - The runner runs a lib selector with `cargo test ... --lib -- --exact` in the copy.
+- **m2.** The rule that the permit is dropped before Emit is documented on `SigningPermit` and
+  `sign`. It is enforced by the server's structure, not by the type.
+  - The runner self-test `test_no_send_while_a_permit_is_live` checks server.rs lexically.
+  - Five negative controls fire.
+- **m3.** Each Q6 finding has its own tag:
+  - `...:quarantined_while_paused` ("signature computed after quarantine"), the six signing
+    faults' intended reason;
+  - `...:other_connection_signed`;
+  - `VIOLATION:q6_outcome`;
+  - `Q6 SETUP FAILURE (not a violation)`, which carries no tag. The runner never counts a setup
+    failure as a catch.
+
+  RED of the self-test against `9497a98` is `m21f_faults_selftest_red.out`.
+
+  `0237b2d` counted a B with no B0 hit after A's release as a setup failure. Under a signing
+  fault, though, B runs, quarantines and ends during A's pause. So that run caught 11 of 17: the
+  six signing faults were rejected as setup failures (`m21f_witness_faults.0237b2d.out`, the RED
+  of `703d771`). `703d771` counts a setup failure only when B hit no barrier point at all.
+  Q6's classification is now a pure function, `TestQuarantine.q6_findings`, checked by a
+  runner self-test on the three result shapes.
+- **m4.** No code change; the order stays (controller ruling). Spec 12.3's DG-Q paragraph and
+  a `.claude/state.json` risk now say that a hung marker write suppresses the stderr line, so
+  DG-Q alerting must also watch for an unresponsive witness. That needs a liveness check that
+  needs the store, such as a QUERY within a deadline. PING does not need the store.
+- **m5.** `barriers_order_commit_before_receipt` failed on EINTR, `read: Interrupted system call
+  (os error 4)` from `read_for`'s socket read. The test client did not repeat an interrupted
+  read; the witness's `tls.rs` already does. This was not an ordering fault: no order assertion
+  failed.
+  - At `9497a98`, 2 EINTR failures occurred in 190 runs at default `--test-threads`
+    (`m21f_m5_eintr.out`).
+  - A stop and continue of the test process reproduces it deterministically: RED 10 of 10 at
+    `9497a98`, GREEN 10 of 10 after the fix.
+  - The interrupting source in unstressed runs is not identified. No handled signal reached the
+    test process under strace, and a recv probe beside the load saw 0 EINTR in 63,533 calls.
+  - On `703d771` (`m21f_m5_stress.out`), 160 of 160 runs passed:
+    - stop/continue: 10 of 10;
+    - full crash-barriers `cargo test`: 30 of 30;
+    - 4 concurrent server-test copies: 120 of 120.
+  - On `0237b2d`, whose `tests/server.rs` is the same, the 4-copy stress gave 119 of 120
+    (`m21f_m5_stress.0237b2d.out`). The
+    one failure was `InvalidCertificate(BadSignature)`, a `free_port` collision between the
+    copies that reached another copy's witness. It is not EINTR, and `9497a98` had the same kind
+    in its round 16.
+- **m6.** Maths O13 and O16 now read "exact on the model, at illustrative rates (not measured)",
+  in place of "(Measured)".
+
+| What (on `703d771`) | Log | Result line |
+|---|---|---|
+| release and crash-barriers builds; lock | `m21f_build.out` | `6fd01d67…1b8e  target/release/woven-witness`, `9d9bd633…65f0  target/barriers/release/woven-witness`; `Cargo.lock unchanged since f1a3329 (the M2.1 base)`; `# exit status 0` |
+| `cargo test --locked` (workspace) | `m21f_cargo_test.out` | 19 `test result: ok.` lines, 170 passed, 0 failed, 2 ignored (one more than at `88be3d2`: the m1 test) |
+| `cargo test --locked -p woven-witness --features crash-barriers --target-dir target/barriers` | `m21f_cargo_test_barriers.out` | 9 `test result: ok.` lines, 117 passed, 0 failed, 2 ignored |
+| `cargo clippy --locked --all-targets -- -D warnings`; the crash-barriers clippy | `m21f_clippy.out`, `m21f_clippy_barriers.out` | `# exit status 0` (both) |
+| m5 stress | `m21f_m5_stress.out` | (a) 10 of 10 `test exit status 0`; (b) 30 of 30 `exit 0, 9 ok result lines, failures: none`; (c) 30 rounds × 4 copies, each `exit 0`; `runs not passing: 0` |
+| crash suite (python3, python3.12) | `m21f_suite_test_witness_m2_crash.py313.out`, `.py312.out` | Q1 to Q8 and Q6a to Q6d `... ok`; `T9 parity: N_total=75 N_exact=68 N_accepted=7 N_unexpected=0`; `Ran 95 tests` / `OK` (both) |
+| runner self-tests | `m21f_faults_selftest.out`, `m21f_m1_mutants_selftest.out` | `Ran 44 tests` / `OK`; `Ran 15 tests` / `OK` |
+| `kernel/mutants/run_witness_faults.py` | `m21f_witness_faults.out` | `# commit 703d77151b081ea0c280f03774a4416813377de5`, `# git status --porcelain: clean`; every unpatched selector `('passed', n)`, the lib selector included (`store::tests::authorize_refuses_a_quarantined_guard -> ('passed', 1)`); each of the 17 faults `=> CAUGHT (caught)`, the six signing faults each at `VIOLATION:signed_after_quarantine:quarantined_while_paused` and `authorize_check_removed` at `VIOLATION:permit_while_quarantined` (`authorize_check_removed \| ('passed', 1) \| ('failed', 1) \| yes`); `17 of 17 caught`, `runtime: 2486s`, `# exit status 0 after 2486 s` |
+| `kernel/mutants/run_mutants.py` (M1, unchanged) | `m21f_m1_mutants.out` | `7 of 7 mutants caught at their intended comparison` |
+| `npm run check` | `m21f_npm_check.out` | `PASS 116  FAIL 0  SKIP 0  TODO 0`; `# exit status 0` |
+
+The `m21f_*` runs were made like the `m21_*` runs above: a fresh worktree of `703d771` under
+`/var/tmp`, as root, one step after another, each from a fresh temp directory, with each header
+naming the commit and a clean status. The wire, interop, acceptance, history, parity, extended,
+refinement, CTMC, frozen, offline-build and S1 runs were not repeated. None of their test code
+changed, and the only change to non-test witness code is two doc comments in `store.rs`.
+The two commits also change `store.rs` (one unit test), `tests/server.rs` (the test client), the
+fault runner and its self-test, and the crash suite's Q6 reporting. The witness binaries' hashes do
+differ from `88be3d2`'s (`m21f_build.out` against `m21_build.out`; `woven-diff` is
+byte-identical). Those suites were not run against the new binaries, except where the fault
+runner's unpatched selectors run them, and the crash suite.
+CI (M2.1-09) is unchanged: blocked, and the owner's action. `witness.yml` is not edited, so its
+comments still say "sixteen".

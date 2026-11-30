@@ -60,7 +60,7 @@ Milestone 2 adds `woven-witness`, the executable that owns all I/O (design:
 - `check_offline_build.sh`: vendors the locked sources and builds `woven-witness` with
   `--locked --offline --release` on a temporary copy of `kernel/`.
 - `check_lock_age.py`: checks that every crate in `Cargo.lock` was published at least 14 days ago.
-- `mutants/`: M1's seven planted faults (`run_mutants.py`), the sixteen planted witness faults
+- `mutants/`: M1's seven planted faults (`run_mutants.py`), the seventeen planted witness faults
   of M2 and M2.1 (`run_witness_faults.py`), and each runner's own tests.
 
 Every first-party crate root (and `woven-witness/build.rs`) is `#![forbid(unsafe_code)]`.
@@ -192,7 +192,9 @@ M2.1 (spec §12.7) re-anchors the nine to the normative-sequence markers. `recei
 is planted on `guard:commit_call`, the server's call of `commit()`, and `barrier_removed` on
 `guard:durability_barrier`. Seven are added, all caught by the crash suite's `TestQuarantine`:
 - `quarantine_bypass` (Q2, `VIOLATION:quarantine_bypass`);
-- six forms of the signing race, each tagged `VIOLATION:signed_after_quarantine`:
+- six forms of the signing race, each caught by Q6's specific reason
+  `VIOLATION:signed_after_quarantine:quarantined_while_paused` (since the final review's m3; Q6's
+  other findings carry other tags, and a Q6 setup failure carries none and is never a catch):
   - `released_at_authorize` (Q6b);
   - `relocked_without_recheck` (Q6a);
   - `checked_at_emit` (Q6b);
@@ -204,6 +206,16 @@ Q6a pauses at the crash-barriers point BQ (inside AuthorizeReceipt) and Q6b to Q
 (immediately before the signature). A release and re-lock with no barrier point inside the
 window has no deterministic test. Record: `docs/research/probes/witness-m2/m2_1_witness_faults.out`
 (16 of 16, commit `aca351e`).
+
+The final review adds a seventeenth, `authorize_check_removed`: AuthorizeReceipt's own health
+check never refuses (the line keeps the text the lexical marker pin checks). No wire test can
+reach that check, because every caller checks health earlier under the same guard. It is caught
+by the lib unit test `store::tests::authorize_refuses_a_quarantined_guard`
+(`VIOLATION:permit_while_quarantined`). The runner runs such a lib selector with `cargo test
+--locked --offline -p woven-witness --lib -- --exact <name>` in the copy, in a target directory of
+its own. The runner's self-tests also check server.rs lexically: no socket write while a
+`SigningPermit` is live (`test_no_send_while_a_permit_is_live`). Record:
+`docs/research/probes/witness-m2/m21f_witness_faults.out` (17 of 17, commit `703d771`).
 
 ## Extended run
 
@@ -226,7 +238,7 @@ temp directory against the release binary.
 binaries, runs `cargo test --locked -p woven-witness` (as the runner user), the
 `verification/witness_m2` suites from `$RUNNER_TEMP` (as root: S2 drops the bounding set with
 `setpriv`, which needs CAP_SETPCAP), the refinement oracle, the availability CTMC and the fault
-runner's tests; job `witness-faults` runs the sixteen planted faults (as root); job
+runner's tests; job `witness-faults` runs the seventeen planted faults (as root); job
 `s1-controls` runs `formal/tlc/run_s1_controls.sh`. A ptrace probe checks `strace -p`. Where it
 is refused, job `witness-m2` skips the `strace` cases and then fails at its ptrace-gate step, and
 job `witness-faults` exits at the probe. Both fail unless the repository variable

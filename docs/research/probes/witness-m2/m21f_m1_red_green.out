@@ -1,0 +1,89 @@
+# M2.1 final review m1: RED and GREEN of store::tests::authorize_refuses_a_quarantined_guard, made 2026-11-30 before the code commit 0237b2d; src/store.rs (the test and the code under test) is byte-identical to 0237b2d (README section 13.1)
+# started 2026-11-30T05:33:49Z on 4 CPUs, 6.18.44-fc-v880, uid 0
+#
+# RED: a scratch copy of kernel/ (target/ excluded) with only the line guard:authorize_receipt disabled, as the planted fault authorize_check_removed does:
+#   627c627
+#   <         if tx.g.health != Health::Healthy { return None; } // guard:authorize_receipt
+#   ---
+#   >         if tx.g.health != Health::Healthy && false { return None; } // guard:authorize_receipt
+#   Files <repo>/kernel/woven-witness/src/store.rs and <scratch>/kernel/woven-witness/src/store.rs differ
+# CARGO_TARGET_DIR=<scratch>/target cargo test --locked --offline -p woven-witness --lib -- --exact store::tests::authorize_refuses_a_quarantined_guard
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling cfg-if v1.0.5
+   Compiling typenum v1.20.1
+   Compiling proc-macro2 v1.0.107
+   Compiling cc v1.11.2
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling libc v0.2.191
+   Compiling zeroize v1.9.1
+   Compiling semver v1.0.28
+   Compiling hybrid-array v0.4.15
+   Compiling rustc_version v0.4.1
+   Compiling const-oid v0.10.3
+   Compiling syn v2.0.119
+   Compiling curve25519-dalek v5.0.0
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling ring v0.17.14
+   Compiling digest v0.11.3
+   Compiling cpufeatures v0.3.1
+   Compiling vcpkg v0.2.15
+   Compiling subtle v2.6.1
+   Compiling pkg-config v0.3.34
+   Compiling getrandom v0.2.17
+   Compiling libsqlite3-sys v0.39.1
+   Compiling untrusted v0.9.0
+   Compiling signature v3.0.0
+   Compiling ed25519 v3.0.0
+   Compiling sha2 v0.11.1
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling rustls-pki-types v1.16.0
+   Compiling rustls v0.23.46
+   Compiling once_cell v1.21.4
+   Compiling woven-witness v0.1.0 (<scratch>/kernel/woven-witness)
+   Compiling ed25519-dalek v3.0.0
+   Compiling rustls-webpki v0.103.17
+   Compiling bitflags v2.13.2
+   Compiling fallible-iterator v0.3.0
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling smallvec v1.16.5
+   Compiling woven-kernel v0.1.0 (<scratch>/kernel/woven-kernel)
+   Compiling rusqlite v0.41.1
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.48s
+     Running unittests src/lib.rs (<scratch>/target/debug/deps/woven_witness-b4b95a84a5b4286c)
+
+running 1 test
+test store::tests::authorize_refuses_a_quarantined_guard ... FAILED
+
+failures:
+
+---- store::tests::authorize_refuses_a_quarantined_guard stdout ----
+
+thread 'store::tests::authorize_refuses_a_quarantined_guard' (19129) panicked at woven-witness/src/store.rs:898:13:
+VIOLATION:permit_while_quarantined: AuthorizeReceipt gave a permit (Some(Watermark { height: 1, max_seq: 1, max_round: 0, lock_round: -1, lock_val: PyStr([118]), op_digest: "1111111111111111111111111111111111111111111111111111111111111111" }))
+stack backtrace:
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    store::tests::authorize_refuses_a_quarantined_guard
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.12s
+
+error: test failed, to rerun pass `-p woven-witness --lib`
+# exit status 101
+#
+# GREEN: the same test in the repository's kernel/
+# cargo test --locked --offline -p woven-witness --lib -- --exact store::tests::authorize_refuses_a_quarantined_guard
+   Compiling woven-witness v0.1.0 (<repo>/kernel/woven-witness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.99s
+     Running unittests src/lib.rs (target/debug/deps/woven_witness-b4b95a84a5b4286c)
+
+running 1 test
+test store::tests::authorize_refuses_a_quarantined_guard ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.03s
+
+# exit status 0
