@@ -29,10 +29,15 @@ add, so overlapping domains add rates; an event may span both axes and the witne
 An event whose effect leaves the state unchanged is a self-loop and contributes nothing.
 Custody compromise is not here: it belongs to a separate adversarial model.
 
+Leaving U as U under outage and uncertain events is a modelling choice, not fixed by the ruling.
+It raises A_apparent (a U witness never crashes, so it always answers) and keeps more mass in U
+(P(N_U >= 2) and the A_honest gap larger). Whether an uncertain-durability event should send U
+to Q (it would quarantine every member it touches) is an owner decision.
+
 Planted errors (negative controls only; see MUTANTS): "wrong_rate" (Q -> H at the restart rate
 mu_f instead of nu), "drop_shared_term" (coinciding event terms overwrite instead of adding),
 "outage_clears_q" (an outage moves Q to D, from where restart returns it to H), "u_to_h"
-(U -> H at delta instead of U -> Q).
+(U -> H at delta instead of U -> Q), "u_counts_healthy" (a U witness counted in N_H).
 """
 from __future__ import annotations
 
@@ -54,7 +59,7 @@ WITNESS_THRESHOLD = 3
 VALIDATORS = ("w1", "w2", "w3", "w4", "e1", "e2", "e3", "e4")
 WITNESSES = ("f1", "f2", "f3", "f4")
 KINDS = ("outage", "uncertain", "silent")
-MUTANTS = ("wrong_rate", "drop_shared_term", "outage_clears_q", "u_to_h")
+MUTANTS = ("wrong_rate", "drop_shared_term", "outage_clears_q", "u_to_h", "u_counts_healthy")
 POP = tuple(bin(v).count("1") for v in range(NVS))
 
 Rate = Fraction
@@ -180,7 +185,10 @@ class Chain:
         self.pow = tuple(self.S ** j for j in range(NF))
         self.wdig: Tuple[Tuple[int, ...], ...] = tuple(
             tuple((w // self.pow[j]) % self.S for j in range(NF)) for w in range(self.NWS))
-        self.nh = tuple(d.count(H) for d in self.wdig)
+        if mutant == "u_counts_healthy":
+            self.nh = tuple(d.count(H) + d.count(U) for d in self.wdig)
+        else:
+            self.nh = tuple(d.count(H) for d in self.wdig)
         self.nu_count = tuple(d.count(U) for d in self.wdig)
         self.warp_up = tuple(4 - POP[v & WARP_MASK] for v in range(NVS))
         self.weft_up = tuple(4 - POP[v & WEFT_MASK] for v in range(NVS))

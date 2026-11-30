@@ -21,6 +21,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from . import LABEL
 from . import measures as X
 from . import model as M
+from . import site_lump as SL
 from . import solve as S
 
 F = Fraction
@@ -177,7 +178,9 @@ def run(params: M.Params, start: Optional[List[float]] = None, max_sweeps: int =
                  projections, CERTIFIED by the exact residual on the full chain; A_system is then
                  exact (A_validators * A_F);
       lumped     all rates and events symmetric: float GTH on the counts lumping;
-      none       coupled and asymmetric: only the residual bound and the exact projections."""
+      site-lumped  coupled but site-symmetric: float GTH on site_lump's code-independent
+                 generator over multisets of site types (1,365 states);
+      none       none of these applies: only the residual bound and the exact projections."""
     t0 = time.perf_counter()
     chain = M.Chain(params)
     rows = chain.rows(float)
@@ -210,6 +213,14 @@ def run(params: M.Params, start: Optional[List[float]] = None, max_sweeps: int =
             joint_exact = {"A_system": vm["A_validators"] * wm["A_F"],  # type: ignore[operator]
                            "A_system_apparent": vm["A_validators"] * wm["A_apparent"]}  # type: ignore[operator]
     lumped = lumped_a_system(chain, rows) if lumped_check and joint_exact is None else None
+    site_lumped: Optional[float] = None
+    if lumped_check and joint_exact is None and lumped is None:
+        try:
+            spec = SL.SiteSpec.from_params(params)
+        except ValueError:
+            spec = None
+        if spec is not None:
+            site_lumped = SL.a_system(spec)
     outage = X.quorum_outage_stats(chain, pw)  # type: ignore[arg-type]
     all_q = (M.Q,) * 4
     t_allq_exact: object = X.quorum_restore_time(chain, all_q)
@@ -245,7 +256,10 @@ def run(params: M.Params, start: Optional[List[float]] = None, max_sweeps: int =
         "cross_check": {
             "max_dev_projected_vs_exact": max(dev.values()),
             "deviations": dev,
-            "joint_method": "exact" if joint_exact else ("lumped" if lumped is not None else "none"),
+            "joint_method": "exact" if joint_exact else ("lumped" if lumped is not None else
+                                                         ("site-lumped" if site_lumped is not None else "none")),
+            "A_system_site_lumped": site_lumped,
+            "A_system_dev_site_lumped": None if site_lumped is None else abs(site_lumped - float(gs["A_system"])),  # type: ignore[arg-type]
             "A_system_counts_lumped_gth": lumped,
             "A_system_dev_lumped": None if lumped is None else abs(lumped - float(gs["A_system"])),  # type: ignore[arg-type]
             "A_system_dev_exact": None if joint_exact is None else

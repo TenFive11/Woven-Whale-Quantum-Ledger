@@ -27,6 +27,11 @@ from typing import Callable, Dict, Hashable, List, Optional, Sequence, Tuple
 
 DEFAULT_TOL = 1e-17
 DEFAULT_MAX_SWEEPS = 3000
+# A converged Gauss-Seidel vector may hold entries below 0 only by rounding (SOR can produce
+# them). Entries in [-NEGATIVE_PI_TOL, 0) are clipped to 0 and counted; anything below
+# -NEGATIVE_PI_TOL raises NegativeProbabilityError. Stationary masses in the scenario tables are
+# at least 1e-27, so a clipped entry cannot hide a probability that matters.
+NEGATIVE_PI_TOL = 1e-30
 
 Row = Dict[int, object]
 
@@ -34,9 +39,27 @@ Row = Dict[int, object]
 class ResidualError(RuntimeError):
     """The Gauss-Seidel solve did not reach its residual bound within the sweep cap."""
 
-    def __init__(self, msg: str, diagnostics: Dict[str, object]) -> None:
+    def __init__(self, msg: str, diagnostics: Optional[Dict[str, object]] = None) -> None:
         super().__init__(msg)
-        self.diagnostics = diagnostics
+        self.diagnostics = diagnostics or {}
+
+
+class NegativeProbabilityError(ResidualError):
+    """A solution entry is below -NEGATIVE_PI_TOL: not a probability vector."""
+
+
+def check_nonnegative(pi: List[float], tol: float = NEGATIVE_PI_TOL) -> int:
+    """Clip entries in [-tol, 0) to 0 in place and return how many were clipped; raise
+    NegativeProbabilityError if any entry is below -tol."""
+    worst = min(pi)
+    if worst < -tol:
+        raise NegativeProbabilityError(f"stationary vector has an entry {worst:.3e} < -{tol:.0e}")
+    clipped = 0
+    for j, x in enumerate(pi):
+        if x < 0:
+            pi[j] = 0.0
+            clipped += 1
+    return clipped
 
 
 class NotLumpable(ValueError):
@@ -152,6 +175,8 @@ def gauss_seidel(chain: object, tol: float = DEFAULT_TOL, max_sweeps: int = DEFA
             if res_inf <= tol * qmax:
                 converged = True
                 break
+    min_before = min(pi)
+    clipped = check_nonnegative(pi) if converged else 0
     full = [0.0] * chain.n  # type: ignore[attr-defined]
     for i, x in enumerate(states):
         full[x] = pi[i]
@@ -159,7 +184,9 @@ def gauss_seidel(chain: object, tol: float = DEFAULT_TOL, max_sweeps: int = DEFA
         "states": m, "nnz_offdiag": nnz, "qmax": qmax, "tol": tol,
         "criterion": "||pi Q||_inf <= tol * qmax, checked every %d sweeps" % check_every,
         "sweeps": sweeps, "residual_inf": res_inf, "residual_l1": res_l1,
+        "bound_fraction": res_inf / (tol * qmax),
         "normalisation_error": abs(fsum(pi) - 1.0), "min_pi": min(pi), "max_pi": max(pi),
+        "min_pi_before_clipping": min_before, "clipped_negative": clipped,
         "converged": converged, "solve_seconds": time.perf_counter() - t1,
         "total_seconds": time.perf_counter() - t0,
         "warm_start": start is not None, "omega": omega,
