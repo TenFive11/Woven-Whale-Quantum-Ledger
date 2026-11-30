@@ -131,6 +131,37 @@ class DomainRule(unittest.TestCase):
             self.assertIn("mixed_order_A", fams, arm)
 
 
+class CheckerControls(unittest.TestCase):
+    """The divergence checks themselves catch what they are for (negative controls)."""
+
+    def test_an_unrecorded_divergence_is_found(self):
+        s = state()
+        record = json.loads(json.dumps(s["record"]))
+        dropped = record["classes"].pop(0)
+        observed = legacy.divergence_pairs(s["doc"]["vectors"], s["m"])
+        new = observed - legacy.recorded_pairs(record)
+        self.assertTrue(new)
+        self.assertTrue(all(vid.startswith(dropped["family"] + "/") for vid, _arm in new), new)
+
+    def test_a_strict_accept_rejected_by_legacy_is_found(self):
+        s = state()
+        results = json.loads(json.dumps(s["m"]))
+        victim = next(v["id"] for v in s["doc"]["vectors"] if v["family"] == "baseline")
+        results[victim]["runner_python"] = False
+        self.assertEqual(legacy.unexpected_pairs(s["doc"]["vectors"], results), {(victim, "runner_python")})
+        self.assertEqual(legacy.unexpected_pairs(s["doc"]["vectors"], s["m"]), set())
+
+    def test_an_unreviewed_reason_is_flagged(self):
+        s = state()
+        results = json.loads(json.dumps(s["m"]))
+        victim = next(v for v in s["doc"]["vectors"] if v["family"] == "scalar_out_of_range")
+        results[victim["id"]]["runner_python"] = True
+        record = legacy.make_record(s["doc"], s["b"], results, CORPUS_FILE.read_bytes())
+        cls = [c for c in record["classes"] if c["strict_reason"] == spec.S_OUT_OF_RANGE]
+        self.assertEqual(len(cls), 1)
+        self.assertTrue(cls[0]["rationale"].startswith("UNREVIEWED"))
+
+
 class Backends(unittest.TestCase):
     def test_selected_backend_agrees_with_its_arm(self):
         s = state()
