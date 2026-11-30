@@ -62,7 +62,8 @@ class ScenarioTableTest(unittest.TestCase):
             d = r["diagnostics"]
             self.assertTrue(d["converged"], sid)  # type: ignore[index]
             self.assertLessEqual(d["residual_inf"], d["tol"] * d["qmax"], sid)  # type: ignore[index, operator]
-            self.assertGreaterEqual(d["residual_l1"], d["residual_inf"], sid)  # type: ignore[index, operator]
+            self.assertLess(d["residual_l1"], 1e-16, sid)  # type: ignore[index, operator]
+            self.assertEqual(d["clipped_negative"], 0, sid)  # type: ignore[index]
             self.assertLess(d["normalisation_error"], 1e-14, sid)  # type: ignore[index, operator]
             self.assertGreater(d["min_pi"], 0, sid)  # type: ignore[index, operator]
             self.assertFalse(d["omega_fallback"], sid)  # type: ignore[index]
@@ -77,10 +78,11 @@ class ScenarioTableTest(unittest.TestCase):
             self.assertLess(cc["max_dev_projected_vs_exact"], TOL_PROJECTED, (sid, cc["deviations"]))  # type: ignore[index]
 
     def test_joint_cross_checks(self) -> None:
-        """The joint A_system is checked in every row except those whose events both couple
-        validators with witnesses and break the symmetry (site domains): exactly (certified
-        product of the exact projections) when nothing couples, by lumped GTH when symmetric."""
-        no_joint = {"power-site-1e-4", "power-site-uncertain-1e-4", "weft-weak+partition+sites"}
+        """The joint A_system is checked in every row: exactly (certified product of the exact
+        projections) when nothing couples validators and witnesses, by lumped GTH on the counts
+        lumping when fully symmetric, and by the code-independent site lumping (site_lump.py)
+        for the coupled site-domain rows."""
+        site_rows = {"power-site-1e-4", "power-site-uncertain-1e-4", "weft-weak+partition+sites"}
         for sid, r in table().items():
             cc = r["cross_check"]
             method = cc["joint_method"]  # type: ignore[index]
@@ -89,14 +91,30 @@ class ScenarioTableTest(unittest.TestCase):
                 self.assertEqual(method, "exact", sid)
                 self.assertLess(cc["A_system_dev_exact"], TOL_JOINT, sid)  # type: ignore[index]
                 self.assertIn("A_system", r["exact"])  # type: ignore[operator]
-            elif sid in no_joint:
-                self.assertEqual(method, "none", sid)
+            elif sid in site_rows:
+                self.assertEqual(method, "site-lumped", sid)
+                self.assertLess(cc["A_system_dev_site_lumped"], TOL_JOINT, sid)  # type: ignore[index]
             else:
                 self.assertEqual(method, "lumped", sid)
                 self.assertLess(cc["A_system_dev_lumped"], TOL_JOINT, sid)  # type: ignore[index]
             if "A_system_dev_closed_form" in cc:  # type: ignore[operator]
                 self.assertLess(cc["A_system_dev_closed_form"], 1e-14, sid)  # type: ignore[index]
         self.assertEqual(table()["power-facility-1e-5"]["cross_check"]["joint_method"], "lumped")  # type: ignore[index]
+
+    def test_residual_margin_is_reported(self) -> None:
+        """Every row records how much of the residual bound it used (residual_inf / (tol q_max)).
+        Reported, not loosened: a row that cannot reach the bound raises ResidualError. On
+        2026-11-30 the largest was silent-720h+storage-1e-4 at about 0.87."""
+        margins = {}
+        for sid, r in table().items():
+            d = r["diagnostics"]
+            f = d["bound_fraction"]  # type: ignore[index]
+            self.assertAlmostEqual(f, d["residual_inf"] / (d["tol"] * d["qmax"]), places=12)  # type: ignore[index, operator]
+            self.assertLessEqual(f, 1.0, sid)  # type: ignore[operator]
+            margins[sid] = f
+        sys.stderr.write("\nresidual_inf / bound per row: " +
+                         ", ".join(f"{k} {v:.2f}" for k, v in sorted(margins.items(), key=lambda kv: -kv[1])) + "\n")
+        self.assertEqual(len(margins), len(SC.SCENARIOS))
 
     def test_independent_rows_match_closed_form(self) -> None:
         t = table()
@@ -183,10 +201,13 @@ class ReportCliTest(unittest.TestCase):
     def test_exact_values_are_fractions_where_claimed(self) -> None:
         """The JSON records exact projected values as exact fractions too (strings n/d)."""
         r = R.row_record(table()["indep-24h"])
-        for key in ("A_W", "A_E", "A_F", "A_apparent", "P_NU_ge_2", "mean_restore_hours"):
+        for key in ("A_W", "A_E", "A_F", "A_apparent", "P_NU_ge_2"):
             self.assertIsInstance(r["exact"][key], str, key)
-            self.assertAlmostEqual(float(Fraction(r["exact"][key])), float(Fraction(r["exact"][key])), places=15)
-        self.assertEqual(float(Fraction(r["exact"]["A_F"])), r["A_F"])
+            self.assertEqual(float(Fraction(r["exact"][key])), r[key], key)
+        for key in ("mean_restore_hours", "restore_from_4Q_hours", "restore_from_4Q_no_failures_hours"):
+            self.assertIsInstance(r["exact"][key], str, key)
+            self.assertEqual(float(Fraction(r["exact"][key])), r["witness_quorum"][key], key)
+        self.assertEqual(Fraction(r["exact"]["restore_from_4Q_no_failures_hours"]), 26)
         self.assertEqual(json.loads(json.dumps(r)), r)
 
 

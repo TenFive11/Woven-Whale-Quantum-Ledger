@@ -90,8 +90,11 @@ def cached(key: object, fn):  # noqa: ANN001, ANN201
 
 
 # ---------------------------------------------------------------------------------------------
-# An independent reference generator, written directly from the ruling, state by state.
-# It shares no code with availability_full.model (only the digit codes H, D, Q, U = 0..3).
+# A code-independent reference generator, with the same modelling choices, written state by
+# state from the ruling. It shares no generator code with availability_full.model (it reads the
+# Params and Event containers and uses the digit codes H, D, Q, U = 0..3), but it encodes the
+# same reading of the ruling (U unchanged by outage and uncertain events; capacity on Q -> H
+# only). It catches coding errors, not modelling errors.
 
 def reference_rows(p: M.Params, states: Sequence[int]) -> Dict[int, Dict[int, Fraction]]:
     s_count = 4 if p.extended else 3
@@ -635,6 +638,100 @@ class NegativeControlsTest(unittest.TestCase):
     def test_unknown_mutant_refused(self) -> None:
         with self.assertRaises(ValueError):
             M.Chain(base(), mutant="nope")
+
+
+class HealthyCountTest(unittest.TestCase):
+    """U is not Healthy: it counts in A_apparent only, never in N_H, Live or A_honest."""
+
+    def point_mass(self, ch: M.Chain, x: int) -> List[Fraction]:
+        pi = [F(0)] * ch.n
+        pi[x] = F(1)
+        return pi
+
+    def u_checks(self, ch: M.Chain) -> Dict[str, bool]:
+        x = ch.encode(0, (M.H, M.H, M.U, M.D))       # N_H = 2, N_U = 1
+        y = ch.encode(0, (M.H, M.H, M.H, M.U))       # N_H = 3
+        z = ch.encode(0, (M.H, M.H, M.U, M.U))       # N_H = 2, N_U = 2
+        mx = X.measures(ch, self.point_mass(ch, x))
+        mz = X.measures(ch, self.point_mass(ch, z))
+        return {
+            "nh": ch.nh[x // 256] == 2 and ch.nh[y // 256] == 3,
+            "live": not ch.live(x) and ch.live(y) and not ch.live(z),
+            "honest": mx["A_honest"] == 0 and mx["A_system"] == 0 and mz["A_F"] == 0,
+            "apparent": mx["A_apparent"] == 1 and mx["A_system_apparent"] == 1 and mz["P_NU_ge_2"] == 1,
+        }
+
+    def test_u_is_not_healthy(self) -> None:
+        ch = M.Chain(base(extended=True, eta=ETA, delta=DELTA))
+        self.assertEqual(self.u_checks(ch), {"nh": True, "live": True, "honest": True, "apparent": True})
+
+    def test_u_counted_as_healthy_is_caught(self) -> None:
+        ch = M.Chain(base(extended=True, eta=ETA, delta=DELTA), mutant="u_counts_healthy")
+        got = self.u_checks(ch)
+        self.assertFalse(got["nh"])
+        self.assertFalse(got["live"])
+        self.assertFalse(got["honest"])
+
+
+class NonNegativeTest(unittest.TestCase):
+    def test_negative_entries_beyond_tolerance_are_rejected(self) -> None:
+        self.assertEqual(S.NEGATIVE_PI_TOL, 1e-30)
+        with self.assertRaises(S.NegativeProbabilityError):
+            S.check_nonnegative([0.5, 0.5 + 1e-20, -1e-20])
+        clipped = [0.5, 0.5, -1e-40]
+        self.assertEqual(S.check_nonnegative(clipped), 1)       # one entry clipped to 0
+        self.assertEqual(clipped[2], 0.0)
+        self.assertEqual(S.check_nonnegative([0.25] * 4), 0)
+        self.assertTrue(issubclass(S.NegativeProbabilityError, S.ResidualError))
+
+    def test_solution_reports_clipped_entries(self) -> None:
+        sol = cached("gs24", lambda: S.gauss_seidel(M.Chain(base())))
+        self.assertEqual(sol.diagnostics["clipped_negative"], 0)  # type: ignore[attr-defined]
+
+
+class SiteLumpTest(unittest.TestCase):
+    """An independent joint check for site-symmetric chains: SL builds the generator on multisets
+    of the four site types (w_i, e_i, f_i) (C(15, 4) = 1,365 states) directly from the ruling and
+    shares no model code with availability_full.model."""
+
+    def test_shares_no_model_code(self) -> None:
+        import availability_full.site_lump as SL
+        src = Path(SL.__file__).read_text()
+        self.assertNotIn("import model", src)
+        self.assertNotIn("from . import model", src)
+        self.assertNotIn("from .model", src)
+        self.assertNotIn("measures", src)
+        self.assertNotIn("symmetry", src)
+
+    def test_generator_shape_and_invariants(self) -> None:
+        import availability_full.site_lump as SL
+        spec = SL.SiteSpec.from_params(base(events=M.site_events("power", F(1, 10000), "outage")))
+        states, rows = SL.generator(spec, Fraction)
+        self.assertEqual(len(states), 1_365)
+        for i, row in enumerate(rows):
+            self.assertEqual(sum(row.values(), F(0)), 0)
+            self.assertTrue(all(r > 0 for j, r in row.items() if j != i))
+
+    def test_independent_case_matches_closed_form(self) -> None:
+        import availability_full.site_lump as SL
+        a = SL.a_system(SL.SiteSpec.from_params(base()))
+        self.assertLess(abs(a - float(X.closed_form(base())["A_system"])), 1e-14)
+
+    def test_coupled_site_chain_matches_full_gauss_seidel(self) -> None:
+        import availability_full.site_lump as SL
+        p = base(events=M.site_events("power", F(1, 10000), "uncertain"), capacity=2)
+        ch = M.Chain(p)
+        gs = X.measures(ch, S.gauss_seidel(ch).pi)["A_system"]
+        self.assertLess(abs(SL.a_system(SL.SiteSpec.from_params(p)) - gs), 1e-13)
+
+    def test_refuses_site_asymmetric_parameters(self) -> None:
+        import availability_full.site_lump as SL
+        for p in (base(events=(M.Event("host-1", F(1, 20000), (0, 4), (0,), "outage"),)),
+                  base(lam_v=[LAM] * 3 + [F(1, 99)] + [LAM] * 4),
+                  base(events=(M.Event("pair", F(1, 20000), (0, 5), (), "outage"),)),
+                  base(extended=True, eta=ETA, delta=DELTA)):
+            with self.assertRaises(ValueError):
+                SL.SiteSpec.from_params(p)
 
 
 class LabelsTest(unittest.TestCase):
