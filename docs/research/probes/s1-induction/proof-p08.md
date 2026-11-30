@@ -29,7 +29,9 @@ H1 excludes `Rounds = Nat`. So P's Theorem 4 ("for every finite `Rounds ⊆ Nat`
 `proof.md:548-550`) is a statement about each bounded instance, not about the unbounded one.
 
 Define **H1′** == `Rounds ⊆ Nat ∧ 0 ∈ Rounds` (`S1_H1prime` in the same module). `Rounds = Nat`
-satisfies it.
+satisfies it. H1′ is weaker than `S1_H1` (which folds in `0 ∈ Rounds`), but not than bare H1:
+P's H1 proper is `IsFiniteSet(Rounds) ∧ Rounds ⊆ Nat`, with `0 ∈ Rounds` an extra hypothesis of
+Theorems 1 and 4 only.
 
 ## 2. Route D: P's proof over `Rounds ⊆ Nat` without finiteness
 
@@ -100,8 +102,9 @@ and every round parameter in `a1 … ak`: `vr` when `vr ≠ -1`, `rNext`, the ro
 `ByzantineDump` have no round parameter.
 
 **Lemma B.** *For every `i ≤ k` and honest `n`: `curRound[n]`, `rMaxSigned[n]` and
-`lockedRound[n]` are `≤ K(σ)` in `s_i`; every honest record of `s_i` has round `≤ K(σ)`; and
-`pvProofHist[n][ρ] = -1` for every `ρ > K(σ)`.*
+`lockedRound[n]` are `≤ K(σ)` in `s_i`; every honest record of `s_i` has round `≤ K(σ)`;
+`pvProofHist[n][ρ] = -1` for every `ρ > K(σ)`; and every value `pvProofHist[n][ρ]` is in
+`{-1} ∪ 0..K(σ)`.*
 
 Proof, by induction on `i`. `Init`/`UInit`: rounds `0` and `-1`, no records, every proof
 entry `-1`. Step: `curRound[n]` changes only in `HonestAdvanceRound` (to `rNext`) and `Resume`
@@ -110,7 +113,11 @@ entry `-1`. Step: `curRound[n]` changes only in `HonestAdvanceRound` (to `rNext`
 `≤ curRound[n]` (`Core:131`, `142`, `167`, `178`; `Unask:73`, `90`). `lockedRound[n]` is set
 to `curRound[n]` (`Core:166`, `Unask:89`), to `-2` (`Core:204`), or to the round of an own
 record or `-1` (`Core:210-212`, `221`). `pvProofHist[n][r]` is written only at
-`r = curRound[n]` (`Core:130`, `Unask:72`). ∎
+`r = curRound[n]` (`Core:130`, `Unask:72`), and the value written is the `vr` parameter of
+that `HonestPrevoteValue` step (`Core:130`), which is `-1` or `≤ K(σ)` by the definition of
+`K(σ)`; `HonestPrevoteMu` writes `-1` (`Unask:72`). This last clause is what G1 and G2 need when
+`HonestPrecommitAndLock` passes `pvProofHist[n][r]` as `vr` to `PriorRoundUnlockProofValid`
+(`Core:162` → `Core:98-100`). ∎
 
 ### 3.3 Guard audit
 
@@ -135,6 +142,14 @@ predicates that mentions `Rounds`, or reads a record at a round other than `curR
 | G11 | `pvProofHist` initial value (`Core:110`, `Unask:103`) | `π_K` of `[ρ ∈ Rounds∞ ↦ -1]` is `[ρ ∈ Rounds_K ↦ -1]` |
 | G12 | `UInit` ballot `FullByz` (`Unask:105-106`) | `π_K(FullByz∞) = FullByz_K` |
 | G13 | quantifier ranges of `Next` (`Core:256-265`), `UNext` (`Unask:110-117`), `UCNext` (`UnaskCrash:17-18`) | every round parameter of `σ` is `≤ K`, so it is in `{-1} ∪ Rounds_K` or `Rounds_K` |
+
+G1 and G2 also cover the call from `HonestPrecommitAndLock`, where `vr = pvProofHist[n][r]`
+(`Core:162`): by Lemma B its value is `-1` or `≤ K`.
+
+**ASSUMEs.** Both instances satisfy the modules' `ASSUME`s: `CoreAssumptions` (`Core:31-42`)
+and `UnaskAssumptions` (`Unask:40-43`) do not mention `Rounds`, and every other constant is
+the same in `Spec∞` and `Spec_K`. So `Spec_K` is a legitimate instance for P's Theorem 4
+(and `proof-p10.md` Theorem M4).
 
 Everything else in the guards reads `curRound[n]`, `step[n]`, `lockedVal[n]`, `lockedRound[n]`,
 `rMaxSigned[n]`, `decided[n]` or constants, which `π_K` leaves unchanged.
@@ -183,8 +198,7 @@ Every state of a behaviour is the last state of a finite prefix, so `Spec∞ ⇒
 For the withdrawal modules, the same proof with `proof-p10.md` Theorem M4 in place of P's
 Theorem 4, under the regime conditions stated there (G10 and G12 are the Unask rows).
 
-**Status: Argued (written).** It depends on P's Theorem 4 (Proved (written), one independent
-review) and on the guard audit above.
+**Status: Argued (written).** It depends on P's Theorem 4 (Argued (written), independently reviewed; promotion to "reviewed proof within assumptions" awaits the owner) and on the guard audit above.
 
 ## 4. Correction to X's prefix statement
 
@@ -229,7 +243,10 @@ it does not assume the conclusion. The argument for that reviewer to check:
 5. **The converse is false too.** The conclusion does not entail H1: by Route D it holds for
    `Rounds = Nat`, where H1 is false. So H1 is not a restatement of the conclusion.
 
-The same five points hold for H1′, which is weaker than H1. **Recommendation (Argued):** if an
+The same five points hold for H1′. H1′ is weaker than `S1_H1` (H1 with `0 ∈ Rounds`, the form
+P's Theorem 4 uses; `WovenP2_S1Mu.tla:30`), not than bare H1 (`proof.md:36`): `Rounds = {1, 2}`
+satisfies bare H1 and not H1′. For P's Theorems 2 and 3 alone, `Rounds ⊆ Nat` suffices.
+**Recommendation (Argued):** if an
 `ASSUME` is wanted, use H1′. It covers `Rounds = Nat` directly (Route D) and every repository
 config. With H1 itself, the unbounded statement needs Route F as a separate meta-level argument.
 

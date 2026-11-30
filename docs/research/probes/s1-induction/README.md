@@ -379,7 +379,7 @@ Inductiveness does not use the fault bound; only obligation (3) does.
 ## 6. Written argument (Argued)
 
 *(2026-11-30: `proof.md` writes this argument out step by step: every action, every
-conjunct, with lemmas L1 to L9. Its label is **Proved (written, not machine-checked; one independent review, 2026-11-30)**; see section 12. The sketch below is
+conjunct, with lemmas L1 to L9. Its label is **Argued (written, not machine-checked), independently reviewed (one review, 2026-11-30)**; promotion to "reviewed proof within assumptions" awaits the owner; see section 12. The sketch below is
 the earlier record.)*
 
 Unbounded rounds, any roster, any Byzantine set for (2); any roster with
@@ -694,9 +694,9 @@ each config as committed. The logs are not rewritten.
   Inv_Agreement`);
 - Theorem 4 (`Spec ⇒ □J`, and safety in every reachable state).
 
-Every case is written out, with lemmas L1 to L9. **Label: Proved (written, not
-machine-checked; one independent review, 2026-11-30)**. Proved is meant in the repository's
-sense: a complete written argument. No TLAPS run exists.
+Every case is written out, with lemmas L1 to L9. **Label: Argued (written, not
+machine-checked), independently reviewed (one review, 2026-11-30)**; promotion to "reviewed proof within assumptions" awaits the owner.
+It was first labelled Proved in the repository's sense: a complete written argument. No TLAPS run exists.
 
 The review is `.superpowers/sdd/2026-11-29-m2-1-acceptance-closure/s1-proof-review.md`. Its
 verdict was VALID, with 0 Critical, 1 Important and 9 Minor findings. Dispositions:
@@ -762,7 +762,7 @@ scratch modules are not committed.
 The literal 2 + 1 `{e1}` run at MaxRound 1 stopped at the cap while TLC was still
 generating initial states (5.3). The domain is too large: it has every subset of Byzantine
 prevotes and precommits, and every decision vector. **Lemma E** (`proof.md` section 4,
-Proved) shows that obligation (2) for `J2` is equivalent to the same check from the
+Argued (written), independently reviewed) shows that obligation (2) for `J2` is equivalent to the same check from the
 states with `decided = Nil` and `byzPrecommits = {}`, under `Next` without `HonestDecide`
 and `ByzantinePrecommit` (`DUMP_BYZ = FALSE`). C9 then follows from case A6.
 
@@ -822,13 +822,13 @@ does not match. Its log is committed.
 
 | Obligation | Before (section 7) | After |
 |---|---|---|
-| (1) `Init ⇒ J` | immediate by inspection; Model-checked (complete) at 4 × 4 | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 1), under H1 with `0 ∈ Rounds` |
-| (2) `J` inductive, every round, roster and Byzantine set | **Argued** (section 6.1); Model-checked (complete) at the constants of section 7 | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 2, every case written out), under H1 and H2 |
-| (2) global literal with two honest validators beyond MaxRound 0 | none with a Byzantine validator (N1); 1 + 1 without one at MaxRound 1 (5.3, correction) | **Model-checked (complete)**, via Lemma E (Proved), for 2 + 1 `{e1}` at MaxRound 1, with every Byzantine prevote subset. The exactness of the generator `IndInitErased_J2` is **Argued** (by inspection, as for every earlier inductiveness run; review M6). 1 + 1 with no Byzantine validator at MaxRound 2: **no result** (time cap) |
-| Decision part of the local model (section 3) | Argued | **Proved** for the global model (Lemma E). The local form (the local `QCGrow` on `qcPC` in the role of `ByzantinePrecommit`) is not written out: **Argued** (review M7) |
-| Decomposition, local to global (section 3) | Argued | still **Argued**, but no longer load-bearing: Theorem 2 does not use it. Its two main steps are lemmas L4 and L5 (Proved) |
-| (3) `J ⇒` safety under the bound | **Argued** (6.2); Model-checked (complete) under the all-Byzantine reduction (Argued) at small constants | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 3). The all-Byzantine reduction is not used by the proof |
-| Safety for every round (`Spec ⇒ □ NoConflict ∧ Inv_QuorumBarrier ∧ Inv_Agreement`) | not claimed | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 4); recorded; not a project claim per the owner's directive; acceptance is an owner decision |
+| (1) `Init ⇒ J` | immediate by inspection; Model-checked (complete) at 4 × 4 | **Argued (written, not machine-checked), independently reviewed (one review, 2026-11-30)** (`proof.md` Theorem 1), under H1 with `0 ∈ Rounds` |
+| (2) `J` inductive, every round, roster and Byzantine set | **Argued** (section 6.1); Model-checked (complete) at the constants of section 7 | **Argued (written, not machine-checked), independently reviewed (one review, 2026-11-30)** (`proof.md` Theorem 2, every case written out), under H1 and H2 |
+| (2) global literal with two honest validators beyond MaxRound 0 | none with a Byzantine validator (N1); 1 + 1 without one at MaxRound 1 (5.3, correction) | **Model-checked (complete)**, via Lemma E (Argued (written), independently reviewed), for 2 + 1 `{e1}` at MaxRound 1, with every Byzantine prevote subset. The exactness of the generator `IndInitErased_J2` is **Argued** (by inspection, as for every earlier inductiveness run; review M6). 1 + 1 with no Byzantine validator at MaxRound 2: **no result** (time cap) |
+| Decision part of the local model (section 3) | Argued | **Argued (written), independently reviewed** for the global model (Lemma E). The local form (the local `QCGrow` on `qcPC` in the role of `ByzantinePrecommit`) is not written out: **Argued** (review M7) |
+| Decomposition, local to global (section 3) | Argued | still **Argued**, but no longer load-bearing: Theorem 2 does not use it. Its two main steps are lemmas L4 and L5 (Argued (written), independently reviewed) |
+| (3) `J ⇒` safety under the bound | **Argued** (6.2); Model-checked (complete) under the all-Byzantine reduction (Argued) at small constants | **Argued (written, not machine-checked), independently reviewed (one review, 2026-11-30)** (`proof.md` Theorem 3). The all-Byzantine reduction is not used by the proof |
+| Safety for every round (`Spec ⇒ □ NoConflict ∧ Inv_QuorumBarrier ∧ Inv_Agreement`) | not claimed | **Argued (written, not machine-checked), independently reviewed (one review, 2026-11-30)** (`proof.md` Theorem 4); recorded; not a project claim per the owner's directive; acceptance is an owner decision |
 | Round and value cutoff | Open | compression to 13 rounds and 7 values in the local model, **Argued** (`proof.md` section 9). A cutoff within TLC's reach is **Open** |
 
 The all-Byzantine reduction remains rejected for obligation (2). Lemma E erases the
@@ -842,8 +842,8 @@ document records the written proof as existing and makes no project claim of unb
 cross-round safety. Recorded; not a project claim per the owner's directive; acceptance is an
 owner decision):
 
-> **2.4 Across rounds (Proved, written, not machine-checked; one independent review, 2026-11-30; also Model-checked at small constants).**
-> - **Unbounded cross-round safety (Proved (written, not machine-checked; one independent review, 2026-11-30); `probes/s1-induction/proof.md`; recorded; not a project claim per the owner's directive; acceptance is an owner decision).** For
+> **2.4 Across rounds (Argued (written, not machine-checked), independently reviewed (one review, 2026-11-30); promotion to "reviewed proof within assumptions" awaits the owner; also Model-checked at small constants).**
+> - **Cross-round safety for every finite `Rounds ⊆ Nat` (Argued (written, not machine-checked), independently reviewed (one review, 2026-11-30); `probes/s1-induction/proof.md`; recorded; not a project claim per the owner's directive; acceptance is an owner decision).** For
 >   every finite `Rounds ⊆ Nat` with `0 ∈ Rounds`, every roster, every Byzantine set and
 >   `UNSAFE_UNLOCK = FALSE`, `J = CoreInductiveInv ∧ Inv_ProofHist` satisfies `Init ⇒ J` and
 >   `J ∧ [Next]_vars ⇒ J′`, so `Spec ⇒ □J`. Under `DisjunctiveFaultBound`,
@@ -852,12 +852,12 @@ owner decision):
 >   `Rounds ⊆ Nat` is not an `ASSUME` of the core.
 > - Bounded TLC evidence for the same J: README sections 5 and 12. This includes a check
 >   with two honest validators and every Byzantine prevote subset at MaxRound 1, read
->   through a proved erasure lemma.
+>   through an erasure lemma (Argued (written), independently reviewed).
 
 O3 row, first cell after the item number:
 
-> Regimes 1 and 2 at MaxRound = 2 are incomplete in TLC (§2.4). **Induction route: Proved
-> (written, not machine-checked; one independent review, 2026-11-30)** (`probes/s1-induction/proof.md`):
+> Regimes 1 and 2 at MaxRound = 2 are incomplete in TLC (§2.4). **Induction route: Argued
+> (written, not machine-checked), independently reviewed (one review, 2026-11-30)**; promotion to "reviewed proof within assumptions" awaits the owner (`probes/s1-induction/proof.md`):
 > - `Init ⇒ J`, `J ∧ [Next]_vars ⇒ J′` and `J ⇒ NoConflict` under the disjunctive bound,
 >   for every round, roster and Byzantine set;
 > - assumptions: `Rounds` a finite set of naturals containing 0, and `UNSAFE_UNLOCK = FALSE`.
@@ -868,7 +868,7 @@ O3 row, first cell after the item number:
 > - J2 in the decision-erased local model at MaxRound 2;
 > - global, every Byzantine subset: 1 + 1 `{e1}` at MaxRound 2;
 > - two honest validators: 2 + 1 `{e1}` at MaxRound 1 with every Byzantine prevote subset,
->   via the erasure lemma (Proved), with the generator's exactness Argued;
+>   via the erasure lemma (Argued (written), independently reviewed), with the generator's exactness Argued;
 > - two honest validators at MaxRound 2: no result (60-minute cap).
 >
 > Round cutoff: Argued at 13 rounds; one within TLC's reach is Open.

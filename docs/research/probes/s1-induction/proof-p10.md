@@ -32,7 +32,7 @@ repository proof P (`proof.md`), whose case split is reused.
 - `MuVotable(r) == r ≥ MU_MIN_ROUND ∧ ∀ r0 ∈ Rounds : r0 < r ⇒ RCF(r0)` (`Unask:60-62`).
 
 Hypotheses: H0 (`CoreAssumptions` and `UnaskAssumptions`), H1′ (`Rounds ⊆ Nat ∧ 0 ∈ Rounds`;
-H1 also works), H2 (`UNSAFE_UNLOCK = FALSE`). For safety only, the regime condition **MR**:
+`S1_H1`, that is H1 with `0 ∈ Rounds`, also works), H2 (`UNSAFE_UNLOCK = FALSE`). For safety only, the regime condition **MR**:
 
     MR == (CERT_MODE = "both" ∧ DisjunctiveFaultBound)
           ∨ (CERT_MODE = "either" ∧ |Byzantine ∩ Warp| ≤ fw ∧ |Byzantine ∩ Weft| ≤ fe)
@@ -55,8 +55,8 @@ The ruling: "`I_ordinary` and `I_Mu`, with `PV_i(r, Mu)` implying `CertifiedFail
 
 The two halves have different natures. `OwnerMu_PV` is a historical invariant: it is
 preserved step by step (as part of `J_Mu`, §3). `OwnerMu_F1` is not preserved on its own and
-needs no induction: it is a consequence of single-slot uniqueness and typing, valid exactly in
-the regimes MR (Lemma F1). In `CERT_MODE = "none"` `OwnerMu_PV` still holds and `OwnerMu_F1`
+needs no induction: it is a consequence of single-slot uniqueness and typing; MR is sufficient
+for it (Lemma F1; necessity not shown, only counterexamples at specific constants outside MR). In `CERT_MODE = "none"` `OwnerMu_PV` still holds and `OwnerMu_F1`
 fails.
 
 ## 3. The invariant `J_Mu`
@@ -258,7 +258,8 @@ pass: **Model-checked within bounds** at those constants; none is a proof.
 | Config | What | TLC result | Distinct states | Time |
 |---|---|---|---|---|
 | `p10_ind_1x1_r2_both.cfg` | P10 induction (CTI search): IndInitMu, UCNext, 1 + 1, no Byzantine, two rounds, crash on, both. | No error; complete | 120877 | 45s |
-| `p10_ind_1x1_r2_both_mutant.cfg` | P10 induction control, MUST FAIL: HonestPrevoteMu without its MuVotable guard. | Invariant JMu is violated; trace of 2 states | 120878 | 41s |
+| `p10_ind_1x1_r2_both_mutant.cfg` | P10 induction control, MUST FAIL: HonestPrevoteMu without its MuVotable guard. | Invariant JMu is violated; trace of 2 states: `w1` prevotes Mu in round 0, caught by the `r ≥ MU_MIN_ROUND` conjunct of C10, not by the certificate half | 120878 | 41s |
+| `p10_ind_1x1_r2_both_mutant_cert.cfg` | P10 induction control, MUST FAIL: HonestPrevoteMu keeps r >= MU_MIN_ROUND and drops only the certificate half of MuVotable. | Invariant JMu is violated; trace of 2 states: `e1` prevotes Mu in round 1 with round 0 not certified failed (certificate half of C10) | 120878 | 41s |
 | `p10_ind_1x1_r2_none.cfg` | P10 induction (CTI search), CERT_MODE none: JMu is expected to stay inductive; F1 is what fails in this mode. | No error; complete | 164362 | 56s |
 | `p10_ind_1x1_r3_both.cfg` | P10 induction (CTI search): 1 + 1, no Byzantine, three rounds, crash on, both. | **No result**: the 1800 s timeout stopped TLC while it was still computing initial states (4,194,304 computed; no successor checked) | — | 30 min |
 | `p10_ind_1x1e_r2_both.cfg` | P10 induction (CTI search): 1 + 1, {e1} (Weft over its bound; one honest validator), two rounds, crash on, both. | No error; complete | 549 | 00s |
@@ -292,6 +293,19 @@ length equals the one recorded in `formal/tlc/README.md`.
 Reading the controls: in both excluded certificate regimes TLC finds F1 and Agreement violated
 while `J_Mu` and `OwnerMu_PV` hold on every reachable state of the same model. That is the
 split the proof predicts: the historical half of the candidate is mode-independent, and the
-regime enters only through F1. Unsafe unlock breaks `J_Mu` itself (C5Q). The planted
-fault (a Mu prevote without `MuVotable`) is caught by the induction run, so that run is not
-vacuous.
+regime enters only through F1. Unsafe unlock breaks `J_Mu` itself (C5Q).
+
+Planted faults. The first (`MutPrevoteMu`, the whole `MuVotable` guard removed) is caught at
+round 0 by the `r ≥ MU_MIN_ROUND` conjunct of C10, which the barrier never uses; it does not
+show that the certificate half is load-bearing. The second (`MutPrevoteMuCert`, added after the
+independent review, `.superpowers/sdd/2026-11-30-phase3/s1-independent-review.md` P10-G2) keeps
+`r ≥ MU_MIN_ROUND` and drops only the certificate quantifier; the induction run catches it in
+round 1 through the certificate half of C10. So the CTI search is sensitive to the
+safety-relevant half.
+
+Scope of the induction evidence. The generator fixes the full Byzantine ballot
+(`IndInitMu == ByzFull ∧ …`, `WovenP2_S1Mu.tla`). That is exactly the Byzantine state of every
+reachable state of `USpec` and `UCSpec`, but it means the `p10_ind_*` runs corroborate Theorem
+M2 only on states with the full ballot, not "for every Byzantine set" as M2 is stated. The
+written argument covers every set; `WovenP2_Inductive.tla:35-39` records why full sets can hide
+counterexamples to induction in general.

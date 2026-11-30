@@ -176,6 +176,23 @@ MutPrevoteMu(n) ==
     /\ step'        = [step EXCEPT ![n] = "PREVOTE"]
     /\ UNCHANGED <<curRound, lockedVal, lockedRound, precommits, decided, byzPrevotes, byzPrecommits>>
 
+\* Second planted fault: the Mu prevote keeps r >= MU_MIN_ROUND and drops only the
+\* certificate half of MuVotable (every earlier round certified failed). Used through
+\*     HonestPrevoteMu <- MutPrevoteMuCert
+\* so that a CTI, if found, is one the certificate half of C10 catches.
+MutPrevoteMuCert(n) ==
+    LET r == curRound[n] IN
+    /\ n \in Honest
+    /\ lockedVal[n] # LockedUnknown
+    /\ step[n] = "PROPOSE"
+    /\ OwnPrevote(n, r) = ABSENT
+    /\ r >= MU_MIN_ROUND
+    /\ prevotes'    = prevotes \cup {[s |-> n, r |-> r, v |-> Mu]}
+    /\ pvProofHist' = [pvProofHist EXCEPT ![n][r] = -1]
+    /\ rMaxSigned'  = [rMaxSigned EXCEPT ![n] = IF r > @ THEN r ELSE @]
+    /\ step'        = [step EXCEPT ![n] = "PREVOTE"]
+    /\ UNCHANGED <<curRound, lockedVal, lockedRound, precommits, decided, byzPrevotes, byzPrecommits>>
+
 \* The repository proof's J (WovenP2_Inductive.tla J3), for the control that shows
 \* C5 itself is not an invariant of USpec (an honest validator may prevote Mu
 \* against its own earlier precommit with no prevote certificate for Mu in between).

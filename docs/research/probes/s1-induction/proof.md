@@ -6,8 +6,10 @@ Spec: `formal/formal_p2_corrected/WovenP2_Core.tla` (unchanged). The candidate `
 12 has the status after this proof.
 
 The proof is written out by hand. It has not been machine-checked: no TLAPS run exists. Its
-label is **Proved (written, not machine-checked; one independent review, 2026-11-30)**, in the
-repository's sense of Proved ("a complete argument is written here"). The review
+label is **Argued (written, not machine-checked), independently reviewed (one review,
+2026-11-30)**; promotion to "reviewed proof within assumptions" awaits the owner. (It was first labelled Proved, in the
+repository's sense "a complete argument is written here"; relabelled 2026-11-30 to the owner's
+evidence ladder.) The review
 (`.superpowers/sdd/2026-11-29-m2-1-acceptance-closure/s1-proof-review.md`) found the proof
 valid, with 0 Critical, 1 Important and 9 Minor findings. The Important finding was about
 cited TLC evidence, not the proof; its fixes and those of M1 to M3 and M5 are folded in. The
@@ -418,8 +420,8 @@ certificates grow and nothing honest changes, so `J_m(t)` for every honest `m` b
 | A8 resume | lock types | frame | frame | frame | frame | L3, C4 | L3 | guard, C8 | frame |
 | A9 to A11 Byzantine | types | L5 | L5 | L5 | L5 | L5 | L5 | L5 | L5 |
 
-Every cell is written out above. **Status: Proved** for every case (written argument, not
-machine-checked). The cell where the lock rule matters is A1 × C5: D1 is excluded by C7,
+Every cell is written out above. **Status: Argued (written), independently reviewed** for every case (not
+machine-checked; promotion to "reviewed proof within assumptions" awaits the owner). The cell where the lock rule matters is A1 × C5: D1 is excluded by C7,
 and D2 and D3 each provide a witness round in `[ρ0, r)`. A3 needs neither its lock-rule
 disjunct nor `r > lockedRound[n]` for J. It uses the guards `QC(r, v)` and
 `OwnPrecommit(n, r) = ABSENT`, F1 and F2, and H0 and H1 for the sentinels in C1′.
