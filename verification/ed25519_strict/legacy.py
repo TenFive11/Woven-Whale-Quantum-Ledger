@@ -18,7 +18,8 @@ Arms:
                     instance on `ctypes.util.find_library("crypto")`; skipped, with the reason, only
                     when libcrypto cannot load
 Text vectors reach both arms through `bytes.fromhex`, as the runner reads hex keys and signatures
-(lines 815-818, 1829, 2063); a ValueError is a rejection.
+(lines 815-818, 1829, 2063); a ValueError is a rejection. Divergences on text vectors therefore belong
+to that text layer, not to a backend, and the record reports them apart from the backend counts.
 
 The record (divergences.json) lists every (vector, arm) where the arm accepts and the strict model
 rejects, grouped by corpus family and strict reason, with the reviewed rationale of each reason, and
@@ -26,6 +27,7 @@ pins the environment it was measured in.
 """
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import ctypes.util
 import hashlib
@@ -79,10 +81,12 @@ RATIONALE = {
     spec.A_Y_OUT_OF_RANGE: (
         "A non-canonical key encoding with y >= p: one key gets several byte strings, so key identity, "
         "duplicate-key checks, cache keys and the hashed A bytes become ambiguous. The profile requires "
-        "the canonical encoding."),
+        "the canonical encoding. Where the encoded point is the identity this is also a validity issue: "
+        "one signature (R = [r]B, S = r) verifies every message (see noncanonical_keys_accepted)."),
     spec.A_NEGATIVE_ZERO: (
         "A non-canonical key encoding with x = 0 and the sign bit set (negative zero): a second byte string "
-        "for the identity or the order-2 point."),
+        "for the identity or the order-2 point. For the identity it is also a validity issue: one signature "
+        "verifies every message."),
     spec.R_Y_OUT_OF_RANGE: "A non-canonical R encoding with y >= p (signature malleability).",
     spec.R_NEGATIVE_ZERO: "A non-canonical R encoding with x = 0 and the sign bit set (signature malleability).",
     spec.HEX_KEY_MALFORMED: (
@@ -127,7 +131,11 @@ def _libcrypto_version(lc) -> Tuple[Optional[str], Optional[str]]:
 
 
 class Backends:
-    def __init__(self) -> None:
+    """The pinned runner and its verifier arms. `libcrypto_path` forces the libcrypto arm to load that
+    file (a test hook for the load-failure path); by default the runner's own instance is used, or one
+    on `ctypes.util.find_library("crypto")`."""
+
+    def __init__(self, libcrypto_path: Optional[str] = None) -> None:
         verification = HERE.parent
         if str(verification) not in sys.path:
             sys.path.insert(0, str(verification))
@@ -138,16 +146,17 @@ class Backends:
         self.arms: Dict[str, Callable[[bytes, bytes, bytes], bool]] = {}
         self.skipped: Dict[str, str] = {}
         self.arms["runner_python"] = self.runner._ed25519_verify_uncached
-        lc = self.runner._LIBCRYPTO
+        lc = self.runner._LIBCRYPTO if libcrypto_path is None else None
         if lc is None:
-            path = ctypes.util.find_library("crypto")
+            path = libcrypto_path if libcrypto_path is not None else ctypes.util.find_library("crypto")
             try:
                 if path is None:
                     raise OSError("ctypes.util.find_library('crypto') found no libcrypto")
                 lc = self.runner.LibcryptoEd25519(path)
             except (OSError, AttributeError, RuntimeError) as e:
                 lc = None
-                self.skipped["runner_libcrypto"] = f"{type(e).__name__}: {e}"
+                self.skipped["runner_libcrypto"] = (
+                    f"libcrypto could not be loaded from {path!r}: {type(e).__name__}: {e}")
         version, lib_path = (None, None)
         if lc is not None:
             self.arms["runner_libcrypto"] = lc.verify
@@ -167,6 +176,31 @@ class Backends:
 
 def load_backends() -> Backends:
     return Backends()
+
+
+def skip_banner(backends: Backends) -> List[str]:
+    """Lines that make a skipped arm unmistakable; empty when every arm was measured."""
+    if not backends.skipped:
+        return []
+    measured = ", ".join(sorted(backends.arms))
+    lines = ["!" * 78]
+    for name, why in sorted(backends.skipped.items()):
+        lines.append(f"!!! LEGACY ARM {name} NOT MEASURED: {why}")
+    lines.append(f"!!! D_strict within D_legacy was checked on {measured} only; the record's other arms are unverified here")
+    lines.append("!" * 78)
+    return lines
+
+
+@contextlib.contextmanager
+def isolated_verify_cache(runner):
+    """Leave the runner's in-memory verification memo (`_VERIFY_CACHE`) as it was: calls through the
+    python backend fill it. The memo is restored in place; the file is never touched."""
+    saved = dict(runner._VERIFY_CACHE)
+    try:
+        yield
+    finally:
+        runner._VERIFY_CACHE.clear()
+        runner._VERIFY_CACHE.update(saved)
 
 
 def _from_hex(text: str) -> Optional[bytes]:
@@ -208,7 +242,30 @@ def recorded_pairs(record: Dict) -> Set[Tuple[str, str]]:
     return {(vid, arm) for c in record["classes"] for arm, ids in c["accepted_by"].items() for vid in ids}
 
 
-ENV_KEYS = ("python", "runner_sha256", "backend_selected", "WOVEN_ED25519_BACKEND", "libcrypto_openssl_version")
+ENV_KEYS = ("python", "machine", "runner_sha256", "backend_selected", "WOVEN_ED25519_BACKEND",
+            "libcrypto_openssl_version", "libcrypto_path")
+TEXT_LAYER_SOURCE = ("the text layer: bytes.fromhex, as the runner reads hex keys and signatures "
+                     "(lines 815-818, 1829, 2063), identical for every backend; the strict rule is the "
+                     "new-field rule of 03_M3 section 3, the reference-format rule stays unchanged")
+A_ENCODING = (spec.A_Y_OUT_OF_RANGE, spec.A_NOT_ON_CURVE, spec.A_NEGATIVE_ZERO, spec.A_REENCODING_MISMATCH)
+
+
+def _describe_key(key: bytes) -> Dict[str, object]:
+    y_field, sign = spec.split_encoding(key)
+    if y_field >= spec.P:
+        y = "p" if y_field == spec.P else f"p+{y_field - spec.P}"
+    else:
+        y = "p-1" if y_field == spec.P - 1 else str(y_field)
+    pt = spec.decode_permissive(key)
+    if pt is None:
+        kind = "not on the curve"
+    elif spec.is_identity(pt):
+        kind = "identity"
+    else:
+        order = next((n for n in (2, 4, 8) if spec.is_identity(spec.scalar_mult(n, pt))), None)
+        kind = f"order {order}" if order else (
+            "prime order" if spec.is_identity(spec.scalar_mult(spec.L, pt)) else "mixed order")
+    return {"y_field": y, "sign": sign, "decodes_to": kind}
 
 
 def same_environment(recorded: Dict, here: Dict) -> bool:
@@ -224,8 +281,10 @@ def make_record(doc: Dict, backends: Backends, results: Dict[str, Dict[str, bool
         groups.setdefault((v["family"], v["expect"]["reason"]), {}).setdefault(arm, []).append(vid)
     classes = []
     for (family, reason), accepted_by in sorted(groups.items()):
+        layer = by_id[next(iter(accepted_by.values()))[0]]["layer"]
         classes.append({
             "family": family,
+            "layer": layer,
             "strict_reason": reason,
             "count": sum(len(ids) for ids in accepted_by.values()),
             "accepted_by": {arm: sorted(ids) for arm, ids in sorted(accepted_by.items())},
@@ -237,11 +296,39 @@ def make_record(doc: Dict, backends: Backends, results: Dict[str, Dict[str, bool
             "vectors": len(vectors),
             "legacy_accepts": sum(1 for v in vectors if results[v["id"]][arm]),
             "strict_accepts": sum(1 for v in vectors if v["expect"]["accept"]),
-            "divergences_legacy_accepts_strict_rejects": sum(
-                1 for v in vectors if results[v["id"]][arm] and not v["expect"]["accept"]),
+            "backend_divergences": sum(
+                1 for v in vectors if v["layer"] == "bytes" and results[v["id"]][arm] and not v["expect"]["accept"]),
             "unexpected_strict_accepts_legacy_rejects": sum(
                 1 for v in vectors if v["expect"]["accept"] and not results[v["id"]][arm]),
         }
+    text_pairs = {(vid, arm) for vid, arm in divergence_pairs(vectors, results) if by_id[vid]["layer"] == "text"}
+    text_ids = sorted({vid for vid, _arm in text_pairs})
+    text_layer = {
+        "attributed_to": TEXT_LAYER_SOURCE,
+        "count": len(text_ids),
+        "ids": text_ids,
+        "reasons": sorted({by_id[vid]["expect"]["reason"] for vid in text_ids}),
+        "same_for_every_arm": all({vid for vid, a in text_pairs if a == arm} == set(text_ids) for arm in backends.arms),
+    }
+    keys: Dict[str, Dict[str, object]] = {}
+    for vid, arm in sorted(divergence_pairs(vectors, results)):
+        v = by_id[vid]
+        if v["layer"] != "bytes" or v["expect"]["reason"] not in A_ENCODING:
+            continue
+        entry = keys.setdefault(v["key_hex"], dict(_describe_key(bytes.fromhex(v["key_hex"])),
+                                                   key_hex=v["key_hex"], accepted_by=set(), ids=set()))
+        entry["accepted_by"].add(arm)
+        entry["ids"].add(vid)
+    noncanonical_keys = []
+    for key_hex in sorted(keys):
+        e = keys[key_hex]
+        e["accepted_by"], e["ids"] = sorted(e["accepted_by"]), sorted(e["ids"])
+        if e["decodes_to"] == "identity":
+            e["note"] = ("an encoding of the identity key: with R = [r]B and S = r one signature verifies "
+                         "every message, a validity issue and not only an encoding issue")
+        else:
+            e["note"] = "a small-order point: verifies only messages whose k kills it"
+        noncanonical_keys.append(e)
     by_reason: Dict[str, Dict[str, int]] = {}
     for c in classes:
         for arm, ids in c["accepted_by"].items():
@@ -257,6 +344,8 @@ def make_record(doc: Dict, backends: Backends, results: Dict[str, Dict[str, bool
         "skipped_arms": dict(sorted(backends.skipped.items())),
         "summary": summary,
         "divergences_by_reason": {r: dict(sorted(a.items())) for r, a in sorted(by_reason.items())},
+        "text_layer_divergences": text_layer,
+        "noncanonical_keys_accepted": noncanonical_keys,
         "classes": classes,
     }
 
@@ -272,8 +361,8 @@ def main(argv: List[str]) -> int:
     corpus_bytes = CORPUS_PATH.read_bytes()
     doc = json.loads(corpus_bytes)
     backends = load_backends()
-    for name, why in backends.skipped.items():
-        print(f"SKIP {name}: {why}")
+    for line in skip_banner(backends):
+        print(line, file=sys.stderr)
     results = measure(doc["vectors"], backends.arms)
     bad = unexpected_pairs(doc["vectors"], results)
     if bad:
@@ -285,10 +374,10 @@ def main(argv: List[str]) -> int:
         print(f"{c['family']:28s} {c['strict_reason']:22s} " +
               " ".join(f"{a}={len(i)}" for a, i in c["accepted_by"].items()))
     if argv == ["--write"]:
-        RECORD_PATH.write_text(text, encoding="utf-8")
+        RECORD_PATH.write_bytes(text.encode("utf-8"))
         print(f"wrote {RECORD_PATH}")
         return 0
-    same = RECORD_PATH.exists() and RECORD_PATH.read_text(encoding="utf-8") == text
+    same = RECORD_PATH.exists() and RECORD_PATH.read_bytes() == text.encode("utf-8")
     print("divergences.json matches" if same else "divergences.json DIFFERS")
     return 0 if same else 1
 

@@ -435,9 +435,10 @@ def gen_scalars(b: Builder) -> None:
             r = derive_scalar(f"scalar_edge/{tag}", i)
             r_enc2 = spec.encode_point(spec.scalar_mult(r, B))
             b.add("scalar_edge", f"{i}/{tag}", pk, msg, r_enc2 + s_bytes(value),
-                  f"{tag}: admitted A and R, the equation decides (here it fails). A valid signature with "
-                  f"this S cannot be built for an admitted A and R: R would have to be fixed by k, "
-                  f"which hashes R")
+                  f"{tag}: admitted A and R, the equation decides (here it fails). Building a valid "
+                  f"signature with this S for an admitted A and R would need R = [S]B - [k]A with k "
+                  f"hashing R, a fixed point of SHA-512; infeasible under the hash assumption (Assumed, "
+                  f"not shown)")
 
 
 def gen_identity(b: Builder) -> None:
@@ -581,7 +582,7 @@ def main(argv: List[str]) -> int:
         return 2
     text = render(build())
     if argv == ["--write"]:
-        CORPUS_PATH.write_text(text, encoding="utf-8")
+        CORPUS_PATH.write_bytes(text.encode("utf-8"))
         print(f"wrote {CORPUS_PATH} ({len(text)} bytes, sha256 {hashlib.sha256(text.encode()).hexdigest()})")
         return 0
     same = CORPUS_PATH.exists() and CORPUS_PATH.read_bytes() == text.encode("utf-8")

@@ -29,6 +29,7 @@
    },
    "count": 16,
    "family": "identity_key_identity_R_S0",
+   "layer": "bytes",
    "rationale": "A = O, the identity, as the public key. With R = O and S = 0 the equation [0]B = O + [k]O holds for every message, so the key verifies anything (the archive's disagreement, O12). The profile rejects an identity A whatever a backend does (03_M3 section 2).",
    "strict_reason": "A_IDENTITY"
   },
@@ -47,6 +48,7 @@
    },
    "count": 6,
    "family": "malformed_hex",
+   "layer": "text",
    "rationale": "Key text that bytes.fromhex reads but that is not exactly 64 ASCII hex digits (whitespace between or around bytes): several texts name one key. New versioned hex fields admit exactly 2n hex digits (03_M3 section 3); the existing reference-format inputs keep their own text rule, unchanged.",
    "strict_reason": "HEX_KEY_MALFORMED"
   },
@@ -65,6 +67,7 @@
    },
    "count": 6,
    "family": "malformed_hex",
+   "layer": "text",
    "rationale": "Signature text that bytes.fromhex reads but that is not exactly 128 ASCII hex digits (whitespace between or around bytes). Same rule as for keys.",
    "strict_reason": "HEX_SIG_MALFORMED"
   },
@@ -91,6 +94,7 @@
    },
    "count": 14,
    "family": "mixed_order_A",
+   "layer": "bytes",
    "rationale": "A has a nonzero torsion component (small or mixed order). Such a key satisfies the cofactorless equation for the messages whose k kills the torsion part, verdicts then depend on the backend's equation form, and a small-order key binds no signer. [L]A = O removes the whole class, not only small-order points (03_M3 section 2).",
    "strict_reason": "A_NOT_PRIME_ORDER"
   },
@@ -117,6 +121,7 @@
    },
    "count": 14,
    "family": "mixed_order_both",
+   "layer": "bytes",
    "rationale": "A has a nonzero torsion component (small or mixed order). Such a key satisfies the cofactorless equation for the messages whose k kills the torsion part, verdicts then depend on the backend's equation form, and a small-order key binds no signer. [L]A = O removes the whole class, not only small-order points (03_M3 section 2).",
    "strict_reason": "A_NOT_PRIME_ORDER"
   },
@@ -129,7 +134,8 @@
    },
    "count": 2,
    "family": "negative_zero_A",
-   "rationale": "A non-canonical key encoding with x = 0 and the sign bit set (negative zero): a second byte string for the identity or the order-2 point.",
+   "layer": "bytes",
+   "rationale": "A non-canonical key encoding with x = 0 and the sign bit set (negative zero): a second byte string for the identity or the order-2 point. For the identity it is also a validity issue: one signature verifies every message.",
    "strict_reason": "A_NEGATIVE_ZERO"
   },
   {
@@ -143,7 +149,8 @@
    },
    "count": 4,
    "family": "noncanonical_y_A",
-   "rationale": "A non-canonical key encoding with y >= p: one key gets several byte strings, so key identity, duplicate-key checks, cache keys and the hashed A bytes become ambiguous. The profile requires the canonical encoding.",
+   "layer": "bytes",
+   "rationale": "A non-canonical key encoding with y >= p: one key gets several byte strings, so key identity, duplicate-key checks, cache keys and the hashed A bytes become ambiguous. The profile requires the canonical encoding. Where the encoded point is the identity this is also a validity issue: one signature (R = [r]B, S = r) verifies every message (see noncanonical_keys_accepted).",
    "strict_reason": "A_Y_OUT_OF_RANGE"
   },
   {
@@ -157,6 +164,7 @@
    },
    "count": 2,
    "family": "torsion_A",
+   "layer": "bytes",
    "rationale": "A = O, the identity, as the public key. With R = O and S = 0 the equation [0]B = O + [k]O holds for every message, so the key verifies anything (the archive's disagreement, O12). The profile rejects an identity A whatever a backend does (03_M3 section 2).",
    "strict_reason": "A_IDENTITY"
   },
@@ -183,6 +191,7 @@
    },
    "count": 14,
    "family": "torsion_A",
+   "layer": "bytes",
    "rationale": "A has a nonzero torsion component (small or mixed order). Such a key satisfies the cofactorless equation for the messages whose k kills the torsion part, verdicts then depend on the backend's equation form, and a small-order key binds no signer. [L]A = O removes the whole class, not only small-order points (03_M3 section 2).",
    "strict_reason": "A_NOT_PRIME_ORDER"
   },
@@ -197,6 +206,7 @@
    },
    "count": 2,
    "family": "torsion_R",
+   "layer": "bytes",
    "rationale": "R = O. RFC 8032 lets S = k*a make it valid; the profile deliberately rejects it and such signatures fail closed (03_M3 section 2: stricter than the base RFC rules).",
    "strict_reason": "R_IDENTITY"
   },
@@ -209,7 +219,8 @@
    },
    "count": 2,
    "family": "torsion_noncanonical_A",
-   "rationale": "A non-canonical key encoding with x = 0 and the sign bit set (negative zero): a second byte string for the identity or the order-2 point.",
+   "layer": "bytes",
+   "rationale": "A non-canonical key encoding with x = 0 and the sign bit set (negative zero): a second byte string for the identity or the order-2 point. For the identity it is also a validity issue: one signature verifies every message.",
    "strict_reason": "A_NEGATIVE_ZERO"
   },
   {
@@ -223,11 +234,12 @@
    },
    "count": 4,
    "family": "torsion_noncanonical_A",
-   "rationale": "A non-canonical key encoding with y >= p: one key gets several byte strings, so key identity, duplicate-key checks, cache keys and the hashed A bytes become ambiguous. The profile requires the canonical encoding.",
+   "layer": "bytes",
+   "rationale": "A non-canonical key encoding with y >= p: one key gets several byte strings, so key identity, duplicate-key checks, cache keys and the hashed A bytes become ambiguous. The profile requires the canonical encoding. Where the encoded point is the identity this is also a validity issue: one signature (R = [r]B, S = r) verifies every message (see noncanonical_keys_accepted).",
    "strict_reason": "A_Y_OUT_OF_RANGE"
   }
  ],
- "corpus_sha256": "c9538463d1a373d7a3931afc12b37084e938cb752cd1ecf7c493d38b75010a1d",
+ "corpus_sha256": "02d89ae28c46be6ed8648f72670eb693741e2de23d61a37c44be9bd004a68005",
  "divergences_by_reason": {
   "A_IDENTITY": {
    "runner_libcrypto": 9,
@@ -267,24 +279,127 @@
   "runner_sha256": "7fa457b61f74c506d4c4205faafd070e2342d7bffcb451240681a4aab376eb9d",
   "ssl_module_openssl_version": "OpenSSL 3.5.9 29 Sep 2026"
  },
+ "noncanonical_keys_accepted": [
+  {
+   "accepted_by": [
+    "runner_libcrypto"
+   ],
+   "decodes_to": "identity",
+   "ids": [
+    "negative_zero_A/38",
+    "torsion_noncanonical_A/0/T0"
+   ],
+   "key_hex": "0100000000000000000000000000000000000000000000000000000000000080",
+   "note": "an encoding of the identity key: with R = [r]B and S = r one signature verifies every message, a validity issue and not only an encoding issue",
+   "sign": 1,
+   "y_field": "1"
+  },
+  {
+   "accepted_by": [
+    "runner_libcrypto"
+   ],
+   "decodes_to": "order 2",
+   "ids": [
+    "negative_zero_A/39",
+    "torsion_noncanonical_A/4/T4"
+   ],
+   "key_hex": "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "note": "a small-order point: verifies only messages whose k kills it",
+   "sign": 1,
+   "y_field": "p-1"
+  },
+  {
+   "accepted_by": [
+    "runner_libcrypto"
+   ],
+   "decodes_to": "order 4",
+   "ids": [
+    "noncanonical_y_A/00",
+    "torsion_noncanonical_A/5/T6"
+   ],
+   "key_hex": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+   "note": "a small-order point: verifies only messages whose k kills it",
+   "sign": 0,
+   "y_field": "p"
+  },
+  {
+   "accepted_by": [
+    "runner_libcrypto"
+   ],
+   "decodes_to": "order 4",
+   "ids": [
+    "noncanonical_y_A/01",
+    "torsion_noncanonical_A/3/T2"
+   ],
+   "key_hex": "edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "note": "a small-order point: verifies only messages whose k kills it",
+   "sign": 1,
+   "y_field": "p"
+  },
+  {
+   "accepted_by": [
+    "runner_libcrypto"
+   ],
+   "decodes_to": "identity",
+   "ids": [
+    "noncanonical_y_A/02",
+    "torsion_noncanonical_A/1/T0"
+   ],
+   "key_hex": "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+   "note": "an encoding of the identity key: with R = [r]B and S = r one signature verifies every message, a validity issue and not only an encoding issue",
+   "sign": 0,
+   "y_field": "p+1"
+  },
+  {
+   "accepted_by": [
+    "runner_libcrypto"
+   ],
+   "decodes_to": "identity",
+   "ids": [
+    "noncanonical_y_A/03",
+    "torsion_noncanonical_A/2/T0"
+   ],
+   "key_hex": "eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "note": "an encoding of the identity key: with R = [r]B and S = r one signature verifies every message, a validity issue and not only an encoding issue",
+   "sign": 1,
+   "y_field": "p+1"
+  }
+ ],
  "policy": "WOVEN-ED25519-STRICT-1",
  "policy_version": 1,
  "rule": "D_strict is a subset of D_legacy (owner ruling 2026-11-30, Phase 3 item 2): inside the strict domain the legacy backends must agree; every input a legacy backend accepts and the strict policy rejects is an intentional security-strengthening divergence listed here; the pinned oracle is never modified to pass",
  "skipped_arms": {},
  "summary": {
   "runner_libcrypto": {
-   "divergences_legacy_accepts_strict_rejects": 49,
+   "backend_divergences": 43,
    "legacy_accepts": 2255,
    "strict_accepts": 2206,
    "unexpected_strict_accepts_legacy_rejects": 0,
    "vectors": 3028
   },
   "runner_python": {
-   "divergences_legacy_accepts_strict_rejects": 37,
+   "backend_divergences": 31,
    "legacy_accepts": 2243,
    "strict_accepts": 2206,
    "unexpected_strict_accepts_legacy_rejects": 0,
    "vectors": 3028
   }
+ },
+ "text_layer_divergences": {
+  "attributed_to": "the text layer: bytes.fromhex, as the runner reads hex keys and signatures (lines 815-818, 1829, 2063), identical for every backend; the strict rule is the new-field rule of 03_M3 section 3, the reference-format rule stays unchanged",
+  "count": 6,
+  "ids": [
+   "malformed_hex/key/inner_space",
+   "malformed_hex/key/leading_space",
+   "malformed_hex/key/trailing_newline",
+   "malformed_hex/sig/inner_space",
+   "malformed_hex/sig/tab",
+   "malformed_hex/sig/trailing_space"
+  ],
+  "reasons": [
+   "HEX_KEY_MALFORMED",
+   "HEX_SIG_MALFORMED"
+  ],
+  "same_for_every_arm": true
  }
 }
