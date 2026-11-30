@@ -89,8 +89,13 @@ Every first-party crate root (and `woven-witness/build.rs`) is `#![forbid(unsafe
   AVX-512 and native-CPU builds (`target-cpu=native`, `avx512*` target features,
   `curve25519_dalek_backend="avx512"`) are forbidden. Setting `RUSTFLAGS`,
   `CARGO_ENCODED_RUSTFLAGS` or target `rustflags` replaces the config's flags, and the backend
-  checks then fail. Cargo reads the config from the working directory, so run cargo from
-  `kernel/`. Review date 2026-12-13. Evidence: `docs/research/probes/sec-ex-2026-001/README.md`.
+  checks then fail. Cargo reads config files from the working directory and its parents, not
+  from the manifest's directory, so the repository root has the same table in
+  `.cargo/config.toml` for builds started there (`--manifest-path kernel/Cargo.toml`). A build in
+  `kernel/` reads both, and rustc gets the `--cfg` twice, which is harmless. `kernel/.cargo/`
+  stays because copies of `kernel/` (the offline build, the mutant and fault runners) are built
+  outside the repository. `check_backend.py --from-dir <repo>` checks a root build. Review date
+  2026-12-13. Evidence: `docs/research/probes/sec-ex-2026-001/README.md`.
 - `Cargo.lock` is committed and every build uses `--locked`.
 - Every locked crate is at least 14 days old. `check_lock_age.py` queries crates.io and is run
   only when `Cargo.lock` is created or changed; each run is appended to

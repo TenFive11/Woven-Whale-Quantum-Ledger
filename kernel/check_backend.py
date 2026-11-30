@@ -19,8 +19,11 @@ native-CPU builds. This script checks the configuration a build actually gets, i
    curve25519-dalek version in Cargo.lock must have a `build-script-executed` message, and every
    `curve25519_dalek_backend` cfg in each message must be the required backend (never `avx512`).
 
-Usage: python3 -I kernel/check_backend.py [--require-backend serial|any]
+Usage: python3 -I kernel/check_backend.py [--require-backend serial|any] [--from-dir DIR]
                                           [--scan-outputs TARGET_DIR]... [-- CARGO_BUILD_ARGS...]
+`--from-dir DIR` runs both steps as a build started in DIR would see them: cargo reads its config
+files from the working directory, so it builds with `--manifest-path <kernel>/Cargo.toml` from DIR
+(for example the repository root).
 `--scan-outputs` also reads every `build/curve25519-dalek-*/output` under a target directory
 (stale ones included) and fails on any that selected `avx512`. `--require-backend any` keeps
 only the `avx512` and native-CPU prohibitions.
@@ -208,10 +211,16 @@ def evidence_findings(versions, evidence, required):
     return findings
 
 
-def run_build(kernel, cargo_args, env):
+def run_build(kernel, cargo_args, env, from_dir=None):
+    """`cargo build` in `kernel`, or from `from_dir` with `--manifest-path <kernel>/Cargo.toml`.
+
+    Cargo reads its config files from the working directory, not from the manifest's directory,
+    so a build run from another directory can get other flags."""
     argv = ["cargo", "build", "--locked", "--message-format=json", *cargo_args]
+    if from_dir is not None:
+        argv[2:2] = ["--manifest-path", str(Path(kernel) / "Cargo.toml")]
     try:
-        result = subprocess.run(argv, cwd=kernel, env=env, capture_output=True, text=True)
+        result = subprocess.run(argv, cwd=from_dir or kernel, env=env, capture_output=True, text=True)
     except OSError as exc:
         raise ToolError(f"{' '.join(argv)}: {exc}") from exc
     if result.returncode != 0:
@@ -240,7 +249,7 @@ def output_findings(scanned):
 
 
 def parse_args(argv):
-    required, scans, cargo_args = DEFAULT_REQUIRED, [], []
+    required, scans, cargo_args, from_dir = DEFAULT_REQUIRED, [], [], None
     args = list(argv)
     while args:
         arg = args.pop(0)
@@ -252,23 +261,28 @@ def parse_args(argv):
             required = None if value == "any" else value
         elif arg == "--scan-outputs" and args:
             scans.append(args.pop(0))
+        elif arg == "--from-dir" and args:
+            from_dir = Path(args.pop(0)).resolve()
+            if not from_dir.is_dir():
+                raise ValueError(f"--from-dir {from_dir} is not a directory")
         else:
             raise ValueError(f"unknown argument {arg!r}")
     if required in PROHIBITED_BACKENDS:
         raise ValueError(f"backend {required!r} is prohibited")
-    return required, scans, cargo_args
+    return required, scans, cargo_args, from_dir
 
 
 def main(argv, env=None, kernel=KERNEL):
     env = dict(os.environ if env is None else env)
     try:
-        required, scans, cargo_args = parse_args(argv[1:])
+        required, scans, cargo_args, from_dir = parse_args(argv[1:])
     except ValueError as exc:
         print(f"usage error: {exc}\nusage: check_backend.py [--require-backend serial|any] "
-              "[--scan-outputs TARGET_DIR]... [-- CARGO_BUILD_ARGS...]", file=sys.stderr)
+              "[--from-dir DIR] [--scan-outputs TARGET_DIR]... [-- CARGO_BUILD_ARGS...]",
+              file=sys.stderr)
         return 2
     try:
-        sources, findings = static_findings(env, kernel, required)
+        sources, findings = static_findings(env, from_dir or kernel, required)
         for source, tokens in sources:
             print(f"flags {source}: {' '.join(tokens)}")
         for target_dir in scans:
@@ -282,7 +296,7 @@ def main(argv, env=None, kernel=KERNEL):
             print("static check failed; nothing was built")
             return 1
         versions = lock_versions((kernel / "Cargo.lock").read_text(encoding="utf-8"))
-        evidence = build_evidence(run_build(kernel, cargo_args, env))
+        evidence = build_evidence(run_build(kernel, cargo_args, env, from_dir))
     except ToolError as exc:
         print(f"ERROR {exc}", file=sys.stderr)
         return 2

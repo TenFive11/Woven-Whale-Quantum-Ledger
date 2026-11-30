@@ -1,0 +1,11 @@
+# SEC-EX-2026-001 (owner ruling, 2026-11-30): RUSTSEC-2026-0620 affects the AVX-512 backend of
+# the locked curve25519-dalek 5.0.0. This file makes a build started at the repository root (for
+# example `cargo build --locked --release --manifest-path kernel/Cargo.toml`) select the serial
+# backend too: cargo reads config files from the working directory and its parents, not from the
+# manifest's directory. kernel/.cargo/config.toml covers builds run in kernel/ and in copies of
+# it. A build in kernel/ reads both files, and cargo joins their rustflags arrays, so rustc gets
+# the --cfg twice. That is harmless (rustc's cfg set has no duplicates; kernel/check_backend.py and
+# its tests check both directories). RUSTFLAGS, CARGO_ENCODED_RUSTFLAGS and target rustflags
+# replace this table; the backend checks fail on such a build.
+[build]
+rustflags = ["--cfg", 'curve25519_dalek_backend="serial"']

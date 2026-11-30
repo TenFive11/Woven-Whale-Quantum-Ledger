@@ -258,6 +258,35 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(cb.evidence_findings(versions, bad, None),
                              [f"curve25519-dalek {v}: build selected backend 'avx512'" for v in versions])
 
+    def test_repo_root_release_build_evidence(self):
+        """As `cargo build --locked --release --manifest-path kernel/Cargo.toml` from the repo root.
+
+        Cargo reads config files from the working directory, so kernel/.cargo/config.toml alone
+        does not reach this build."""
+        import os
+        repo = HERE.parent
+        versions = cb.lock_versions((HERE / "Cargo.lock").read_text(encoding="utf-8"))
+        env = {k: v for k, v in os.environ.items() if not k.endswith("RUSTFLAGS")}
+        self.assertEqual(cb.static_findings(env, repo, "serial")[1], [])
+        with tempfile.TemporaryDirectory() as target:
+            args = ["--release", "--offline", "--target-dir", target]
+            for version in versions:
+                args += ["-p", f"curve25519-dalek@{version}"]
+            evidence = cb.build_evidence(cb.run_build(HERE, args, env, from_dir=repo))
+            self.assertEqual(cb.evidence_findings(versions, evidence, "serial"), [],
+                             "a release build started at the repository root must select serial")
+            # The RUSTFLAGS negative control holds from the root as well.
+            bad = cb.build_evidence(cb.run_build(HERE, args, {**env, "RUSTFLAGS": AVX512_CFG}, from_dir=repo))
+            for version in versions:
+                self.assertIn(f"curve25519-dalek {version}: build selected backend 'avx512'",
+                              cb.evidence_findings(versions, bad, "serial"))
+
+    def test_script_from_repo_root_rejects_prohibited_environment(self):
+        result = self.run_script("--from-dir", str(HERE.parent), env_extra={"RUSTFLAGS": AVX512_CFG})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("nothing was built", result.stdout)
+        self.assertEqual(self.run_script("--from-dir", "/nonexistent-dir").returncode, 2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
