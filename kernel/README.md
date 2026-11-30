@@ -60,6 +60,14 @@ Milestone 2 adds `woven-witness`, the executable that owns all I/O (design:
 - `check_offline_build.sh`: vendors the locked sources and builds `woven-witness` with
   `--locked --offline --release` on a temporary copy of `kernel/`.
 - `check_lock_age.py`: checks that every crate in `Cargo.lock` was published at least 14 days ago.
+- `.cargo/config.toml`: selects curve25519-dalek's `serial` backend for every build run from
+  `kernel/` (SEC-EX-2026-001, below).
+- `check_backend.py`: checks the effective curve25519-dalek backend of a build: every flag source
+  cargo reads (environment, every `.cargo/config(.toml)` up the tree and in `CARGO_HOME`), then
+  the `build-script-executed` messages of `cargo build --message-format=json` for every
+  curve25519-dalek version in `Cargo.lock` (stdlib only, tests and negative controls in
+  `test_check_backend.py`). `woven-witness/tests/backend_policy.rs` checks the same in every
+  `cargo test`.
 - `mutants/`: M1's seven planted faults (`run_mutants.py`), the seventeen planted witness faults
   of M2 and M2.1 (`run_witness_faults.py`), and each runner's own tests.
 
@@ -75,6 +83,14 @@ Every first-party crate root (and `woven-witness/build.rs`) is `#![forbid(unsafe
   (default features off; `bundled`) for `woven-witness`. `ring` is locked at 0.17.14 and comes
   in through `rustls`. Nothing else.
 - The release profile uses `panic = "abort"`.
+- curve25519-dalek backend `serial` (`.cargo/config.toml`), by the owner's ruling SEC-EX-2026-001
+  of 2026-11-30: the locked curve25519-dalek 5.0.0 is affected by RUSTSEC-2026-0620 (AVX-512
+  backend scalar multiplication, x86_64, patched in 5.1.0). Until a patched release is admitted,
+  AVX-512 and native-CPU builds (`target-cpu=native`, `avx512*` target features,
+  `curve25519_dalek_backend="avx512"`) are forbidden. Setting `RUSTFLAGS`,
+  `CARGO_ENCODED_RUSTFLAGS` or target `rustflags` replaces the config's flags, and the backend
+  checks then fail. Cargo reads the config from the working directory, so run cargo from
+  `kernel/`. Review date 2026-12-13. Evidence: `docs/research/probes/sec-ex-2026-001/README.md`.
 - `Cargo.lock` is committed and every build uses `--locked`.
 - Every locked crate is at least 14 days old. `check_lock_age.py` queries crates.io and is run
   only when `Cargo.lock` is created or changed; each run is appended to
@@ -110,7 +126,10 @@ trusts:
   and the support crates `libc`, `getrandom`, `once_cell`, `smallvec`, `bitflags`, plus the
   M1 signing stack (`curve25519-dalek`, `ed25519-dalek`, `sha2`, `block-buffer`, `hybrid-array`,
   `cpufeatures`, `zeroize`, `subtle`). `rustls` and `rustls-webpki` themselves contain no
-  `unsafe` code (`rustls` is `#![forbid(unsafe_code)]`).
+  `unsafe` code (`rustls` is `#![forbid(unsafe_code)]`). With the `serial` backend (SEC-EX-2026-001)
+  curve25519-dalek's `backend::vector` module, which holds its SIMD `unsafe` code, is not
+  compiled (`#[cfg(curve25519_dalek_backend = "simd")]`), and the proc-macro crate
+  `curve25519-dalek-derive` is not in the build graph.
 - **C and assembly in `ring` 0.17.14**: its cryptographic primitives, built by `cc`.
 - **The bundled SQLite C amalgamation**, 3.54.1 in `libsqlite3-sys` 0.39.1, built by `cc`. It is
   compiled with `SQLITE_ENABLE_LOAD_EXTENSION=1`, so extension loading is compiled in; it is off
@@ -131,6 +150,22 @@ git clone --depth 1 https://github.com/rustsec/advisory-db "$DB"
 python3 -I check_advisories.py Cargo.lock "$DB"   # exit 0: clean <n> packages, db <commit>
 ./check_offline_build.sh                         # --locked --offline release build
 cargo test --locked -p woven-witness --test policy
+python3 -I check_backend.py                      # exit 0: clean: backend serial for <n> of <n> ...
+```
+
+`check_backend.py` takes cargo build arguments after `--` (for example
+`-- --features crash-barriers -p woven-witness --target-dir target/barriers`) and
+`--scan-outputs target` to read every recorded build-script output under a target directory.
+Its tests, `python3 -I test_check_backend.py` from a temp dir, include the negative controls: a
+prohibited flag in each source is rejected before anything is built, and a real build of
+curve25519-dalek with `RUSTFLAGS='--cfg curve25519_dalek_backend="avx512"'` is rejected from
+cargo's own build-script messages. When the backend changes, regenerate `expected_features.txt`
+(the `serial` backend drops `curve25519-dalek-derive` and its proc-macro dependencies from the
+graph):
+
+```sh
+cargo tree --locked -e features -p woven-witness --prefix none \
+  | sed "s#($PWD/#(<kernel>/#" | LC_ALL=C sort -u > expected_features.txt
 ```
 
 Records: `docs/research/probes/witness-m2/{lock_age.out,advisories.out,build_info.out}`.

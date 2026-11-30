@@ -1,0 +1,11 @@
+# SEC-EX-2026-001 (owner ruling, 2026-11-30): RUSTSEC-2026-0620 affects the AVX-512 backend of
+# the locked curve25519-dalek 5.0.0. Until a patched release is admitted, every build run from
+# kernel/ selects the serial backend, which the advisory lists as unaffected. AVX-512 and
+# native-CPU builds are forbidden.
+#
+# RUSTFLAGS, CARGO_ENCODED_RUSTFLAGS and target rustflags REPLACE this table rather than add to
+# it, so a build with any of them set falls back to curve25519-dalek's automatic selection.
+# kernel/check_backend.py and woven-witness/tests/backend_policy.rs fail on such a build.
+# Cargo finds this file from the working directory: run cargo from kernel/ (or a copy of it).
+[build]
+rustflags = ["--cfg", 'curve25519_dalek_backend="serial"']

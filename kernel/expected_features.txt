@@ -20,8 +20,6 @@ curve25519-dalek feature "precomputed-tables"
 curve25519-dalek feature "zeroize"
 curve25519-dalek v5.0.0
 curve25519-dalek v5.0.0 (*)
-curve25519-dalek-derive feature "default"
-curve25519-dalek-derive v0.1.1 (proc-macro)
 digest feature "alloc"
 digest feature "block-api"
 digest feature "block-api" (*)
@@ -66,16 +64,6 @@ once_cell feature "std"
 once_cell v1.21.4
 pkg-config feature "default"
 pkg-config v0.3.34
-proc-macro2 feature "default"
-proc-macro2 feature "proc-macro"
-proc-macro2 feature "proc-macro" (*)
-proc-macro2 v1.0.107
-proc-macro2 v1.0.107 (*)
-quote feature "default"
-quote feature "proc-macro"
-quote feature "proc-macro" (*)
-quote v1.0.47
-quote v1.0.47 (*)
 ring feature "alloc"
 ring feature "alloc" (*)
 ring feature "default"
@@ -121,21 +109,9 @@ smallvec feature "default"
 smallvec v1.16.5
 subtle feature "const-generics"
 subtle v2.6.1
-syn feature "clone-impls"
-syn feature "default"
-syn feature "derive"
-syn feature "full"
-syn feature "parsing"
-syn feature "printing"
-syn feature "proc-macro"
-syn v2.0.119
-syn v2.0.119 (*)
 typenum feature "const-generics"
 typenum feature "default"
 typenum v1.20.1
-unicode-ident feature "default"
-unicode-ident feature "default" (*)
-unicode-ident v1.0.27
 untrusted feature "default"
 untrusted feature "default" (*)
 untrusted v0.9.0
