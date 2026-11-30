@@ -5,7 +5,8 @@ its externally observable protocol behaviour, authorization boundaries or durabl
 (the binding spec): `docs/superpowers/specs/2026-11-29-rust-witness-m2-design.md` ("spec"
 below). Maths: `docs/research/woven-maths-current.md` §5.13. Claims: `docs/research/claims.jsonl`
 c097 to c109 (source `repo:witness-m2-2026-11-29`); M2.1 (section 13): c110 to c116 (source
-`repo:witness-m2-1-2026-11-29`).
+`repo:witness-m2-1-2026-11-29`); M2.1-08 to M2.1-10 (section 13.1): c117 to c119 (source
+`repo:witness-m2-1-verification-2026-11-30`); the S1 proof and L1 D4: c120 and c121.
 
 **Status.** Every gate below passes on the stated commits and environments. The labels are the
 repository's: the results are **Measured** (tests and runs in this repository), and the
@@ -68,7 +69,7 @@ and `.py312.out` logs.
 | 10 | spec 8.7: 9 of 9 at their intended violation, on a committed tree | `kernel/mutants/run_witness_faults.py` (`witness_faults.out`; self-tests `t12_faults_selftest.out`) | `# commit fd9d860909e0170cfaecdf6ebb745de41657f355`, `# git status --porcelain: clean`, each fault `=> CAUGHT (caught)`, `9 of 9 caught`; self-tests `Ran 27 tests` / `OK` |
 | 11 | spec 8.8: the M1 suite, unchanged | `cargo test --locked` (`t12_cargo_test.out`); `verification/test_kernel_parity.py` (`t12_m1_parity.py313.out`, `t12_m1_parity.py312.out`); `kernel/mutants/run_mutants.py` (`t12_m1_mutants.out`); the extended run (`t12_m1_extended.out`) | 19 `test result: ok.` lines, 134 tests passed, 0 failed; `Ran 80 tests` / `OK` (both), with `compared=72 … disagreements=0`, `compared=1368 … disagreements=0` and `compared=22120 … disagreements=0 signatures_checked=12966 libcrypto_checked=12966`; `7 of 7 mutants caught at their intended comparison`; `seed=1990529179`, `vectors=74000 compared=205174 out_of_scope=77688 excluded=0 bad_exclusions=0 disagreements=0`, `signatures_checked=120280 libcrypto_checked=120280`; the six record lines of `docs/research/probes/kernel-m1/extended.out` are equal and in order; the log adds a `seed=` line and 37 batch progress lines (stderr interleaved), and its header and footer |
 | 12 | evidence package, maths §5.13, claims | this directory; `docs/research/woven-maths-current.md` §5.13; `docs/research/claims.jsonl` c097 to c109 | `npm run claims` validates the ledger (part of `npm run check`) |
-| 13 | the parallel research packages | R1: `docs/research/refinement/` and `verification/refinement/test_s_a.py` (`t12_refinement_s_a.out`); A1/O13: `verification/test_availability_ctmc.py` (`t12_availability_ctmc.out`); S1/O3: `docs/research/probes/s1-induction/README.md` and `controls.out`; L1/O2: `docs/research/probes/l1-liveness/README.md` | R1b: `steps=32354 agree=23560 agree_python_only(PING/QUERY, Rust M1 not projected)=8792 …`, every `disagree=0`, `Ran 14 tests` / `OK`; A1: `Ran 22 tests` / `OK`; S1: `15 of 15 controls as expected`; L1: `Model-checked: violated (counterexample)` for `Live` under the current rules (`trace_r2_cur_live_eager`), the candidate fix `bounded / no result` (an owner proposal). R1's Rust obligations are pinned to `2f4f9db`, before the T9 durability change: R1.6a's Proved covers the pure transition, and on the merged store its identical-bytes half holds only when the store is certain or the barrier succeeds (R1 §3.6, claim c109) |
+| 13 | the parallel research packages | R1: `docs/research/refinement/` and `verification/refinement/test_s_a.py` (`t12_refinement_s_a.out`); A1/O13: `verification/test_availability_ctmc.py` (`t12_availability_ctmc.out`); S1/O3: `docs/research/probes/s1-induction/README.md` and `controls.out`; L1/O2: `docs/research/probes/l1-liveness/README.md` | R1b: `steps=32354 agree=23560 agree_python_only(PING/QUERY, Rust M1 not projected)=8792 …`, every `disagree=0`, `Ran 14 tests` / `OK`; A1: `Ran 22 tests` / `OK`; S1: `15 of 15 controls as expected` (Task 12's record on `fd9d860`; since M2.1 Task 6, `controls.out` holds the record on `88be3d2`, `25 of 25 controls as expected`, section 13.1); L1: `Model-checked: violated (counterexample)` for `Live` under the current rules (`trace_r2_cur_live_eager`), the candidate fix `bounded / no result` (an owner proposal). R1's Rust obligations are pinned to `2f4f9db`, before the T9 durability change: R1.6a's Proved covers the pure transition, and on the merged store its identical-bytes half holds only when the store is certain or the barrier succeeds (R1 §3.6, claim c109) |
 
 **cargo test, first attempt.** The first `cargo test --locked` of the run
 (`t12_cargo_test.private-target.out`) failed 3 of 18 store tests: `durability_barrier_fails_closed`,
@@ -271,6 +272,7 @@ Task 12, commit `fd9d860` unless stated, each log's header naming its commit and
 | `durability-latency.json` | spec 5 latency, measured again in Task 12 on `5b5c9bb` (its `commit` field) |
 | `final_build.out`, `final_cargo_test.out`, `final_cargo_test_barriers.out`, `final_clippy.out`, `final_clippy_barriers.out`, `final_suite_test_witness_m2*.py313.out`, `final_suite_test_witness_m2*.py312.out`, `final_witness_faults.out` | the final review fix wave, commit `a86ba31` (section 12) |
 | `t10-interop-concurrency.json` | Task 10's recording of the interop and burst classes, committed in `1ed65e0`, no commit field (section 4) |
+| `m21_*.out` (26 logs) | M2.1 Task 6, the complete M1 and M2 rerun on commit `88be3d2` (section 13.1), each header naming that commit and a clean status; `m21_ci_status.out` is the CI observation of M2.1-09, not a run |
 
 How the runs were made: a `git worktree` of the commit, the release and crash-barriers builds in
 it, then one command after another from a fresh temp directory each, with
@@ -391,7 +393,8 @@ and O5.1 stays on **HOLD**. The L1 candidate is research only and is not adopted
 **Status of this section.** It records M2.1-01 to M2.1-07 from the logs written by each task.
 Those logs name the commit they ran on, but not one common commit. The complete M1 and M2 rerun
 on one committed tree is M2.1-08, the CI status is M2.1-09, and the final review is M2.1-10. All
-three are Task 6 and are not recorded here. Labels are the repository's: suite results are
+three are Task 6 and are recorded in section 13.1, which also re-quotes M2.1-01 to M2.1-07 from
+the one-commit rerun (`88be3d2`). Labels are the repository's: suite results are
 **Measured**, statements about the code are **Argued**, and statements proved in a model say
 so with the model's name (R1c's `S_Q`).
 
@@ -466,3 +469,115 @@ else inspects the dependency graph, for example by parsing `Cargo.lock`.
 and `OpenError::Pragma` (it now covers `journal_mode` only) changed in comments only, in this
 section's commit. `cargo test --locked -p woven-witness` and clippy `-D warnings` pass for both
 builds after the change. That is a local run, not a committed log.
+
+### 13.1 M2.1-08 to M2.1-10: the full rerun on one committed tree (Task 6)
+
+**Provenance.** Every `m21_*` log in this directory ran on commit `88be3d2`
+(`88be3d27661c895144f9503f35d24c5d615375dd`), the commit that carries the last two non-document
+changes of M2.1 (the two-class wording of `cuts.ROW_QUARANTINE` and the witness-faults CI limit).
+The runs were made in a fresh `git worktree` of that commit under `/var/tmp` (which uid 65534 can
+traverse), as root, one after another, from a fresh temp directory each, with
+`python3 -I -W error::ResourceWarning` (never `-O`) and with `WOVEN_WITNESS_BIN` and
+`WOVEN_WITNESS_BARRIER_BIN` naming the worktree's release and crash-barriers builds. Nothing else
+ran on the machine: no TLC ran before the S1 controls, which ran last, under `nice -n 19`. Each
+log's header names the command, the commit, `git status --porcelain: clean`, the UTC start, the CPU
+count, the kernel, the uid (0) and the load average; each ends with the exit status and the wall
+time. Paths are shown as `<repo>` (the worktree) and `<workdir>` (the run's temp directory). The
+S1 record `../s1-induction/controls.out` has the same header, followed by the runner's own.
+Interpreters as in section 1: CPython 3.13.18 with OpenSSL 3.5.9 and SQLite 3.53.1; CPython
+3.12.3 with OpenSSL 3.0.13 and SQLite 3.45.1. Rust 1.97.0, bundled SQLite 3.54.1, rustls 0.23.46,
+ring 0.17.14 (`m21_build.out`).
+
+**A10 and F14 (reference side, load-sensitive).** Both passed on the first run under both
+interpreters (`A10: ACCEPTED, not exact (TLS segmentation and unread-data termination (spec §4.4);
+…)` and `F14: ACCEPTED, not exact (Ragged EOF (spec §4.4); …)`, each followed by `ok`), so no
+rerun was needed. The unpatched A10 selector of the fault runner passed as well
+(`m21_witness_faults.out`).
+
+**Three-way parity, per suite and per OpenSSL environment** (N_total = N_exact + N_accepted +
+N_unexpected), quoted from the `m21_*` logs:
+
+| Suite | OpenSSL 3.5.9 (`.py313.out`) | OpenSSL 3.0.13 (`.py312.out`) |
+|---|---|---|
+| Wire, F and A series (`m21_suite_test_witness_m2_wire`) | `N_total=88 N_exact=44 N_accepted=44 N_unexpected=0` | `N_total=88 N_exact=39 N_accepted=49 N_unexpected=0` |
+| Crash cuts, storage faults and quarantine (`m21_suite_test_witness_m2_crash`) | `T9 parity: N_total=75 N_exact=68 N_accepted=7 N_unexpected=0` | `T9 parity: N_total=75 N_exact=68 N_accepted=7 N_unexpected=0` |
+| Interop hand-overs (`m21_suite_test_witness_m2_interop`) | `T10 interop: N_total=55 N_exact=53 N_accepted=2 N_unexpected=0` | `T10 interop: N_total=55 N_exact=53 N_accepted=2 N_unexpected=0` |
+| Concurrency: identical | `N_total=140 N_exact=140 N_accepted=0 N_unexpected=0` | `N_total=140 N_exact=140 N_accepted=0 N_unexpected=0` |
+| Concurrency: conflicting | `N_total=140 N_exact=140 N_accepted=0 N_unexpected=0` | `N_total=140 N_exact=140 N_accepted=0 N_unexpected=0` |
+| Concurrency: competing | `N_total=140 N_exact=109 N_accepted=31 N_unexpected=0` | `N_total=140 N_exact=117 N_accepted=23 N_unexpected=0` |
+| Concurrency: queries | `N_total=140 N_exact=98 N_accepted=42 N_unexpected=0` | `N_total=140 N_exact=100 N_accepted=40 N_unexpected=0` |
+| Concurrency: separate | `N_total=140 N_exact=140 N_accepted=0 N_unexpected=0` | `N_total=140 N_exact=140 N_accepted=0 N_unexpected=0` |
+| Concurrency: burst of 32 | `N_total=1 N_exact=1 N_accepted=0 N_unexpected=0` | `N_total=1 N_exact=1 N_accepted=0 N_unexpected=0` |
+| T-ACC, T-PAR, T-RIG (`m21_suite_test_witness_m2`) | byte-compared, no accepted category: `Ran 10 tests` / `OK` | `Ran 10 tests` / `OK` |
+
+Totals: under 3.5.9, 919 = 793 + 126 + 0; under 3.0.13, 919 = 798 + 121 + 0. **N_unexpected = 0
+in every suite and both environments.** The concurrency lines are each "(Rust against the
+reference)". The competing and queries counts vary from run to run (section 3). The crash suite's
+7 accepted cases are the D2 Rust-recording changes (section 13, `m2_1_rust_recording_changes.out`);
+no reference recording was changed or re-recorded.
+
+**Gate by gate.**
+
+| Gate | Evidence on `88be3d2` (log) | Result line |
+|---|---|---|
+| M2.1-01 | `m21_cargo_test.out`, `m21_cargo_test_barriers.out` | `test config::tests::refuses_malformed_pin ... ok`, `test config::tests::refuses_duplicate_pin ... ok`, `test witness_refuses_malformed_pin_before_bind ... ok` (both builds) |
+| M2.1-02 | the same; `m21_suite_test_witness_m2_crash.*.out` | `test store::tests::barrier_failure_quarantines_for_life ... ok`, `test store::tests::permit_holds_mutex_while_signing ... ok`, `test quarantine_marker_exits_3_before_bind ... ok`, `test quarantine_marker_exits_3_with_stderr_unwritable ... ok`; `test_q8_restart_after_fault (…) ... ok` (both) |
+| M2.1-03 | `m21_suite_test_witness_m2_crash.py313.out`, `.py312.out` | `test_q1_first_failure` to `test_q8_restart_after_fault`, with `test_q6a_concurrent_at_authorize`, `test_q6b_concurrent_at_sign`, `test_q6c_replay_concurrent_at_sign` and `test_q6d_query_concurrent_at_sign`, each `... ok`; `T9 parity: N_total=75 N_exact=68 N_accepted=7 N_unexpected=0`; `Ran 95 tests` / `OK` (both) |
+| M2.1-04 | documents (spec 12.3, the 4.4 row "Durability quarantine"); no run | unchanged since Task 5; DG-Q is a deployment gate; RA is **Open** |
+| M2.1-05 | `m21_suite_test_history.*.out`; `m21_suite_test_witness_m2_interop.*.out`; `m21_witness_faults.out`, `m21_faults_selftest.out`; `m21_m1_mutants.out` | history `Ran 24 tests` / `OK` (both); interop `Ran 30 tests` / `OK`, every concurrency `N_unexpected=0` (both); faults `16 of 16 caught`, `runtime: 2169s`, `# exit status 0`; self-tests `Ran 33 tests` / `OK`; M1 `7 of 7 mutants caught at their intended comparison` |
+| M2.1-06 | `m21_cargo_test.out`, `m21_cargo_test_barriers.out`; `m21_faults_selftest.out` | `test durability_markers_are_unique_and_pinned ... ok`; the runner's self-tests (which include `test_each_marker_is_located_exactly_once`) `Ran 33 tests` / `OK` |
+| M2.1-07 | section 11, `m2_1_parent_reproductions.out` (no rerun needed: a record of past commits) | unchanged since Task 5 |
+| M2.1-08 | every `m21_*` log below and `../s1-induction/controls.out` | every run `# exit status 0`; **N_unexpected = 0 everywhere** (the parity table above) |
+| M2.1-09 | `m21_ci_status.out` (observed with the GitHub MCP tools, 2026-11-30) | **Blocked, not passing.** The latest pushed head is `e2ac034`: runs `46339157842` (push) and `46339163877` (pull_request, PR #2), every job (`witness-m2`, `witness-faults`, `s1-controls`) `conclusion: failure` within 1 to 3 s, `runner_id: 0`, empty runner name, no steps. No runner was assigned (account level). No owner-approved substitute exists. `88be3d2` and later are not pushed |
+| M2.1-10 | the controller's contract review and final independent review | **pending final review**; the merge stays the owner's decision |
+
+**Every run on `88be3d2`.**
+
+| What | Log | Result line |
+|---|---|---|
+| release and crash-barriers builds; lock | `m21_build.out` | `835285891789810ba993cc4601c61d189a275a40e2187b66e4057b3b4c3d62e8  target/release/woven-witness`, `7221add9bc8aee262531306ea99e55ab2a58820f133750dfdd0e4a5da252692e  target/barriers/release/woven-witness`; `sqlite_version=3.54.1`, `rustls=0.23.46`, `ring=0.17.14`, `rustc 1.97.0`; `6dbad79c…ec07  Cargo.lock`, `Cargo.lock unchanged since f1a3329 (the M2.1 base)`; `# exit status 0` |
+| `cargo test --locked` (workspace, M1 and M2) | `m21_cargo_test.out` | 19 `test result: ok.` lines, 169 passed, 0 failed, 2 ignored |
+| `cargo test --locked -p woven-witness --features crash-barriers --target-dir target/barriers` | `m21_cargo_test_barriers.out` | 9 `test result: ok.` lines, 116 passed, 0 failed, 2 ignored |
+| `cargo clippy --locked --all-targets -- -D warnings` (workspace) | `m21_clippy.out` | `# exit status 0` |
+| `cargo clippy --locked -p woven-witness --features crash-barriers --all-targets --target-dir target/barriers -- -D warnings` | `m21_clippy_barriers.out` | `# exit status 0` |
+| `verification/test_kernel_parity.py` (M1, unchanged) | `m21_m1_parity.py313.out`, `.py312.out` | `compared=72 out_of_scope=2 excluded=2 bad_exclusions=0 disagreements=0`, `compared=1368 … disagreements=0`, `compared=22120 … disagreements=0 signatures_checked=12966 libcrypto_checked=12966`; `Ran 80 tests` / `OK` (both) |
+| `kernel/mutants/run_mutants.py` (M1, unchanged), its self-tests | `m21_m1_mutants.out`, `m21_m1_mutants_selftest.out` | `unmutated: 72 compared, 0 disagreements`; `7 of 7 mutants caught at their intended comparison`; self-tests `Ran 15 tests` / `OK` |
+| the seeded extended run | `m21_m1_extended.out` | `seed=1990529179`; `vectors=74000 compared=205174 out_of_scope=77688 excluded=0 bad_exclusions=0 disagreements=0`; `signatures_checked=120280 libcrypto_checked=120280`; the six record lines of `docs/research/probes/kernel-m1/extended.out` are equal and in order (the log adds a second `seed=` line and 37 batch lines) |
+| `verification/witness_m2/test_history.py` | `m21_suite_test_history.py313.out`, `.py312.out` | `Ran 24 tests` / `OK` (both) |
+| T-ACC, T-RIG, T-PAR (`test_witness_m2.py`) | `m21_suite_test_witness_m2.py313.out`, `.py312.out` | `T-RIG (interposed run, all witnesses Rust): {"C1_CLEAN_AND_EPOCH_ROTATION": {"conflicting_commits": 0, …`; `Ran 10 tests` / `OK` (both) |
+| wire | `m21_suite_test_witness_m2_wire.py313.out`, `.py312.out` | the parity table; `Ran 144 tests` / `OK` (both) |
+| crash | `m21_suite_test_witness_m2_crash.py313.out`, `.py312.out` | the parity table; `Ran 95 tests` / `OK` (both) |
+| interop and concurrency | `m21_suite_test_witness_m2_interop.py313.out`, `.py312.out` | the parity table; `Ran 30 tests` / `OK` (both) |
+| R1 oracle `verification/refinement/test_s_a.py` | `m21_refinement_s_a.out` | `handwritten vectors=73 … disagree=0`, `captured vectors=136 … disagree=0`, `mutated vectors=8000 … disagree=0`; `Ran 38 tests` / `OK` |
+| A1 / O13 `verification/test_availability_ctmc.py` | `m21_availability_ctmc.out` | `Ran 51 tests` / `OK` |
+| `npm run check` | `m21_npm_check.out` | `PASS 116  FAIL 0  SKIP 0  TODO 0`; `# exit status 0` |
+| planted-fault runner self-tests | `m21_faults_selftest.out` | `Ran 33 tests` / `OK` |
+| `kernel/mutants/run_witness_faults.py` | `m21_witness_faults.out` | `# commit 88be3d27661c895144f9503f35d24c5d615375dd`, `# git status --porcelain: clean`; every unpatched selector `('passed', n)`; each of the 16 faults `=> CAUGHT (caught)` at its intended tag (the table row `receipt_before_commit | ('passed', 1) | ('failed', 3) | yes` to `query_signed_outside_permit | ('passed', 1) | ('failed', 1) | yes`); `16 of 16 caught`, `runtime: 2169s`, `# exit status 0 after 2169 s` (aca351e's run took 2270 s) |
+| `nice -n 19 formal/tlc/run_s1_controls.sh` | `../s1-induction/controls.out` | `# commit 88be3d27661c895144f9503f35d24c5d615375dd`, `# git status: clean`, `# WORKERS=1, cap 900s per control`; every row `OK` (16 expected violations, each `Error: Invariant <name> is violated`, and 9 `Model checking completed. No error has been found.`), the 10 rows added on 2026-11-30 run here for the first time (`ind_erased_*` and `ind_lemma_*`, the longest `ind_erased_2x1e_r2_J2.cfg … exit 0; 207s`); `25 of 25 controls as expected`, `# exit status 0 after 939 s` |
+
+**Open items for the owner to decide or confirm.**
+1. **The quarantine trigger rule (pending owner confirmation).** Quarantine follows exactly the
+   owner's two D2 classes, a failed durability synchronization or an uncertain storage outcome
+   (spec 12.3; controller ruling, Task 5 review I1). If D2 meant every observed storage error,
+   `ENOSPC` with a clean rollback (S1) and S2's permission errors would have to become triggers,
+   at a cost in availability. The code, the spec, the maths and `cuts.ROW_QUARANTINE` (since
+   `88be3d2`) state the two-class rule.
+2. **DG-Q.** Restart authorization after an observed fault is a deployment gate: the marker lives
+   on the storage that faulted and is not proof of recovery (spec 12.3). RA is Open.
+3. **The correlated failure-domain constraint (O13).** Witnesses must not share a power or storage
+   failure domain in which acknowledged state can be lost silently (maths 6.6, `.claude/state.json`).
+4. **Assumption A, open decisions OD-1 to OD-14** (`docs/research/anchoring/assumption-a-requirements.md`
+   section 5; `.claude/state.json` next): not decided here.
+5. **The L1 candidate** (D4): research only, not adopted. The counterexample is Model-checked:
+   violated; the candidate removes it from the round-2 state under eager delivery by the wait
+   alone; the wait's timer is Argued; the re-send is a fairness assumption, Open
+   (`../l1-liveness/README.md` section 8).
+6. **Substitute CI evidence.** No hosted run has executed a step (M2.1-09). The owner may approve
+   these committed local runs, or another substitute, as CI evidence, or require a hosted run once
+   runners are assigned to the account.
+
+**Concerns carried.** The residual signing-race limit (a release and re-lock with no barrier point
+inside the window has no deterministic test, spec 12.7); R_power not measured; the 18 (16) R16
+classes untested under the real-time criterion; A10 and F14 reference-side load sensitivity (not
+seen in this run); the recorded `storage.rust_d2` `why` text in `reference_outcomes.json` keeps the
+pre-Task 6 wording, because the recording is not re-recorded and no test compares that text.
