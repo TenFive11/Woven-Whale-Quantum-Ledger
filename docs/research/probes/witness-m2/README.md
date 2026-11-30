@@ -6,7 +6,7 @@ its externally observable protocol behaviour, authorization boundaries or durabl
 below). Maths: `docs/research/woven-maths-current.md` §5.13. Claims: `docs/research/claims.jsonl`
 c097 to c109 (source `repo:witness-m2-2026-11-29`); M2.1 (section 13): c110 to c116 (source
 `repo:witness-m2-1-2026-11-29`); M2.1-08 to M2.1-10 (section 13.1): c117 to c119 (source
-`repo:witness-m2-1-verification-2026-11-30`); the S1 proof and L1 D4: c120 and c121.
+`repo:witness-m2-1-verification-2026-11-30`); the S1 written proof (recorded as existing, not as a project claim of unbounded cross-round safety) and L1 D4: c120 and c121.
 
 **Status.** Every gate below passes on the stated commits and environments. The labels are the
 repository's: the results are **Measured** (tests and runs in this repository), and the
@@ -575,6 +575,13 @@ no reference recording was changed or re-recorded.
 6. **Substitute CI evidence.** No hosted run has executed a step (M2.1-09). The owner may approve
    these committed local runs, or another substitute, as CI evidence, or require a hosted run once
    runners are assigned to the account.
+7. **Accept the S1 written proof as a project claim.** A written proof of obligation (2), and of
+   `Spec ⇒ □Safety` for every finite set of rounds under H1 and H2, exists
+   (`docs/research/probes/s1-induction/proof.md`), with one independent review (2026-11-30) and no
+   machine check. Per the owner's directive the project does not claim unbounded cross-round
+   safety until the owner accepts this proof or it is machine-checked (TLAPS, which needs H1 as an
+   `ASSUME`). H1: `Rounds` a finite set of naturals containing 0, not an `ASSUME` of the core; H2:
+   `UNSAFE_UNLOCK = FALSE`.
 
 **Concerns carried.** The residual signing-race limit (a release and re-lock with no barrier point
 inside the window has no deterministic test, spec 12.7); R_power not measured; the 18 (16) R16

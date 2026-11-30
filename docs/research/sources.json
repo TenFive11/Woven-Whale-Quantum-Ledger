@@ -145,7 +145,7 @@
     "kind": "repo"
   },
   "repo:s1-proof-2026-11-30": {
-    "title": "S1 / O3 written proof (2026-11-30): J's inductiveness and safety for every finite set of rounds, every roster and every Byzantine set, under H1 and H2; proof.md, the decision-erased and lemma models, the N1 runs and 25 controls; README section 12",
+    "title": "S1 / O3 written proof (2026-11-30; one independent review, no machine check; not a project claim of unbounded cross-round safety, per the owner's directive): a written argument for J's inductiveness and safety for every finite set of rounds, every roster and every Byzantine set, under H1 and H2; proof.md, the decision-erased and lemma models, the N1 runs and 25 controls; README section 12",
     "url": "docs/research/probes/s1-induction/README.md",
     "kind": "repo"
   },
