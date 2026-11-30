@@ -1,0 +1,44 @@
+# 2026-11-30T20:51:36Z formal/witness_fence/run.sh WitnessFenceR3.tla ../../docs/research/refinement/r3/r3f_x1_f1_liar.cfg (WORKERS=1, nice 19, timeout 1800)
+# git HEAD bf59bf2
+# sha256 d5c8b15a5062063e12004915f46da74efdc5b2c6e8991a7ef3da67f8d96e4894  formal/witness_fence/WitnessFenceR3.tla
+# sha256 97e221c27fd6c51fb9ad00013a9d0f99b4551cb6c82304ddadd41d7d4a44d8a5  docs/research/refinement/r3/r3f_x1_f1_liar.cfg
+# sha256 16fe5f95a954e4612a371a179b109ab5ac10a49078f0475ef41eec073a58ba8c  formal/witness_fence/WitnessFence.tla
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 42 and seed 3260144477019168585 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 28669] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.CXpWCgHpqC/WitnessFenceR3.tla
+Parsing file /tmp/tmp.CXpWCgHpqC/WitnessFence.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module WitnessFence
+Semantic processing of module WitnessFenceR3
+Starting... (2026-11-30 20:51:37)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-30 20:51:38.
+Progress(11) at 2026-11-30 20:51:41: 67,096 states generated (67,096 s/min), 18,686 distinct states found (18,686 ds/min), 9,012 states left on queue.
+Progress(17) at 2026-11-30 20:52:41: 2,477,293 states generated (2,410,197 s/min), 421,510 distinct states found (402,824 ds/min), 121,072 states left on queue.
+Progress(19) at 2026-11-30 20:53:41: 4,847,238 states generated (2,369,945 s/min), 721,247 distinct states found (299,737 ds/min), 168,291 states left on queue.
+Progress(20) at 2026-11-30 20:54:41: 7,302,461 states generated (2,455,223 s/min), 987,042 distinct states found (265,795 ds/min), 164,770 states left on queue.
+Progress(22) at 2026-11-30 20:55:41: 9,688,708 states generated (2,386,247 s/min), 1,292,350 distinct states found (305,308 ds/min), 207,022 states left on queue.
+Progress(23) at 2026-11-30 20:56:41: 12,055,760 states generated (2,367,052 s/min), 1,627,815 distinct states found (335,465 ds/min), 284,877 states left on queue.
+Progress(24) at 2026-11-30 20:57:41: 14,335,039 states generated (2,279,279 s/min), 1,910,445 distinct states found (282,630 ds/min), 316,814 states left on queue.
+Progress(25) at 2026-11-30 20:58:41: 16,729,994 states generated (2,394,955 s/min), 2,166,375 distinct states found (255,930 ds/min), 309,714 states left on queue.
+Progress(26) at 2026-11-30 20:59:41: 19,212,772 states generated (2,482,778 s/min), 2,385,684 distinct states found (219,309 ds/min), 251,684 states left on queue.
+Progress(27) at 2026-11-30 21:00:41: 21,378,494 states generated (2,165,722 s/min), 2,530,614 distinct states found (144,930 ds/min), 154,679 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 3.0E-6
+  based on the actual fingerprints:  val = 3.6E-7
+23479400 states generated, 2614182 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 29.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 9 and the 95th percentile is 3).
+Finished in 09min 59s at (2026-11-30 21:01:36)
+# exit 0, wall 600 s

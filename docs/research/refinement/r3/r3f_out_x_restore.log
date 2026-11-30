@@ -1,0 +1,322 @@
+# 2026-11-30T20:51:22Z formal/witness_fence/run.sh WitnessFenceR3.tla ../../docs/research/refinement/r3/r3f_out_x_restore.cfg (WORKERS=1, nice 19, timeout 1800)
+# git HEAD bf59bf2
+# sha256 d5c8b15a5062063e12004915f46da74efdc5b2c6e8991a7ef3da67f8d96e4894  formal/witness_fence/WitnessFenceR3.tla
+# sha256 05e41e23bfce37adc3c060a8458aa8fc553d20c4248bfca07e0b7f481829a831  docs/research/refinement/r3/r3f_out_x_restore.cfg
+# sha256 16fe5f95a954e4612a371a179b109ab5ac10a49078f0475ef41eec073a58ba8c  formal/witness_fence/WitnessFence.tla
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 15 and seed -988659500833772229 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 28538] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.TNKwZwSi4a/WitnessFenceR3.tla
+Parsing file /tmp/tmp.TNKwZwSi4a/WitnessFence.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module WitnessFence
+Semantic processing of module WitnessFenceR3
+Starting... (2026-11-30 20:51:23)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-30 20:51:23.
+Progress(12) at 2026-11-30 20:51:26: 35,116 states generated (35,116 s/min), 16,251 distinct states found (16,251 ds/min), 9,145 states left on queue.
+Error: Action property line 81, col 21 to line 81, col 51 of module WitnessFenceR3 is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ stray = "idle"
+/\ msgs = {}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> -2, d |-> "empty"]]
+/\ acc = {}
+/\ live = [c1 |-> TRUE, c2 |-> FALSE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"]}
+/\ wm = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 2: <Clone line 171, col 3 to line 176, col 84 of module WitnessFence>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> -3, d |-> "noreq"], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ stray = "idle"
+/\ msgs = {}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = {}
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"]}
+/\ wm = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 3: <Request line 127, col 3 to line 134, col 84 of module WitnessFence>
+/\ rcpt = [c1 |-> {}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ stray = "idle"
+/\ msgs = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w2, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = {}
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"]}
+/\ wm = ( w1 :> [s |-> 0, d |-> "reg"] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 4: <Next line 282, col 6 to line 282, col 40 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ stray = "idle"
+/\ msgs = { <<w2, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = {<<w1, [s |-> 1, d |-> a]>>}
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 5: <Next line 282, col 6 to line 282, col 40 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1, w3}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ stray = "idle"
+/\ msgs = {<<w2, [s |-> 1, d |-> a]>>, <<w4, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = {<<w1, [s |-> 1, d |-> a]>>, <<w3, [s |-> 1, d |-> a]>>}
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 6: <Next line 282, col 6 to line 282, col 40 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1, w3, w4}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ stray = "idle"
+/\ msgs = {<<w2, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ live = [c1 |-> TRUE, c2 |-> TRUE]
+/\ started = [c1 |-> TRUE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 1, d |-> a] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 7: <Retire line 246, col 3 to line 249, col 90 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1, w3, w4}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ stray = "idle"
+/\ msgs = {<<w2, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 1, d |-> a] @@
+  w4 :> [s |-> 1, d |-> a] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 8: <Restore line 272, col 3 to line 276, col 95 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1, w3, w4}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ stray = "idle"
+/\ msgs = {<<w2, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 1, d |-> a] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 9: <Restore line 272, col 3 to line 276, col 95 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1, w3, w4}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ stray = "idle"
+/\ msgs = {<<w2, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> FALSE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 10: <StartCheck line 238, col 3 to line 241, col 81 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1, w3, w4}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> -3, d |-> "noreq"]]
+/\ stray = "idle"
+/\ msgs = {<<w2, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 11: <Request line 127, col 3 to line 134, col 84 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1, w3, w4}, c2 |-> {}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 1, d |-> b]]
+/\ stray = "idle"
+/\ msgs = { <<w1, [s |-> 1, d |-> b]>>,
+  <<w2, [s |-> 1, d |-> a]>>,
+  <<w2, [s |-> 1, d |-> b]>>,
+  <<w3, [s |-> 1, d |-> b]>>,
+  <<w4, [s |-> 1, d |-> b]>> }
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 0, d |-> "reg"] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 12: <Next line 282, col 6 to line 282, col 40 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1, w3, w4}, c2 |-> {w2}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 1, d |-> b]]
+/\ stray = "idle"
+/\ msgs = { <<w1, [s |-> 1, d |-> b]>>,
+  <<w2, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> b]>>,
+  <<w4, [s |-> 1, d |-> b]>> }
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w2, [s |-> 1, d |-> b]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a], [s |-> 1, d |-> b]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 1, d |-> b] @@
+  w3 :> [s |-> 0, d |-> "reg"] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 13: <Next line 282, col 6 to line 282, col 40 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1, w3, w4}, c2 |-> {w2, w3}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 1, d |-> b]]
+/\ stray = "idle"
+/\ msgs = { <<w1, [s |-> 1, d |-> b]>>,
+  <<w2, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> b]>> }
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w2, [s |-> 1, d |-> b]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> b]>>,
+  <<w4, [s |-> 1, d |-> a]>> }
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a], [s |-> 1, d |-> b]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 1, d |-> b] @@
+  w3 :> [s |-> 1, d |-> b] @@
+  w4 :> [s |-> 0, d |-> "reg"] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+State 14: <Next line 282, col 6 to line 282, col 40 of module WitnessFence>
+/\ rcpt = [c1 |-> {w1, w3, w4}, c2 |-> {w2, w3, w4}]
+/\ signed = {}
+/\ pending = [c1 |-> [s |-> 1, d |-> a], c2 |-> [s |-> 1, d |-> b]]
+/\ stray = "idle"
+/\ msgs = {<<w1, [s |-> 1, d |-> b]>>, <<w2, [s |-> 1, d |-> a]>>}
+/\ last = [c1 |-> [s |-> 0, d |-> "reg"], c2 |-> [s |-> 0, d |-> "reg"]]
+/\ acc = { <<w1, [s |-> 1, d |-> a]>>,
+  <<w2, [s |-> 1, d |-> b]>>,
+  <<w3, [s |-> 1, d |-> a]>>,
+  <<w3, [s |-> 1, d |-> b]>>,
+  <<w4, [s |-> 1, d |-> a]>>,
+  <<w4, [s |-> 1, d |-> b]>> }
+/\ live = [c1 |-> FALSE, c2 |-> TRUE]
+/\ started = [c1 |-> FALSE, c2 |-> TRUE]
+/\ held = {[s |-> 0, d |-> "reg"], [s |-> 1, d |-> a], [s |-> 1, d |-> b]}
+/\ wm = ( w1 :> [s |-> 1, d |-> a] @@
+  w2 :> [s |-> 1, d |-> b] @@
+  w3 :> [s |-> 1, d |-> b] @@
+  w4 :> [s |-> 1, d |-> b] )
+/\ refused = [c1 |-> FALSE, c2 |-> FALSE]
+/\ regok = [c1 |-> FALSE, c2 |-> FALSE]
+
+210372 states generated, 74749 distinct states found, 32290 states left on queue.
+The depth of the complete state graph search is 14.
+The average outdegree of the complete state graph is 2 (minimum is 0, the maximum 10 and the 95th percentile is 5).
+Finished in 13s at (2026-11-30 20:51:36)
+# exit 13, wall 14 s
