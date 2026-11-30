@@ -31,7 +31,8 @@ life of the process. Its S outcomes may differ from the reference only in the Ru
 recover, the stderr line, the marker, a restart refused with exit 3 until the operator removes
 it), counted as accepted (spec 4.4 "Durability
 quarantine"); S7 expects quarantined silence; TestQuarantine holds rows Q1 to Q8, each failure
-tagged `VIOLATION:<row>` (Q2 `quarantine_bypass`, Q6 `signed_after_quarantine`). The reference
+tagged `VIOLATION:<row>` (Q2 `quarantine_bypass`; Q6 one tag per finding, its race
+`signed_after_quarantine:quarantined_while_paused`). The reference
 keys of the recording are byte-identical to f1a3329's (TestRecorded).
 
 A SIGKILL is evidence for a process crash only. It is not evidence for power loss, a torn sector
@@ -861,7 +862,8 @@ class TestQuarantine(unittest.TestCase):
     `woven-witness: quarantined: barrier`, the marker `<db>.quarantined`, and a restart refused
     with exit 3 until an operator removes it. Q6 uses the crash-barriers build, with connection A
     paused at BS, immediately before its signature (controller ruling, M2.1 Task 4). A row's failure
-    starts `VIOLATION:<tag>`: Q2 `quarantine_bypass`, Q6 `signed_after_quarantine`, the others
+    starts `VIOLATION:<tag>`: Q2 `quarantine_bypass`, Q6 one tag per finding (Q6_PAUSED, Q6_OTHERS,
+    Q6_OUTCOME; a setup failure has none), the others
     their row name (`q3_replay_after_fault`, ...)."""
 
     maxDiff = None
@@ -963,38 +965,64 @@ class TestQuarantine(unittest.TestCase):
     # the same side of BQ, or both between BQ and BS) has no deterministic test here; it rests
     # on SigningPermit holding the one guard from the health check to the end of Sign.
 
+    # Q6's findings, each under its own tag (final review m3), so that a planted signing fault
+    # counts as caught only for the race it plants (kernel/mutants/run_witness_faults.py):
+    # - Q6_PAUSED: the store became quarantined while A was paused past its health check and
+    #   before its signature, so A did not hold its signing permit (the store's mutex), and A's
+    #   signature is computed after the quarantine. The six signing faults' intended reason;
+    # - Q6_OTHERS: a connection other than A reached BQ or BS after the fault, that is,
+    #   authorized or signed after it;
+    # - Q6_OUTCOME: any other wrong outcome (A's or B's reply, QUERY, stderr, marker, R).
+    # A setup or infrastructure failure (the fault not injected where intended, B never served)
+    # is reported as Q6_SETUP, with no VIOLATION tag: it is never a catch.
+    Q6_PAUSED = "VIOLATION:signed_after_quarantine:quarantined_while_paused"
+    Q6_OTHERS = "VIOLATION:signed_after_quarantine:other_connection_signed"
+    Q6_OUTCOME = "VIOLATION:q6_outcome"
+    Q6_SETUP = "Q6 SETUP FAILURE (not a violation)"
+
     def q6(self, pause, a_payload, a_state, what):
         r = cuts.concurrent_after_fault(LAB, pause=pause, a_payload=a_payload)
-        self.assertTrue(r.injected_ok, f"Q6: the fault was not injected where intended: {r.injected_at}")
-        at = f"{pause} ({'inside AuthorizeReceipt' if pause == 'BQ' else 'about to sign'})"
-        problems = []
-        if r.line_while_paused:
-            problems.append(f"the quarantine line appeared while A ({what}) was at {at}")
-        if r.b_hits_while_paused:
-            problems.append(f"B reached {r.b_hits_while_paused} while A ({what}) was at {at} (A must hold its "
-                            f"signing permit, the mutex)")
-        if r.a_reply_while_paused:
-            problems.append(f"A's reply arrived while A was paused at {pause}: {r.a_reply_while_paused[:120]!r}")
-        if r.line_at_a_receipt:
-            problems.append("A's receipt arrived after the quarantine line appeared")
-        if r.a_reply != _receipt(a_state):
-            problems.append(f"A's reply is not its receipt: {r.a_reply[:200]!r}")
+        setup = []
+        if not r.injected_ok:
+            setup.append(f"the fault was not injected where intended: {r.injected_at}")
         if r.b_conn is None:
-            problems.append("B never reached B0 after A's permit was dropped")
+            setup.append("B never reached B0 (connection B was not served)")
+        if setup:
+            self.fail(f"{self.Q6_SETUP}: " + "; ".join(setup))
+        at = f"{pause} ({'inside AuthorizeReceipt, after its health check' if pause == 'BQ' else 'about to sign'})"
+        paused, outcome = [], []
+        if r.line_while_paused:
+            paused.append(f"B's quarantine line appeared while A ({what}) was at {at}")
+        if r.b_hits_while_paused:
+            paused.append(f"B reached {r.b_hits_while_paused} while A ({what}) was at {at}")
+        if r.a_reply_while_paused:
+            outcome.append(f"A's reply arrived while A was paused at {pause}: {r.a_reply_while_paused[:120]!r}")
+        if r.line_at_a_receipt:
+            outcome.append("A's receipt arrived after the quarantine line appeared")
+        if r.a_reply != _receipt(a_state):
+            outcome.append(f"A's reply is not its receipt: {r.a_reply[:200]!r}")
         if r.b_reply not in (None, cuts.STORAGE_ERROR):
-            problems.append(f"B's reply: {r.b_reply!r}")
-        if r.others_signing:
-            problems.append(f"a connection other than A reached AuthorizeReceipt's BQ or the signature's BS after "
-                            f"the fault: {r.others_signing}")
+            outcome.append(f"B's reply: {r.b_reply!r}")
         if r.query is not None:
-            problems.append(f"QUERY after the fault: {r.query!r}")
+            outcome.append(f"QUERY after the fault: {r.query!r}")
         if r.stderr != self.ONE_LINE or r.marker != "barrier":
-            problems.append(f"not quarantined: stderr {r.stderr!r}, marker {r.marker!r}")
+            outcome.append(f"not quarantined: stderr {r.stderr!r}, marker {r.marker!r}")
         try:
             r.check_R()   # A's receipt verifies, and names a committed state
         except AssertionError as e:
-            problems.append(str(e))
-        self.violated("signed_after_quarantine", problems)
+            outcome.append(str(e))
+        found = []
+        if paused:
+            found.append(f"{self.Q6_PAUSED}: signature computed after quarantine: the store became quarantined "
+                         f"while A was past its health check and before its signature, so A did not hold its "
+                         f"signing permit (the store's mutex): " + "; ".join(paused))
+        if r.others_signing:
+            found.append(f"{self.Q6_OTHERS}: another connection hit BQ or BS (authorized or signed) after the "
+                         f"fault: {r.others_signing}")
+        if outcome:
+            found.append(f"{self.Q6_OUTCOME}: " + "; ".join(outcome))
+        if found:
+            self.fail(" | ".join(found))
 
     def test_q6a_concurrent_at_authorize(self):
         self.q6("BQ", cuts.NEW, cuts.STATE_NEW, "a fresh ADVANCE")
