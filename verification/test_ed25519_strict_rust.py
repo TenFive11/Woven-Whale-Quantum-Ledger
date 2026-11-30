@@ -90,8 +90,14 @@ def build_binary() -> Path:
     return Path(exe)
 
 
+def binary_path() -> Path:
+    if "bin" not in _STATE:
+        _STATE["bin"] = build_binary()
+    return _STATE["bin"]
+
+
 def run_binary(args, stdin=""):
-    return subprocess.run([str(state()["bin"]), *args], input=stdin, capture_output=True, text=True,
+    return subprocess.run([str(binary_path()), *args], input=stdin, capture_output=True, text=True,
                           check=False, timeout=900)
 
 
@@ -107,7 +113,6 @@ def state():
     if "rust" not in _STATE:
         doc = json.loads(CORPUS_FILE.read_text(encoding="utf-8"))
         _STATE["doc"] = doc
-        _STATE["bin"] = build_binary()
         stdin = "".join(vector_line(v) + "\n" for v in doc["vectors"])
         r = run_binary([], stdin)
         assert r.returncode == 0, f"{BIN_NAME} exited {r.returncode}: {r.stderr[-2000:]}"

@@ -4,6 +4,10 @@ resolver = "3"
 
 [workspace.dependencies]
 ed25519-dalek = "=3.0.0"
+# M3-07: the strict boundary's admission predicates (decompress, is_torsion_free, IsIdentity,
+# Scalar::from_canonical_bytes). Already locked through ed25519-dalek; no default features, so this
+# edge adds no package and no feature (docs/research/m3/dependency-review.md).
+curve25519-dalek = { version = "=5.0.0", default-features = false }
 sha2 = "=0.11.1"
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
 rusqlite = { version = "=0.41.1", default-features = false, features = ["bundled"] }

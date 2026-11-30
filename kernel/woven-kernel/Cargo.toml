@@ -7,4 +7,5 @@ publish = false
 
 [dependencies]
 ed25519-dalek = { workspace = true }
+curve25519-dalek = { workspace = true }
 sha2 = { workspace = true }
