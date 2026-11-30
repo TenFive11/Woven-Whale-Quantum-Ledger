@@ -973,22 +973,27 @@ class TestQuarantine(unittest.TestCase):
     # - Q6_OTHERS: a connection other than A reached BQ or BS after the fault, that is,
     #   authorized or signed after it;
     # - Q6_OUTCOME: any other wrong outcome (A's or B's reply, QUERY, stderr, marker, R).
-    # A setup or infrastructure failure (the fault not injected where intended, B never served)
-    # is reported as Q6_SETUP, with no VIOLATION tag: it is never a catch.
+    # A setup or infrastructure failure is reported as Q6_SETUP, with no VIOLATION tag, and is
+    # never a catch: the fault not injected where intended, or B never served (no barrier hit of
+    # B at all). B's B0 hit may come during A's pause: with a signing fault B runs, quarantines
+    # and ends while A is paused, so the later wait for B's B0 (`b_conn`) finds no live client.
+    # That is the race (Q6_PAUSED), not a setup failure.
     Q6_PAUSED = "VIOLATION:signed_after_quarantine:quarantined_while_paused"
     Q6_OTHERS = "VIOLATION:signed_after_quarantine:other_connection_signed"
     Q6_OUTCOME = "VIOLATION:q6_outcome"
     Q6_SETUP = "Q6 SETUP FAILURE (not a violation)"
 
-    def q6(self, pause, a_payload, a_state, what):
-        r = cuts.concurrent_after_fault(LAB, pause=pause, a_payload=a_payload)
+    @classmethod
+    def q6_findings(cls, r, pause, a_state, what):
+        """(setup failures, tagged findings) of a Q6 result `r` (cuts.Q6Result); both lists are
+        empty when the case passes."""
         setup = []
         if not r.injected_ok:
             setup.append(f"the fault was not injected where intended: {r.injected_at}")
-        if r.b_conn is None:
-            setup.append("B never reached B0 (connection B was not served)")
+        if r.b_conn is None and not r.b_hits_while_paused:
+            setup.append("B hit no barrier point (connection B was not served)")
         if setup:
-            self.fail(f"{self.Q6_SETUP}: " + "; ".join(setup))
+            return setup, []
         at = f"{pause} ({'inside AuthorizeReceipt, after its health check' if pause == 'BQ' else 'about to sign'})"
         paused, outcome = [], []
         if r.line_while_paused:
@@ -1005,7 +1010,7 @@ class TestQuarantine(unittest.TestCase):
             outcome.append(f"B's reply: {r.b_reply!r}")
         if r.query is not None:
             outcome.append(f"QUERY after the fault: {r.query!r}")
-        if r.stderr != self.ONE_LINE or r.marker != "barrier":
+        if r.stderr != cls.ONE_LINE or r.marker != "barrier":
             outcome.append(f"not quarantined: stderr {r.stderr!r}, marker {r.marker!r}")
         try:
             r.check_R()   # A's receipt verifies, and names a committed state
@@ -1013,14 +1018,21 @@ class TestQuarantine(unittest.TestCase):
             outcome.append(str(e))
         found = []
         if paused:
-            found.append(f"{self.Q6_PAUSED}: signature computed after quarantine: the store became quarantined "
+            found.append(f"{cls.Q6_PAUSED}: signature computed after quarantine: the store became quarantined "
                          f"while A was past its health check and before its signature, so A did not hold its "
                          f"signing permit (the store's mutex): " + "; ".join(paused))
         if r.others_signing:
-            found.append(f"{self.Q6_OTHERS}: another connection hit BQ or BS (authorized or signed) after the "
+            found.append(f"{cls.Q6_OTHERS}: another connection hit BQ or BS (authorized or signed) after the "
                          f"fault: {r.others_signing}")
         if outcome:
-            found.append(f"{self.Q6_OUTCOME}: " + "; ".join(outcome))
+            found.append(f"{cls.Q6_OUTCOME}: " + "; ".join(outcome))
+        return [], found
+
+    def q6(self, pause, a_payload, a_state, what):
+        r = cuts.concurrent_after_fault(LAB, pause=pause, a_payload=a_payload)
+        setup, found = self.q6_findings(r, pause, a_state, what)
+        if setup:
+            self.fail(f"{self.Q6_SETUP}: " + "; ".join(setup))
         if found:
             self.fail(" | ".join(found))
 

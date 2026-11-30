@@ -182,6 +182,39 @@ class TheFaults(unittest.TestCase):
             with self.subTest(fault=name):
                 self.assertEqual(wf.fault(name).tag, wf.Q6_PAUSED)
 
+    def test_q6_classifies_a_race_a_setup_failure_and_another_signer(self):
+        """Q6's classifier (`TestQuarantine.q6_findings`) on results shaped like the runs: a
+        signing fault lets B run, quarantine and end while A is paused, so B's client is gone
+        before the later wait for its B0 hit (`b_conn` None, as in the planted-fault run on
+        0237b2d): that is the race, not a setup failure. A missing injection, or a B with no
+        barrier hit at all, is a setup failure and carries no VIOLATION tag."""
+        mod = _crash_suite()
+        q, cuts = mod.TestQuarantine, mod.cuts
+
+        def result(**kw):
+            r = cuts.Q6Result()
+            r.injected_ok, r.a_conn = True, "2"
+            for k, v in kw.items():
+                setattr(r, k, v)
+            return r
+
+        def text(r):
+            setup, found = q.q6_findings(r, "BS", cuts.STATE_NEW, "a fresh ADVANCE")
+            return (f"{q.Q6_SETUP}: " + "; ".join(setup)) if setup else " | ".join(found)
+
+        race = text(result(b_hits_while_paused=["3.B0.hit"], line_while_paused=True, b_conn=None))
+        self.assertTrue(wf.has_tag(race, wf.Q6_PAUSED), race)
+        self.assertNotIn(wf.SETUP_FAILURE, race)
+        self.assertIn("signature computed after quarantine", race)
+        for setup in (result(injected_ok=False, injected_at="nothing injected"), result(b_conn=None)):
+            out = text(setup)
+            with self.subTest(setup=out):
+                self.assertIn(wf.SETUP_FAILURE, out)
+                self.assertNotIn("VIOLATION", out)
+        other = text(result(b_conn="3", others_signing=["4.BS.hit"]))
+        self.assertTrue(wf.has_tag(other, q.Q6_OTHERS), other)
+        self.assertFalse(wf.has_tag(other, wf.Q6_PAUSED), other)
+
     def test_the_spec_12_markers_anchor_the_faults(self):
         markers = {f.name: [m for m, _ in f.edits] for f in wf.FAULTS}
         self.assertEqual(markers["receipt_before_commit"], ["commit_call"])
