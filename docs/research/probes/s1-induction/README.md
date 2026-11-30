@@ -7,6 +7,14 @@ Research work package S1 (open item O3), owner-authorised 2026-11-29. Spec:
   generators for TLC's inductiveness checks, `NoConflict` and `Msg_J0`.
 - `formal/formal_p2_corrected/WovenP2_InductiveLocal.tla`: obligation (2) for one
   validator with the certificates as free variables (section 3).
+- `formal/formal_p2_corrected/WovenP2_InductiveErased.tla` (2026-11-30): the global
+  model with decisions and Byzantine precommits erased (Lemma E of `proof.md`), for the
+  caveat N1 runs (section 12).
+- `formal/formal_p2_corrected/WovenP2_InductiveLemmas.tla` (2026-11-30): bounded TLC
+  checks of the lemmas of the written proof.
+- `proof.md` (this directory, 2026-11-30): the written proof of obligations (1) to (3) for
+  every round, roster and Byzantine set, case by case over the Core actions.
+  **Status after it: section 12.**
 
 The configs are `formal/formal_p2_corrected/ind_*.cfg`, beside the modules as
 `run_core.sh` requires. Every log is in this directory under the config's name
@@ -270,6 +278,12 @@ many (the decomposition of section 3, Argued). The only literal run with two
 honest validators is 2 + 1 `{e1}` at MaxRound 0, which has no cross-round
 content. 2 + 1 at MaxRound 1 has no result.
 
+*Correction (2026-11-30).* `ind_global_1x1_r2_J3.cfg` has `Byzantine = {}`, so `w1` and
+`e1` are both honest. It is a literal run with two honest validators at MaxRound 1, though
+with no Byzantine validator. The paragraph above undercounts it. Section 12 adds runs with
+two honest validators and every Byzantine prevote subset at MaxRound 1 (2 + 1 `{e1}`).
+Two honest validators at MaxRound 2 have no result (section 12.3).
+
 Not attempted with every subset: 4 + 1 `{w3, w4, e1}`. Its three Byzantine
 validators give `2^12` subsets per message kind at two rounds, which does not
 fit the time cap. So "J stays inductive with both axes over the bound" rests
@@ -355,13 +369,18 @@ outcome: the 11 must-fail configs must report their named invariant violated (`E
 must-pass configs (the blind spot `ind_global_2x1e_r1_J3_maxbyz_mutant` and the unmutated partners
 of the three `*_mutant` configs) must report "No error has been found" with exit 0. It exits
 non-zero on any mismatch. Its record on a committed, clean tree is `controls.out` (this
-directory; its header names the commit). CI runs it in `.github/workflows/witness.yml`, job
+directory; its header names the commit). *(2026-11-30: section 12.4 adds 5 must-fail and 5
+must-pass controls, so the runner now has 16 must-fail and 9 must-pass, 25 in all.)* CI runs it in `.github/workflows/witness.yml`, job
 `s1-controls`, with the same sha256-checked tla2tools v1.7.4.
 The other half of the over-the-bound control, "J stays inductive while (3)
 fails", now rests on the local model (Argued decomposition) only (5.3).
 Inductiveness does not use the fault bound; only obligation (3) does.
 
 ## 6. Written argument (Argued)
+
+*(2026-11-30: `proof.md` writes this argument out step by step: every action, every
+conjunct, with lemmas L1 to L9. Its label is **Proved (written, not machine-checked; one independent review, 2026-11-30)**; see section 12. The sketch below is
+the earlier record.)*
 
 Unbounded rounds, any roster, any Byzantine set for (2); any roster with
 `DisjunctiveFaultBound` for (3). Not mechanised; section 8 says what a TLAPS
@@ -454,6 +473,10 @@ unconstrained.
 
 ## 7. Status (repository labels)
 
+*(2026-11-30: superseded by section 12, which adds a written proof of all three
+obligations, `proof.md`. The table below is the status before that proof and is kept as
+the record.)*
+
 *(Revised after the review of 2026-11-29.)* "Model-checked (complete)" for an
 inductiveness run means that TLC enumerated every `TypeOK ∧ J` state of the
 stated constants and checked every successor. It does not mean every
@@ -511,6 +534,10 @@ run could check.
   `□J ∧ DisjunctiveFaultBound ⇒ □NoConflict` from (3) (PTL).
 
 ## 9. Rounds: is there a cutoff?
+
+*(2026-11-30: `proof.md` section 9 now states a compression argument with a bound of 13
+rounds and 7 values for the local model, **Argued**. A cutoff that TLC can instantiate stays
+**Open**. The written proof does not need a cutoff. The text below is the earlier record.)*
 
 **Open.** J and `Next` use rounds only through `=`, `<`, `≤`, `>`, the sentinels
 `-1` and `-2`, membership in `Rounds` and a maximum (`IF r > @`). There is no
@@ -633,3 +660,229 @@ each config as committed. The logs are not rewritten.
 | `ind_msg_4x4reg1_r1.log` | `ind_msg_4x4reg1_r1.cfg` | `WovenP2_Inductive.tla` | 2 | `1684712a62453c27` |
 | `ind_msg_4x4reg2_r1.log` | `ind_msg_4x4reg2_r1.cfg` | `WovenP2_Inductive.tla` | 2 | `6990112410efb28a` |
 | `ind_msg_4x4reg3_r1.log` | `ind_msg_4x4reg3_r1.cfg` | `WovenP2_Inductive.tla` | 2 | `e43f93a7f01c5bca` |
+| `ind_erased_1x1_r3_J2_timeout.log` | `ind_erased_1x1_r3_J2.cfg` | `WovenP2_InductiveErased.tla` | 1 | `899e42c1a2249f84` |
+| `ind_erased_1x1e_r2_J2.log` | `ind_erased_1x1e_r2_J2.cfg` | `WovenP2_InductiveErased.tla` | 1 | `3dcc975a43c62a42` |
+| `ind_erased_1x1e_r2_J2_mutant.log` | `ind_erased_1x1e_r2_J2_mutant.cfg` | `WovenP2_InductiveErased.tla` | 1 | `8b5f746cbe7b1b68` |
+| `ind_erased_1x1e_r2_J2_norule.log` | `ind_erased_1x1e_r2_J2_norule.cfg` | `WovenP2_InductiveErased.tla` | 1 | `42c238a7428847b7` |
+| `ind_erased_1x1e_r2_J2_unsafe.log` | `ind_erased_1x1e_r2_J2_unsafe.cfg` | `WovenP2_InductiveErased.tla` | 1 | `4fa12ce15f5ce5a4` |
+| `ind_erased_2x1e_r1_J2.log` | `ind_erased_2x1e_r1_J2.cfg` | `WovenP2_InductiveErased.tla` | 1 | `e4a87bd4937c4432` |
+| `ind_erased_2x1e_r1_J2_mutant.log` | `ind_erased_2x1e_r1_J2_mutant.cfg` | `WovenP2_InductiveErased.tla` | 1 | `d5a1b05ef9dbf002` |
+| `ind_erased_2x1e_r2_J2.log` | `ind_erased_2x1e_r2_J2.cfg` | `WovenP2_InductiveErased.tla` | 1 | `b9a4d8ac3d59406f` |
+| `ind_erased_2x1e_r2_J2_mutant.log` | `ind_erased_2x1e_r2_J2_mutant.cfg` | `WovenP2_InductiveErased.tla` | 1 | `715e6192a7e2f12f` |
+| `ind_erased_2x1e_r2_J2_norule.log` | `ind_erased_2x1e_r2_J2_norule.cfg` | `WovenP2_InductiveErased.tla` | 1 | `41d4a877b78c0d21` |
+| `ind_erased_2x1e_r2_J2_unsafe.log` | `ind_erased_2x1e_r2_J2_unsafe.cfg` | `WovenP2_InductiveErased.tla` | 1 | `daa8696f3abc5fbe` |
+| `ind_lemma_const_4x4reg1.log` | `ind_lemma_const_4x4reg1.cfg` | `WovenP2_InductiveLemmas.tla` | 1 | `f09393991057d2fb` |
+| `ind_lemma_const_4x4reg2.log` | `ind_lemma_const_4x4reg2.cfg` | `WovenP2_InductiveLemmas.tla` | 1 | `4834ea5033cc610b` |
+| `ind_lemma_const_4x4reg3_unbounded.log` | `ind_lemma_const_4x4reg3_unbounded.cfg` | `WovenP2_InductiveLemmas.tla` | 1 | `ec857cddb2d08f88` |
+| `ind_lemma_const_7x4.log` | `ind_lemma_const_7x4.cfg` | `WovenP2_InductiveLemmas.tla` | 1 | `b083694e1831cd2d` |
+| `ind_lemma_frame_1x1_r2.log` | `ind_lemma_frame_1x1_r2.cfg` | `WovenP2_InductiveLemmas.tla` | 1 | `989de4578bb6e055` |
+| `ind_lemma_frame_1x1e_r2_dump.log` | `ind_lemma_frame_1x1e_r2_dump.cfg` | `WovenP2_InductiveLemmas.tla` | 1 | `f387d948e2d5225b` |
+| `ind_lemma_frame_2x1e_r1_anybyz.log` | `ind_lemma_frame_2x1e_r1_anybyz.cfg` | `WovenP2_InductiveLemmas.tla` | 1 | `83ccef2b04768b96` |
+| `ind_lemma_resume_1x1e_r4.log` | `ind_lemma_resume_1x1e_r4.cfg` | `WovenP2_InductiveLemmas.tla` | 1 | `c09f634c652d6bc7` |
+| `ind_lemma_slots_1x1e_r4.log` | `ind_lemma_slots_1x1e_r4.cfg` | `WovenP2_InductiveLemmas.tla` | 1 | `3966ccd821f8c5eb` |
+
+## 12. Written proof and the N1 runs (2026-11-30)
+
+### 12.1 The proof
+
+`proof.md` writes out the three obligations for arbitrary constants:
+
+- Theorem 1 (`Init ⇒ J`);
+- Theorem 2 (`J ∧ [Next]_vars ⇒ J′`), case by case over the eleven Core actions and the
+  nine conjuncts;
+- Theorem 3 (`J ∧ DisjunctiveFaultBound ⇒ NoConflict ∧ Inv_QuorumBarrier ∧
+  Inv_Agreement`);
+- Theorem 4 (`Spec ⇒ □J`, and safety in every reachable state).
+
+Every case is written out, with lemmas L1 to L9. **Label: Proved (written, not
+machine-checked; one independent review, 2026-11-30)**. Proved is meant in the repository's
+sense: a complete written argument. No TLAPS run exists.
+
+The review is `.superpowers/sdd/2026-11-29-m2-1-acceptance-closure/s1-proof-review.md`. Its
+verdict was VALID, with 0 Critical, 1 Important and 9 Minor findings. Dispositions:
+
+- **I-1** (TLC evidence cited before it existed). Every cited run now has a committed log and
+  a filled row (12.2, 12.3). The two 2 + 1 MaxRound 1 must-fail controls have final logs that
+  report the violation after the initial states were complete.
+- **M1, M2, M3, M5.** Fixed in `proof.md`. M2 adds a note that H1's finiteness is stronger
+  than the proof needs; the theorems stay stated for finite `Rounds`.
+- **M6, M7.** Relabelled **Argued** in 12.5.
+- **M4, M8.** Cosmetic and implicit-typing points; not changed.
+- **M9.** The `Byzantine = {}` frame run has a result (12.2), but `proof.md` does not cite it.
+
+Assumptions beyond the core's `ASSUME`:
+
+- H1: `Rounds` is a finite set of naturals, and `0 ∈ Rounds` for Theorem 1. The core does
+  not state H1, but every config satisfies it.
+- H2: `UNSAFE_UNLOCK = FALSE`.
+
+Nothing is assumed about the roster, the Byzantine set, `Values`, `UNLOCK_ENABLED`,
+`CRASH_ENABLED` or `DUMP_BYZ`, except that Theorem 3 needs the disjunctive bound.
+
+What the proof adds to the argument of section 6:
+
+- the frame lemma L4 and the locality and positivity lemma L5. They are what lets the case
+  split look only at the acting validator, and they are the two main steps of the
+  decomposition of section 3;
+- C1 (`TypeOK`) is proved in every case;
+- the order of the cases: C3′ comes before every use of `OwnPrevote` in the successor;
+- the sentinel arithmetic (`-1, -2 ∉ Rounds`) is used explicitly. It is where H1 enters.
+
+Two observations:
+
+- **A3 (`HonestPrecommitAndLock`) does not use its lock-rule disjunct for J.** The guard
+  `QC(r, v)` and the round discipline suffice. The probe below confirms this at its
+  constants.
+- **The lock rule matters in one cell, A1 × C5:** case D1 is excluded by C7, and D2 and D3
+  each supply a witness round.
+
+### 12.2 Lemma checks (supporting evidence, bounded)
+
+Module `WovenP2_InductiveLemmas.tla`, every run `WORKERS=1`, `nice -n 19`. Every row below has a
+committed log, and every run finished (the must-fail control with its expected failure).
+
+| Config | Lemma | Constants | TLC result | States |
+|---|---|---|---|---|
+| `ind_lemma_const_4x4reg1.cfg` | L1, L6, L7, L8 | 4 × 4, `{w1, e1}` | `No error has been found` | 1 (constant level; 8 s) |
+| `ind_lemma_const_4x4reg2.cfg` | same | 4 × 4, `{w1, w2, e1}` | `No error has been found` | 1 (7 s) |
+| `ind_lemma_const_7x4.cfg` | same | 7 + 4, `{w1, w2, e1, e2}`: Warp within (f = 2), Weft over | `No error has been found` | 1 (constant level; 10 s) |
+| `ind_lemma_const_4x4reg3_unbounded.cfg` (**must fail**) | L7 without the bound hypothesis | 4 × 4 Regime 3 | `Error: The invariant of L7_Unbounded is equal to FALSE` | — |
+| `ind_lemma_slots_1x1e_r4.cfg` | L2 | one validator, Rounds = {0, 1, 2, 3}, 2 values, every single-slot prevote and precommit set | `No error has been found` | 65,536 |
+| `ind_lemma_resume_1x1e_r4.cfg` | L3, action property on the real action | same | `No error has been found` | 327,680 |
+| `ind_lemma_frame_2x1e_r1_anybyz.cfg` | L4, action property, with `J3` | 2 + 1 `{e1}`, every subset, Rounds = {0} | `No error has been found` | 10,480 |
+| `ind_lemma_frame_1x1_r2.cfg` | L4, with `J3` | 1 + 1, no Byzantine validator, Rounds = {0, 1} | `No error has been found` | 150,633 |
+| `ind_lemma_frame_1x1e_r2_dump.cfg` | L4, with `J3`, `DUMP_BYZ = TRUE` (A11) | 1 + 1 `{e1}`, every subset, Rounds = {0, 1} | `No error has been found` | 78,344 |
+
+TLC really evaluates the two action properties. A scratch run with `[][~FrameOK]_vars` and
+one with a false Resume property both reported `Action property … is violated`. Those
+scratch modules are not committed.
+
+### 12.3 Caveat N1: two honest validators beyond MaxRound 0
+
+The literal 2 + 1 `{e1}` run at MaxRound 1 stopped at the cap while TLC was still
+generating initial states (5.3). The domain is too large: it has every subset of Byzantine
+prevotes and precommits, and every decision vector. **Lemma E** (`proof.md` section 4,
+Proved) shows that obligation (2) for `J2` is equivalent to the same check from the
+states with `decided = Nil` and `byzPrecommits = {}`, under `Next` without `HonestDecide`
+and `ByzantinePrecommit` (`DUMP_BYZ = FALSE`). C9 then follows from case A6.
+
+The `ind_erased_*` configs run exactly that. Initial predicate `IndInitErased_J2`: every
+subset of Byzantine prevotes, honest state exact for `TypeOK ∧ J2` with the erased
+components. Next-state relation `NextErased`. Invariants `J2` and `Erased`. They are
+literal checks of the Lemma E hypothesis: nothing honest is reduced, and the Byzantine
+prevotes range over every subset.
+
+All runs: `WORKERS=1`, `nice -n 19`, `timeout 3600`, crash and resume on, `HonestSymmetry`.
+Every complete run ends at depth 1 with an empty queue.
+
+| Config | Roster, Byzantine | Honest | Rounds | What it checks | TLC result | Distinct states | Time |
+|---|---|---|---|---|---|---|---|
+| `ind_erased_2x1e_r2_J2.cfg` | 2 + 1 `{e1}`, every prevote subset | `w1`, `w2` | {0, 1} (MaxRound 1) | (2) via Lemma E | `No error has been found` | 879,318 (7,035,248 generated) | 3 min 36 s (first run 3 min 42 s, same counts) |
+| `ind_erased_1x1_r3_J2.cfg` | 1 + 1, none | `w1`, `e1` | {0, 1, 2} (MaxRound 2) | (2) via Lemma E | **No result**: stopped by the 60-minute cap (`exit=124`). The log `ind_erased_1x1_r3_J2_timeout.log` holds only the exit line, because the output buffered in the log pipeline was lost when `timeout` stopped the run, so it does not show how far TLC got | — | 60 min |
+| `ind_erased_2x1e_r1_J2.cfg` | 2 + 1 `{e1}` | `w1`, `w2` | {0} | (2) via Lemma E | `No error has been found` | 2,774 | 1 s |
+| `ind_erased_1x1e_r2_J2.cfg` | 1 + 1 `{e1}` | `w1` | {0, 1} | (2) via Lemma E | `No error has been found` | 4,690 | 1 s |
+| `ind_erased_1x1e_r2_J2_norule.cfg` | 1 + 1 `{e1}` | `w1` | {0, 1} | probe of 12.1: precommit without its lock-rule disjunct | `No error has been found` | 4,690 | 1 s |
+| `ind_erased_2x1e_r2_J2_norule.cfg` | 2 + 1 `{e1}` | `w1`, `w2` | {0, 1} | same probe | `No error has been found` | 879,318 (7,035,248 generated), the same state set as the protocol's run | 3 min 26 s |
+
+Negative controls (must fail; section 12.4):
+
+| Config | Change | TLC result |
+|---|---|---|
+| `ind_erased_1x1e_r2_J2_mutant.cfg` | `HonestPrecommitAndLock <- MutPrecommitAndLock` (Warp count only) | `Invariant J2 is violated`, 4,691 distinct at the stop, 1 s |
+| `ind_erased_2x1e_r1_J2_mutant.cfg` | same, two honest validators | `Invariant J2 is violated`, 2,775 at the stop, 1 s: `w1` precommits `v1` in round 0 with `w2`'s prevote but no Weft prevote |
+| `ind_erased_2x1e_r2_J2_mutant.cfg` | same, the N1 roster at MaxRound 1 | `Invariant J2 is violated` after the initial states were complete (879,319 distinct at the stop), 3 min 8 s |
+| `ind_erased_1x1e_r2_J2_unsafe.cfg` | `UNSAFE_UNLOCK = TRUE`, `UNLOCK_ENABLED = FALSE` | `Invariant J2 is violated`, 1 s: locked on `(v1, 0)` in round 1, `w1` prevotes `v2` with no certificate for `v2` |
+| `ind_erased_2x1e_r2_J2_unsafe.cfg` | same, the N1 roster at MaxRound 1 | `Invariant J2 is violated` after the initial states were complete (879,319 distinct at the stop), 3 min 4 s |
+
+So N1 is closed at MaxRound 1, with two honest validators and every Byzantine prevote
+subset, through Lemma E. Two honest validators at MaxRound 2 have **no result**: the 1 + 1
+run without a Byzantine validator reached the 60-minute cap. The literal (unerased) 2 + 1 run at MaxRound 1 still has no
+result, and it is no longer needed: by Lemma E the erased check is equivalent.
+
+### 12.4 Controls added to `formal/tlc/run_s1_controls.sh`
+
+Must fail:
+
+- `ind_erased_1x1e_r2_J2_mutant`, `ind_erased_2x1e_r1_J2_mutant` and
+  `ind_erased_2x1e_r2_J2_mutant`, all on `J2`;
+- `ind_erased_1x1e_r2_J2_unsafe` and `ind_erased_2x1e_r2_J2_unsafe`, both on `J2`.
+
+Must pass:
+
+- `ind_erased_1x1e_r2_J2` and `ind_erased_2x1e_r1_J2`, the partners of the mutants;
+- `ind_erased_2x1e_r2_J2`, the N1 result itself;
+- `ind_lemma_frame_2x1e_r1_anybyz` (L4) and `ind_lemma_resume_1x1e_r4` (L3).
+
+No control was removed. The constant-level must-fail lemma control
+(`ind_lemma_const_4x4reg3_unbounded`) is not in the runner: TLC reports a false constant
+invariant as `The invariant of … is equal to FALSE`, which the runner's must-fail pattern
+does not match. Its log is committed.
+
+### 12.5 Status (repository labels), before and after
+
+| Obligation | Before (section 7) | After |
+|---|---|---|
+| (1) `Init ⇒ J` | immediate by inspection; Model-checked (complete) at 4 × 4 | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 1), under H1 with `0 ∈ Rounds` |
+| (2) `J` inductive, every round, roster and Byzantine set | **Argued** (section 6.1); Model-checked (complete) at the constants of section 7 | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 2, every case written out), under H1 and H2 |
+| (2) global literal with two honest validators beyond MaxRound 0 | none with a Byzantine validator (N1); 1 + 1 without one at MaxRound 1 (5.3, correction) | **Model-checked (complete)**, via Lemma E (Proved), for 2 + 1 `{e1}` at MaxRound 1, with every Byzantine prevote subset. The exactness of the generator `IndInitErased_J2` is **Argued** (by inspection, as for every earlier inductiveness run; review M6). 1 + 1 with no Byzantine validator at MaxRound 2: **no result** (time cap) |
+| Decision part of the local model (section 3) | Argued | **Proved** for the global model (Lemma E). The local form (the local `QCGrow` on `qcPC` in the role of `ByzantinePrecommit`) is not written out: **Argued** (review M7) |
+| Decomposition, local to global (section 3) | Argued | still **Argued**, but no longer load-bearing: Theorem 2 does not use it. Its two main steps are lemmas L4 and L5 (Proved) |
+| (3) `J ⇒` safety under the bound | **Argued** (6.2); Model-checked (complete) under the all-Byzantine reduction (Argued) at small constants | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 3). The all-Byzantine reduction is not used by the proof |
+| Safety for every round (`Spec ⇒ □ NoConflict ∧ Inv_QuorumBarrier ∧ Inv_Agreement`) | not claimed | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 4) |
+| Round and value cutoff | Open | compression to 13 rounds and 7 values in the local model, **Argued** (`proof.md` section 9). A cutoff within TLC's reach is **Open** |
+
+The all-Byzantine reduction remains rejected for obligation (2). Lemma E erases the
+Byzantine precommits, not the prevotes, and it is a proof about `J2`, which never reads
+them except through typing.
+
+### 12.6 Proposed text for `woven-maths-current.md` (for the controller to fold in)
+
+§2.4, first lines:
+
+> **2.4 Across rounds (Proved, written, not machine-checked; one independent review, 2026-11-30; also Model-checked at small constants).**
+> - **Unbounded cross-round safety (Proved (written, not machine-checked; one independent review, 2026-11-30); `probes/s1-induction/proof.md`).** For
+>   every finite `Rounds ⊆ Nat` with `0 ∈ Rounds`, every roster, every Byzantine set and
+>   `UNSAFE_UNLOCK = FALSE`, `J = CoreInductiveInv ∧ Inv_ProofHist` satisfies `Init ⇒ J` and
+>   `J ∧ [Next]_vars ⇒ J′`, so `Spec ⇒ □J`. Under `DisjunctiveFaultBound`,
+>   `J ⇒ NoConflict ∧ Inv_QuorumBarrier ∧ Inv_Agreement`. The proof is written case by case
+>   over the eleven Core actions and the nine conjuncts. No TLAPS run exists.
+>   `Rounds ⊆ Nat` is not an `ASSUME` of the core.
+> - Bounded TLC evidence for the same J: README sections 5 and 12. This includes a check
+>   with two honest validators and every Byzantine prevote subset at MaxRound 1, read
+>   through a proved erasure lemma.
+
+O3 row, first cell after the item number:
+
+> Regimes 1 and 2 at MaxRound = 2 are incomplete in TLC (§2.4). **Induction route: Proved
+> (written, not machine-checked; one independent review, 2026-11-30)** (`probes/s1-induction/proof.md`):
+> - `Init ⇒ J`, `J ∧ [Next]_vars ⇒ J′` and `J ⇒ NoConflict` under the disjunctive bound,
+>   for every round, roster and Byzantine set;
+> - assumptions: `Rounds` a finite set of naturals containing 0, and `UNSAFE_UNLOCK = FALSE`.
+>
+> TLC evidence at small constants (README §5 and §12), each run Model-checked (complete) at
+> its constants only:
+> - J3 in the local model at MaxRound 1;
+> - J2 in the decision-erased local model at MaxRound 2;
+> - global, every Byzantine subset: 1 + 1 `{e1}` at MaxRound 2;
+> - two honest validators: 2 + 1 `{e1}` at MaxRound 1 with every Byzantine prevote subset,
+>   via the erasure lemma (Proved), with the generator's exactness Argued;
+> - two honest validators at MaxRound 2: no result (60-minute cap).
+>
+> Round cutoff: Argued at 13 rounds; one within TLC's reach is Open.
+
+Second cell (remaining):
+
+> a TLAPS check of `proof.md`; an `ASSUME Rounds ⊆ Nat` (with `IsFiniteSet(Rounds)` and
+> `0 ∈ Rounds`) in the core; a cutoff within TLC's reach; the original criterion (complete
+> TLC runs of Regimes 1 and 2 at MaxRound = 2), which is unchanged and still open.
+
+### 12.7 Concerns
+
+- The proof is long and hand-checked. It has one independent review (VALID). A TLAPS run is
+  the remaining step to make it machine-checked.
+- H1 is outside the spec. A TLAPS proof needs it as an `ASSUME`. Adding it to the core is a
+  change to the canonical spec, which this package does not make.
+- The TLC evidence is still small: one or two honest validators, two values, at most three
+  rounds. It supports the proof; it does not replace it.
+- The erased runs depend on Lemma E. The lemma is short and is proved. If it were wrong,
+  those runs would not be checks of (2), while the earlier literal runs (5.3) would stand.
