@@ -163,5 +163,15 @@
     "title": "Owner acceptance of Milestone 2.1 at 53d90b2 (2026-11-30), including the approved substitute for gate M2.1-09 (the local committed-tree evidence in place of a hosted CI run); recorded in the evidence README section 13.1 and .claude/state.json",
     "url": "docs/research/probes/witness-m2/README.md",
     "kind": "repo"
+  },
+  "owner:research-package-v2-2026-11-30": {
+    "title": "Owner-supplied four-document research package, version 2 (S1 fixed-roster proof, Assumption A OD decisions, M3 normative crypto policy, L1 late-lock correction); ZIP sha256 6f0bfb811f9c852c5291cdc42387482ef649f285dd35b95fefd9ec212b855cc5, committed verbatim at 97a6a60; not canonical",
+    "url": "docs/research/external/2026-11-30-four-deliverables-v2/README.md",
+    "kind": "repo"
+  },
+  "repo:github-actions-check-run-141920205391": {
+    "title": "GitHub Actions check-run 141920205391 on 5a5e89c (main), read-only API inspection on 2026-11-30: its annotation states why the job was not started",
+    "url": "https://api.github.com/repos/tenfive11/woven-whale-quantum-ledger/check-runs/141920205391",
+    "kind": "repo"
   }
 }
