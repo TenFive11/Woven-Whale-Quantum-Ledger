@@ -228,7 +228,8 @@ binaries, runs `cargo test --locked -p woven-witness` (as the runner user), the
 `setpriv`, which needs CAP_SETPCAP), the refinement oracle, the availability CTMC and the fault
 runner's tests; job `witness-faults` runs the sixteen planted faults (as root); job
 `s1-controls` runs `formal/tlc/run_s1_controls.sh`. A ptrace probe checks `strace -p`. Where it
-is refused, both witness jobs fail, unless the repository variable `WITNESS_ALLOW_PTRACE_SKIP` is
-`'true'`. Only then are the `strace` cases skipped, each with a `::warning::` line, and their
-evidence is the local run in `docs/research/probes/witness-m2/README.md`. The workflow has not
+is refused, job `witness-m2` skips the `strace` cases and then fails at its ptrace-gate step, and
+job `witness-faults` exits at the probe. Both fail unless the repository variable
+`WITNESS_ALLOW_PTRACE_SKIP` is `'true'`. In that case the skips stand, each with a `::warning::`
+line, and their evidence is the local run in `docs/research/probes/witness-m2/README.md`. The workflow has not
 yet been observed on a hosted runner.
