@@ -57,9 +57,11 @@ base point and O the identity, accept `(A_enc, m, sig)` **iff** all of:
 Signature validity is separate from roster membership, authorization and freshness. A valid signature
 does not admit a message: the typed protocol checks (M3-07 and later, and M3-AUTH for O14) do.
 
-`S = 0` and `S = L - 1` are not rejected as such: the equation decides. A valid signature with either
-value cannot be built for an admitted A and R (R would have to be fixed by k, which hashes R), so
-the corpus checks that these values reach the equation and fail there, not at the scalar bound.
+`S = 0` and `S = L - 1` are not rejected as such: the equation decides. The corpus has no valid
+signature with either value for an admitted A and R. Building one would need `R = [S]B - [k]A` with
+`k` hashing `R`, a fixed point of SHA-512, and that is taken to be infeasible (**Assumed**, the hash
+assumption of section 12; not shown). So the corpus checks that these values reach the equation and
+fail there, not at the scalar bound.
 
 ## 3. Reason codes
 
@@ -90,12 +92,27 @@ because they back up clauses 3 and 5 when either is removed.
 
 ## 4. Text layer (new versioned hex fields only)
 
-03_M3 section 3: a new versioned protocol hex field holds exactly 64 ASCII hex characters for a key
-and 128 for a signature, with no whitespace, prefix, sign, Unicode or padding; emitters write
-lowercase. `spec.parse_hex_field` admits exactly `2n` characters from `[0-9a-fA-F]`.
-Upper and mixed case are admitted, as the text's "ASCII hex characters" says; the owner may narrow
-admission to lowercase only (section 11). Existing reference-format inputs keep their own text rule
-(`bytes.fromhex`, which skips ASCII whitespace) until it is measured and decided (03_M3 section 3).
+The source of the current rule is 03_M3 section 3. A new versioned protocol hex field holds exactly 64
+ASCII hex characters for a key and 128 for a signature. It may not contain whitespace, a prefix, a
+sign, Unicode or padding, and emitters write lowercase. `spec.parse_hex_field` admits exactly `2n`
+characters from `[0-9a-fA-F]`. Upper and mixed case are admitted because 03_M3 says "ASCII hex
+characters". The ruling says nothing about text. Existing reference-format inputs keep their own
+text rule (`bytes.fromhex`, which skips ASCII whitespace) until it is measured and decided (03_M3
+section 3).
+
+**Owner decision required before freeze: hex case.**
+
+- The text rule is part of the policy identifier (section 1). If it is narrowed to lowercase after
+  `WOVEN-ED25519-STRICT-1` is frozen, that is a new identifier, `WOVEN-ED25519-STRICT-2`.
+- Admitting either case lets several texts name one key or signature: up to 2^(number of letters a-f)
+  spellings. That is the same reason the divergence record gives for rejecting whitespace (section 6,
+  text layer).
+- It does not change any verdict on bytes. Verification and the cache key (section 8) work on decoded
+  bytes. It matters only where the text itself serves as an identity, such as deduplication, replay
+  or equivocation sets, or a hash over an envelope that carries the hex.
+- The two options are: keep the rule as written in 03_M3 section 3 (either case on input, lowercase
+  on output), or admit lowercase only, so that text and bytes correspond one to one. This
+  implementation does not choose: it applies 03_M3 as written until the owner rules.
 
 ## 5. The domain rule
 
@@ -109,20 +126,27 @@ D_strict is a subset of D_legacy (owner ruling, item 2):
 - a new divergence fails `test_ed25519_strict_legacy.py`, and so does any vector the strict model
   accepts and a legacy backend rejects (that would be an unexpected semantic divergence; none occurs);
 - the oracle is never modified to pass a differential test. The runner is loaded read-only through
-  `verification/witness_m2/rig.py` `load_runner`, which checks sha256 `7fa457b6...eb9d`.
+  `verification/witness_m2/rig.py` `load_runner`, which checks sha256 `7fa457b6...eb9d`. The test
+  leaves the runner's in-memory verification memo as it found it;
+- if libcrypto cannot load, the libcrypto arm is skipped, not failed, as the brief allows. The skip
+  is loud: the reason names the path and the error, and a banner of `!!! LEGACY ARM ... NOT
+  MEASURED` lines on stderr says that the rule was checked on the pure-Python arm only. The banner is
+  printed once at load and again after the test summary. The environment comparison includes the
+  library path and the machine.
 
 ## 6. Measured legacy divergences
 
 Environment (pinned in `divergences.json`): CPython 3.13.18, x86_64; runner sha256 `7fa457b6...eb9d`;
 `WOVEN_ED25519_BACKEND` unset, backend selected `openssl`; the runner's libcrypto is
 `OpenSSL 3.0.13 30 Jan 2024` at `/lib/x86_64-linux-gnu/libcrypto.so.3`. The `ssl` module links a
-different build, OpenSSL 3.5.9, which no Ed25519 path here uses. Corpus sha256 `c9538463...0a1d`.
+different build, OpenSSL 3.5.9, which no Ed25519 path here uses. Corpus sha256 `02d89ae2...8005`.
 One environment and one OpenSSL build: nothing here says how another build behaves.
 
 Arms: `runner_python` is the runner's `_ed25519_verify_uncached` (runner lines 668-680).
 `runner_libcrypto` is the runner's `LibcryptoEd25519.verify` (`EVP_DigestVerify`, lines 751-765).
 
-Legacy accepts and strict rejects (**Measured**, 3028 vectors):
+**Backend divergences** (byte inputs; the backend accepts and strict rejects; **Measured**, 3028
+vectors):
 
 | Family | Strict reason | runner_python | runner_libcrypto |
 |---|---|---:|---:|
@@ -136,13 +160,41 @@ Legacy accepts and strict rejects (**Measured**, 3028 vectors):
 | `torsion_noncanonical_A` | `A_Y_OUT_OF_RANGE` | 0 | 4 |
 | `negative_zero_A` | `A_NEGATIVE_ZERO` | 0 | 2 |
 | `torsion_noncanonical_A` | `A_NEGATIVE_ZERO` | 0 | 2 |
-| `malformed_hex` (whitespace in or around key text) | `HEX_KEY_MALFORMED` | 3 | 3 |
-| `malformed_hex` (whitespace in or around signature text) | `HEX_SIG_MALFORMED` | 3 | 3 |
-| **Total** | | **37** | **49** |
+| **Total (vectors)** | | **31** | **43** |
 
 By reason: `A_NOT_PRIME_ORDER` 21 and 21, `A_IDENTITY` 9 and 9, `R_IDENTITY` 1 and 1,
-`A_Y_OUT_OF_RANGE` 0 and 8, `A_NEGATIVE_ZERO` 0 and 4, `HEX_KEY_MALFORMED` 3 and 3,
-`HEX_SIG_MALFORMED` 3 and 3.
+`A_Y_OUT_OF_RANGE` 0 and 8, `A_NEGATIVE_ZERO` 0 and 4.
+
+**The libcrypto-only divergences are 6 distinct key encodings, each counted twice.**
+`torsion_noncanonical_A` repeats 6 of the 40 encodings in `noncanonical_y_A` and `negative_zero_A`.
+`divergences.json` lists them under `noncanonical_keys_accepted`:
+
+| Key encoding (y field, sign bit) | Decodes to | Vectors |
+|---|---|---:|
+| y = 1, sign 1 (negative zero) | identity | 2 |
+| y = p+1, sign 0 | identity | 2 |
+| y = p+1, sign 1 | identity | 2 |
+| y = p-1, sign 1 (negative zero) | order 2 | 2 |
+| y = p, sign 0 | order 4 | 2 |
+| y = p, sign 1 | order 4 | 2 |
+
+Three of the six encode the **identity key**. For those, one signature (R = [r]B, S = r) verifies
+every message, because [k]O = O. libcrypto 3.0.13 therefore accepts a message-independent
+signature under three byte strings that name no signer. That is a validity issue, not only an
+encoding issue. The canonical identity key is rejected by `A_IDENTITY` and accepted by both
+backends (first rows). The other three are small-order points, which verify only the messages whose
+k kills them.
+
+**Text-layer divergences** (not attributed to a backend): 6 vectors, the same for every arm. Their
+source is `bytes.fromhex`, the way the runner reads hex keys and signatures (runner 815-818, 1829,
+2063). It skips ASCII whitespace, so it accepts these texts and decodes them to the same valid bytes:
+
+- key text with a space between bytes, a leading space, or a trailing newline;
+- signature text with a space between R and S, a trailing space, or a tab.
+
+Strict rejects them under the new-field rule of section 4 (`HEX_KEY_MALFORMED` 3,
+`HEX_SIG_MALFORMED` 3). These compare two text rules, not two verifiers. The reference-format text
+rule stays as it is (section 4). Counted per arm, the totals including these are 37 and 49.
 
 What the measurement also shows (**Measured**, this environment):
 
@@ -152,7 +204,7 @@ What the measurement also shows (**Measured**, this environment):
 - libcrypto 3.0.13 accepts non-canonical A encodings (y >= p, negative zero) that the pure-Python
   verifier refuses, and refuses every non-canonical R (46 vectors). This reproduces the scouts'
   finding and O12's §7.1 observation.
-- The two backends agree on every vector except the 12 non-canonical-A vectors above.
+- The two backends agree on every vector except the 12 vectors (6 keys) above.
 - The runner's selected verifier (`ed25519_verify_any`) agrees with the libcrypto arm on every
   non-baseline vector. The RFC 8032 and 200 derived-key signatures are byte-identical from the
   model's generator, the runner's pure signer and its libcrypto signer.
@@ -202,7 +254,8 @@ What the measurement also shows (**Measured**, this environment):
 ## 9. What the corpus shows about the guards
 
 The planted controls of `test_ed25519_strict_corpus.py` each remove one guard's clauses from the model
-(**Measured**, 3028 vectors):
+(**Measured**, 3028 vectors). The model's equation is cofactorless, and the levels below hold for
+that equation only. The last row shows what changes under a cofactored one.
 
 | Guard removed | Caught at the verdict by | Caught only at the reason by |
 |---|---|---|
@@ -215,7 +268,8 @@ The planted controls of `test_ed25519_strict_corpus.py` each remove one guard's 
 | equation | `bitflip`, `wrong_message`, `wrong_key`, `scalar_edge` | - |
 | canonicality (`*_y_range`, `*_reencoding`) | - (masked) | the four non-canonical families |
 | negative zero (`*_negative_zero`) | - (masked) | `negative_zero_A/_R`, `torsion_noncanonical_A/_R` |
-| R subgroup (`r_prime_order`) | - (masked) | `mixed_order_R`, `torsion_R`, `cofactored_only`, `bitflip` |
+| R subgroup (`r_prime_order`) | - (masked, cofactorless equation only) | `mixed_order_R`, `torsion_R`, `cofactored_only`, `bitflip` |
+| R subgroup, with the equation replaced by the cofactored one | `torsion_R` 7, `mixed_order_R` 7, `cofactored_only` 7 (21 vectors) | - |
 
 The masked guards are stated as redundant at the verdict, not claimed as independently sensitive
 (03_M3 section 6). Each masking is tested directly:
@@ -226,9 +280,19 @@ The masked guards are stated as redundant at the verdict, not claimed as indepen
   decodes to a prime-order point (**Measured**, exhaustive over the 40). So the identity and subgroup
   guards reject every one of them as well. With those guards removed too, the corpus catches the
   canonicality and negative-zero mutants at the verdict.
-- **R subgroup.** Once `[L]A = O` and the equation hold, `R = [S]B - [k]A` lies in the subgroup
-  generated by B, so `[L]R = O` follows (**Argued**). The clause is checked directly on all 14 corpus
-  R points of small or mixed order.
+- **R subgroup: masked under the cofactorless equation only.** Once `[L]A = O` and
+  `[S]B = R + [k]A` hold, `R = [S]B - [k]A` lies in the subgroup generated by B, so `[L]R = O`
+  follows (**Argued**). The clause is checked directly on all 14 corpus R points of small or mixed
+  order. Each of those fixtures satisfies the cofactored equation and fails the cofactorless one
+  (asserted), so none is an invalid-equation-only fixture. Under the cofactored equation
+  `[8][S]B = [8](R + [k]A)` the masking disappears. With every subgroup clause kept, the cofactored
+  equation changes no verdict (the equivalence below). With the R-subgroup clause removed, the corpus
+  catches it **at the verdict** on 21 vectors (**Measured**, `test_r_subgroup_under_cofactored_equation`).
+- **What this means for M3-07.** The Rust boundary trusts the library's evaluation of the equation
+  (03_M3 section 7), and the library's convention is not part of the predicate. The R-subgroup check
+  there must therefore have its own direct, per-clause test, a planted fault that removes it and is
+  caught at the clause, independent of which equation form the backend uses. A corpus verdict is not
+  enough: under a cofactorless backend no corpus vector can show the fault.
 - **Always-true and always-false verifiers** are caught: 822 negative vectors and 2206 valid vectors.
 
 **The exhaustive non-canonical count.** The set has 40 members: 19 y fields from p to p+18 (that is,
@@ -260,7 +324,7 @@ Against the runner's pure-Python verifier (runner 542-680) and its libcrypto bac
 | Re-encoding check | none (implied by y < p and negative zero in the pure code) | stated as its own clause |
 | Equation | cofactorless (both, by measurement) | cofactorless; equivalent to cofactored on the admitted domain |
 | Lengths | 32 and 64, else false | same, with a reason code |
-| Hex text | `bytes.fromhex`: whitespace between and around bytes accepted | new fields: exactly 2n ASCII hex digits |
+| Hex text | `bytes.fromhex`: whitespace between and around bytes accepted | new fields: exactly 2n ASCII hex digits, either case (owner decision pending, section 4) |
 | Result | a bare boolean | a verdict and a reason code |
 | Memo | `_VERIFY_CACHE` keyed `(pub, msg, sig)`, python backend only | the cache-key rule of section 8 |
 | Backend selection | silent fallback to pure Python if libcrypto fails to load (768-787) | no fallback; fail closed (to be enforced in M3-07) |
@@ -278,9 +342,10 @@ Nothing in the runner changes. These differences are what the divergence record 
 - **The predicate.** No difference found. Both state the same clauses: exact lengths, canonical A and
   R including negative zero and re-encoding, `0 <= S < L` without reduction, `A != O`, `R != O`,
   `[L]A = O`, `[L]R = O`, `k` over `R_enc || A_enc || m`, and the cofactorless equation.
-- **Text admission.** The ruling is silent on hex text. 03_M3 says "exactly 64 ASCII hex characters"
-  and "emit lowercase". This implementation admits either case on input. Whether to admit lowercase
-  only is an open owner decision. The verdict on bytes does not depend on it.
+- **Text admission.** The ruling is silent on hex text. 03_M3 section 3, the source of the current
+  rule, says "exactly 64 ASCII hex characters" and "emit lowercase", and this implementation admits
+  either case on input. That is the owner decision required before freeze in section 4. Narrowing
+  the rule after the identifier is frozen makes it `WOVEN-ED25519-STRICT-2`.
 - **Corpus scope.** 03_M3's table also lists typed-protocol rows: context substitution, duplicate
   roster keys or QC members, cross-context proof hashes, stale generation or nonce, cache admission,
   and provider failure. The ruling requires typed context, authorization and cache binding as
@@ -296,7 +361,8 @@ Nothing in the runner changes. These differences are what the divergence record 
 | The model implements the owner's predicate | **Argued** (clause-by-clause reading; one named function per clause) |
 | Cofactored and cofactorless equivalence on the admitted domain | **Argued** (gcd(8, L) = 1); **Measured** on 2547 corpus vectors |
 | 40 non-canonical encodings in all | **Measured** for y >= p; **Argued** for x = 0; **Measured** sample for the rest |
-| R-subgroup redundancy at the verdict | **Argued** |
+| R-subgroup redundancy at the verdict, under the cofactorless equation only | **Argued**; under a cofactored equation it is not redundant (**Measured**, 21 vectors) |
+| No valid signature with S = 0 or S = L - 1 can be built for an admitted A and R | **Assumed** (SHA-512) |
 | Legacy divergences and D_strict within D_legacy | **Measured**, one environment, one finite corpus; not universal |
 | Any production backend (Rust boundary, dalek `verify_strict` plus admission) conforms to STRICT-1 | **Open**, pending M3-07 and M3-10 |
 | Unforgeability of Ed25519, collision resistance of SHA-512 | **Assumed** |
@@ -316,5 +382,6 @@ python3 -I <repo>/verification/ed25519_strict/corpus.py --check  # corpus.json m
 python3 -I <repo>/verification/ed25519_strict/legacy.py --check  # divergences.json matches the measurement
 ```
 
-`--write` regenerates either file. A regenerated record is reviewed before it is committed: a new
+Both `--check` modes and both tests compare the committed files byte for byte. `--write` regenerates
+either file. A regenerated record is reviewed before it is committed: a new
 class or an `UNREVIEWED` rationale fails the legacy test.
