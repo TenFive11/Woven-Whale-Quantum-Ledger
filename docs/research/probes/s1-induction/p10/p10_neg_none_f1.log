@@ -1,0 +1,96 @@
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=43385 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 16 and seed 3255845139509658645 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 21114] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.1Awwb6ZYMl/WovenP2_S1Mu.tla
+Parsing file /tmp/tmp.1Awwb6ZYMl/WovenP2_UnaskCrash.tla
+Parsing file /tmp/tmp.1Awwb6ZYMl/WovenP2_Unask.tla
+Parsing file /tmp/tmp.1Awwb6ZYMl/WovenP2_Core.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Unask
+Semantic processing of module WovenP2_UnaskCrash
+Semantic processing of module WovenP2_S1Mu
+Starting... (2026-11-30 16:42:36)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-30 16:42:37.
+Error: Invariant OwnerMu_F1 is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ byzPrecommits = {}
+/\ precommits = {}
+/\ curRound = (w1 :> 0 @@ e1 :> 0)
+/\ pvProofHist = (w1 :> (0 :> -1 @@ 1 :> -1) @@ e1 :> (0 :> -1 @@ 1 :> -1))
+/\ rMaxSigned = (w1 :> -1 @@ e1 :> -1)
+/\ lockedRound = (w1 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PROPOSE" @@ e1 :> "PROPOSE")
+/\ prevotes = {}
+/\ decided = (w1 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> Nil @@ e1 :> Nil)
+/\ byzPrevotes = {}
+
+State 2: <HonestPrevoteValue line 120, col 5 to line 133, col 102 of module WovenP2_Core>
+/\ byzPrecommits = {}
+/\ precommits = {}
+/\ curRound = (w1 :> 0 @@ e1 :> 0)
+/\ pvProofHist = (w1 :> (0 :> -1 @@ 1 :> -1) @@ e1 :> (0 :> -1 @@ 1 :> -1))
+/\ rMaxSigned = (w1 :> 0 @@ e1 :> -1)
+/\ lockedRound = (w1 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ e1 :> "PROPOSE")
+/\ prevotes = {[v |-> q, r |-> 0, s |-> w1]}
+/\ decided = (w1 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> Nil @@ e1 :> Nil)
+/\ byzPrevotes = {}
+
+State 3: <HonestPrevoteValue line 120, col 5 to line 133, col 102 of module WovenP2_Core>
+/\ byzPrecommits = {}
+/\ precommits = {}
+/\ curRound = (w1 :> 0 @@ e1 :> 0)
+/\ pvProofHist = (w1 :> (0 :> -1 @@ 1 :> -1) @@ e1 :> (0 :> -1 @@ 1 :> -1))
+/\ rMaxSigned = (w1 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> -1 @@ e1 :> -1)
+/\ step = (w1 :> "PREVOTE" @@ e1 :> "PREVOTE")
+/\ prevotes = {[v |-> q, r |-> 0, s |-> w1], [v |-> q, r |-> 0, s |-> e1]}
+/\ decided = (w1 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> Nil @@ e1 :> Nil)
+/\ byzPrevotes = {}
+
+State 4: <HonestPrecommitAndLock line 152, col 5 to line 169, col 89 of module WovenP2_Core>
+/\ byzPrecommits = {}
+/\ precommits = {[v |-> q, r |-> 0, s |-> w1]}
+/\ curRound = (w1 :> 0 @@ e1 :> 0)
+/\ pvProofHist = (w1 :> (0 :> -1 @@ 1 :> -1) @@ e1 :> (0 :> -1 @@ 1 :> -1))
+/\ rMaxSigned = (w1 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> 0 @@ e1 :> -1)
+/\ step = (w1 :> "PRECOMMIT" @@ e1 :> "PREVOTE")
+/\ prevotes = {[v |-> q, r |-> 0, s |-> w1], [v |-> q, r |-> 0, s |-> e1]}
+/\ decided = (w1 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> q @@ e1 :> Nil)
+/\ byzPrevotes = {}
+
+State 5: <HonestPrecommitAndLock line 152, col 5 to line 169, col 89 of module WovenP2_Core>
+/\ byzPrecommits = {}
+/\ precommits = {[v |-> q, r |-> 0, s |-> w1], [v |-> q, r |-> 0, s |-> e1]}
+/\ curRound = (w1 :> 0 @@ e1 :> 0)
+/\ pvProofHist = (w1 :> (0 :> -1 @@ 1 :> -1) @@ e1 :> (0 :> -1 @@ 1 :> -1))
+/\ rMaxSigned = (w1 :> 0 @@ e1 :> 0)
+/\ lockedRound = (w1 :> 0 @@ e1 :> 0)
+/\ step = (w1 :> "PRECOMMIT" @@ e1 :> "PRECOMMIT")
+/\ prevotes = {[v |-> q, r |-> 0, s |-> w1], [v |-> q, r |-> 0, s |-> e1]}
+/\ decided = (w1 :> Nil @@ e1 :> Nil)
+/\ lockedVal = (w1 :> q @@ e1 :> q)
+/\ byzPrevotes = {}
+
+288 states generated, 164 distinct states found, 117 states left on queue.
+The depth of the complete state graph search is 5.
+The average outdegree of the complete state graph is 4 (minimum is 0, the maximum 8 and the 95th percentile is 7).
+Finished in 00s at (2026-11-30 16:42:37)
