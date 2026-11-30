@@ -1,0 +1,41 @@
+# 2026-11-30T20:30:40Z commit 1d825c71d7c730a1183d990e5c202f28198550f3; config sha256 5306748ac4a4b80227e6dffc6595915efff79ff363fc52017e86ac152a62f228; modules WovenP2_Core.tla 59b47c27ffb1040596470b295125581843e6aa8b19f11092a643c45dd10a4f35; WovenP2_Inductive.tla d296cf50b0768753f59b26ab80cd64f6b10901fcd39b4eb3d33ad36db785db8d; WovenP2_L1C1S.tla 2bbfbf2738144cf6c4577d2b64157cb1badb688582ddee1f999883794955de09; WovenP2_L1C1D.tla bf7e60178e4ba9bc9ecb17ea87ac9f50818902bdb277a7112394924109d40370; WovenP2_L1C1MC.tla 93c520f007c3d3b88aaeb07caddefbdd3cf86807489a5086b14cb3df1b2bc10d; WovenP2_L1C1SMC.tla 9fc7d3fc618c09b2e0bf36a2e24d2359e6f076eff8fec98d22653036dade7261; 
+# nice -n 19 env WORKERS=1 timeout 1800 formal/tlc/run_core.sh WovenP2_L1C1SMC.tla ../../docs/research/probes/l1-liveness/l1-c1/l1c1_s_h3g1_progress.cfg 
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 17 and seed 7598505062263473526 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 22305] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.5XYVLbchYg/WovenP2_L1C1SMC.tla
+Parsing file /tmp/tmp.5XYVLbchYg/WovenP2_L1C1S.tla
+Parsing file /tmp/tmp.5XYVLbchYg/WovenP2_Inductive.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/tmp.5XYVLbchYg/WovenP2_Core.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Inductive
+Semantic processing of module WovenP2_L1C1S
+Semantic processing of module WovenP2_L1C1SMC
+Starting... (2026-11-30 20:30:41)
+Implied-temporal checking--satisfiability problem has 2 branches.
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-30 20:30:49.
+Checking 2 branches of temporal properties for the current state space with 15176 total distinct states at (2026-11-30 20:30:52)
+Finished checking temporal properties in 00s at 2026-11-30 20:30:52
+Progress(31) at 2026-11-30 20:30:52: 10,942 states generated (10,942 s/min), 7,595 distinct states found (7,595 ds/min), 189 states left on queue.
+Progress(37) at 2026-11-30 20:30:52: 12,300 states generated, 8,764 distinct states found, 0 states left on queue.
+Checking 2 branches of temporal properties for the complete state space with 17528 total distinct states at (2026-11-30 20:30:52)
+Finished checking temporal properties in 00s at 2026-11-30 20:30:52
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.7E-12
+12300 states generated, 8764 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 37.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 31 and the 95th percentile is 2).
+Finished in 12s at (2026-11-30 20:30:52)
+# exit 0 after 13 s
