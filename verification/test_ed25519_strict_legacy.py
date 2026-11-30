@@ -165,6 +165,19 @@ class DomainRule(unittest.TestCase):
             self.assertEqual({a: x["backend_divergences"] for a, x in rec["summary"].items()},
                              {"runner_libcrypto": 43, "runner_python": 31})
 
+    def test_each_by_reason_block_sums_to_its_layer_total(self):
+        """The bytes-layer by-reason block sums, per arm, to that arm's backend divergences; the
+        text-layer block sums, per arm, to the text-layer count. Neither mixes the other layer."""
+        rec = state()["record"]
+        for arm, summ in rec["summary"].items():
+            got = sum(arms.get(arm, 0) for arms in rec["divergences_by_reason"].values())
+            self.assertEqual(got, summ["backend_divergences"], arm)
+            text = rec["text_layer_divergences"]
+            got = sum(arms.get(arm, 0) for arms in text["by_reason"].values())
+            self.assertEqual(got, text["count"], arm)
+        self.assertFalse(any(r.startswith("HEX_") for r in rec["divergences_by_reason"]))
+        self.assertEqual(sorted(rec["text_layer_divergences"]["by_reason"]), sorted(rec["text_layer_divergences"]["reasons"]))
+
     def test_libcrypto_only_divergences_are_six_keys(self):
         """M1: the libcrypto-only divergences are 6 distinct non-canonical key encodings, each in two
         vectors; 3 of them encode the identity, under which one signature verifies every message."""

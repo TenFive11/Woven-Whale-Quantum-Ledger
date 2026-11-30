@@ -255,14 +255,6 @@
   "A_Y_OUT_OF_RANGE": {
    "runner_libcrypto": 8
   },
-  "HEX_KEY_MALFORMED": {
-   "runner_libcrypto": 3,
-   "runner_python": 3
-  },
-  "HEX_SIG_MALFORMED": {
-   "runner_libcrypto": 3,
-   "runner_python": 3
-  },
   "R_IDENTITY": {
    "runner_libcrypto": 1,
    "runner_python": 1
@@ -387,6 +379,16 @@
  },
  "text_layer_divergences": {
   "attributed_to": "the text layer: bytes.fromhex, as the runner reads hex keys and signatures (lines 815-818, 1829, 2063), identical for every backend; the strict rule is the new-field rule of 03_M3 section 3, the reference-format rule stays unchanged",
+  "by_reason": {
+   "HEX_KEY_MALFORMED": {
+    "runner_libcrypto": 3,
+    "runner_python": 3
+   },
+   "HEX_SIG_MALFORMED": {
+    "runner_libcrypto": 3,
+    "runner_python": 3
+   }
+  },
   "count": 6,
   "ids": [
    "malformed_hex/key/inner_space",

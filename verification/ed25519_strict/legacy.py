@@ -329,11 +329,13 @@ def make_record(doc: Dict, backends: Backends, results: Dict[str, Dict[str, bool
         else:
             e["note"] = "a small-order point: verifies only messages whose k kills it"
         noncanonical_keys.append(e)
-    by_reason: Dict[str, Dict[str, int]] = {}
+    by_reason: Dict[str, Dict[str, Dict[str, int]]] = {"bytes": {}, "text": {}}
     for c in classes:
         for arm, ids in c["accepted_by"].items():
-            by_reason.setdefault(c["strict_reason"], {}).setdefault(arm, 0)
-            by_reason[c["strict_reason"]][arm] += len(ids)
+            layer = by_reason[c["layer"]]
+            layer.setdefault(c["strict_reason"], {}).setdefault(arm, 0)
+            layer[c["strict_reason"]][arm] += len(ids)
+    text_layer["by_reason"] = {r: dict(sorted(a.items())) for r, a in sorted(by_reason["text"].items())}
     return {
         "policy": spec.POLICY_ID,
         "policy_version": spec.POLICY_VERSION,
@@ -343,7 +345,8 @@ def make_record(doc: Dict, backends: Backends, results: Dict[str, Dict[str, bool
         "arms": {a: ARM_DESCRIPTIONS[a] for a in sorted(backends.arms)},
         "skipped_arms": dict(sorted(backends.skipped.items())),
         "summary": summary,
-        "divergences_by_reason": {r: dict(sorted(a.items())) for r, a in sorted(by_reason.items())},
+        # bytes layer only (backend divergences); the text layer's reasons are in text_layer_divergences
+        "divergences_by_reason": {r: dict(sorted(a.items())) for r, a in sorted(by_reason["bytes"].items())},
         "text_layer_divergences": text_layer,
         "noncanonical_keys_accepted": noncanonical_keys,
         "classes": classes,
