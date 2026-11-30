@@ -1,0 +1,22 @@
+# env WOVEN_WITNESS_BIN=<repo>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<repo>/kernel/target/barriers/release/woven-witness python3.12 -I -W error::ResourceWarning <repo>/verification/test_witness_m2.py -v
+# commit 2326e6cd842231a2c5a5ce9c6a9882932f79521a
+# git status --porcelain: clean
+# started 2026-11-30T17:11:21Z on 4 CPUs, 6.18.44-fc-v880, uid 0, load 3.89 4.15 3.65
+test_acc_python_client_rust_witness (__main__.TestAcceptance.test_acc_python_client_rust_witness) ... ok
+test_acc_script_is_deterministic_and_covers_the_table (__main__.TestAcceptance.test_acc_script_is_deterministic_and_covers_the_table) ... ok
+test_par_captured (__main__.TestParity.test_par_captured) ... ok
+test_par_m1_vectors (__main__.TestParity.test_par_m1_vectors) ... ok
+test_par_max_lock_val (__main__.TestParity.test_par_max_lock_val) ... ok
+test_par_mutations (__main__.TestParity.test_par_mutations) ... ok
+test_rig_c1_all_rust (__main__.TestRig.test_rig_c1_all_rust) ... 
+T-RIG (interposed run, all witnesses Rust): {"C1_CLEAN_AND_EPOCH_ROTATION": {"conflicting_commits": 0, "epoch2_votes_signed": {"e1": 4, "e2": 4, "e3": 4, "e4": 0, "e5": 4, "w1": 4, "w2": 4, "w3": 4, "w4": 0, "w5": 3}, "epoch_transition": "1 -> 2 at h=2", "h2_signers": ["e1", "e2", "e3", "e5", "w1", "w2", "w3"], "heights_finalized": 4, "latency_ms": {"p50": 545.29, "p95": 721.2, "p99": 819.49}, "pass": true}, "C2_FAIL_CLOSED_UNPINNED_EPOCH": {"halted_validators": 8, "height_stayed": 0, "pass": true}, "C3_BYZANTINE_EQUIVOCATION_1W1E": {"byzantine_nodes": ["w4", "e4"], "conflicting_commits": 0, "heights_finalized": 4, "honest_timeouts": 11, "pass": true}, "C4_SIGKILL_CATCHUP_REJOIN": {"conflicting_commits": 0, "h2_round": 1, "kill_rc": -9, "pass": true, "w3_final_height": 4}, "SCOPE_BOUNDARY": {"note": "127.0.0.1 loopback multi-process integration (production_mode=False). Physical host separation (G2), WAN tc netem profiles, and paired CometBFT benchmarks remain OPEN.", "pass": true}}
+ok
+test_rawtls_controls (__main__.TestHarness.test_rawtls_controls) ... ok
+test_unreachable_witness_is_a_harness_error (__main__.TestReachability.test_unreachable_witness_is_a_harness_error) ... ok
+test_no_leftover_processes (__main__.TestProcesses.test_no_leftover_processes) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 142.879s
+
+OK
+# exit status 0 after 143 s

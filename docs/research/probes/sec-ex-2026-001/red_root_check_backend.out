@@ -1,0 +1,4 @@
+$ (cd <repo> && python3 -I kernel/check_backend.py --from-dir . -- --release --offline)
+build curve25519-dalek 5.0.0: backend simd
+VIOLATION curve25519-dalek 5.0.0: build selected backend 'simd', not 'serial'
+exit=1

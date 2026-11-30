@@ -1,0 +1,14 @@
+# main tree kernel/target rebuilt after the worker restart: cargo build --locked; --release; --release -p woven-witness --features crash-barriers --target-dir target/barriers (each exit 0)
+# HEAD 7181a2742a0866fd1402caf2bb00aa837d8b30c1 (kernel/ and .cargo/ as at 2326e6c: unchanged); started 2026-11-30T20:25:55Z
+$ python3 -I kernel/check_backend.py -- --offline
+build curve25519-dalek 5.0.0: backend serial
+clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.0.0)
+exit=0
+$ python3 -I kernel/check_backend.py -- --offline --release
+build curve25519-dalek 5.0.0: backend serial
+clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.0.0)
+exit=0
+$ python3 -I kernel/check_backend.py -- --offline --release -p woven-witness --features crash-barriers --target-dir target/barriers
+build curve25519-dalek 5.0.0: backend serial
+clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.0.0)
+exit=0

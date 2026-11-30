@@ -1,0 +1,5 @@
+$ (cd <repo> && python3 -I kernel/check_backend.py --from-dir . -- --release --offline)
+flags <repo>/.cargo/config.toml build.rustflags: --cfg curve25519_dalek_backend="serial"
+build curve25519-dalek 5.0.0: backend serial
+clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.0.0)
+exit=0

@@ -1,0 +1,67 @@
+# control: TestReachability.test_unreachable_witness_is_a_harness_error, 30 runs per binary, interleaved, python3 -I -W error::ResourceWarning, from a fresh temp dir each
+# serial: <repo>/kernel/target/release/woven-witness (this commit's build); simd: the same commit built with RUSTFLAGS='--cfg curve25519_dalek_backend="simd"' into /var/tmp/secex-simd-target (control only)
+# commit 2326e6cd842231a2c5a5ce9c6a9882932f79521a
+# git status --porcelain: clean
+# started 2026-11-30T20:22:36Z on 4 CPUs, 6.18.44-fc-v880, uid 0, load 3.71 3.55 1.89
+serial 1: FAILED (failures=1)
+simd 1: OK
+serial 2: FAILED (failures=1)
+simd 2: OK
+serial 3: FAILED (failures=1)
+simd 3: FAILED (failures=1)
+serial 4: FAILED (failures=1)
+simd 4: FAILED (failures=1)
+serial 5: FAILED (failures=1)
+simd 5: OK
+serial 6: FAILED (failures=1)
+simd 6: FAILED (failures=1)
+serial 7: FAILED (failures=1)
+simd 7: OK
+serial 8: OK
+simd 8: FAILED (failures=1)
+serial 9: FAILED (failures=1)
+simd 9: OK
+serial 10: FAILED (failures=1)
+simd 10: OK
+serial 11: OK
+simd 11: FAILED (failures=1)
+serial 12: FAILED (failures=1)
+simd 12: OK
+serial 13: OK
+simd 13: FAILED (failures=1)
+serial 14: OK
+simd 14: OK
+serial 15: FAILED (failures=1)
+simd 15: OK
+serial 16: FAILED (failures=1)
+simd 16: FAILED (failures=1)
+serial 17: OK
+simd 17: FAILED (failures=1)
+serial 18: FAILED (failures=1)
+simd 18: FAILED (failures=1)
+serial 19: FAILED (failures=1)
+simd 19: FAILED (failures=1)
+serial 20: OK
+simd 20: FAILED (failures=1)
+serial 21: FAILED (failures=1)
+simd 21: OK
+serial 22: FAILED (failures=1)
+simd 22: OK
+serial 23: OK
+simd 23: OK
+serial 24: OK
+simd 24: OK
+serial 25: OK
+simd 25: OK
+serial 26: OK
+simd 26: OK
+serial 27: OK
+simd 27: OK
+serial 28: FAILED (failures=1)
+simd 28: OK
+serial 29: OK
+simd 29: FAILED (failures=1)
+serial 30: FAILED (failures=1)
+simd 30: FAILED (failures=1)
+# exit status 0 after 40 s
+# result: serial FAILED 18 of 30; simd FAILED 13 of 30

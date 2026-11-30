@@ -136,6 +136,69 @@ been reviewed beyond the fix.
 | `green_npm_check.out` | `npm run check`: PASS 116 FAIL 0 |
 | `advisories_after.out` | **still exit 1** (RUSTSEC-2026-0620 curve25519-dalek 5.0.0): expected, and the reason the review date matters |
 
+## Follow-up: builds started at the repository root (commit 2326e6c)
+
+Cargo reads config files from the working directory and its parents, not from the manifest's
+directory. So `cargo build --locked --release --manifest-path kernel/Cargo.toml`, run from the
+repository root, did not see `kernel/.cargo/config.toml` and selected `simd`. The fix is a
+repo-root `.cargo/config.toml` with the same table. `kernel/.cargo/config.toml` stays, because
+copies of `kernel/` are built outside the repository (`check_offline_build.sh`, the mutant and
+fault runners). A build in `kernel/` reads both files, and cargo joins the arrays: `cargo build -v`
+shows the serial `--cfg` twice from the configs plus once from the build script. The build script
+still reports `serial`, and duplicate `--cfg` flags are harmless to rustc and to `check_backend.py`.
+`check_backend.py --from-dir DIR` checks a build started in DIR.
+
+| Log | Result |
+|---|---|
+| `red_root_test_check_backend.out` | before the root config: 29 of 30, and `test_repo_root_release_build_evidence` fails with `curve25519-dalek 5.0.0: build selected backend 'simd', not 'serial'` |
+| `red_root_check_backend.out` | `check_backend.py --from-dir <repo> -- --release --offline`: exit 1 (simd) |
+| `green_root_test_check_backend.python3.out`, `.python3.12.out` | after: 30/30 on both, including the RUSTFLAGS avx512 negative control from the root |
+| `green_root_check_backend.out` | `clean: backend serial for 1 of 1` from the root |
+
+## Follow-up: M1 and M2 reruns on the serial binaries (commit 2326e6c)
+
+These ran in a fresh `git worktree` of 2326e6c under `/var/tmp` (uid 65534 can traverse it), as
+root, one after another, each from a fresh temp directory, with `nice -n 19` and
+`python3 -I -W error::ResourceWarning`, never `-O`. `WOVEN_WITNESS_BIN` and
+`WOVEN_WITNESS_BARRIER_BIN` named the worktree's serial release and crash-barriers builds. Each
+log is headed by its command, the commit, `git status --porcelain: clean`, the UTC start, the CPU
+count, the kernel, the uid (0) and the load average. Paths show as `<repo>` and `<workdir>`.
+Nothing needed sudo (uid 0), and strace attached, so every case ran. The machine was shared with
+other agents' runs (a TLC process at about 115% CPU; 1-minute load about 4.4 to 4.6 on 4 CPUs).
+
+| Log | Result | M2.1 record (`../witness-m2/m21*_*.out`) |
+|---|---|---|
+| `wt_build_release.out`, `wt_build_barriers_release.out` | exit 0 | |
+| `wt_cargo_test.out`, `wt_cargo_test_barriers.out` | 173 and 120 passed, 0 failed, 2 ignored each; as root, the store tests take their uid-65534 branch | |
+| `wt_clippy.out`, `wt_clippy_barriers.out` | `-D warnings`, exit 0 | |
+| `wt_check_backend_{kernel,barriers,root}.out` | `clean: backend serial for 1 of 1` (release, barriers release, and from the root) | |
+| `wt_suite_test_witness_m2_frozen.py313.out`, `.py312.out` | 5/5 OK | same |
+| `wt_suite_test_history.py313.out`, `.py312.out` | 24/24 OK | same |
+| `wt_suite_test_witness_m2_wire.py313.out`, `.py312.out` | 144 OK; `N_total=88 N_exact=44 N_accepted=44 N_unexpected=0` (3.13), `N_total=88 N_exact=39 N_accepted=49 N_unexpected=0` (3.12) | same |
+| `wt_suite_test_witness_m2_crash.py313.out`, `.py312.out` | 95 OK; `T9 parity: N_total=75 N_exact=68 N_accepted=7 N_unexpected=0` (both) | same |
+| `wt_suite_test_witness_m2_interop.py313.out`, `.py312.out` | 30 OK; `T10 interop: N_total=55 N_exact=53 N_accepted=2 N_unexpected=0`; every concurrency class `N_unexpected=0` (both) | same |
+| `wt_suite_test_witness_m2.py312.out` | 10 OK (T-ACC, T-PAR, T-RIG) | same |
+| `wt_suite_test_witness_m2.py313.out` | **FAILED (failures=1)**: `TestReachability.test_unreachable_witness_is_a_harness_error`, `HarnessError not raised`. The other 9 pass | 10 OK |
+| `wt_suite_test_witness_m2.py313.rerun.out` | full rerun: 10 OK | |
+| `wt_rerun_unreachable.py313.out` | that test alone, 10 times: 9 OK, 1 FAILED | |
+| `wt_unreachable_serial_vs_simd.py313.out` | control: the same test, 30 interleaved runs against the serial binary and against a `simd` build of the same commit (built outside the tree): **serial 18 of 30 FAILED, simd 13 of 30 FAILED** | |
+| `wt_m1_mutants.out` | unmutated 72 compared, 0 disagreements; `7 of 7 mutants caught at their intended comparison` | same |
+| `wt_faults_selftest.out` | `Ran 44 tests` / `OK` | |
+| `wt_witness_faults.out` | the 17 planted faults: each `=> CAUGHT (caught)`, `17 of 17 caught`, `runtime: 2682s`, exit 0 | 17 of 17 (`m21f_witness_faults.out`) |
+| `main_rebuild_check_backend.out` | the main checkout's `kernel/target` debug, release and barriers builds, rebuilt from `kernel/` after the root-check run: serial for each | |
+
+**The one failure is a load-sensitive harness race, not a backend effect (Measured, Argued for
+the cause).** The test plants a client without a certificate. Under TLS 1.3 the client's
+handshake completes first, and then the witness alerts and closes. `client.exchange_bytes`
+returns `None`, not `HarnessError`, when the request's `send` fails with an `OSError`
+(`verification/witness_m2/client.py:260-265`). So if the witness's alert and close arrive before
+the send finishes, the test sees `None`. The rejection path is rustls with ring (ECDSA P-256) and
+signs nothing, so curve25519-dalek is not on it. The control fails at a similar rate with `simd`
+(13 of 30 against 18 of 30). This is the first recorded failure of this test. The earlier records
+ran on a quiet machine, and the current failure rate is a property of this run's load. The test
+and the harness are protected verification files and were not changed. This is an open item for
+the harness owner.
+
 ## Not done, and open
 
 - **Adoption of 5.1.0** (lock update, the narrow lock-age exception file, the expected-features
@@ -147,6 +210,13 @@ been reviewed beyond the fix.
 - Hosted CI is not observed (account billing block, claim c128). The local runs above are the
   evidence. A hosted runner that sets `RUSTFLAGS` (for example `-D warnings`) would drop the
   serial cfg, and `backend_policy.rs` would then fail. That is by design.
-- `kernel/.cargo/config.toml` covers cargo runs from `kernel/` only (see above).
+- Cargo runs from `kernel/` (or a copy of it) and from the repository root are covered (2326e6c).
+  A cargo run started outside the repository with `--manifest-path` reads neither file. The
+  backend checks fail on such a build, but the Python suites only consume binaries.
+- `kernel/target` keeps the stale pre-mitigation `simd` build-script outputs beside the `serial`
+  ones (no `avx512`). `backend_policy.rs` and `--scan-outputs` tolerate them; `cargo clean`
+  removes them.
 - The cost of `serial` against `simd` was not measured (signing only today; M3 verification
   will be the first hot path).
+- `TestReachability.test_unreachable_witness_is_a_harness_error` is flaky under load (above),
+  independent of the backend.
