@@ -175,7 +175,8 @@ pub enum OpenError {
     Schema,
     /// A `watermarks` table from before witness protocol 2: refused, no migration.
     NoOpDigest,
-    /// A pragma did not read back as the schema set it.
+    /// `journal_mode` did not read back as the schema set it (`delete`). A `synchronous`
+    /// readback that errs or is not `3` is `Quarantined(Reason::Readback)` instead.
     Pragma(&'static str),
     /// The directory of the file SQLite opened cannot be resolved (the durability barrier
     /// needs it).

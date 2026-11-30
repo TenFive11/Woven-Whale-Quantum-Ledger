@@ -67,8 +67,9 @@ fn fail_with(reason: &str, code: u8) -> ExitCode {
 }
 
 /// `--witness <cfg>`: serves until killed. If it cannot start: exit 3 for a quarantine at start
-/// (spec §12.3: a marker present, or a failed startup barrier, whose `quarantined: <reason>`
-/// line the store has already printed), else exit 1, each with one line on stderr.
+/// (spec §12.3: a marker present; or a failed startup barrier, or a synchronous readback that
+/// errs or does not read back `3`, whose `quarantined: <reason>` line the store has already
+/// printed), else exit 1, each with one line on stderr.
 fn witness(path: &Path) -> ExitCode {
     let cfg = match config::load(path) {
         Ok(cfg) => cfg,

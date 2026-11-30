@@ -4,7 +4,8 @@ The owner's objective for M2: show that Rust can replace a real Python witness w
 its externally observable protocol behaviour, authorization boundaries or durable state. Design
 (the binding spec): `docs/superpowers/specs/2026-11-29-rust-witness-m2-design.md` ("spec"
 below). Maths: `docs/research/woven-maths-current.md` §5.13. Claims: `docs/research/claims.jsonl`
-c097 to c109 (source `repo:witness-m2-2026-11-29`).
+c097 to c109 (source `repo:witness-m2-2026-11-29`); M2.1 (section 13): c110 to c116 (source
+`repo:witness-m2-1-2026-11-29`).
 
 **Status.** Every gate below passes on the stated commits and environments. The labels are the
 repository's: the results are **Measured** (tests and runs in this repository), and the
@@ -286,6 +287,8 @@ it, then one command after another from a fresh temp directory each, with
   against malicious storage rollback (M5), O5.1 (on hold).
 - Constant-time behaviour of the Rust signer.
 - CI: `witness.yml` has not been observed on a hosted runner.
+- Restart authorization after an observed fault (M2.1, spec 12.3): DG-Q is a deployment gate, and
+  the local marker is not proof of recovery (section 13).
 
 ## 11. Test-first record
 
@@ -294,12 +297,29 @@ commits since the base do not record RED in their messages. History is not rewri
 constraint 'RED recorded in the commit message' is not met for these four commits; this is a
 recorded deviation for the owner.**
 
-| Commit | Task | What it is | RED in its message | RED of the same task (not of this commit's change) |
-|---|---|---|---|---|
-| `7f660bd` | Task 8 (ruling R15) | A10 delivery count compared as bounds, with new controls | no | Task 8's own commits: `2bc9bc8` (`RED: test_witness_m2_wire.py failed at import (ImportError: cannot import name …`) and the fix rounds `2def36c` (`RED: the new controls gave 3 failures and 1 error …`), `eb4f4c1`, `1996d86`. These all come before `7f660bd` and test other code: the new control `test_a10_delivery_bounds` and the changed `exchange_replies` assertion (3 → 6) of `7f660bd` have **no recorded RED anywhere** |
-| `0bdcd88` | Task 9 (durability) | commit latency measurement (an ignored test) and the risk register entry | no | Task 9's durability commits: `644d9c3` (`RED: 4 failures in tests/store.rs (schema_text_equals_reference, pragmas_read_back, …`), `974913c` (`RED: 5 failures and 5 errors in TestSyncAuditControls, …`), `a2df434`. That RED belongs to the task, not to this commit's change (the latency test and the risk entry) |
-| `2e32508` | Task 9 | the barrier build moved under `kernel/target/barriers` | no | `16b1adf` (`RED: test_witness_m2_crash.py failed at import, ImportError: cannot import name 'cuts' from 'witness_m2', before cuts.py existed`). That RED belongs to the task, not to this commit's change (the barrier build path) |
-| `5d8632d` | research R1b | the executable `S_A` oracle (`verification/refinement/s_a.py`) and `test_s_a.py` | no (its message has no body) | **none.** No RED was recorded for R1b, and nothing here claims it was test-first |
+**Owner ruling (2026-11-29, spec 12.8): a one-time historical exception.** For each of the four
+commits the record states two facts:
+- failing-first documentation at the time: **Missing**;
+- regression verification afterwards: **Complete**, with its log.
+
+Where practical, the commit's test was run against its parent revision in a temporary worktree
+(`m2_1_parent_reproductions.out`, made on 2026-11-30 as root under CPython 3.13.18). Those runs
+were made after the fact. **None of them is contemporaneous test-first evidence**, and none is
+presented as such. The exception does not change the rule for future work. The disclosed
+read-only `gh api` call is a separate one-time exception, and the restriction stands.
+
+| Commit | Task | What it is | Failing-first at the time | Regression verification afterwards | Parent-revision reproduction (2026-11-30, after the fact) |
+|---|---|---|---|---|---|
+| `7f660bd` | Task 8 (ruling R15) | A10 delivery count compared as bounds, with new controls | **Missing** | **Complete:** `t12_suite_test_witness_m2_wire.py313.out` and `.py312.out` (commit `fd9d860`): `test_a10_delivery_bounds ... ok`, `test_a10_clauses ... ok`, `Ran 144 tests` / `OK` (both) | Run. The parent `69d6539` with `7f660bd`'s test file and the parent's `record_reference.py`: `TestClauseControls` gives `FAILED (failures=1)`. `test_a10_delivery_bounds` fails with `'unexpected' != 'accepted' : (1, 20)`. The same selector on `7f660bd`: `OK`. The changed `test_a10_clauses` assertion (3 → 6) passes on both: the parent rejects any non-zero reference count, so it cannot fail there |
+| `0bdcd88` | Task 9 (durability) | commit latency measurement (an ignored test) and the risk register entry | **Missing** | **Complete:** the measurement was repeated in Task 12 on `5b5c9bb` (`durability-latency.json`, its `commit` field), and `t12_cargo_test.out` (`fd9d860`) builds the test (`1 ignored`) | Run, and it **does not fail on the parent**. The parent `974913c` with the new `tests/durability_latency.rs`: `cargo test --locked --offline --release ... --test durability_latency -- --ignored` gives `1 passed`. The commit adds a measurement and changes no non-test code, so no failing state exists to reproduce |
+| `2e32508` | Task 9 | the barrier build moved under `kernel/target/barriers` | **Missing** | **Complete:** `t12_suite_test_witness_m2_crash.py313.out` and `.py312.out` (`fd9d860`) run with `WOVEN_WITNESS_BARRIER_BIN=kernel/target/barriers/release/woven-witness`: `Ran 80 tests` / `OK` (both) | Not practical as a failing test, and stated as such. The commit changes only a path in a docstring and in `cuts.barrier_binary`'s error text. The parent with the commit's two files is the commit's tree (empty `git diff --stat`). The only observable difference, recorded on both, is the `RuntimeError` text naming `kernel/target-barriers/…` (parent) or `kernel/target/barriers/…` (commit) |
+| `5d8632d` | research R1b | the executable `S_A` oracle (`verification/refinement/s_a.py`) and `test_s_a.py` | **Missing** (its message has no body) | **Complete:** `t12_refinement_s_a.out` (`fd9d860`): every `disagree=0`, `Ran 14 tests`, `OK`; and the after-the-fact control below | Not possible. The oracle and its tests were created together in this commit, so the parent `0b6ea6a` has neither (`git cat-file -e` fails for both, recorded). The after-the-fact mutation control below is cited. It is **not** test-first evidence |
+
+For context, as recorded before the ruling: Task 8's own commits recorded RED for other code.
+These are `2bc9bc8`, `2def36c`, `eb4f4c1` and `1996d86`, all before `7f660bd`. Task 9's
+durability commits recorded RED for the task, not for `0bdcd88`'s or `2e32508`'s change. These
+are `644d9c3`, `974913c`, `a2df434` and `16b1adf`. That RED belongs to the tasks, not to these
+four commits.
 
 **R1b: an after-the-fact mutation control, not TDD RED.** To show that `test_s_a.py` can fail
 on a wrong `S_A`, one break was planted in a temp copy of `verification/` (a `git archive` of
@@ -360,3 +380,82 @@ row that may never commit. H16 already allows silence on a store error, so no ne
 on the wire. m1 holds its poison flag beside the mutex-guarded value, not in it, so the
 `lost_serialization` planted fault (which builds a `Guarded` and calls `fail(&tx)`) still
 builds unchanged.
+
+## 13. M2.1: acceptance and durability closure (owner ruling 2026-11-29; spec 12)
+
+The owner conditionally accepted M2 and authorized M2.1, a bounded pre-merge tranche (spec 12,
+binding; contract `.claude/contract.json`, base `f1a3329`). PR #2 stays on HOLD until M2.1 passes
+its final acceptance review, and the merge is the owner's decision. Production stays **NO-GO**
+and O5.1 stays on **HOLD**. The L1 candidate is research only and is not adopted (D4).
+
+**Status of this section.** It records M2.1-01 to M2.1-07 from the logs written by each task.
+Those logs name the commit they ran on, but not one common commit. The complete M1 and M2 rerun
+on one committed tree is M2.1-08, the CI status is M2.1-09, and the final review is M2.1-10. All
+three are Task 6 and are not recorded here. Labels are the repository's: suite results are
+**Measured**, statements about the code are **Argued**, and statements proved in a model say
+so with the model's name (R1c's `S_Q`).
+
+**Provenance of the M2.1 logs.**
+- Each `m2_1_*` log starts with its command, commit, `git status`, UTC start time, CPU count,
+  kernel and uid (0), and ends with the exit status.
+- Several headers say `DIRTY`. They list only tracked L1 research files that another agent was
+  editing outside `kernel/` and `verification/` (`docs/research/liveness/l1-spec.md`,
+  `docs/research/probes/l1-liveness/README.md`). `m2_1_witness_faults.out` also lists itself,
+  because that tracked log was being rewritten by the run.
+- `m2_1_t4_m1_mutants.out` names commit `1ac883f`, an L1 research commit made during the run.
+  `git diff --stat aca351e 1ac883f -- kernel verification` is empty, so M1's inputs are
+  `aca351e`'s.
+
+| Gate | What | Commits (RED in the message) | Evidence (log) | Result |
+|---|---|---|---|---|
+| M2.1-01 | D1: a malformed or duplicate pin, or a bad key ID, exits 1 before bind with `invalid pin_to_key entry <n>: <reason>` | `7bc4a86` (RED: 3 config tests and 1 CLI test), `06dd348` (RED: 3 config tests) | `config.rs` unit tests (`refuses_malformed_pin`, `refuses_duplicate_pin`, `duplicate_is_reported_before_the_value_is_judged`, `unfinished_scan_fails_closed`, `scan_that_disagrees_with_pyjson_fails_closed`, `accepts_many_pins_one_key`, `accepts_empty_pin_map`, `refuses_bad_pin_values`) and `tests/server.rs` `witness_refuses_malformed_pin_before_bind`, in `m2_1_t4fix_cargo.out` (`aca351e`) | 18 `test result: ok.` lines over both builds, 0 failed; clippy `-D warnings` clean for both builds; `Cargo.lock unchanged since 122b5fb` |
+| M2.1-02 | storage health: quarantined for the life of the process after any §12.3 trigger; marker; exit 3 at start | `337ac95` (RED: 52 lib-test and 12 store-test compile errors), `0e7d408` (RED: 3 lib tests), `911e485` (the I4 fix: RED, 2 reads in 10.1 s) | the store unit tests (`barrier_failure_quarantines_for_life`, `commit_error_quarantines`, `failed_rollback_quarantines_advance_and_query`, `marker_written_on_quarantine`, `marker_write_failure_keeps_quarantine`, `open_with_marker_refuses`, `empty_marker_refuses_start`, `startup_barrier_failure_refuses`, `readback_failure_quarantines`, `dropped_tx_with_failed_rollback_quarantines`, `quarantined_query_touches_no_database`, `permit_holds_mutex_while_signing`, and others) in `m2_1_t4fix_cargo.out`; `tests/server.rs` `quarantine_marker_exits_3_before_bind` and `quarantine_marker_exits_3_with_stderr_unwritable` | as above |
+| M2.1-03 | Q1 to Q8: no signed evidence while quarantined, on the fresh, replay and QUERY paths | `911e485` (RED on `f1a3329`: Q1 to Q5, Q7 and Q8 fail, Q6 errors), `aca351e` (Q6a to Q6d; RED: Q6a to Q6d error) | `m2_1_t4fix_suite_test_witness_m2_crash.out` (`aca351e`); `m2_1_rust_recording_changes.out` (every changed Rust key, old → new) | `test_q1_first_failure` to `test_q8_restart_after_fault`, with `test_q6a` to `test_q6d`, each `ok`; `T9 parity: N_total=75 N_exact=68 N_accepted=7 N_unexpected=0`; `Ran 95 tests` / `OK`. The reference keys are byte-identical to `f1a3329` (`TestRecorded.test_reference_keys_unchanged_since_f1a3329`). Q9 is M2.1-05 |
+| M2.1-04 | the storage-health state machine, restart authorization and DG-Q are specified, with no claim that a local marker solves restart authorization | this section's commit | spec 12.3 (states and reasons, the order at open, triggers and non-triggers, effects, the marker, DG-Q), the spec 4.4 row "Durability quarantine", and spec 5 superseded in place | documents. DG-Q is a deployment gate; RA is **Open** (R1c 4.4) |
+| M2.1-05 | R16 real-time admissibility with a failing negative control; planted faults at their intended violation; M1 unchanged | `8bf39b8` (RED: R16 tests error, then 4 of 6 fail; BS not hit; self-tests 3 failures and 4 errors), `aca351e` (RED: self-tests 3 failures and 8 errors; Q6a to Q6d error; 4 faults pass `8bf39b8`'s Q6) | `m2_1_t4_suite_test_history.out`, `m2_1_t4_suite_test_witness_m2_interop.out`, `m2_1_t4_t10-interop-concurrency.json`, `m2_1_t4_bursts60.out` and `.json` (`8bf39b8`); `m2_1_witness_faults.out`, `m2_1_t4fix_faults_selftest.out`, `m2_1_t4fix_q6_red_green.out` (`aca351e`); `m2_1_t4_m1_mutants.out` | history `Ran 24 tests` / `OK`; interop `Ran 30 tests` / `OK`, every concurrency class `N_unexpected=0`; bursts at 60 repetitions: competing `N_total=420 N_exact=375 N_accepted=45 N_unexpected=0`, queries `N_total=420 N_exact=360 N_accepted=60 N_unexpected=0`; faults `16 of 16 caught`, `runtime: 2270s`, exit 0; self-tests `Ran 33 tests` / `OK`; M1 `7 of 7`. The contract's and the ruling's text say 11 of 11; the count is 16 by controller rulings (spec 12.7) |
+| M2.1-06 | the normative sequence and its markers replace `guard:commit_then_sign` | `337ac95`, `aca351e` (the server markers) | `tests/store.rs` `durability_markers_are_unique_and_pinned` (in `m2_1_t4fix_cargo.out`); spec 12.5; maths 5.13 | the four spec 12.5 markers and `guard:quarantine_before_begin` and `guard:quarantine_before_read` each occur once, and `guard:commit_then_sign` does not occur |
+| M2.1-07 | the four historical test-first exceptions as two facts each, with parent-revision reproductions where practical, and the `gh api` exception | this section's commit | section 11; `m2_1_parent_reproductions.out` | 7f660bd fails on its parent (`failures=1`) and passes on itself; 0bdcd88 passes on its parent (a measurement); 2e32508 is not practical (path text only); 5d8632d has no parent run (created with its tests) |
+
+**What the D2 ruling changed in Rust's recordings.** Seven S cases changed, each listed key by
+key in `m2_1_rust_recording_changes.out`: S1.db, S4.sync(journal)#1, S4.sync(journal)#2,
+S4.sync(db)#1, S5.once, S5.persist and S6. They are now accepted under spec 4.4 "Durability
+quarantine", not exact.
+- S5.once's `journal_left` is false → true. The quarantined process touches no storage, so the
+  hot journal stays until the operator-authorized restart recovers it. The logical state after
+  that recovery equals the reference's, and it is checked.
+- S7's `.once` replay and QUERY are receipt → silence, and `.persist`'s replay is
+  `storage_error` → silence.
+- Not changed: S1.journal, S1.full, S2.file, S2.dir, S3 and S4.sync(dir)#1. Those faults are not
+  triggers: an error whose `ROLLBACK` succeeds, a busy `BEGIN` or an error SQLite ignores.
+
+**R4 (spec 12.9), checked on `951fd60`.** `kernel/woven-witness/tests/policy.rs` runs `cargo tree
+--locked` three times: in `features_match_record`, and twice in `one_ring_no_aws_lc` (the
+inverse `ring` tree, and the full tree searched for `aws-lc`). The helper `run` asserts the
+command's success, so a failing `cargo tree` fails the test. There is no fallback path: nothing
+else inspects the dependency graph, for example by parsing `Cargo.lock`.
+
+**R16, what is and is not shown (Measured).**
+- The real-time criterion is enforced, with failing negative controls (`TestRealTime`,
+  `TestBurstControls.test_real_time_violation_is_unexpected`).
+- Every burst class observed on either implementation is linearizable.
+- Of the 57 classes R16 accepted earlier (python3 record; 49 under python3.12), 39 (33)
+  recurred, and all of them are linearizable. The other 18 (16) were not observed again. They
+  are **untested** under the real-time criterion, not shown to be linearizable.
+- On Rust the criterion binds in 31 to 83 of 140 bursts per kind (175 to 369 real-time pairs).
+
+**Residual limits carried to the owner.**
+- *Signing race:* a release and re-lock of the store mutex with no barrier point inside the
+  window has no deterministic test (spec 12.7).
+- *DG-Q:* restart authorization is a deployment gate. The marker lives on the storage that
+  faulted, so it is not proof of recovery.
+- *R_power:* not measured. The fresh-descriptor sticky-failure assumption is now used only for a
+  start after an observed fault.
+- *Reference-side load sensitivity:* the A10 baseline (`m2_1_witness_faults.aborted_run1.out`:
+  the reference delivered 6 of 20, above R15's bound of 5) and one F14 timing failure on the
+  reference in Task 3.
+- *CI:* `witness.yml` has still not been observed on a hosted runner (M2.1-09).
+
+**Doc comments.** `kernel/woven-witness/src/main.rs` (the exit-3 cases now name the readback)
+and `OpenError::Pragma` (it now covers `journal_mode` only) changed in comments only, in this
+section's commit. `cargo test --locked -p woven-witness` and clippy `-D warnings` pass for both
+builds after the change. That is a local run, not a committed log.

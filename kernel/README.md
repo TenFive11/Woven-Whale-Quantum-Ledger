@@ -39,6 +39,20 @@ Milestone 2 adds `woven-witness`, the executable that owns all I/O (design:
   (`sqlite_version`, `sqlite_source_id`, `sqlite_compile_options`), the locked `rustls` and
   `ring` versions and the `rustc` that built it. `tests/policy.rs` holds the dependency policy
   (spec §6).
+  - Exit codes of `--witness`: 1 for a config error, with one line (since M2.1, spec §12.2:
+    `invalid pin_to_key entry <n>: <reason>` for a malformed or duplicate pin or a bad key ID),
+    or any other start-up failure; 3 for a quarantine at start (spec §12.3: a marker
+    `<db_path>.quarantined` present, a failed startup barrier, or a synchronous readback that
+    errs or is not `3`).
+  - Storage health (owner rulings D2 and D3, spec §12.3): after a failed durability barrier, a
+    `COMMIT` error, a failed `ROLLBACK`, or a QUERY that finds a transaction open, the store is
+    `Quarantined` for the life of the process. It then answers nothing that needs the store,
+    and it signs nothing: every signature is computed under a `SigningPermit` that holds the
+    store mutex. It attempts the marker, prints `woven-witness: quarantined: <reason>` once and
+    keeps running. Only an operator removes the marker, after recovery validation. Restart
+    authorization is the deployment gate DG-Q (do not restart a witness automatically after
+    `quarantined:` or exit 3, for example with systemd `RestartPreventExitStatus=3`): the marker
+    is on the same storage and is not proof of recovery.
 - `expected_features.txt`: the recorded `cargo tree -e features -p woven-witness` set that the
   policy test compares against (path dependencies written as `<kernel>/...`).
 - `check_advisories.py`: matches `Cargo.lock` against a RustSec `advisory-db` checkout (stdlib
@@ -46,8 +60,8 @@ Milestone 2 adds `woven-witness`, the executable that owns all I/O (design:
 - `check_offline_build.sh`: vendors the locked sources and builds `woven-witness` with
   `--locked --offline --release` on a temporary copy of `kernel/`.
 - `check_lock_age.py`: checks that every crate in `Cargo.lock` was published at least 14 days ago.
-- `mutants/`: M1's seven planted faults (`run_mutants.py`), M2's nine planted witness faults
-  (`run_witness_faults.py`), and each runner's own tests.
+- `mutants/`: M1's seven planted faults (`run_mutants.py`), the sixteen planted witness faults
+  of M2 and M2.1 (`run_witness_faults.py`), and each runner's own tests.
 
 Every first-party crate root (and `woven-witness/build.rs`) is `#![forbid(unsafe_code)]`.
 
@@ -174,6 +188,23 @@ selector names. The nine are the seven of spec 8.7 plus
 ruling. Record, run on a committed, clean tree:
 `docs/research/probes/witness-m2/witness_faults.out` (9 of 9). M1's runner stays at 7 of 7.
 
+M2.1 (spec §12.7) re-anchors the nine to the normative-sequence markers. `receipt_before_commit`
+is planted on `guard:commit_call`, the server's call of `commit()`, and `barrier_removed` on
+`guard:durability_barrier`. Seven are added, all caught by the crash suite's `TestQuarantine`:
+- `quarantine_bypass` (Q2, `VIOLATION:quarantine_bypass`);
+- six forms of the signing race, each tagged `VIOLATION:signed_after_quarantine`:
+  - `released_at_authorize` (Q6b);
+  - `relocked_without_recheck` (Q6a);
+  - `checked_at_emit` (Q6b);
+  - `signed_outside_permit` (Q6b);
+  - `replay_signed_outside_permit` (Q6c);
+  - `query_signed_outside_permit` (Q6d).
+
+Q6a pauses at the crash-barriers point BQ (inside AuthorizeReceipt) and Q6b to Q6d at BS
+(immediately before the signature). A release and re-lock with no barrier point inside the
+window has no deterministic test. Record: `docs/research/probes/witness-m2/m2_1_witness_faults.out`
+(16 of 16, commit `aca351e`).
+
 ## Extended run
 
 ```sh
@@ -195,7 +226,9 @@ temp directory against the release binary.
 binaries, runs `cargo test --locked -p woven-witness` (as the runner user), the
 `verification/witness_m2` suites from `$RUNNER_TEMP` (as root: S2 drops the bounding set with
 `setpriv`, which needs CAP_SETPCAP), the refinement oracle, the availability CTMC and the fault
-runner's tests; job `witness-faults` runs the nine planted faults (as root); job
-`s1-controls` runs `formal/tlc/run_s1_controls.sh`. A ptrace probe skips the `strace` cases,
-with a `::warning::` line, where `strace -p` is refused; their evidence is then the local run in
-`docs/research/probes/witness-m2/README.md`.
+runner's tests; job `witness-faults` runs the sixteen planted faults (as root); job
+`s1-controls` runs `formal/tlc/run_s1_controls.sh`. A ptrace probe checks `strace -p`. Where it
+is refused, both witness jobs fail, unless the repository variable `WITNESS_ALLOW_PTRACE_SKIP` is
+`'true'`. Only then are the `strace` cases skipped, each with a `::warning::` line, and their
+evidence is the local run in `docs/research/probes/witness-m2/README.md`. The workflow has not
+yet been observed on a hosted runner.

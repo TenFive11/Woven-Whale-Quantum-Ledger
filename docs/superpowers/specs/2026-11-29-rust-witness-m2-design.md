@@ -290,9 +290,10 @@ both libraries accept and the binding is identical; A1 to A12 check this.
 | Session tickets: both send 2 TLS 1.3 tickets, `rustls`'s stateful (`ServerSessionMemoryCache(256)`) | not used by the client | recorded |
 | **Durability (owner, 2026-11-29): Rust `synchronous=EXTRA` plus an independent directory-sync barrier, against the reference's `FULL`.** Accepted durability-strengthening divergence (§5 Durability). | the reference's FULL+DELETE can lose an acknowledged commit on power loss (no directory sync after the journal unlink) | wire and logical state unchanged in every crash-matrix case; the sync audit requires the directory sync before the receipt; a downgrade to FULL is detected |
 | **Scheduling nondeterminism (controller ruling R16, 2026-11-29).** In a concurrent burst, an outcome class that is not in the reference's sample of runs. | the order in which concurrent requests serialize is not deterministic, and the reference's runs are a finite sample | accepted only if the exact serializability checker (§8.6) accepts the history, ¬(Accepted(x) ∧ Accepted(y)) holds at one (h, seq), and every receipt names a committed state. Otherwise unexpected. Each class is listed with one example history in the evidence. |
-| Invalid configs (§3.1): Rust refuses to start where the reference starts degraded | fail closed | tested per field |
+| Invalid configs (§3.1; extended by owner ruling D1, §12.2): Rust refuses to start where the reference starts degraded. Since D1 this includes a `pin_to_key` entry whose key is not exactly 64 characters of `0123456789abcdef`, a pin key that appears twice in the JSON object (whether the values agree or not), and a value that is not a conforming key ID: exit 1 before bind, with one stderr line `woven-witness: config <path>: invalid pin_to_key entry <n>: <reason>` (`<n>` the entry's 0-based position) | fail closed. A pin outside the reference's matchable domain can never authorize anyone, and a repeated pin is ambiguous (the reference keeps the last value) | tested per field; D1 per rule with a failing-first test (M2.1-01), including the exit before bind and the exact line. The valid domain is unchanged: several pins to one key ID and an empty `pin_to_key` still start |
+| **Durability quarantine (owner rulings D2 and D3, §12.3).** After any of the §12.3 triggers (a failed startup barrier, a failed durability barrier, a `COMMIT` that returns an error, a busy `COMMIT` included, a failed `ROLLBACK`, also when an armed transaction is dropped, QUERY finding the connection not in autocommit, a synchronous readback at open that errs or is not `3`, and, in test builds only, a poisoned store mutex), Rust is silent for the rest of the process on every request whose answer would need the store: a fresh ADVANCE on any key, an exact replay, a storage-rule refusal (H11, H13) and QUERY. With a marker `<db_path>.quarantined` present it refuses to start (exit 3). The reference continues in each case. A hot journal left by the faulting `COMMIT` (S5.once: `journal_left` false on the reference, true on Rust) is not recovered by the quarantined process, which touches no storage. It stays on disk until the operator-authorized restart, whose open recovers it. An error before `COMMIT` whose `ROLLBACK` succeeds (H14 `storage_error`: a failed row read or write, for example S1's `ENOSPC` on the journal) and a busy `BEGIN IMMEDIATE` (H10) are not triggers: Rust equals the reference there | fail closed: no signed evidence over a store whose durable state is uncertain, and no storage access that could change it before recovery | Q1 to Q8 (§12.4) and the 16 planted faults (§12.7). In the crash suite the 7 affected S cases (S1.db, S4.sync(journal)#1 and #2, S4.sync(db)#1, S5.once, S5.persist, S6) are accepted: each is compared with the reference on every key, except that `query_live`, `journal_left`, `stderr`, `marker` and `restart_refused` are compared with the recorded Rust value (`storage.rust_d2`), and R is checked. The logical state after the authorized restart equals the reference's, and it is checked: rows, `logical_sha256`, `integrity_check` and the retry |
 | Foreign rows (§4.1): Rust fails closed where the reference signs what it reads | fail closed | tested and recorded on both |
-| QUERY inside a transaction or after a failed `ROLLBACK` (§5, final review m1; controller ruling under the owner principle of 2026-11-29 (reproduce protocol semantics and security guarantees, not incidental defects of the reference); the owner may narrow case (b) to the `!is_autocommit()` case): Rust is silent where the reference reads and signs (a) whenever a transaction is open on the connection (H14's failed `ROLLBACK` leaves one) and (b) for the rest of the process after any failed `ROLLBACK`, even once the connection is back in autocommit | fail closed: no signed reply over a possibly uncommitted or untrusted connection state | silence only, the existing H16 behaviour (no new reply); no measured case reaches it; cleared by restart; unit tests `query_refuses_inside_an_open_transaction` and `a_failed_rollback_poisons_query` |
+| QUERY inside a transaction or after a failed `ROLLBACK` (§5, final review m1). **Since M2.1 this row is an instance of "Durability quarantine" (owner D3, §12.3): the owner retained it and ruled that it may not be narrowed.** Rust is silent where the reference reads and signs (a) whenever a transaction is open on the connection (H14's failed `ROLLBACK` leaves one), which now quarantines (`query_in_transaction`), and (b) for the rest of the process after any failed `ROLLBACK`, which quarantines (`rollback`), even once the connection is back in autocommit | fail closed: no signed reply over a possibly uncommitted or untrusted connection state | silence only, the existing H16 behaviour (no new reply); no measured case reaches it. Not cleared by a plain restart any more: the marker refuses the start until an operator removes it (§12.3). Unit tests `query_refuses_inside_an_open_transaction` and `failed_rollback_quarantines_advance_and_query` (`a_failed_rollback_poisons_query` was deleted in `337ac95`, superseded by D2) |
 | Leaf policy (§4.3): `CA:TRUE`, `keyUsage` | standard verifier ruled | A7, A8 record both outcomes |
 | Alert descriptions on certificate rejection (owner, 2026-11-29): a not-yet-valid or expired client certificate is `bad_certificate` from OpenSSL (verify error 9) and `certificate_expired` from `rustls`; a SHA-1-signed one is `bad_certificate` (verify error 68) and `decrypt_error` | changing it needs a custom verifier, which is ruled out | both reject during the handshake, and the pinned client sees silence from each; counted in the parity totals with both reasons recorded (A5, A14); equivalence is over the rejection, not the alert name |
 | **TLS segmentation and unread-data termination (H2 race; owner, 2026-11-29; accepted intentional transport divergence; supersedes the reproduction requirement in §4.1).** When a client sends data the witness does not consume, the reference's TCP reset prevents delivery of an application refusal or TLS alert that the Rust witness delivers. The reference's behaviour comes from OpenSSL's session-ticket record segmentation, TCP buffering and closing with unread receive data. Measured: an unregistered certificate through the pinned client gets no reply 0/20 from the reference and `unauthorized_client_pin` 20/20 from Rust (A10); the trailing-record case (F4); a post-handshake alert (F17). | `rustls` coalesces both tickets into one record; imitating the segmentation is ruled out | H2, F4 and F17 stay in the parity totals as accepted transport divergences, not exact matches. Acceptance requires that the divergence changes no authorization decision, protocol state transition or durable watermark, and issues no signed evidence. Exact transport parity is claimed only over the supported, tested client behaviour domain. Semantic refinement is still required across these cases. The observations describe the tested TLS implementations, operating systems and configurations, not every network environment. |
@@ -322,7 +323,10 @@ both libraries accept and the binding is identical; A1 to A12 check this.
 
   Values are bound as SQLite INTEGER and TEXT, the reference's storage classes, and checked with
   `typeof()` in the interop tests.
-- **Commit before receipt.** The receipt is signed and sent only after `COMMIT` returns.
+- **Commit before receipt.** The receipt is signed and sent only after `COMMIT` returns. Since
+  M2.1 the normative sequence is CommitSuccess → BarrierSuccess → AuthorizeReceipt → Sign → Emit
+  (§12.5), and R is stated over it, not over the `COMMIT` call alone. Storage health and
+  quarantine are in §12.3.
   - Invariant **R**: ReceiptEmitted(k,x) ⟹ ∃ t < t_emit: DurableCommit(k,x,t). For a replay,
     the commit is the earlier one that stored x.
   - The converse is deliberately not required. A commit whose receipt is lost, through a crash
@@ -365,20 +369,27 @@ both libraries accept and the binding is identical; A1 to A12 check this.
     (measured in Task 9). Rust therefore adds an independently checked durability barrier: after
     `COMMIT` returns, it opens the directory of the database file SQLite actually opened
     (canonical path, symlinks resolved), syncs it, and checks the result. Only then is the receipt
-    signed. A failed `COMMIT`, a failed barrier and every process start leave the store
-    durability-uncertain.
+    authorized and signed, in the order of §12.5. **Superseded by §12.3 (owner ruling D2):** the
+    M2 text said that a failed `COMMIT`, a failed barrier and every process start leave the store
+    durability-uncertain. Now a process start runs a startup barrier, before it binds, and the
+    store is `Healthy` on success (a failure quarantines it and the witness exits 3). A failed
+    `COMMIT` or a failed barrier quarantines the store for the life of the process.
   - **Barrier failure.**
-    - A failed barrier gives no receipt (`storage_error`, H14).
-    - It marks the store *durability-uncertain*.
-    - While uncertain, every receipt path re-runs the barrier first: a fresh commit, an exact
-      replay and QUERY. The barrier must succeed, or the request is refused (`storage_error` for
-      ADVANCE, silence for QUERY, H16).
+    - A failed barrier gives no receipt. The request that observed it keeps its reply
+      (`storage_error`, H14), and the store is quarantined (§12.3).
     - Visibility is not durability.
-    - The flag is set before `COMMIT` is issued and cleared only once `COMMIT` and the barrier
-      have both succeeded (final review m2).
-    - QUERY never reads inside a transaction (final review m1): whenever the connection is not
-      in autocommit (H14's failed `ROLLBACK` leaves a transaction open) or a `ROLLBACK` has
-      failed before, QUERY is silence (H16) for the rest of the process. ADVANCE is unchanged.
+    - **Superseded by §12.3:** the M2 durability-uncertain flag, the re-run of the barrier on
+      every receipt path while uncertain (a fresh commit, an exact replay and QUERY), and the
+      flag's clearing once `COMMIT` and a barrier both succeed (final review m2) are replaced by
+      `Health`. While quarantined, no receipt path runs a barrier or touches the database: an
+      ADVANCE (fresh, replay or one the store rule would refuse) is silence before
+      `BEGIN IMMEDIATE`, and QUERY is silence before any read. A healthy replay or QUERY runs no
+      barrier.
+    - QUERY never reads inside a transaction (final review m1). Whenever the connection is not
+      in autocommit (H14's failed `ROLLBACK` leaves a transaction open), QUERY quarantines the
+      store (`query_in_transaction`). A failed `ROLLBACK` quarantines it (`rollback`). From then
+      on every request that would need the store is silence, until an operator-authorized
+      restart (D3, §12.3; the owner ruled that this may not be narrowed).
   - **Invariant R, two forms.**
     - R_crash (process crash) is measured by the SIGKILL matrix.
     - R_power, ReceiptEmitted(k,x) ⟹ DurableCommit(k,x), holds only under these storage
@@ -388,21 +399,25 @@ both libraries accept and the binding is identical; A1 to A12 check this.
       SQLite received and ignored; this is a residual hazard, not a property we rely on), and a
       sticky directory-sync failure (the next item). It is not demonstrated by SIGKILL.
       Physical power-loss qualification is a deployment gate.
-    - **Assumption: a directory-sync failure is sticky (final review I2).** After an observed
-      directory-sync failure (the barrier's own, or SQLite's post-unlink sync reported through
-      `COMMIT`), `store.rs` clears the durability-uncertain flag as soon as a sync on a freshly
-      opened descriptor succeeds, and the next receipt path signs. On Linux a descriptor opened
-      after a writeback error does not see that error (errseq: a new open samples the current
-      error state). So the later success proves the earlier unlink durable only if the
-      filesystem keeps failing after a writeback error until it is repaired, as ext4 (journal
-      abort) and xfs (shutdown) do in practice. R_power relies on this, for an error the
-      witness itself observed. The strace-injected S7 failures (`inject=…:error=EIO`) fail the
-      system call without any writeback failure in the kernel, so they do not exercise it.
-    - **OWNER DECISION (not implemented):** the stronger option is a latch: "after any observed
-      sync failure, refuse every receipt until an operator restarts" (after checking the
-      storage). It would turn S7's `.once` expectations for the replay and QUERY after the retry
-      from a receipt into `storage_error` and silence. The code keeps the retry until the owner
-      rules.
+    - **Assumption: a directory-sync failure is sticky (final review I2), now scoped to a start
+      after an observed fault.** On Linux a descriptor opened after a writeback error does not
+      see that error (errseq: a new open samples the current error state). So a later sync that
+      succeeds on a fresh descriptor proves an earlier unlink durable only if the filesystem
+      keeps failing after a writeback error until it is repaired, as ext4 (journal abort) and
+      xfs (shutdown) do in practice. In the M2 code the retry relied on this within a process.
+      **Since D2 (§12.3) it is no longer used within a process:** quarantine never clears, and
+      no later sync makes a receipt path sign. It stays in R_power's list for one case: the
+      restart after an observed fault. There the restart premise (start's D := X; R1c, maths
+      §5.13) needs R_power and either operator recovery under DG-Q or this assumption. The
+      strace-injected S7 failures (`inject=…:error=EIO`) fail the system call without any
+      writeback failure in the kernel, so they do not exercise it.
+    - **Decided (owner ruling D2, 2026-11-29; was "OWNER DECISION, not implemented"):** the
+      latch, "after any observed sync failure, refuse every receipt until an operator restarts",
+      is §12.3's quarantine, with the marker and deployment gate DG-Q. S7's `.once`
+      expectations for the replay and QUERY after the fault changed from a receipt to silence,
+      and `.persist`'s replay from `storage_error` to silence. Each changed Rust key is listed in
+      `docs/research/probes/witness-m2/m2_1_rust_recording_changes.out`; no reference key
+      changed.
   - **Fault model.** B_eff = B_Byzantine ∪ B_forgetful. The fence's intersection argument needs
     |B_eff| ≤ 1 for four witnesses at threshold three. Correlated power loss is a source of
     forgetful witnesses, and the O13 model treats loss of acknowledged state as a separate event
@@ -665,6 +680,14 @@ runner (7 of 7) unchanged. The runner's self-tests prove that each patch applies
 and that the unpatched tree passes the same tests. The record is run on a committed, clean tree
 and names its commit.
 
+**M2.1 (§12.7): 16 planted faults, 16 of 16.** The 9 above stay, re-anchored to the M2.1
+markers: `receipt_before_commit` is planted on the server's call of `commit()`
+(`guard:commit_call`), because the `guard:sqlite_commit` line holds neither the signing key nor
+the socket, and `barrier_removed` on `guard:durability_barrier`. Seven are added: one
+`quarantine_bypass` and six forms of the signing race. The list and the tests that catch them
+are in §12.7. The record is `docs/research/probes/witness-m2/m2_1_witness_faults.out` (commit
+`aca351e`). M1 stays at 7 of 7.
+
 ### 8.8 Regression (gate 11)
 
 The whole M1 suite is rerun unchanged:
@@ -686,7 +709,7 @@ The whole M1 suite is rerun unchanged:
 | 7 | C1 to C11 (C3.n and C5.n per syscall), S1 to S6 and the sync audit |
 | 8 | §8.5 sequences |
 | 9 | §8.6 |
-| 10 | §8.7, 9 of 9 caught at their intended violation (the original 7 plus the 2 of the owner's durability ruling), recorded on a committed tree |
+| 10 | §8.7, 9 of 9 caught at their intended violation (the original 7 plus the 2 of the owner's durability ruling), recorded on a committed tree. Since M2.1 (§12.7): 16 of 16 (M1 7 of 7) |
 | 11 | §8.8 |
 | 12 | evidence package (`docs/research/probes/witness-m2/`: build info, the measured reference tables, all results); maths §5.13: invariant R, the transaction as equations, the framing function, the serializability check; claims entries |
 | 13 | the parallel research packages R1, A1/O13, S1/O3 and L1/O2, each with its status in the repository's labels (contract `done_when`) |
@@ -799,6 +822,17 @@ database's canonical directory, as in §5. Success gives `Healthy`. Failure give
 `Quarantined(StartupBarrier)`, and the witness then writes a marker (below) and exits 3 before
 it binds. Startup does not clear a known fault: a marker present at start also refuses with exit 3.
 
+The order at open (`Store::open`, as implemented):
+1. The marker check, before the database is opened. Anything at the marker's path (an empty or
+   unreadable file, a dangling symlink), or a failure to tell (any error but "not found"),
+   refuses: exit 3 with the marker-present line.
+2. The schema batch, the `op_digest` check and the `journal_mode` readback (a mismatch exits 1).
+3. The synchronous readback. An error, or a value other than `3`, is
+   `Quarantined(Readback)`: the marker is attempted, the line printed, and the witness exits 3
+   (controller ruling, M2.1 Task 2 review I2; it reverses an earlier ruling that exited 1
+   without a marker, because this section is binding).
+4. The startup barrier.
+
 **Entering quarantine.** Each of the following observed outcomes sets
 `Quarantined(reason)` under the mutex:
 - a failed durability barrier;
@@ -807,14 +841,52 @@ it binds. Startup does not clear a known fault: a marker present at start also r
 - QUERY finding the connection not in autocommit;
 - an error from the synchronous readback.
 
+The reasons, in the stderr line and the marker, are exactly these (`Reason::as_str`):
+- `startup_barrier`;
+- `barrier`;
+- `commit`, including a busy `COMMIT`. Controller ruling: a busy `COMMIT` quarantines like any
+  other `COMMIT` error. The witness owns its database, so `SQLITE_BUSY` there means an outside
+  process holds it, itself a storage anomaly. The cost is availability, if an operator tool
+  reads the database during a commit;
+- `rollback`, including an armed transaction dropped with a failing `ROLLBACK` (`Tx::drop`);
+- `query_in_transaction`;
+- `readback`, at open only (step 3 above);
+- `poisoned`: a store mutex poisoned by a thread that unwound while holding it. This exists in
+  test builds only. The release profile aborts on panic, so production never reaches it.
+
+There is no `marker` reason. Once quarantined, the first reason stays. These are not triggers,
+and Rust then equals the reference: a busy `BEGIN IMMEDIATE` (H10), and an error before `COMMIT`
+whose `ROLLBACK` succeeds (H14 `storage_error`: a failed row read or write, for example S1's
+`ENOSPC` on the journal). A directory-sync error that SQLite ignores (S4.sync(dir)#1) is not
+observed by the witness, so it is not a trigger either.
+
 There is no transition out of `Quarantined` within the process:
 
   Quarantined(w, t) ⟹ ∀ t′ ≥ t: Quarantined(w, t′).
 
 **Effects.** While quarantined, every request that would yield signed evidence ends in silence,
 the existing H16 behaviour. That covers a fresh ADVANCE on any key, an exact replay, and QUERY.
-No new wire reply is introduced. The process keeps serving TLS and refusals, and it writes one
-stderr line `woven-witness: quarantined: <reason>` at the transition. There is no network health
+No new wire reply is introduced. As implemented (controller rulings, M2.1 Tasks 2 and 3):
+- A quarantined ADVANCE is silence before `BEGIN IMMEDIATE` (`guard:quarantine_before_begin`).
+  Nothing is read or written.
+- A quarantined QUERY is silence before any database access (`guard:quarantine_before_read`;
+  R1c review I4). Before this fix the quarantined QUERY read the row before going silent. With a
+  hot journal on disk, that read made SQLite roll the journal back onto the faulted storage.
+  This was reproduced at the wire in S5.once on `0e7d408`.
+- So a refusal that needs a database read (`monotonic_regression`,
+  `conflicting_equal_sequence_advance`, H11 and H13) is silence too. "The process keeps serving
+  TLS and refusals" applies only to what is decided before the store: the TLS handshake, the
+  unregistered-pin line (H2), PING and the refusals of `classify`.
+- The request that observes the fault keeps its existing unsigned reply. A failed barrier, or a
+  `COMMIT` error whose `ROLLBACK` succeeds, gives `storage_error`. A failed `ROLLBACK` in H14's
+  error path gives silence. A failed `ROLLBACK` of a refusal or replay is handled as a statement
+  error inside the reference's `try`: the error path rolls back again, giving `storage_error`,
+  or silence if that also fails.
+
+At the transition the witness writes one stderr line `woven-witness: quarantined: <reason>`.
+The order is the state, then the marker attempt, then the line (Task 2 review I1), so a stderr
+that cannot be written never prevents the marker. Every stderr write ignores its error, so it
+cannot panic, which in the release profile would abort the process. There is no network health
 endpoint: the owner permitted one but did not require it, so none is added.
 
 **Authorization is serialized.** The sequence is
@@ -835,7 +907,11 @@ the one serialized against the transition.
 **Restart authorization.** On entering quarantine, the witness attempts to create
 `<db_path>.quarantined`, containing the reason and the UTC time. It creates the file, writes it,
 and fsyncs the file and the directory. A failure to write the marker goes to stderr and does not
-change the in-process state. At start, if the marker exists, the witness exits 3 with
+change the in-process state. As implemented, the file is created with `create_new` and holds
+`reason=<reason>\ntime=<RFC 3339 UTC>\n`. A failure prints a second line,
+`woven-witness: quarantine marker not persisted: <io error>`. A marker that already exists at
+runtime (made by hand, say) counts as persisted (`AlreadyExists`), because presence is what a
+restart checks. At start, if the marker exists, the witness exits 3 with
 `woven-witness: quarantine marker <path> present: operator recovery required`. Only an operator
 removes the marker, after recovery validation:
 - storage diagnosis;
@@ -876,7 +952,9 @@ quarantine, and the owner has ruled that it may not be narrowed.
 
 Q1 to Q8 are Rust cases in the crash suite, using the §7 strace injections, with the Rust-side
 recordings updated as this ruling requires. Every changed Rust key is listed. Reference recordings
-do not change.
+do not change. As implemented, Q6 is four cases, Q6a to Q6d, at the two pause points BQ and BS
+and on the fresh, replay and QUERY arms (§12.7). The changed Rust keys are in
+`docs/research/probes/witness-m2/m2_1_rust_recording_changes.out`.
 
 ### 12.5 R1: the normative durability sequence and its markers
 
@@ -889,6 +967,30 @@ The markers are:
 - `guard:durability_barrier` on the directory sync;
 - `guard:authorize_receipt` on the health check that creates the `SigningPermit`;
 - `guard:sign_under_permit` on the signature computed while the permit is held.
+
+The other one-line markers the M2.1 code carries for this sequence and for quarantine, each found
+exactly once in `kernel/` (code at `951fd60`):
+- in `store.rs`:
+  - `guard:quarantine_before_begin`, the health check before `BEGIN IMMEDIATE`;
+  - `guard:quarantine_before_read`, the health check before QUERY's first database access.
+
+  These two and the four above are pinned by `durability_markers_are_unique_and_pinned`
+  (`tests/store.rs`), which also requires `guard:commit_then_sign` to be absent.
+- in `server.rs`:
+  - `guard:commit_call`, the server's call of `commit()`. `receipt_before_commit` is planted
+    here, because the `guard:sqlite_commit` line holds neither the key nor the socket;
+  - `guard:sign_committed`, `guard:sign_replay`, `guard:sign_receipt` and `guard:sign_query`,
+    the signing arms: the committed receipt, the exact replay, the shared receipt signer and
+    the QUERY answer.
+
+  These are located exactly once by the planted-fault runner's self-test
+  (`test_each_marker_is_located_exactly_once`, `kernel/mutants/test_run_witness_faults.py`).
+
+The crash-barriers build adds two pause points to the sequence (§12.7), which exist in test
+builds only:
+- BQ, inside AuthorizeReceipt, after the health check and before the permit is returned;
+- BS, immediately before the Ed25519 signature, in the one server function that computes every
+  signed line.
 
 Maths §5.13 states R over this sequence, not over the `COMMIT` call alone.
 
@@ -906,9 +1008,29 @@ reply is complete, both from `time.monotonic_ns()`. An operation without a reply
 order; silence is never explained. A history that some order explains but that violates
 real-time order fails with `VIOLATION:not_linearizable`. A negative control pins this.
 
-### 12.7 Planted faults (gate 10, now 11 of 11)
+**As implemented and measured (M2.1 Task 4, commits `8bf39b8` and `d6d19d0`; Measured).**
+- The real-time criterion is enforced. `history.check(..., times=...)` prunes every order that
+  places b before a when `t_done(a) < t_send(b)`. `t_send` is taken in the TLS socket's
+  `sendall`, immediately before the request's first byte, through the pinned `_exchange`
+  unmodified. RED is in `8bf39b8`'s message.
+- The negative controls are `TestRealTime` in `test_history.py` and
+  `TestBurstControls.test_real_time_violation_is_unexpected`.
+- Every burst class observed on either implementation was linearizable
+  (`m2_1_t4_suite_test_witness_m2_interop.out`; `m2_1_t4_bursts60.out` at 60 repetitions:
+  `N_unexpected=0`).
+- Coverage of the classes R16 accepted earlier is partial. Of the 57 classes in the python3
+  record (49 under python3.12), 39 (33) recurred in the two timed runs, and all of them are
+  linearizable. The other 18 (16) were not observed again. They are **untested** under the
+  real-time criterion, not shown to be linearizable: the stored earlier examples carry no times
+  and cannot be judged again.
+- The criterion binds in a minority of bursts. On Rust, 31 to 83 of 140 bursts per kind have any
+  real-time pair (175 to 369 pairs, `m2_1_t4_t10-interop-concurrency.json`). In the other bursts
+  R16 adds nothing beyond serializability.
 
-The 9 faults stay, re-anchored to the §12.5 markers. Two are added:
+### 12.7 Planted faults (gate 10, now 16 of 16; the ruling's text said 11 of 11)
+
+The ruling's text, as written on 2026-11-29: the 9 faults stay, re-anchored to the §12.5
+markers. Two are added:
 - `quarantine_bypass`: a successful later sync clears the quarantine. Caught by Q2 →
   `VIOLATION:quarantine_bypass`.
 - `signed_after_quarantine`: the signature is computed after the permit is dropped. Caught by Q6
@@ -917,6 +1039,66 @@ The 9 faults stay, re-anchored to the §12.5 markers. Two are added:
   `VIOLATION:signed_after_quarantine`.
 
 M1 stays at 7 of 7.
+
+**As implemented (controller rulings, M2.1 Task 4 and its review I1 to I3).** A signing race can
+escape in more than one form, and Q6 as first written caught only a fault that released the
+mutex at or before BQ. Each escape form is therefore planted, and Q6 runs at two pause points
+and on every signing arm. The planted faults are 16, all in
+`kernel/mutants/run_witness_faults.py`.
+
+The 9 of §8.7 and §5:
+- `receipt_before_commit` on `guard:commit_call` (C4, `VIOLATION:receipt_without_commit`);
+- `pin_unenforced` (A10);
+- `cross_validator` (A11);
+- `equal_seq_accept` (concurrency);
+- `sync_off` (sync audit);
+- `query_swap` (T-ACC);
+- `lost_serialization` (B2 interleaving);
+- `extra_downgrade` (sync audit, `VIOLATION:directory_sync_missing`);
+- `barrier_removed` on `guard:durability_barrier` (sync audit and S7,
+  `VIOLATION:receipt_without_durability_barrier`).
+
+`quarantine_bypass`, on `guard:authorize_receipt`. It re-runs the barrier on a quarantined store
+and treats success as `Healthy`. It also neutralizes the two early silences, which would
+otherwise hide it. Caught by Q2, `VIOLATION:quarantine_bypass`.
+
+Six forms of the signing race, all tagged `VIOLATION:signed_after_quarantine`:
+- `released_at_authorize` (on `guard:authorize_receipt`): AuthorizeReceipt checks health,
+  releases the store's mutex and returns a permit on a leaked decoy mutex. Caught by Q6b;
+- `relocked_without_recheck` (on `guard:authorize_receipt`): AuthorizeReceipt checks health,
+  releases, passes BQ, then re-locks the store's mutex and signs with no second check. Caught by
+  Q6a;
+- `checked_at_emit` (on `guard:sign_committed`): the committed receipt is signed after its
+  permit is dropped, and health is checked again only before Emit. Caught by Q6b;
+- `signed_outside_permit` (on `guard:sign_receipt`): the receipt path, shared by the write and
+  replay arms, signs after the permit is dropped. Caught by Q6b;
+- `replay_signed_outside_permit` (on `guard:sign_replay`): the same, on the exact-replay arm only.
+  Caught by Q6c;
+- `query_signed_outside_permit` (on `guard:sign_query`): the same, on the QUERY arm. Caught by
+  Q6d.
+
+Q6 (§12.4) is four cases in the crash suite's `TestQuarantine`. Connection A pauses at a barrier
+point, and connection B drives a directory-sync failure. The case fails if B's quarantine line
+appears, or B reaches any barrier point, while A is paused. It also fails if any connection
+other than A reaches BQ or BS after the fault, that is, authorizes or signs after it:
+- Q6a: A sends a fresh ADVANCE and pauses at BQ, with BS released;
+- Q6b: A sends a fresh ADVANCE and pauses at BS, with BQ released;
+- Q6c: A sends an exact replay and pauses at BS;
+- Q6d: A sends a QUERY and pauses at BS.
+
+BQ is inside AuthorizeReceipt, after the health check and before the permit is returned. BS is
+immediately before the Ed25519 signature, in the server function `signed` that computes every
+signed line, so it moves with the signature wherever a fault puts it.
+
+**Residual limit (stated, not closed).** A fault that releases the mutex and re-locks it with no
+barrier point inside the window has no deterministic test. That is a release and re-lock both
+on the same side of BQ, or both between BQ and BS. It rests on `SigningPermit` holding the one
+guard from the health check to the end of Sign. Q6a catches the form with BQ inside the window.
+
+Record: `16 of 16 caught` on commit `aca351e`
+(`docs/research/probes/witness-m2/m2_1_witness_faults.out`, 2270 s, every unpatched selector
+passed). M1's runner, unchanged, reports `7 of 7` (`m2_1_t4_m1_mutants.out`). The full rerun on
+one committed tree is M2.1-08.
 
 ### 12.8 Historical exceptions (one time, owner-granted)
 
@@ -931,6 +1113,14 @@ contemporaneous test-first evidence. The exception does not change the rule for 
 
 The disclosed read-only `gh api` call is a one-time exception, and the restriction stands.
 
+The record is in `docs/research/probes/witness-m2/README.md` §11, with the reproductions in
+`m2_1_parent_reproductions.out` (made 2026-11-30, after the fact). For 7f660bd, the new test fails
+on the parent and passes on the commit. For 0bdcd88 and 2e32508, no test can fail on the parent:
+the first adds a measurement and no non-test code, and the second changes only a path in a
+docstring and in an error message. For 5d8632d there is no parent run, because the oracle and
+its tests were created together. Its after-the-fact control is cited and is not test-first
+evidence.
+
 ### 12.9 Acceptance of the implementation rulings (owner)
 
 | Ruling | Decision |
@@ -938,7 +1128,7 @@ The disclosed read-only `gh api` call is a one-time exception, and the restricti
 | R1 | amended by §12.5 |
 | R2 | accepted |
 | R3 | accepted as evidence that the harness was created, not as semantic regression evidence |
-| R4 | accepted. Both paths must inspect the same locked dependency graph. Only the `cargo tree --locked` path exists in `tests/policy.rs`; no fallback was built |
+| R4 | accepted. Both paths must inspect the same locked dependency graph. Only the `cargo tree --locked` path exists in `tests/policy.rs`; no fallback was built. Checked at `951fd60`: the policy test runs `cargo tree --locked` three times, once in `features_match_record` and twice in `one_ring_no_aws_lc` (the inverse `ring` tree, and the full tree searched for `aws-lc`). The helper `run` asserts the command's success, so a failing `cargo tree` fails the test. There is no other path, such as parsing `Cargo.lock` |
 | R5, R6, R7 | accepted |
 | R8 | accepted on the §12.1 condition |
 | R9, R10, R11, R12, R13 | accepted |
@@ -959,9 +1149,9 @@ The disclosed read-only `gh api` call is a one-time exception, and the restricti
 | M2.1-02 | §12.3 states, with the marker and exit 3 |
 | M2.1-03 | Q1 to Q8 |
 | M2.1-04 | §12.3 restart authorization and DG-Q |
-| M2.1-05 | §12.6 negative control; §12.7 at 11 of 11 |
+| M2.1-05 | §12.6 negative control; §12.7 at 16 of 16 (the ruling's text said 11 of 11; M1 7 of 7) |
 | M2.1-06 | §12.5 markers, spec and maths §5.13 |
-| M2.1-07 | §12.8 record |
+| M2.1-07 | §12.8 record: evidence README §11, with `m2_1_parent_reproductions.out` |
 | M2.1-08 | complete M1 and M2 suites on one committed tree |
 | M2.1-09 | a hosted CI run, or an owner-approved substitute; until then, recorded as blocked |
 | M2.1-10 | final independent review; the merge is the owner's decision |

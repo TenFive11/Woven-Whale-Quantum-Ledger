@@ -133,5 +133,10 @@
     "title": "The research packages run beside milestone 2: R1 refinement (docs/research/refinement/), A1/O13 availability CTMC, S1/O3 inductive invariant (docs/research/probes/s1-induction/) and L1/O2 liveness (docs/research/probes/l1-liveness/)",
     "url": "docs/research/probes/s1-induction/README.md",
     "kind": "repo"
+  },
+  "repo:witness-m2-1-2026-11-29": {
+    "title": "Milestone 2.1 (owner ruling 2026-11-29, spec section 12): acceptance and durability closure of the Rust witness; evidence README section 13 (gates M2.1-01 to M2.1-07) and section 11 (historical exceptions), with the m2_1_* logs, each naming the commit it ran on",
+    "url": "docs/research/probes/witness-m2/README.md",
+    "kind": "repo"
   }
 }
