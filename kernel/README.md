@@ -27,6 +27,16 @@ Milestone 2 adds `woven-witness`, the executable that owns all I/O (design:
   - `keyid.rs`: the key-ID rule (decision D1): `[A-Za-z][A-Za-z0-9_.-]{0,63}`, not `True`,
     `False`, `None`, `nan` or `inf`.
   - `crypto.rs`: Ed25519 signing through `ed25519-dalek`.
+  - `strict/`: WOVEN-ED25519-STRICT-1 (M3-07), the mandatory boundary for every application-level
+    Ed25519 verification: `admit_public_key`, `verify(policy, &AdmittedKey, TypedMessage<T>, sig)`
+    returning `Verified<T>`, the policy-bound cache and the hex-field rule. ed25519-dalek
+    `verify_strict` plus explicit curve25519-dalek admission predicates, one named function per
+    clause of `verification/ed25519_strict/spec.py`; no curve arithmetic of its own. Direct
+    per-clause tests in `strict/tests.rs`; `tests/strict_corpus.rs` runs the 3028 corpus vectors;
+    `tests/strict_no_bypass.rs` fails on any verification API named outside `strict/` (TLS is the
+    named exclusion). Correspondence: `docs/research/m3/boundary-correspondence.md`.
+  - `src/bin/woven-strict-diff.rs`: the boundary's conformance driver for
+    `verification/test_ed25519_strict_rust.py` (M3-10).
   - `witness/advance.rs`: the transition (spec §5.1): spoof check, `unknown_op`, every silence
     path, refusals and receipts.
 - `woven-diff/`: `woven-diff <vectors.jsonl>` runs each vector through the kernel and prints one
@@ -79,6 +89,8 @@ Every first-party crate root (and `woven-witness/build.rs`) is `#![forbid(unsafe
   `rust-version = "1.97"`. Run cargo from `kernel/` so the toolchain file applies (from the repo
   root, use `cargo +1.97.0 ... --manifest-path kernel/Cargo.toml`).
 - Direct dependencies: `ed25519-dalek = "=3.0.0"` and `sha2 = "=0.11.1"` (M1);
+  `curve25519-dalek = "=5.0.0"` (default features off; M3-07: already locked through ed25519-dalek,
+  so it adds no package and no feature; `docs/research/m3/dependency-review.md`);
   `rustls = "=0.23.46"` (default features off; `ring` and `std`) and `rusqlite = "=0.41.1"`
   (default features off; `bundled`) for `woven-witness`. `ring` is locked at 0.17.14 and comes
   in through `rustls`. Nothing else.
@@ -256,6 +268,20 @@ by the lib unit test `store::tests::authorize_refuses_a_quarantined_guard`
 its own. The runner's self-tests also check server.rs lexically: no socket write while a
 `SigningPermit` is live (`test_no_send_while_a_permit_is_live`). Record:
 `docs/research/probes/witness-m2/m21f_witness_faults.out` (17 of 17, commit `703d771`).
+
+M3-07's ten planted faults in the strict boundary, one per clause (length, canonicality, negative
+zero, scalar bound, A and R subgroup, A and R identity, equation, policy-id cache binding), reuse the
+same helpers. Each replaces `// guard:strict_*` lines in a copy, runs its direct per-clause unit tests
+(`cargo test --locked --offline --release -p woven-kernel --lib -- --exact ...`), which must fail
+with the clause's `VIOLATION:strict:<REASON>` tag and pass on the unpatched copy, and reports the
+corpus run (`VIOLATION:corpus:<REASON>`):
+
+```sh
+python3 -I kernel/mutants/test_run_strict_faults.py              # the runner's own tests
+python3 -I kernel/mutants/run_strict_faults.py . "$(mktemp -d)"  # from the repo root
+```
+
+Record: `docs/research/probes/m3-boundary/strict_faults.out`.
 
 ## Extended run
 
