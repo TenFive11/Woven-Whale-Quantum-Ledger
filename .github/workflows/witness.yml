@@ -191,8 +191,11 @@ jobs:
     # as root (its intended tests include S7 and the sync audit, as root locally); cargo inside it
     # then uses the runner user's toolchain and crate cache through PATH, CARGO_HOME and
     # RUSTUP_HOME.
+    # The limit is 120 minutes: the sixteen faults took 2270 s (38 min) on the 4-CPU machine
+    # (m2_1_witness_faults.out, aca351e), which left 60 minutes under 2x headroom, and a hosted
+    # ubuntu-24.04 runner has fewer CPUs (each fault is two cargo builds and a suite slice).
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

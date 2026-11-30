@@ -1242,7 +1242,9 @@ REASONS = ("startup_barrier", "barrier", "commit", "rollback", "query_in_transac
 _MARKER_TEXT = re.compile(r"reason=([a-z_]+)\ntime=(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\n")
 NOT_PERSISTED_EIO = "woven-witness: quarantine marker not persisted: Input/output error (os error 5)"
 ROW_QUARANTINE = ("spec 4.4 'Durability quarantine' (owner ruling D2, spec 12.3): Rust is silent for the rest of "
-                  "the process after an observed storage fault and refuses to start while the marker is present; "
+                  "the process after a quarantine trigger, which is exactly one of the owner's two D2 classes "
+                  "(spec 12.3 trigger rule): a failed durability synchronization or an uncertain storage outcome; "
+                  "it refuses to start while the marker is present; "
                   "a hot journal left by the faulting COMMIT (S5.once, journal_left false -> true) is not recovered "
                   "by the quarantined process, which touches no storage (R1c review I4), and stays on disk until "
                   "the operator-authorized restart, whose open recovers it; the logical state after that recovery "
