@@ -272,7 +272,7 @@ Task 12, commit `fd9d860` unless stated, each log's header naming its commit and
 | `durability-latency.json` | spec 5 latency, measured again in Task 12 on `5b5c9bb` (its `commit` field) |
 | `final_build.out`, `final_cargo_test.out`, `final_cargo_test_barriers.out`, `final_clippy.out`, `final_clippy_barriers.out`, `final_suite_test_witness_m2*.py313.out`, `final_suite_test_witness_m2*.py312.out`, `final_witness_faults.out` | the final review fix wave, commit `a86ba31` (section 12) |
 | `t10-interop-concurrency.json` | Task 10's recording of the interop and burst classes, committed in `1ed65e0`, no commit field (section 4) |
-| `m21_*.out` (26 logs) | M2.1 Task 6, the complete M1 and M2 rerun on commit `88be3d2` (section 13.1), each header naming that commit and a clean status; `m21_ci_status.out` is the CI observation of M2.1-09, not a run |
+| `m21_*.out` (29 logs) | M2.1 Task 6, the complete M1 and M2 rerun on commit `88be3d2` (section 13.1), each header naming that commit and a clean status; `m21_ci_status.out` is the CI observation of M2.1-09, not a run |
 
 How the runs were made: a `git worktree` of the commit, the release and crash-barriers builds in
 it, then one command after another from a fresh temp directory each, with
@@ -474,7 +474,8 @@ builds after the change. That is a local run, not a committed log.
 
 **Provenance.** Every `m21_*` log in this directory ran on commit `88be3d2`
 (`88be3d27661c895144f9503f35d24c5d615375dd`), the commit that carries the last two non-document
-changes of M2.1 (the two-class wording of `cuts.ROW_QUARANTINE` and the witness-faults CI limit).
+changes of M2.1 (the two-class wording of `cuts.ROW_QUARANTINE`, and in `witness.yml` the
+witness-faults job's `timeout-minutes` 60 → 120 plus three comment lines giving the reason).
 The runs were made in a fresh `git worktree` of that commit under `/var/tmp` (which uid 65534 can
 traverse), as root, one after another, from a fresh temp directory each, with
 `python3 -I -W error::ResourceWarning` (never `-O`) and with `WOVEN_WITNESS_BIN` and
@@ -487,6 +488,11 @@ S1 record `../s1-induction/controls.out` has the same header, followed by the ru
 Interpreters as in section 1: CPython 3.13.18 with OpenSSL 3.5.9 and SQLite 3.53.1; CPython
 3.12.3 with OpenSSL 3.0.13 and SQLite 3.45.1. Rust 1.97.0, bundled SQLite 3.54.1, rustls 0.23.46,
 ring 0.17.14 (`m21_build.out`).
+
+**Gate 2 and gate 3, added after the contract review.** `m21_frozen.py313.out`, `m21_frozen.py312.out`
+and `m21_offline_build.out` were run later the same day (03:54Z), on the same commit `88be3d2`, in
+a second fresh worktree with a clean status, in the same header format; `kernel/` and
+`verification/` are unchanged between the two worktrees, which are the same commit.
 
 **A10 and F14 (reference side, load-sensitive).** Both passed on the first run under both
 interpreters (`A10: ACCEPTED, not exact (TLS segmentation and unread-data termination (spec §4.4);
@@ -528,7 +534,7 @@ no reference recording was changed or re-recorded.
 | M2.1-06 | `m21_cargo_test.out`, `m21_cargo_test_barriers.out`; `m21_faults_selftest.out` | `test durability_markers_are_unique_and_pinned ... ok`; the runner's self-tests (which include `test_each_marker_is_located_exactly_once`) `Ran 33 tests` / `OK` |
 | M2.1-07 | section 11, `m2_1_parent_reproductions.out` (no rerun needed: a record of past commits) | unchanged since Task 5 |
 | M2.1-08 | every `m21_*` log below and `../s1-induction/controls.out` | every run `# exit status 0`; **N_unexpected = 0 everywhere** (the parity table above) |
-| M2.1-09 | `m21_ci_status.out` (observed with the GitHub MCP tools, 2026-11-30) | **Blocked, not passing.** The latest pushed head is `e2ac034`: runs `46339157842` (push) and `46339163877` (pull_request, PR #2), every job (`witness-m2`, `witness-faults`, `s1-controls`) `conclusion: failure` within 1 to 3 s, `runner_id: 0`, empty runner name, no steps. No runner was assigned (account level). No owner-approved substitute exists. `88be3d2` and later are not pushed |
+| M2.1-09 | `m21_ci_status.out` (observed with the GitHub MCP tools, 2026-11-30) | **Blocked, not passing.** Two observations, both kept in the log. First (02:15Z), head `e2ac034`: runs `46339157842` (push) and `46339163877` (pull_request, PR #2). Second (03:55Z), after the branch was pushed to `6c2d8b9`: runs `46349433443` (push) and `46349438680` (pull_request, PR #2); the runs at `2c99380` (53, 54) carry `88be3d2`'s witness.yml. In both, every job (`witness-m2`, `witness-faults`, `s1-controls`) is `conclusion: failure` within 1 to 3 s, with `runner_id: 0`, an empty runner name and no steps. No runner was assigned (account level), also with the raised timeout. No owner-approved substitute exists |
 | M2.1-10 | the controller's contract review and final independent review | **pending final review**; the merge stays the owner's decision |
 
 **Every run on `88be3d2`.**
@@ -536,6 +542,8 @@ no reference recording was changed or re-recorded.
 | What | Log | Result line |
 |---|---|---|
 | release and crash-barriers builds; lock | `m21_build.out` | `835285891789810ba993cc4601c61d189a275a40e2187b66e4057b3b4c3d62e8  target/release/woven-witness`, `7221add9bc8aee262531306ea99e55ab2a58820f133750dfdd0e4a5da252692e  target/barriers/release/woven-witness`; `sqlite_version=3.54.1`, `rustls=0.23.46`, `ring=0.17.14`, `rustc 1.97.0`; `6dbad79c…ec07  Cargo.lock`, `Cargo.lock unchanged since f1a3329 (the M2.1 base)`; `# exit status 0` |
+| `verification/test_witness_m2_frozen.py` (M2 gate 2: M1 at `a616149`, the runner pinned) | `m21_frozen.py313.out`, `m21_frozen.py312.out` | `test_m1_files_are_as_at_a616149 (…) ... ok`, `test_runner_is_pinned (…) ... ok` and three more; `Ran 5 tests in 0.004s` / `OK` (both) |
+| `kernel/check_offline_build.sh` (M2 gate 3: `--locked --offline` from vendored sources) | `m21_offline_build.out` | `vendored 53 crates`; `== built 37036edf85025d7e086b76688c0418ee9c8f9aa76af56a7cd495434dff9644af  woven-witness` (a build in a temp copy with a vendored `CARGO_HOME`; its hash is not compared with `m21_build.out`'s); `# exit status 0 after 55 s` |
 | `cargo test --locked` (workspace, M1 and M2) | `m21_cargo_test.out` | 19 `test result: ok.` lines, 169 passed, 0 failed, 2 ignored |
 | `cargo test --locked -p woven-witness --features crash-barriers --target-dir target/barriers` | `m21_cargo_test_barriers.out` | 9 `test result: ok.` lines, 116 passed, 0 failed, 2 ignored |
 | `cargo clippy --locked --all-targets -- -D warnings` (workspace) | `m21_clippy.out` | `# exit status 0` |

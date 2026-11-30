@@ -828,7 +828,7 @@ does not match. Its log is committed.
 | Decision part of the local model (section 3) | Argued | **Proved** for the global model (Lemma E). The local form (the local `QCGrow` on `qcPC` in the role of `ByzantinePrecommit`) is not written out: **Argued** (review M7) |
 | Decomposition, local to global (section 3) | Argued | still **Argued**, but no longer load-bearing: Theorem 2 does not use it. Its two main steps are lemmas L4 and L5 (Proved) |
 | (3) `J ⇒` safety under the bound | **Argued** (6.2); Model-checked (complete) under the all-Byzantine reduction (Argued) at small constants | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 3). The all-Byzantine reduction is not used by the proof |
-| Safety for every round (`Spec ⇒ □ NoConflict ∧ Inv_QuorumBarrier ∧ Inv_Agreement`) | not claimed | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 4) |
+| Safety for every round (`Spec ⇒ □ NoConflict ∧ Inv_QuorumBarrier ∧ Inv_Agreement`) | not claimed | **Proved (written, not machine-checked; one independent review, 2026-11-30)** (`proof.md` Theorem 4); recorded; not a project claim per the owner's directive; acceptance is an owner decision |
 | Round and value cutoff | Open | compression to 13 rounds and 7 values in the local model, **Argued** (`proof.md` section 9). A cutoff within TLC's reach is **Open** |
 
 The all-Byzantine reduction remains rejected for obligation (2). Lemma E erases the
@@ -837,10 +837,13 @@ them except through typing.
 
 ### 12.6 Proposed text for `woven-maths-current.md` (for the controller to fold in)
 
-§2.4, first lines:
+§2.4, first lines (the controller folded this in on 2026-11-30 in reworded form: the maths
+document records the written proof as existing and makes no project claim of unbounded
+cross-round safety. Recorded; not a project claim per the owner's directive; acceptance is an
+owner decision):
 
 > **2.4 Across rounds (Proved, written, not machine-checked; one independent review, 2026-11-30; also Model-checked at small constants).**
-> - **Unbounded cross-round safety (Proved (written, not machine-checked; one independent review, 2026-11-30); `probes/s1-induction/proof.md`).** For
+> - **Unbounded cross-round safety (Proved (written, not machine-checked; one independent review, 2026-11-30); `probes/s1-induction/proof.md`; recorded; not a project claim per the owner's directive; acceptance is an owner decision).** For
 >   every finite `Rounds ⊆ Nat` with `0 ∈ Rounds`, every roster, every Byzantine set and
 >   `UNSAFE_UNLOCK = FALSE`, `J = CoreInductiveInv ∧ Inv_ProofHist` satisfies `Init ⇒ J` and
 >   `J ∧ [Next]_vars ⇒ J′`, so `Spec ⇒ □J`. Under `DisjunctiveFaultBound`,
