@@ -268,6 +268,16 @@ fn done(mut tx: Tx<'_>, a: Advance) -> Decided<'_> {
 /// if the store was `Healthy` when it was created, and it holds the store's mutex guard (in a
 /// disarmed `Tx`), so no quarantine can begin until it is dropped. Sign inside `sign`, drop the
 /// permit, then send.
+///
+/// **The permit must be dropped before Emit** (final review m2). Nothing may be written to a
+/// socket while a permit is live: the store's mutex would then be held across a socket write
+/// (up to `SOCKET_TIMEOUT`, 2 s, per connection), and every request would wait behind a slow
+/// client. Safety does not depend on it (§12.3 allows sending a receipt signed before the
+/// transition), but the documented sequence does. The type does not enforce it, because `sign`
+/// borrows the permit. The server keeps it by its structure: `sign_receipt` and `sign_query`
+/// take the permit by value and return the signed line, so the permit is dropped before any
+/// `send_all`. `test_no_send_while_a_permit_is_live` (kernel/mutants/test_run_witness_faults.py)
+/// checks server.rs for this lexically.
 #[must_use = "a permit holds the store's mutex: sign under it, then drop it before sending"]
 pub struct SigningPermit<'a> {
     held: Tx<'a>,
@@ -281,7 +291,9 @@ impl SigningPermit<'_> {
         self.row.as_ref()
     }
 
-    /// Computes the signature (`f`) while the permit, and so the mutex, is held.
+    /// Computes the signature (`f`) while the permit, and so the mutex, is held. `f` must not
+    /// write to a socket, and the caller must drop the permit before it sends the signed line
+    /// (see `SigningPermit`: borrowed here, so this is not enforced by the type).
     pub fn sign<T>(&self, f: impl FnOnce() -> T) -> T {
         // The guard is held, so no quarantine can have begun since AuthorizeReceipt.
         debug_assert_eq!(self.held.g.health, Health::Healthy);
@@ -861,6 +873,44 @@ mod tests {
 
     fn wm1(seq: i64) -> Watermark {
         fields_watermark(&fields(seq))
+    }
+
+    /// Final review m1 (spec §12.3, §12.5): AuthorizeReceipt checks health itself, under the
+    /// guard it is handed. Every shipped caller has checked health earlier under the same guard
+    /// (`begin_advance`, `query_permit`), so no behavioural test reached this check. Here the
+    /// store is made `Quarantined` on the held guard after those early checks, the state a
+    /// refactor that released the guard between them and AuthorizeReceipt would leave:
+    /// AuthorizeReceipt itself, and the committed receipt's path through `commit`, must give no
+    /// permit. The planted fault `authorize_check_removed` (kernel/mutants/run_witness_faults.py)
+    /// disables the check and is caught here, at `VIOLATION:permit_while_quarantined`.
+    #[test]
+    fn authorize_refuses_a_quarantined_guard() {
+        const TAG: &str = "VIOLATION:permit_while_quarantined";
+        let dir = scratch("m1-authorize");
+        let store = Store::open(&dir.join("w.db")).expect("open");
+        assert_eq!(permitted(&store, "k", &fields(1)), Ok(wm1(1)), "healthy: a permit");
+        let set = |h: Health| store.inner.lock().unwrap_or_else(PoisonError::into_inner).health = h;
+
+        // AuthorizeReceipt directly, for a receipt's row and for QUERY's "nothing recorded".
+        for row in [Some(wm1(1)), None] {
+            let mut tx = Tx { g: store.inner.lock().unwrap_or_else(PoisonError::into_inner), armed: false };
+            tx.g.health = Health::Quarantined(Reason::Barrier);
+            assert!(store.authorize(tx, row.clone()).is_none(), "{TAG}: AuthorizeReceipt gave a permit ({row:?})");
+            set(Health::Healthy);
+        }
+
+        // The committed receipt's path: COMMIT and the durability barrier succeed, and the
+        // store is quarantined on the guard that `commit` carries to AuthorizeReceipt.
+        match store.begin_advance("k", &fields(2)) {
+            Decided::Write(mut pending) => {
+                pending.tx.g.health = Health::Quarantined(Reason::Barrier);
+                let got = pending.commit().map(|p| p.row().cloned());
+                assert_eq!(got, Err(Advance::Silence), "{TAG}: a permit from commit while quarantined");
+            }
+            _ => panic!("expected a pending write"),
+        }
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Q1, Q2, Q7: a failed barrier gives no receipt and quarantines; once the directory can

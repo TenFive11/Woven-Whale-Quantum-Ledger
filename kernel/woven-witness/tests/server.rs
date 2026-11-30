@@ -205,28 +205,53 @@ struct Client {
     sock: TcpStream,
 }
 
+/// How long an interrupted socket call of `Client` is repeated: the client's read timeout.
+const IO_DEADLINE: Duration = Duration::from_secs(10);
+
 impl Client {
     fn connect(addr: SocketAddr, cfg: Arc<ClientConfig>) -> Client {
         let sock = TcpStream::connect(addr).expect("connect");
         sock.set_nodelay(true).expect("nodelay");
-        sock.set_read_timeout(Some(Duration::from_secs(10)))
-            .expect("read timeout");
+        sock.set_read_timeout(Some(IO_DEADLINE)).expect("read timeout");
         let conn = ClientConnection::new(cfg, server_name()).expect("client connection");
         Client { conn, sock }
     }
 
+    /// `write_tls` until nothing is left to write. An interrupted write (EINTR) wrote nothing and
+    /// is repeated, until `IO_DEADLINE`.
     fn flush(&mut self) -> io::Result<()> {
+        let until = Instant::now() + IO_DEADLINE;
         while self.conn.wants_write() {
-            self.conn.write_tls(&mut self.sock)?;
+            match self.conn.write_tls(&mut self.sock) {
+                Err(e) if e.kind() == io::ErrorKind::Interrupted && Instant::now() < until => {}
+                r => {
+                    r?;
+                }
+            }
         }
         Ok(())
+    }
+
+    /// `read_tls`, repeated while the socket read is interrupted (EINTR), until `until`; after
+    /// that the interruption is returned. Nothing was read, so the call is repeated, as std's
+    /// `read_exact` and the witness's own `tls::fill` do. A blocking read on a socket with a read
+    /// timeout fails with EINTR when this process is stopped and continued, with no signal
+    /// handler involved (signal(7)); it did so here under load (M2.1 final review m5:
+    /// `read: Interrupted system call (os error 4)` in `read_for`).
+    fn read_tls_until(&mut self, until: Instant) -> io::Result<usize> {
+        loop {
+            match self.conn.read_tls(&mut self.sock) {
+                Err(e) if e.kind() == io::ErrorKind::Interrupted && Instant::now() < until => {}
+                r => return r,
+            }
+        }
     }
 
     /// The client's side of the handshake (it ends once the client has sent `Finished`).
     fn handshake(&mut self) -> io::Result<()> {
         while self.conn.is_handshaking() {
             self.flush()?;
-            if self.conn.read_tls(&mut self.sock)? == 0 {
+            if self.read_tls_until(Instant::now() + IO_DEADLINE)? == 0 {
                 return Err(io::ErrorKind::UnexpectedEof.into());
             }
             self.conn.process_new_packets().map_err(io::Error::other)?;
@@ -255,7 +280,7 @@ impl Client {
                     Err(e) => return (out, End::Io(e.kind())),
                 }
             }
-            if let Err(e) = self.conn.read_tls(&mut self.sock) {
+            if let Err(e) = self.read_tls_until(Instant::now() + IO_DEADLINE) {
                 return (out, End::Io(e.kind()));
             }
             if let Err(e) = self.conn.process_new_packets() {
@@ -661,16 +686,20 @@ impl Client {
                 }
                 out.extend_from_slice(&b[..n]);
             }
-            match self.conn.read_tls(&mut self.sock) {
+            match self.read_tls_until(until) {
                 Ok(0) => break,
                 Ok(_) => {
                     self.conn.process_new_packets().expect("tls");
                 }
-                Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
-                Err(e) => panic!("read: {e}"),
+                // An interruption at the deadline ends the wait as a timeout would.
+                Err(e) if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::Interrupted
+                ) => {}
+                Err(e) => panic!("read: {e} ({:?})", e.kind()),
             }
         }
-        self.sock.set_read_timeout(Some(Duration::from_secs(10))).expect("timeout");
+        self.sock.set_read_timeout(Some(IO_DEADLINE)).expect("timeout");
         out
     }
 }
