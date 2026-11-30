@@ -1,0 +1,31 @@
+commit 1413edff8be10755a118a029d576d181e084d0d5
+status: 0 changed files under the O13-F paths
+python Python 3.13.18, 4 cores, nice -n 19, python3 -I, cwd <temp dir>
+
+$ python3 -I verification/test_availability_full.py
+.............................................
+----------------------------------------------------------------------
+Ran 45 tests in 65.537s
+
+OK
+
+real	1m5.916s
+user	1m4.560s
+sys	0m0.785s
+
+$ python3 -I verification/test_availability_full_scenarios.py
+.............
+----------------------------------------------------------------------
+Ran 13 tests in 151.065s
+
+OK
+
+real	2m31.181s
+user	2m28.590s
+sys	0m0.805s
+
+$ python3 -I verification/availability_full/report.py --json o13-full-results.json
+
+real	2m26.158s
+user	2m24.038s
+sys	0m0.795s
