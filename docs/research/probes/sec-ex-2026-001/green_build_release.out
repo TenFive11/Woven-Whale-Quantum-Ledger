@@ -1,0 +1,43 @@
+$ cargo build --locked --release
+2026-11-30T16:39:29Z
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling typenum v1.20.1
+   Compiling cfg-if v1.0.5
+   Compiling zeroize v1.9.1
+   Compiling cc v1.11.2
+   Compiling semver v1.0.28
+   Compiling const-oid v0.10.3
+   Compiling rustc_version v0.4.1
+   Compiling libc v0.2.191
+   Compiling curve25519-dalek v5.0.0
+   Compiling cpufeatures v0.3.1
+   Compiling subtle v2.6.1
+   Compiling hybrid-array v0.4.15
+   Compiling pkg-config v0.3.34
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling signature v3.0.0
+   Compiling vcpkg v0.2.15
+   Compiling ring v0.17.14
+   Compiling getrandom v0.2.17
+   Compiling digest v0.11.3
+   Compiling libsqlite3-sys v0.39.1
+   Compiling sha2 v0.11.1
+   Compiling ed25519 v3.0.0
+   Compiling untrusted v0.9.0
+   Compiling ed25519-dalek v3.0.0
+   Compiling rustls-pki-types v1.16.0
+   Compiling rustls v0.23.46
+   Compiling woven-kernel v0.1.0 (/home/user/Woven-Whale-Quantum-Ledger/kernel/woven-kernel)
+   Compiling smallvec v1.16.5
+   Compiling bitflags v2.13.2
+   Compiling fallible-iterator v0.3.0
+   Compiling woven-witness v0.1.0 (/home/user/Woven-Whale-Quantum-Ledger/kernel/woven-witness)
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling once_cell v1.21.4
+   Compiling woven-diff v0.1.0 (/home/user/Woven-Whale-Quantum-Ledger/kernel/woven-diff)
+   Compiling rustls-webpki v0.103.17
+   Compiling rusqlite v0.41.1
+    Finished `release` profile [optimized] target(s) in 58.54s
+exit=0

@@ -1,0 +1,5 @@
+$ python3 -I kernel/check_advisories.py kernel/Cargo.lock <advisory-db 8cfccd2c>  # after 315c469, lock sha256 6dbad79ca437ec5aea0c78e8d46a8ef2f118499c5be16b2653e1eae776b4ec07
+read 1571 advisories
+RUSTSEC-2026-0620 curve25519-dalek 5.0.0
+affected 1 findings in 53 packages, db 8cfccd2c20916f01964332b40623bc7cb8e1f211
+exit=1

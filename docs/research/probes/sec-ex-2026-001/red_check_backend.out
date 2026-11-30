@@ -1,0 +1,9 @@
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/barriers/debug/build/curve25519-dalek-77e86730cb69f2fe/output: simd
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/barriers/release/build/curve25519-dalek-44d583c145e34bc7/output: simd
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/barriers/tmp/release-barrier-check/release/build/curve25519-dalek-44d583c145e34bc7/output: simd
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/debug/build/curve25519-dalek-77e86730cb69f2fe/output: simd
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/release/build/curve25519-dalek-44d583c145e34bc7/output: simd
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/tmp/release-barrier-check/release/build/curve25519-dalek-44d583c145e34bc7/output: simd
+build curve25519-dalek 5.0.0: backend simd
+VIOLATION curve25519-dalek 5.0.0: build selected backend 'simd', not 'serial'
+exit=1

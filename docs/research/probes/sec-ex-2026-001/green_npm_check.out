@@ -1,0 +1,45 @@
+
+> check
+> npm run typecheck && npm run lint && npm test && npm run build
+
+
+> typecheck
+> tsc --noEmit
+
+
+> lint
+> eslint .
+
+
+> test
+> node --test --test-reporter=./scripts/test-reporter.mjs src/lib/lock-desk.test.ts src/lib/quorum-scan.test.ts .claude/hooks/test/hooks.test.mjs scripts/test/scripts.test.mjs scripts/test/claims.test.mjs scripts/test/agents.test.mjs scripts/test/harness-map.test.mjs scripts/test/secret-scan.test.mjs scripts/test/package.test.mjs
+
+PASS 116  FAIL 0  SKIP 0  TODO 0  (13.51s)
+
+> build
+> vite build
+
+vite v8.3.4 building client environment for production...
+transforming...
+✓ 1741 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/client/assets/styles-JYlQQkqm.css   14.93 kB │ gzip:   4.02 kB
+dist/client/assets/routes-D61Fyet1.js    19.24 kB │ gzip:   5.52 kB
+dist/client/assets/index-BdtK5Sqo.js    343.37 kB │ gzip: 111.25 kB
+
+✓ built in 915ms
+vite v8.3.4 building ssr environment for production...
+transforming...
+✓ 56 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/server/assets/start-COmmreO7.js                        0.12 kB │ gzip:  0.12 kB
+dist/server/assets/empty-plugin-adapters-CeyhLWeJ.js        0.20 kB │ gzip:  0.14 kB
+dist/server/assets/_tanstack-start-manifest_v-C-Qwu5O4.js   0.50 kB │ gzip:  0.29 kB
+dist/server/assets/router-CSrdZY_G.js                       2.82 kB │ gzip:  1.26 kB
+dist/server/assets/routes-BBFA3ZN0.js                      29.95 kB │ gzip:  6.95 kB
+dist/server/server.js                                      68.97 kB │ gzip: 17.66 kB
+
+✓ built in 493ms
+exit=0

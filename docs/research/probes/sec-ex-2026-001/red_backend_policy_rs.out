@@ -1,0 +1,64 @@
+   Compiling woven-witness v0.1.0 (/home/user/Woven-Whale-Quantum-Ledger/kernel/woven-witness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
+     Running tests/backend_policy.rs (target/debug/deps/backend_policy-6ccdb38bf0a136e0)
+
+running 3 tests
+test recorded_backends_parses_both_syntaxes ... ok
+test compiled_with_serial_backend_and_no_avx512 ... FAILED
+test build_outputs_never_selected_avx512 ... FAILED
+
+failures:
+
+---- compiled_with_serial_backend_and_no_avx512 stdout ----
+
+thread 'compiled_with_serial_backend_and_no_avx512' (9394) panicked at woven-witness/tests/backend_policy.rs:42:5:
+assertion `left == right` failed: this build's flags must select curve25519_dalek_backend="serial" and nothing else (kernel/.cargo/config.toml; RUSTFLAGS or CARGO_ENCODED_RUSTFLAGS replace it)
+  left: []
+ right: ["serial"]
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<alloc::vec::Vec<&str>, alloc::vec::Vec<&str>>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: backend_policy::compiled_with_serial_backend_and_no_avx512
+             at ./tests/backend_policy.rs:42:5
+   5: backend_policy::compiled_with_serial_backend_and_no_avx512::{closure#0}
+             at ./tests/backend_policy.rs:41:48
+   6: <backend_policy::compiled_with_serial_backend_and_no_avx512::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- build_outputs_never_selected_avx512 stdout ----
+
+thread 'build_outputs_never_selected_avx512' (9393) panicked at woven-witness/tests/backend_policy.rs:100:5:
+no curve25519-dalek build output under /home/user/Woven-Whale-Quantum-Ledger/kernel/target/debug selected the serial backend
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: backend_policy::build_outputs_never_selected_avx512
+             at ./tests/backend_policy.rs:100:5
+   3: backend_policy::build_outputs_never_selected_avx512::{closure#0}
+             at ./tests/backend_policy.rs:68:41
+   4: <backend_policy::build_outputs_never_selected_avx512::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    build_outputs_never_selected_avx512
+    compiled_with_serial_backend_and_no_avx512
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+error: test failed, to rerun pass `-p woven-witness --test backend_policy`
+exit=101

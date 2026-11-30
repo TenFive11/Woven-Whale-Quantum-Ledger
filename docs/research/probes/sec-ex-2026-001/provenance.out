@@ -1,0 +1,58 @@
+# SEC-EX-2026-001 provenance of curve25519-dalek 5.1.0, captured 2026-11-30T16:40:18Z
+## crates.io sparse index (https://index.crates.io/cu/rv/curve25519-dalek)
+index 5.0.0 cksum b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23 yanked False rust_version 1.85.0
+index 5.1.0 cksum 94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f yanked False rust_version 1.85.0
+## download https://static.crates.io/crates/curve25519-dalek/curve25519-dalek-5.1.0.crate (new scratch dir)
+sha256 94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f  size 366637
+## crates.io API /api/v1/crates/curve25519-dalek/5.1.0
+created_at 2026-11-29T06:38:12.593196Z
+checksum 94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f
+yanked False
+crate_size 366637
+published_by rozbb github_username_matches True
+license BSD-3-Clause rust_version 1.85.0
+## .cargo_vcs_info.json in the crate
+{
+  "git": {
+    "sha1": "d0d2dd7863decd4db8e05d7c575c16cdca94b83b"
+  },
+  "path_in_vcs": "curve25519-dalek"
+}
+## upstream https://github.com/dalek-cryptography/curve25519-dalek (git ls-remote)
+d0d2dd7863decd4db8e05d7c575c16cdca94b83b	HEAD
+d0d2dd7863decd4db8e05d7c575c16cdca94b83b	refs/heads/main
+07bef73ff85998a206cd2cea7f2605c801d0d1c9	refs/tags/curve25519-5.0.0
+cf1c77de6e26b0b6ad51cbe921f00640723596d5	refs/tags/curve25519-5.0.0-pre.1
+81c642d74fca182d8975d24fb7ccc14f65653d44	refs/tags/curve25519-5.0.0-pre.2
+3d76df7c24d5b5dab34d45fdce43e219c4704714	refs/tags/curve25519-5.0.0-pre.3
+61533d75cfc5df3452cbee20181c89ab2e40bccd	refs/tags/curve25519-5.0.0-pre.6
+70e82aa85535649926c9e12ea4a36d5ea967c50d	refs/tags/curve25519-5.0.0-rc.0
+d995caf38fa6b2760d5a22b530a289c7feeb6123	refs/tags/curve25519-5.0.0-rc.1
+curve25519-5.1.0 tag present: 0
+## upstream commit
+d0d2dd7863decd4db8e05d7c575c16cdca94b83b
+committer 2026-11-29T07:32:49+01:00
+author Michael Rosenberg
+subject curve: Prep v5.1.0 (#935)
+gpgsig header lines: 1
+## diff -rq crate 5.1.0 vs git archive d0d2dd78:curve25519-dalek
+Only in extract/curve25519-dalek-5.1.0: .cargo_vcs_info.json
+Only in extract/curve25519-dalek-5.1.0: Cargo.lock
+Files extract/curve25519-dalek-5.1.0/Cargo.toml and tree510/curve25519-dalek/Cargo.toml differ
+Only in extract/curve25519-dalek-5.1.0: Cargo.toml.orig
+Only in tree510/curve25519-dalek: lean
+Cargo.toml.orig vs upstream Cargo.toml: identical
+upstream Cargo.toml exclude: exclude = ["**/.gitignore", ".gitignore", "lean/"]
+files: crate 78, upstream dir 672, upstream lean/ 597
+## control: crate 5.0.0 (lock checksum) vs tag curve25519-5.0.0 (07bef73ff85998a206cd2cea7f2605c801d0d1c9)
+crate 5.0.0 sha256 b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23
+Only in ctl500/crate/curve25519-dalek-5.0.0: .cargo_vcs_info.json
+Only in ctl500/crate/curve25519-dalek-5.0.0: Cargo.lock
+Files ctl500/crate/curve25519-dalek-5.0.0/Cargo.toml and ctl500/tree/curve25519-dalek/Cargo.toml differ
+Only in ctl500/crate/curve25519-dalek-5.0.0: Cargo.toml.orig
+## fix for issue 934 (PR 933, merge a2279ee): files changed under src/ between 511e2fb and a2279ee
+ curve25519-dalek/src/backend/serial/u64/field.rs   | 29 ++++++++---
+ .../src/backend/vector/ifma/edwards.rs             |  2 +-
+ curve25519-dalek/src/backend/vector/ifma/field.rs  | 59 ++++++++++++++++++++--
+ curve25519-dalek/src/edwards.rs                    | 29 +++++++++++
+ 4 files changed, 108 insertions(+), 11 deletions(-)

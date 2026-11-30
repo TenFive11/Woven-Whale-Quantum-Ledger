@@ -1,0 +1,17 @@
+$ python3 -I kernel/check_backend.py --scan-outputs kernel/target -- --offline
+flags /home/user/Woven-Whale-Quantum-Ledger/kernel/.cargo/config.toml build.rustflags: --cfg curve25519_dalek_backend="serial"
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/barriers/debug/build/curve25519-dalek-77e86730cb69f2fe/output: simd
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/barriers/debug/build/curve25519-dalek-a2afbe5d6ddf2491/output: serial
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/barriers/release/build/curve25519-dalek-27570c92d020e45e/output: serial
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/barriers/release/build/curve25519-dalek-44d583c145e34bc7/output: simd
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/barriers/tmp/release-barrier-check/release/build/curve25519-dalek-27570c92d020e45e/output: serial
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/barriers/tmp/release-barrier-check/release/build/curve25519-dalek-44d583c145e34bc7/output: simd
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/debug/build/curve25519-dalek-77e86730cb69f2fe/output: simd
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/debug/build/curve25519-dalek-a2afbe5d6ddf2491/output: serial
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/release/build/curve25519-dalek-27570c92d020e45e/output: serial
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/release/build/curve25519-dalek-44d583c145e34bc7/output: simd
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/tmp/release-barrier-check/release/build/curve25519-dalek-27570c92d020e45e/output: serial
+output /home/user/Woven-Whale-Quantum-Ledger/kernel/target/tmp/release-barrier-check/release/build/curve25519-dalek-44d583c145e34bc7/output: simd
+build curve25519-dalek 5.0.0: backend serial
+clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.0.0)
+exit=0

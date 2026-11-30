@@ -173,5 +173,10 @@
     "title": "GitHub Actions check-run 141920205391 on 5a5e89c (main), read-only API inspection on 2026-11-30: its annotation states why the job was not started",
     "url": "https://api.github.com/repos/tenfive11/woven-whale-quantum-ledger/check-runs/141920205391",
     "kind": "repo"
+  },
+  "repo:sec-ex-2026-001-2026-11-30": {
+    "title": "SEC-EX-2026-001 (RUSTSEC-2026-0620, curve25519-dalek 5.0.0): provenance check of 5.1.0 (index checksum, download, upstream commit and tag), the serial-backend mitigation of commit 315c469, its backend checks with negative controls, and the RED and GREEN logs",
+    "url": "docs/research/probes/sec-ex-2026-001/README.md",
+    "kind": "repo"
   }
 }

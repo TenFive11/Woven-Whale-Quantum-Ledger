@@ -1,0 +1,369 @@
+$ cargo test --locked
+2026-11-30T16:41:50Z
+   Compiling woven-kernel v0.1.0 (/home/user/Woven-Whale-Quantum-Ledger/kernel/woven-kernel)
+   Compiling woven-witness v0.1.0 (/home/user/Woven-Whale-Quantum-Ledger/kernel/woven-witness)
+   Compiling woven-diff v0.1.0 (/home/user/Woven-Whale-Quantum-Ledger/kernel/woven-diff)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.97s
+     Running unittests src/main.rs (target/debug/deps/woven_diff-eca27945246b28bc)
+
+running 3 tests
+test b64::tests::rejects_bad_input ... ok
+test b64::tests::known_pairs ... ok
+test b64::tests::round_trips_all_bytes ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli.rs (target/debug/deps/cli-b325446b7554df47)
+
+running 6 tests
+test state_carries_and_initial_is_used ... ok
+test silence_has_null_fields ... ok
+test rejects_bad_bound_key_ids ... ok
+test two_step_golden ... ok
+test upper_case_seed_accepted_and_usage ... ok
+test rejects_bad_vectors ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src/lib.rs (target/debug/deps/woven_kernel-6afe997a8a730bfd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/advance.rs (target/debug/deps/advance-a2593f9c33b6d7b7)
+
+running 18 tests
+test astral_del_solidus ... ok
+test bad_request ... ok
+test config_rejects_bad_key_id ... ok
+test dup_keys ... ok
+test depth ... ok
+test equal_seq_conflict ... ok
+test int_digits ... ok
+test exact_replay ... ok
+test no_normalisation ... ok
+test ops ... ok
+test read_loop ... ok
+test protocol ... ok
+test regressions ... ok
+test seq_up_round_down ... ok
+test silence_cases ... ok
+test spoof ... ok
+test valid_from_nothing ... ok
+test bounds_ok ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/canonical.rs (target/debug/deps/canonical-059b2b659599c4bf)
+
+running 7 tests
+test escaping_golden_value ... ok
+test default_refusal_line_and_full_response ... ok
+test guard_markers_exactly_once_each ... ok
+test lone_surrogate_and_short_escapes ... ok
+test golden_signed_body_sorted ... ok
+test null_raw_and_empty ... ok
+test matches_python_ensure_ascii_cross_check ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/crypto.rs (target/debug/deps/crypto-09b05a5d4af5b6ff)
+
+running 2 tests
+test rfc8032_test1 ... ok
+test golden_over_signed_body ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/handler.rs (target/debug/deps/handler-d2481679b07f5e95)
+
+running 8 tests
+test classify_order ... ok
+test ping_line_bytes ... ok
+test query_receipt_nothing ... ok
+test query_receipt_row ... ok
+test refusal_and_pin_lines ... ok
+test seed_ops_and_query_nonce ... ok
+test advance_equals_composition_on_m1_vectors ... ok
+test advance_equals_composition_on_mutations ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.07s
+
+     Running tests/keyid.rs (target/debug/deps/keyid-ec0b1b9a78c9f95c)
+
+running 2 tests
+test non_conforming ... ok
+test conforming ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/pyjson.rs (target/debug/deps/pyjson-f9d166d3a2167976)
+
+running 15 tests
+test constants ... ok
+test deep_input_does_not_overflow_the_stack ... ok
+test dup_keys_keep_first_position ... ok
+test dup_keys_last_wins ... ok
+test floats ... ok
+test int_digit_limit ... ok
+test get_on_non_object ... ok
+test pystr_helpers ... ok
+test scalars_at_top ... ok
+test strings ... ok
+test surrogates ... ok
+test syntax_errors ... ok
+test whitespace ... ok
+test depth ... ok
+test ints ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/woven_witness-773759d978ff662c)
+
+running 52 tests
+test buildinfo::tests::keys_in_order ... ok
+test buildinfo::tests::locked_versions ... ok
+test config::tests::accepts_empty_pin_map ... ok
+test config::tests::accepts_many_pins_one_key ... ok
+test config::tests::anchor_path_must_be_null_or_absent ... ok
+test buildinfo::tests::sqlite_is_described ... ok
+test config::tests::coerces_port_like_python ... ok
+test config::tests::json_goes_through_pyjson ... ok
+test config::tests::duplicate_is_reported_before_the_value_is_judged ... ok
+test config::tests::duplicate_pin_is_seen_through_escapes_and_nesting ... ok
+test config::tests::loads_a_good_config_and_ignores_unknown_keys ... ok
+test config::tests::py_fromhex_matches_python ... ok
+test config::tests::py_int_accepts_python_forms ... ok
+test config::tests::py_int_refuses_the_rest ... ok
+test config::tests::refuses_duplicate_pin ... ok
+test config::tests::refuses_bad_seed ... ok
+test config::tests::refuses_malformed_pin ... ok
+test config::tests::refuses_missing_and_bad_paths ... ok
+test config::tests::refuses_bad_pin_values ... ok
+test config::tests::refuses_non_string_witness_id ... ok
+test config::tests::scan_that_disagrees_with_pyjson_fails_closed ... ok
+test config::tests::refuses_port_out_of_range ... ok
+test config::tests::unfinished_scan_fails_closed ... ok
+woven-witness: quarantined: commit
+test store::tests::commit_error_quarantines ... ok
+test store::tests::authorize_refuses_a_quarantined_guard ... ok
+test store::tests::dropped_pending_commit_rolls_back ... ok
+woven-witness: quarantined: barrier
+test store::tests::empty_marker_refuses_start ... ok
+test store::tests::barrier_failure_quarantines_for_life ... ok
+woven-witness: quarantined: rollback
+test store::tests::dropped_tx_with_failed_rollback_quarantines ... ok
+test store::tests::file_prefix_is_made_relative ... ok
+test store::tests::marker_time_is_rfc3339_utc ... ok
+woven-witness: quarantined: barrier
+woven-witness: quarantine marker not persisted: No such file or directory (os error 2)
+test store::tests::marker_write_failure_keeps_quarantine ... ok
+woven-witness: quarantined: rollback
+test store::tests::failed_rollback_quarantines_advance_and_query ... ok
+test store::tests::failing_stderr_cannot_prevent_the_marker ... ok
+test store::tests::open_with_marker_refuses ... ok
+woven-witness: quarantined: barrier
+test store::tests::marker_written_on_quarantine ... ok
+woven-witness: quarantined: barrier
+test store::tests::other_key_after_fault_is_silent ... ok
+test store::tests::quarantine_lines_are_exact_and_printed_once ... ok
+test store::tests::quarantine_stderr_child ... ok
+woven-witness: quarantined: barrier
+test store::tests::quarantined_advance_writes_nothing ... ok
+test buildinfo::tests::locked_version_needs_exactly_one_entry ... ok
+woven-witness: quarantined: barrier
+woven-witness: quarantined: poisoned
+test store::tests::quarantined_query_touches_no_database ... ok
+test store::tests::poisoned_lock_quarantines ... ok
+woven-witness: quarantined: readback
+woven-witness: quarantined: query_in_transaction
+test store::tests::query_refuses_inside_an_open_transaction ... ok
+test store::tests::reasons_are_snake_case ... ok
+woven-witness: quarantined: readback
+test store::tests::readback_failure_quarantines ... ok
+test store::tests::schema_is_built_from_the_parts ... ok
+woven-witness: quarantined: startup_barrier
+test store::tests::startup_barrier_failure_refuses ... ok
+test store::tests::surrogates_are_not_text ... ok
+woven-witness: quarantined: barrier
+test store::tests::replay_after_fault_is_silent ... ok
+test store::tests::permit_holds_mutex_while_signing ... ok
+woven-witness: quarantined: barrier
+test store::tests::query_after_concurrent_fault_is_silent ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running unittests src/main.rs (target/debug/deps/woven_witness-92412b7933595d7a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/backend_policy.rs (target/debug/deps/backend_policy-b01361a9d19ccb1c)
+
+running 3 tests
+test compiled_with_serial_backend_and_no_avx512 ... ok
+test recorded_backends_parses_both_syntaxes ... ok
+test build_outputs_never_selected_avx512 ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/durability_latency.rs (target/debug/deps/durability_latency-cc6e4bba19c37445)
+
+running 1 test
+test durability_latency ... ignored, a measurement: run with --ignored in release (see the module doc)
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/policy.rs (target/debug/deps/policy-8ab371f4158d9ff2)
+
+running 6 tests
+test every_crate_forbids_unsafe ... ok
+test no_install_default ... ok
+test readme_has_tcb ... ok
+test features_match_record ... ok
+test toolchain_is_1_97_0 ... ok
+test one_ring_no_aws_lc ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/server.rs (target/debug/deps/server-f610abccdb5aa9a2)
+
+running 11 tests
+test clean_eof_without_newline_is_answered ... ok
+test quarantine_marker_exits_3_before_bind ... ok
+test bind_conflict_exits_nonzero ... ok
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling typenum v1.20.1
+   Compiling cfg-if v1.0.5
+   Compiling semver v1.0.28
+test ping_query_advance_bytes ... ok
+test quarantine_marker_exits_3_with_stderr_unwritable ... ok
+   Compiling zeroize v1.9.1
+test ragged_eof_commits_without_reply ... ok
+   Compiling cc v1.11.2
+test startup_failures_exit_1_with_one_line ... ok
+   Compiling libc v0.2.191
+test unknown_pin_line_when_client_reads_first ... ok
+   Compiling rustc_version v0.4.1
+test untrusted_cert_silent ... ok
+test witness_refuses_malformed_pin_before_bind ... ok
+   Compiling const-oid v0.10.3
+   Compiling curve25519-dalek v5.0.0
+   Compiling hybrid-array v0.4.15
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling ring v0.17.14
+   Compiling subtle v2.6.1
+   Compiling cpufeatures v0.3.1
+   Compiling getrandom v0.2.17
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling untrusted v0.9.0
+   Compiling libsqlite3-sys v0.39.1
+   Compiling signature v3.0.0
+   Compiling ed25519 v3.0.0
+   Compiling digest v0.11.3
+   Compiling sha2 v0.11.1
+   Compiling rustls-pki-types v1.16.0
+   Compiling rustls v0.23.46
+   Compiling ed25519-dalek v3.0.0
+   Compiling bitflags v2.13.2
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling smallvec v1.16.5
+   Compiling once_cell v1.21.4
+   Compiling fallible-iterator v0.3.0
+   Compiling woven-witness v0.1.0 (/home/user/Woven-Whale-Quantum-Ledger/kernel/woven-witness)
+   Compiling woven-kernel v0.1.0 (/home/user/Woven-Whale-Quantum-Ledger/kernel/woven-kernel)
+   Compiling rustls-webpki v0.103.17
+test release_has_no_barriers has been running for over 60 seconds
+   Compiling rusqlite v0.41.1
+    Finished `release` profile [optimized] target(s) in 1m 05s
+test release_has_no_barriers ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 65.74s
+
+     Running tests/server_threads.rs (target/debug/deps/server_threads-06eedafe6d688a65)
+
+running 1 test
+test idle_clients_release_threads ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.13s
+
+     Running tests/store.rs (target/debug/deps/store-cf57da8728f9aa74)
+
+running 18 tests
+test begin_advance_holds_the_write_until_commit ... ok
+test durability_barrier_child ... ok
+test advance_rules ... ok
+woven-witness: quarantined: barrier
+woven-witness: quarantine marker not persisted: Permission denied (os error 13)
+woven-witness: quarantined: startup_barrier
+woven-witness: quarantine marker not persisted: Permission denied (os error 13)
+test durability_barrier_fails_closed ... ok
+test durability_barrier_path_child ... ok
+woven-witness: quarantined: barrier
+woven-witness: quarantined: barrier
+woven-witness: quarantine marker not persisted: Permission denied (os error 13)
+woven-witness: quarantined: barrier
+woven-witness: quarantine marker not persisted: Permission denied (os error 13)
+test durability_barrier_follows_sqlite_path ... ok
+test file_prefixed_names_are_paths_not_uris ... ok
+test durability_markers_are_unique_and_pinned ... ok
+test foreign_row_fails_closed ... ok
+test open_is_idempotent_and_keeps_rows ... ok
+test open_refuses_bad_locations ... ok
+test open_refuses_db_without_op_digest ... ok
+test readonly_dir_child ... ok
+test pragmas_read_back ... ok
+test schema_text_equals_reference ... ok
+test write_failure_is_storage_error ... ok
+woven-witness: quarantined: commit
+test commit_busy_is_storage_error ... ok
+test begin_busy_is_silence ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.02s
+
+     Running tests/tls_stream.rs (target/debug/deps/tls_stream-14f5d8cceac6271a)
+
+running 22 tests
+test clean_eof ... ok
+test bad_version_first_record_sends_nothing ... ok
+test big_record_chunks ... ok
+test chunks_are_record_granular ... ok
+test first_record_empty_handshake_is_refused ... ok
+test frame_cap ... ok
+test hello_retry_request_still_completes ... ok
+test newline_at_chunk_boundary ... ok
+test encrypted_record_limit_is_16640 ... ok
+test no_read_past_finished ... ok
+test non_tls_header_fails_at_once ... ok
+test plaintext_handshake_record_after_the_server_flight_is_refused ... ok
+test post_handshake_records_leave_in_separate_writes ... ok
+test ragged_eof ... ok
+test first_record_type_other_than_handshake_gets_unexpected_message ... ok
+test split_records_cuts_at_record_boundaries ... ok
+test sslv2_shaped_first_record_is_refused_by_the_header_rule ... ok
+test strace_child_server ... ignored, run by post_handshake_records_leave_in_separate_writes
+test oversize_plaintext_first_record_gets_record_overflow ... ok
+test handshake_deadline_total ... ok
+test recv_deadline_spans_raw_reads ... ok
+test whole_records_every_1_5_s ... ok
+
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.44s
+
+   Doc-tests woven_kernel
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests woven_witness
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+exit=0

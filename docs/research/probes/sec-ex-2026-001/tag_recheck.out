@@ -1,0 +1,10 @@
+# git ls-remote --tags https://github.com/dalek-cryptography/curve25519-dalek at 2026-11-30T16:51:14Z
+07bef73ff85998a206cd2cea7f2605c801d0d1c9	refs/tags/curve25519-5.0.0
+cf1c77de6e26b0b6ad51cbe921f00640723596d5	refs/tags/curve25519-5.0.0-pre.1
+81c642d74fca182d8975d24fb7ccc14f65653d44	refs/tags/curve25519-5.0.0-pre.2
+3d76df7c24d5b5dab34d45fdce43e219c4704714	refs/tags/curve25519-5.0.0-pre.3
+61533d75cfc5df3452cbee20181c89ab2e40bccd	refs/tags/curve25519-5.0.0-pre.6
+70e82aa85535649926c9e12ea4a36d5ea967c50d	refs/tags/curve25519-5.0.0-rc.0
+d995caf38fa6b2760d5a22b530a289c7feeb6123	refs/tags/curve25519-5.0.0-rc.1
+07bef73ff85998a206cd2cea7f2605c801d0d1c9	refs/tags/ed25519-3.0.0
+curve25519-5.1.0 tags: 0
