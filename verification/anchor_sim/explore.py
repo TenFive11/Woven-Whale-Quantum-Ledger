@@ -1,24 +1,33 @@
 """Exhaustive explorer: several handles (processes) share one simulated anchor cell.
 
-Specification: docs/research/anchoring/advance-anchor-interface.md, section 5 (crash-cut model) and
-section 9 (simulator). Every reachable state of a configuration is visited once (depth-first, with a
-visited set); every transition out of it is checked against S1 to S5. A transition that violates a
-property is recorded with a trace and not expanded. Results are "Model-checked within bounds
-(simulator, exhaustive over the stated schedules)". Stdlib only. Never run with -O.
+Specification: docs/research/anchoring/advance-anchor-interface.md, section 6 (crash-cut model), section 8
+(the caller) and section 9 (simulator). Every reachable state of a configuration is visited once
+(depth-first, with a visited set); every transition out of it is checked against S1 to S7 (with S2').
+A transition that violates a property is recorded with a trace and not expanded. Results are
+"Model-checked within bounds (simulator, exhaustive over the stated schedules)". Stdlib only.
+Never run with -O.
 
 The world:
 - the cell: its durable current anchor, the history of every anchor it ever held durably, the
   transitions it applied (A_expected, A_next, acknowledged as Committed), and requests in flight
-  (sent and not yet processed: they may be applied later, or dropped);
-- per handle, one process at a time: status (ready, acked, crashed, quarantined), its view (the
-  A_expected of its next call, or None when it must read the anchor first), the next attempt, the
-  restart count (the incarnation), whether this process saw Uncertain, and the anchor acknowledged
-  and not yet signed.
+  (sent and not yet processed, or a retransmitted copy: they may be delivered later, or dropped);
+- per handle, durable: the caller's journal (A_expected, A_next) written before every call and
+  cleared once the outcome is known, and the quarantine marker (as the M2.1 witness's
+  `<db_path>.quarantined`), set when the process quarantines and cleared only by an
+  operator-authorized restart;
+- per handle, one process at a time: status (ready, acked, crashed, quarantined, stopped, lost), its
+  view (the A_expected of its next call, or none when it must read and reconcile first), the next
+  attempt, the restart count, whether this process saw Uncertain, the anchor acknowledged and not
+  yet signed, the S2' grant (a ghost: the one anchor this process may sign, set by Committed or by a
+  committed-by-reconciliation decision and consumed by the signature). A restart is a new process
+  whose first step is ReadAnchor and the reconciliation decision; the two are one transition, which
+  loses no behaviour because a restart is invisible to every other handle.
 
 Every handle opens at the genesis anchor (two handles on one anchor, as in the pinned reference).
 Each attempt is one AdvanceAnchor call. The fault budget bounds every injected fault together
-(crashes, lost acknowledgements, timeouts, EIO, Unavailable on advance or read); rollback attempts
-and restarts have bounds of their own; delivering or dropping an in-flight request is free.
+(crashes, lost acknowledgements with or without an adapter retry, timeouts, EIO, Unavailable on an
+advance or a read, duplicates); rogue attempts (rollback, same counter, jump, generation) and
+restarts have bounds of their own; delivering or dropping a request in flight is free.
 """
 from __future__ import annotations
 
@@ -26,14 +35,17 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
-from .anchor import (COMMITTED, REJECTED, UNAVAILABLE, UNCERTAIN, Anchor, DEVICE_KINDS, device_step,
-                     genesis, successor)
+from .anchor import (APPLIED, COMMITTED, IDEMPOTENT, MISMATCH, NOT_SUCCESSOR, REJECTED, UNAVAILABLE, UNCERTAIN,
+                     Anchor, DEVICE_KINDS, decide, genesis, root, successor, valid_successor)
 
 PROPERTIES = ("S1", "S2", "S3", "S4", "S5")
-FAULTS = ("crash_before_write", "crash_after_write", "crash_after_ack", "lost_ack", "timeout", "eio",
-          "unavailable", "rollback_attempt")
+ALL_PROPERTIES = ("S1", "S2", "S2'", "S3", "S4", "S5", "S6", "S7")
+FAULTS = ("crash_before_write", "crash_after_write", "crash_after_ack", "lost_ack", "lost_ack_retry", "timeout",
+          "eio", "unavailable", "duplicate", "rollback_attempt", "rogue_same_counter", "rogue_jump",
+          "rogue_generation")
 CRASH_CUTS = ("crash_before_write", "crash_after_write", "crash_after_ack")
-CLIENTS = ("correct", "uncertain_as_success", "sign_before_ack", "retry_uncertain")
+CLIENTS = ("correct", "uncertain_as_success", "sign_before_ack", "retry_uncertain", "sign_after_write",
+           "auto_restart_quarantined", "no_journal")
 SCHEDULES = ((2, 2), (2, 3), (3, 2), (3, 3))   # (handles, attempts per handle)
 
 CONTROLS = {
@@ -47,6 +59,17 @@ CONTROLS = {
     "f": ("device that applies a write and then reports Unavailable (added control)",
           {"device": "unavailable_after_apply"}, "S5"),
 }
+MORE_CONTROLS = {
+    "c'": ("client that signs after the write, before the acknowledgement", {"client": "sign_after_write"}, "S2'"),
+    "g": ("supervisor that restarts a quarantined process without operator authorization",
+          {"client": "auto_restart_quarantined"}, "S7"),
+    "h": ("device that accepts a same-counter rewrite", {"device": "accepts_same_counter"}, "S4"),
+    "i": ("device that accepts a counter jump", {"device": "accepts_jump"}, "S6"),
+    "j": ("device that accepts a generation change through AdvanceAnchor", {"device": "accepts_generation_change"},
+          "S4"),
+}
+ALL_CONTROLS = {**CONTROLS, **MORE_CONTROLS}
+QUARANTINING = ("correct", "sign_before_ack", "sign_after_write", "auto_restart_quarantined", "no_journal")
 
 
 @dataclass(frozen=True)
@@ -57,9 +80,10 @@ class Config:
     client: str = "correct"
     max_faults: int = 2
     max_restarts: int = 1
-    rollback_attempts: int = 1
+    rollback_attempts: int = 1     # bound on rogue attempts of every kind
     witness: str = "wit1"
     generation: int = 1
+    c_max: Optional[int] = None    # the counter range (FA-8); None: unbounded
 
     def __post_init__(self) -> None:
         if self.device not in DEVICE_KINDS:
@@ -72,47 +96,64 @@ class Config:
 
 def describe(cfg: Config) -> str:
     return (f"handles={cfg.handles} attempts={cfg.attempts} device={cfg.device} client={cfg.client} "
-            f"faults<={cfg.max_faults} restarts<={cfg.max_restarts} rollbacks<={cfg.rollback_attempts}")
+            f"faults<={cfg.max_faults} restarts<={cfg.max_restarts} rogue<={cfg.rollback_attempts}"
+            + (f" c_max={cfg.c_max}" if cfg.c_max is not None else ""))
 
 
-NONE = -1   # "no anchor" in a Proc's view or ack
+NONE = -1   # "no anchor"
 
 
 class Proc(NamedTuple):
-    status: str                 # "ready", "acked", "crashed", "quarantined"
-    view: int                   # anchor id of the next call's A_expected; NONE: read the anchor first
+    status: str                 # "ready", "acked", "crashed", "quarantined", "stopped", "lost"
+    view: int                   # anchor id of the next call's A_expected; NONE: read and reconcile first
     attempt: int
     restarts: int               # the incarnation: a restart is a new process
     uncertain: bool             # this process has seen Uncertain
-    ack: int                    # anchor id acknowledged Committed and not yet signed, or NONE
+    ack: int                    # anchor id acknowledged Committed (or reconciled) and not yet signed
+    grant: int                  # S2' ghost: the anchor this process may sign once
+    jexp: int                   # durable journal: A_expected of the call whose outcome is not known
+    jnxt: int                   # durable journal: its A_next
+    marker: bool                # durable quarantine marker of the handle
 
 
 class State(NamedTuple):
     """Anchors are interned as small integers (ids into _World.anchors) so that states hash fast."""
     cur: int
-    hist: Tuple[int, ...]                       # every anchor the cell held durably, in order
-    applied: Tuple[Tuple[int, int, bool], ...]  # (A_expected, A_next, acknowledged Committed), sorted
-    pending: Tuple[Tuple[int, int, int], ...]   # requests in flight: (A_expected, A_next, handle), sorted
+    hist: Tuple[int, ...]                             # every anchor the cell held durably, in order
+    applied: Tuple[Tuple[int, int, bool], ...]        # (A_expected, A_next, acknowledged Committed), sorted
+    pending: Tuple[Tuple[int, int, int, bool], ...]   # in flight: (A_expected, A_next, handle, copy), sorted
     procs: Tuple[Proc, ...]
     faults: int
     rollbacks: int
+    store: Tuple[int, ...]                            # no_journal only: anchors whose state was persisted
 
 
 class Info:
     """What one transition did, for the monitor and the tallies."""
-    __slots__ = ("outcome", "fault", "signs", "viol", "applies", "s5", "crash", "restart", "delivery", "fork")
+    __slots__ = ("outcome", "fault", "signs", "viol", "applies", "s5", "crash", "restart", "delivery", "fork",
+                 "reason", "ante", "reconcile", "lost", "dup", "stopped", "s2p_only", "operator", "stutter")
 
     def __init__(self, fault: Optional[str] = None, outcome: Optional[str] = None) -> None:
         self.outcome, self.fault = outcome, fault
-        self.signs = self.applies = self.s5 = 0
+        self.signs = self.applies = self.s5 = self.s2p_only = 0
         self.viol: Optional[List[str]] = None
         self.crash: Optional[Tuple[str, Tuple[bool, bool, bool]]] = None
-        self.restart = self.delivery = self.fork = False
+        self.restart = self.delivery = self.fork = self.lost = self.stopped = self.operator = False
+        self.stutter = False    # check-only: the successor's behaviours are a subset of this state's
+        self.reason: Optional[str] = None
+        self.ante: Optional[List[str]] = None
+        self.reconcile: Optional[List[str]] = None
+        self.dup: Optional[str] = None
 
     def violate(self, prop: str) -> None:
         if self.viol is None:
             self.viol = []
         self.viol.append(prop)
+
+    def antecedent(self, prop: str) -> None:
+        if self.ante is None:
+            self.ante = []
+        self.ante.append(prop)
 
 
 @dataclass
@@ -124,13 +165,21 @@ class Result:
     max_signatures: int = 0
     signatures: int = 0
     restarts: int = 0
+    operator_restarts: int = 0
     deliveries: int = 0
     forks_committed_at_one: int = 0
+    lost_anchors: int = 0
+    stopped: int = 0
+    s2prime_only: int = 0
     violations: Dict[str, int] = field(default_factory=dict)
     examples: Dict[str, List[str]] = field(default_factory=dict)
     outcomes: Dict[str, int] = field(default_factory=dict)
     faults: Dict[str, int] = field(default_factory=dict)
     checks: Dict[str, int] = field(default_factory=dict)
+    antecedents: Dict[str, int] = field(default_factory=dict)
+    reconcile: Dict[str, int] = field(default_factory=dict)
+    rejected_reasons: Dict[str, int] = field(default_factory=dict)
+    duplicates: Dict[str, int] = field(default_factory=dict)
     crashes: Dict[str, Set[Tuple[bool, bool, bool]]] = field(default_factory=dict)
 
 
@@ -143,7 +192,9 @@ class _World:
         self.anchors: List[Anchor] = []
         self.ids: Dict[Anchor, int] = {}
         self._succ: Dict[Tuple[int, str], int] = {}
-        self._step: Dict[Tuple[int, int, int], int] = {}
+        self._decide: Dict[Tuple[int, int, int, int], Tuple[int, str]] = {}
+        self._rogue_checked: Set[Tuple[int, int, int]] = set()
+        self.genesis = self.intern(genesis(cfg.witness, cfg.generation))
 
     def intern(self, a: Anchor) -> int:
         i = self.ids.get(a)
@@ -159,14 +210,27 @@ class _World:
             r = self._succ[key] = self.intern(successor(self.anchors[exp], self.cfg.witness, change))
         return r
 
-    def device(self, cur: int, exp: int, nxt: int) -> int:
-        """device_step on ids: the new durable anchor id, or NONE."""
-        key = (cur, exp, nxt)
-        r = self._step.get(key)
+    def rogue(self, cur: int, kind: str) -> int:
+        a, w = self.anchors[cur], self.cfg.witness
+        g, c = {"rogue_same_counter": (a.g, a.c), "rogue_jump": (a.g, a.c + 2),
+                "rogue_generation": (a.g + 1, a.c + 1)}[kind]
+        return self.intern(Anchor(g, c, root(w, g, c, a.R, kind)))
+
+    def decide(self, s: State, exp: int, nxt: int) -> Tuple[int, str]:
+        prev = s.hist[-2] if len(s.hist) > 1 else NONE
+        key = (s.cur, prev, exp, nxt)
+        r = self._decide.get(key)
         if r is None:
-            new = device_step(self.cfg.device, self.anchors[cur], self.anchors[exp], self.anchors[nxt])
-            r = self._step[key] = NONE if new is None else self.intern(new)
+            new, why = decide(self.cfg.device, self.anchors[s.cur], None if prev == NONE else self.anchors[prev],
+                              self.anchors[exp], self.anchors[nxt], self.cfg.c_max)
+            r = self._decide[key] = (NONE if new is None else self.intern(new), why)
         return r
+
+    def known(self, s: State, a: int) -> bool:
+        """Whether the handles' record store holds the state whose root is a's. With the journal
+        rule every anchor a correct caller sends was journaled first; without it, only anchors
+        persisted after a Committed are."""
+        return self.cfg.client != "no_journal" or a == self.genesis or a in s.store
 
     def render(self, label: tuple) -> str:
         def sh(i: int) -> str:
@@ -180,24 +244,26 @@ class _World:
         if kind == "crash_after_ack":
             return f"h{label[1]} crash after ack {sh(label[2])}"
         if kind == "restart":
-            return f"h{label[1]} restart ({label[2]}) as a new process"
+            return f"h{label[1]} {label[3]} restart ({label[2]}) as a new process; ReadAnchor: {label[4]}"
         if kind == "read":
-            return f"h{label[1]} ReadAnchor -> {sh(label[2]) if label[2] != NONE else 'Unavailable'}"
+            return (f"h{label[1]} ReadAnchor -> {sh(label[2]) if label[2] != NONE else 'Unavailable'}"
+                    + (f", reconcile: {label[3]}" if len(label) > 3 else ""))
         if kind == "deliver":
-            return f"deliver late request of h{label[1]} {sh(label[2])}->{sh(label[3])} applied={label[4]}"
-        if kind == "drop":
-            return f"drop late request of h{label[1]}"
-        if kind == "rollback":
-            return f"rogue AdvanceAnchor({sh(label[1])}, {sh(label[2])}) applied={label[3]}"
+            return f"deliver late {'copy' if label[5] else 'request'} of h{label[1]} {sh(label[2])}->{sh(label[3])}: {label[4]}"
+        if kind == "rogue":
+            return f"rogue {label[1]} AdvanceAnchor({sh(label[2])}, {sh(label[3])}): {label[4]}"
         _, i, exp, nxt, fault, mode, outcome = label
         return (f"h{i} AdvanceAnchor({sh(exp)}, {sh(nxt)}) fault={fault}" + (f"/{mode}" if mode else "")
                 + (f" -> {outcome}" if outcome else " -> process dies"))
 
     # --- the cell ---------------------------------------------------------------------------------
-    def apply(self, s: State, exp: int, nxt: int, acked: bool, info: Info) -> Tuple[State, bool]:
-        new = self.device(s.cur, exp, nxt)
+    def apply(self, s: State, exp: int, nxt: int, acked: bool, info: Info) -> Tuple[State, str]:
+        """One request reaches the cell. Returns the new state and the cell's decision."""
+        if any(e == exp and n != nxt for e, n, _ in s.applied):
+            info.antecedent("S1")       # a competing request from an A_expected that already has a successor
+        new, why = self.decide(s, exp, nxt)
         if new == NONE:
-            return s, False
+            return s, why
         info.applies += 1
         for e, n, ack in s.applied:
             if e == exp and n != nxt:
@@ -207,16 +273,26 @@ class _World:
         a_new, a_cur = self.anchors[new], self.anchors[s.cur]
         if not (a_new.g == a_cur.g and a_new.c > a_cur.c):
             info.violate("S4")
+        if not valid_successor(a_cur, a_new):
+            info.violate("S6")
         applied = tuple(sorted(s.applied + ((exp, nxt, acked),)))
-        return s._replace(cur=new, hist=s.hist + (new,), applied=applied), True
+        return s._replace(cur=new, hist=s.hist + (new,), applied=applied), why
 
     @staticmethod
-    def sign(s: State, p: Proc, a: int, info: Info) -> None:
+    def sign(s: State, p: Proc, a: int, info: Info) -> Proc:
+        """A signature over a by process p: S2, S2' (consumes the grant), S3."""
         info.signs += 1
-        if a not in s.hist:
+        info.antecedent("S2")
+        s2 = a not in s.hist
+        if s2:
             info.violate("S2")
+        if p.grant != a:
+            info.violate("S2'")
+            if not s2:
+                info.s2p_only += 1
         if p.uncertain:
             info.violate("S3")
+        return p._replace(grant=NONE)
 
     @staticmethod
     def check_s5(before: State, after: State, response_signs: int, info: Info) -> None:
@@ -231,24 +307,54 @@ class _World:
         return s._replace(procs=tuple(procs))
 
     # --- the client's obligations ---------------------------------------------------------------
-    def react(self, s: State, p: Proc, nxt: int, outcome: str, info: Info) -> Proc:
+    def react(self, s: State, p: Proc, nxt: int, outcome: str, info: Info, reason: Optional[str] = None
+              ) -> Tuple[State, Proc]:
         """The caller's obligation for each outcome (specification section 4)."""
         client, nxt_attempt = self.cfg.client, p.attempt + 1
         info.outcome = outcome
         if outcome == COMMITTED:
-            if client == "sign_before_ack":
-                return p._replace(view=nxt, attempt=nxt_attempt)      # it signed already
-            return p._replace(status="acked", view=nxt, attempt=nxt_attempt, ack=nxt)
-        if outcome in (REJECTED, UNAVAILABLE):
-            return p._replace(view=NONE, attempt=nxt_attempt)         # no signature; re-read first
+            p = p._replace(view=nxt, attempt=nxt_attempt, jexp=NONE, jnxt=NONE)
+            if client == "no_journal" and nxt not in s.store:
+                s = s._replace(store=tuple(sorted(s.store + (nxt,))))    # the record, written after the ack
+            if client in ("sign_before_ack", "sign_after_write"):
+                return s, p                                               # it signed already
+            return s, p._replace(status="acked", ack=nxt, grant=nxt)
+        if outcome == REJECTED:
+            info.reason = reason
+            if reason == NOT_SUCCESSOR:                                   # a bug or exhaustion: fail closed
+                info.stopped = True
+                return s, p._replace(status="stopped", view=NONE, attempt=nxt_attempt, jexp=NONE, jnxt=NONE)
+            return s, p._replace(view=NONE, attempt=nxt_attempt, jexp=NONE, jnxt=NONE)
+        if outcome == UNAVAILABLE:
+            return s, p._replace(view=NONE, attempt=nxt_attempt, jexp=NONE, jnxt=NONE)
         assert outcome == UNCERTAIN, outcome
-        if client == "uncertain_as_success":                          # control (b)
+        info.antecedent("S3")
+        if client == "uncertain_as_success":                              # control (b)
             p = p._replace(view=nxt, attempt=nxt_attempt, uncertain=True)
-            self.sign(s, p, nxt, info)
-            return p
-        if client == "retry_uncertain":                               # control (e)
-            return p._replace(view=nxt, attempt=nxt_attempt, uncertain=True)
-        return p._replace(status="quarantined", view=NONE, attempt=nxt_attempt, uncertain=True)
+            return s, self.sign(s, p, nxt, info)
+        if client == "retry_uncertain":                                   # control (e)
+            return s, p._replace(view=nxt, attempt=nxt_attempt, uncertain=True)
+        assert client in QUARANTINING, client
+        return s, p._replace(status="quarantined", view=NONE, attempt=nxt_attempt, uncertain=True, marker=True)
+
+    def reconcile(self, s: State, i: int, p: Proc, info: Info, operator: bool = False) -> Tuple[str, Proc]:
+        """ReadAnchor, then the decision table of specification section 4 against the journal."""
+        cur = s.cur
+        if not self.known(s, cur):
+            info.lost = True
+            return "lost anchor", p._replace(status="lost", view=NONE)
+        cleared = p._replace(view=cur, jexp=NONE, jnxt=NONE)
+        if p.jnxt != NONE and cur == p.jnxt:
+            info.reconcile = ["landed"] + (["landed_after_operator"] if operator else [])
+            info.antecedent("S2'")      # a durable anchor that only reconciliation may authorize
+            return "landed", cleared._replace(status="acked", ack=cur, grant=cur)
+        if p.jexp != NONE and cur == p.jexp:
+            info.reconcile = ["not_landed"]
+            return "not landed", cleared
+        if p.jnxt != NONE:
+            info.reconcile = ["external"]
+            return "external advance", cleared
+        return "read", cleared
 
     # --- successors -------------------------------------------------------------------------------
     def steps(self, s: State) -> List[Tuple[tuple, State, Info]]:
@@ -257,107 +363,173 @@ class _World:
         for i, p in enumerate(s.procs):
             if p.status == "acked":
                 info = Info()
-                self.sign(s, p, p.ack, info)
-                out.append((("sign", i, p.ack), self.put(s, i, p._replace(status="ready", ack=NONE)), info))
+                q = self.sign(s, p, p.ack, info)
+                out.append((("sign", i, p.ack), self.put(s, i, q._replace(status="ready", ack=NONE)), info))
                 if budget:
                     info = Info(fault="crash_after_ack")
                     info.crash = ("crash_after_ack", (p.ack in s.hist, False, False))
-                    t = self.put(s, i, p._replace(status="crashed", view=NONE, ack=NONE))
+                    t = self.put(s, i, p._replace(status="crashed", view=NONE, ack=NONE, grant=NONE))
                     out.append((("crash_after_ack", i, p.ack), t._replace(faults=s.faults + 1), info))
                 continue
             if p.status in ("crashed", "quarantined"):
                 if p.restarts < cfg.max_restarts and p.attempt < cfg.attempts:
                     info = Info()
                     info.restart = True
-                    q = Proc("ready", NONE, p.attempt, p.restarts + 1, False, NONE)
-                    out.append((("restart", i, p.status), self.put(s, i, q), info))
+                    operator = p.status == "quarantined" and cfg.client != "auto_restart_quarantined"
+                    if p.status == "quarantined":
+                        info.antecedent("S7")
+                    if p.marker and not operator:
+                        info.violate("S7")
+                    info.operator = operator
+                    q = Proc("ready", NONE, p.attempt, p.restarts + 1, False, NONE, NONE, p.jexp, p.jnxt,
+                             p.marker and not operator)
+                    kind = "operator-authorized" if operator else "automatic"
+                    decision, q2 = self.reconcile(s, i, q, info, operator)
+                    out.append((("restart", i, p.status, kind, decision), self.put(s, i, q2), info))
+                    if budget:                                  # its first ReadAnchor is Unavailable
+                        info2 = Info(fault="unavailable", outcome=UNAVAILABLE)
+                        info2.restart, info2.operator, info2.ante = True, operator, info.ante
+                        if p.marker and not operator:
+                            info2.violate("S7")
+                        t = self.put(s, i, q)._replace(faults=s.faults + 1)
+                        out.append((("restart", i, p.status, kind, "read Unavailable"), t, info2))
                 continue
-            if p.attempt >= cfg.attempts:
+            if p.status != "ready" or p.attempt >= cfg.attempts:
                 continue
             if p.view == NONE:
-                out.append((("read", i, s.cur), self.put(s, i, p._replace(view=s.cur)), Info()))
+                info = Info()
+                decision, q = self.reconcile(s, i, p, info)
+                out.append((("read", i, s.cur, decision), self.put(s, i, q), info))
                 if budget:
                     info = Info(fault="unavailable", outcome=UNAVAILABLE)
                     t = s._replace(faults=s.faults + 1)
                     self.check_s5(s, t, 0, info)
+                    info.stutter = True
                     out.append((("read", i, NONE), t, info))
                 continue
             out.extend(self.advance(s, i, p, budget))
-        for j, (exp, nxt, h) in enumerate(s.pending):
+        for j, (exp, nxt, h, copy) in enumerate(s.pending):
             rest = s.pending[:j] + s.pending[j + 1:]
             info = Info()
             info.delivery = True
-            t, applied = self.apply(s._replace(pending=rest), exp, nxt, False, info)
-            out.append((("deliver", h, exp, nxt, applied), t, info))
-            out.append((("drop", h), s._replace(pending=rest), Info()))
+            t0 = s._replace(pending=rest)
+            t, why = self.apply(t0, exp, nxt, False, info)
+            if copy:
+                info.dup = {APPLIED: "applied", IDEMPOTENT: "idempotent"}.get(why, "rejected")
+                info.antecedent("S5")
+                self.check_s5(t0, t, 0, info)          # a copy never changes the cell
+            elif why == APPLIED:
+                info.antecedent("S2'")
+            info.stutter = t.cur == s.cur and t.hist == s.hist
+            out.append((("deliver", h, exp, nxt, why, copy), t, info))
         if s.rollbacks < cfg.rollback_attempts:
             cur = self.anchors[s.cur]
-            older = sorted({a for a in s.hist if self.anchors[a].g == cur.g and self.anchors[a].c < cur.c})
-            for o in older:
-                info = Info(fault="rollback_attempt")
+            targets = [("rollback_attempt", o) for o in sorted({a for a in s.hist if self.anchors[a].g == cur.g
+                                                                 and self.anchors[a].c < cur.c})]
+            targets += [(k, self.rogue(s.cur, k)) for k in ("rogue_same_counter", "rogue_jump", "rogue_generation")]
+            prev = s.hist[-2] if len(s.hist) > 1 else NONE
+            for kind, o in targets:
+                # A refused rogue attempt is a check-only step whose verdict depends on (cur, prev,
+                # target) alone: once checked, an identical check adds nothing and is skipped.
+                if self.decide(s, s.cur, o)[1] != APPLIED:
+                    if (s.cur, prev, o) in self._rogue_checked:
+                        continue
+                    self._rogue_checked.add((s.cur, prev, o))
+                info = Info(fault=kind)
+                info.antecedent("S6" if kind in ("rogue_same_counter", "rogue_jump") else "S4")
                 t0 = s._replace(rollbacks=s.rollbacks + 1)
-                t, applied = self.apply(t0, s.cur, o, False, info)
-                if not applied:
+                t, why = self.apply(t0, s.cur, o, False, info)
+                if why != APPLIED:
+                    info.reason = why
+                    info.antecedent("S5")
                     self.check_s5(t0, t, 0, info)
-                out.append((("rollback", s.cur, o, applied), t, info))
+                    info.stutter = True
+                out.append((("rogue", kind, s.cur, o, why), t, info))
         return out
 
     def advance(self, s: State, i: int, p: Proc, budget: bool) -> List[Tuple[tuple, State, Info]]:
         cfg = self.cfg
         exp = p.view
         nxt = self.successor(exp, f"h{i}a{p.attempt}")
+        if cfg.client != "no_journal":
+            p = p._replace(jexp=exp, jnxt=nxt)          # journal alpha_next durably before the call
         variants = [("none", None)]
         if budget:
             variants += [("crash_before_write", "in_flight"), ("crash_before_write", "dropped"),
-                         ("crash_after_write", None), ("lost_ack", None), ("timeout", "applied"),
-                         ("timeout", "in_flight"), ("eio", "applied"), ("eio", "in_flight"), ("unavailable", None)]
+                         ("crash_after_write", None), ("lost_ack", None), ("lost_ack_retry", None),
+                         ("timeout", "applied"), ("timeout", "in_flight"), ("eio", "applied"), ("eio", "in_flight"),
+                         ("unavailable", None), ("duplicate", None)]
         out = []
         for fault, mode in variants:
             info = Info(fault=None if fault == "none" else fault)
             s0 = s if fault == "none" else s._replace(faults=s.faults + 1)
-            pre_signed = False
+            q0, pre_signed = p, 0
             if cfg.client == "sign_before_ack":                         # control (c): sign at send
-                self.sign(s0, p, nxt, info)
-                pre_signed = True
-            if fault == "none":
-                t, applied = self.apply(s0, exp, nxt, True, info)
-                outcome = COMMITTED if applied else REJECTED
-                q = self.react(t, p, nxt, outcome, info)
-                if outcome == REJECTED:
-                    self.check_s5(s0, t, info.signs - pre_signed, info)
-            elif fault in ("crash_before_write", "crash_after_write"):
+                q0 = self.sign(s0, q0, nxt, info)
+                pre_signed = 1
+            outcome: Optional[str] = None
+            if fault in ("crash_before_write", "crash_after_write"):
                 t, in_flight = s0, False
                 if fault == "crash_after_write":
-                    t, _ = self.apply(s0, exp, nxt, False, info)
+                    t, why = self.apply(s0, exp, nxt, False, info)
+                    if why == APPLIED:
+                        info.antecedent("S2'")
+                    if cfg.client == "sign_after_write":                 # control (c'): sign, then die
+                        q0 = self.sign(t, q0, nxt, info)
+                        pre_signed = 1
                 elif mode == "in_flight":
-                    t, in_flight = s0._replace(pending=tuple(sorted(s0.pending + ((exp, nxt, i),)))), True
-                info.crash = (fault, (nxt in t.hist, in_flight, pre_signed))
-                q = p._replace(status="crashed", view=NONE, attempt=p.attempt + 1, ack=NONE)
-                outcome = None
-            elif fault == "unavailable":
-                t = s0
-                if cfg.device == "unavailable_after_apply":              # control (f)
-                    t, _ = self.apply(s0, exp, nxt, False, info)
-                signs_before = info.signs
-                q = self.react(t, p, nxt, UNAVAILABLE, info)
-                self.check_s5(s0, t, info.signs - signs_before, info)
-                outcome = UNAVAILABLE
-            else:                                                       # lost_ack, timeout, eio
-                if fault == "lost_ack" or mode == "applied":
-                    t, _ = self.apply(s0, exp, nxt, False, info)
+                    t, in_flight = s0._replace(pending=tuple(sorted(s0.pending + ((exp, nxt, i, False),)))), True
+                info.crash = (fault, (nxt in t.hist, in_flight, bool(pre_signed)))
+                q = q0._replace(status="crashed", view=NONE, attempt=p.attempt + 1, ack=NONE, grant=NONE)
+            else:
+                if fault in ("none", "duplicate", "lost_ack", "lost_ack_retry") or mode == "applied":
+                    t, why = self.apply(s0, exp, nxt, fault in ("none", "duplicate"), info)
+                elif fault == "unavailable" and cfg.device == "unavailable_after_apply":   # control (f)
+                    t, why = self.apply(s0, exp, nxt, False, info)
+                elif fault == "unavailable":
+                    t, why = s0, None
+                else:                                                   # timeout or eio, left in flight
+                    t, why = s0._replace(pending=tuple(sorted(s0.pending + ((exp, nxt, i, False),)))), None
+                if cfg.client == "sign_after_write":                    # control (c'): sign before the answer
+                    q0 = self.sign(t, q0, nxt, info)
+                    pre_signed = 1
+                reason = None
+                if fault in ("none", "duplicate"):
+                    outcome = COMMITTED if why in (APPLIED, IDEMPOTENT) else REJECTED
+                    reason = None if outcome == COMMITTED else why
+                    if fault == "duplicate":                             # a retransmitted copy stays in flight
+                        t = t._replace(pending=tuple(sorted(t.pending + ((exp, nxt, i, True),))))
+                elif fault == "lost_ack_retry":
+                    # The adapter retransmits the identical request at once. The copy is Committed only
+                    # if the cell holds exactly this transition (Idempotent); a Rejected copy says
+                    # nothing about the original, so the adapter must answer Uncertain (DR-5).
+                    _, why2 = self.decide(t, exp, nxt)
+                    outcome = COMMITTED if why2 == IDEMPOTENT else UNCERTAIN
+                    if why == APPLIED and outcome == UNCERTAIN:
+                        info.antecedent("S2'")
+                elif fault == "unavailable":
+                    outcome = UNAVAILABLE
                 else:
-                    t = s0._replace(pending=tuple(sorted(s0.pending + ((exp, nxt, i),))))
-                q = self.react(t, p, nxt, UNCERTAIN, info)
-                outcome = UNCERTAIN
+                    outcome = UNCERTAIN
+                    if why == APPLIED:
+                        info.antecedent("S2'")
+                signs_before = info.signs
+                t, q = self.react(t, q0, nxt, outcome, info, reason)
+                if outcome in (REJECTED, UNAVAILABLE):
+                    if reason == MISMATCH:
+                        info.antecedent("S5")
+                    self.check_s5(s0, t if t.store == s0.store else t._replace(store=s0.store),
+                                  info.signs - signs_before, info)
             out.append((("advance", i, exp, nxt, fault, mode, outcome), self.put(t, i, q), info))
         return out
 
 
 class _Frame:
-    __slots__ = ("state", "succ", "idx", "best", "inc", "path")
+    __slots__ = ("state", "succ", "idx", "best", "inc", "path", "terminal")
 
     def __init__(self, state: State, succ, inc: int, path) -> None:
         self.state, self.succ, self.idx, self.best, self.inc, self.path = state, succ, 0, 0, inc, path
+        self.terminal = all(info.stutter and not info.viol for _, _, info in succ)   # only check-only steps left
 
 
 def _trace(world: _World, path) -> List[str]:
@@ -370,15 +542,16 @@ def _trace(world: _World, path) -> List[str]:
 
 def initial_state(cfg: Config, world: Optional[_World] = None) -> State:
     world = world or _World(cfg)
-    a0 = world.intern(genesis(cfg.witness, cfg.generation))
-    procs = tuple(Proc("ready", a0, 0, 0, False, NONE) for _ in range(cfg.handles))
-    return State(a0, (a0,), (), (), procs, 0, 0)
+    a0 = world.genesis
+    procs = tuple(Proc("ready", a0, 0, 0, False, NONE, NONE, NONE, NONE, False) for _ in range(cfg.handles))
+    return State(a0, (a0,), (), (), procs, 0, 0, ())
 
 
 def explore(cfg: Config) -> Result:
-    """Visit every reachable state of `cfg` once; check S1 to S5 on every transition."""
+    """Visit every reachable state of `cfg` once; check S1 to S7 and S2' on every transition."""
     world, res = _World(cfg), Result(cfg)
-    outcomes, faults, violations = Counter(), Counter(), Counter()
+    outcomes, faults, violations, antecedents = Counter(), Counter(), Counter(), Counter()
+    reconcile, reasons, dups = Counter(), Counter(), Counter()
     applies = s5 = 0
     crashes: Dict[str, Set[Tuple[bool, bool, bool]]] = {k: set() for k in CRASH_CUTS}
     init = initial_state(cfg, world)
@@ -391,18 +564,33 @@ def explore(cfg: Config) -> Result:
             f.idx += 1
             res.transitions += 1
             res.signatures += info.signs
+            res.s2prime_only += info.s2p_only
             applies += info.applies
             s5 += info.s5
             if info.restart:
                 res.restarts += 1
+                if info.operator:
+                    res.operator_restarts += 1
             if info.delivery:
                 res.deliveries += 1
             if info.fork:
                 res.forks_committed_at_one += 1
+            if info.lost:
+                res.lost_anchors += 1
+            if info.stopped:
+                res.stopped += 1
             if info.outcome:
                 outcomes[info.outcome] += 1
             if info.fault:
                 faults[info.fault] += 1
+            if info.reason:
+                reasons[info.reason] += 1
+            if info.dup:
+                dups[info.dup] += 1
+            if info.ante:
+                antecedents.update(info.ante)
+            if info.reconcile:
+                reconcile.update(info.reconcile)
             if info.crash:
                 crashes[info.crash[0]].add(info.crash[1])
             if info.viol:
@@ -410,6 +598,8 @@ def explore(cfg: Config) -> Result:
                     violations[prop] += 1
                     if prop not in res.examples:
                         res.examples[prop] = _trace(world, f.path) + [world.render(label)]
+                continue
+            if info.stutter:
                 continue
             v = best.get(s2, 0)
             if s2 in best:
@@ -422,7 +612,7 @@ def explore(cfg: Config) -> Result:
                 stack.append(_Frame(s2, world.steps(s2), info.signs, (label, f.path)))
         else:
             stack.pop()
-            if not f.succ:
+            if f.terminal:
                 res.terminals += 1
             best[f.state] = f.best
             if stack and f.inc + f.best > stack[-1].best:
@@ -430,8 +620,12 @@ def explore(cfg: Config) -> Result:
     res.states = len(best)
     res.max_signatures = best[init] or 0
     res.violations, res.outcomes, res.faults = dict(violations), dict(outcomes), dict(faults)
-    # S1 and S4 are checked at every durable change, S2 and S3 at every signature, S5 at every
-    # Rejected or Unavailable answer (and every refused rollback attempt).
-    res.checks = {"S1": applies, "S2": res.signatures, "S3": res.signatures, "S4": applies, "S5": s5}
+    res.antecedents, res.reconcile = dict(antecedents), dict(reconcile)
+    res.rejected_reasons, res.duplicates = dict(reasons), dict(dups)
+    # Monitor evaluations: S1, S4 and S6 at every durable change; S2, S2' and S3 at every signature;
+    # S5 at every Rejected or Unavailable answer, refused rogue attempt and delivered copy; S7 at
+    # every restart.
+    res.checks = {"S1": applies, "S2": res.signatures, "S2'": res.signatures, "S3": res.signatures, "S4": applies,
+                  "S5": s5, "S6": applies, "S7": res.restarts}
     res.crashes = crashes
     return res

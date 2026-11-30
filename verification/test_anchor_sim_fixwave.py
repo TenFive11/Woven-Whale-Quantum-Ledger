@@ -147,8 +147,12 @@ class MinorItemsTest(unittest.TestCase):
         for prop in sim.ALL_PROPERTIES:
             self.assertGreater(res.antecedents.get(prop, 0), 0, prop)
 
-    def test_m2_control_e_still_breaks_only_s3(self) -> None:
-        self.assertEqual(set(run(handles=2, attempts=3, client="retry_uncertain").violations), {"S3"})
+    def test_m2_control_e_breaks_s3_and_s5_only(self) -> None:
+        # With link duplicates (M3), a copy of a request built on a guessed expectation lands after
+        # its Rejected answer: S5. The compare alone still keeps S1, S2, S2', S4, S6 and S7.
+        res = run(handles=2, attempts=3, client="retry_uncertain")
+        self.assertEqual(set(res.violations), {"S3", "S5"})
+        self.assertIn("late copy", res.examples["S5"][-1])
 
     def test_m3_identical_retry_is_committed_idempotently_otherwise_rejected(self) -> None:
         a0 = sim.genesis(W, 1)

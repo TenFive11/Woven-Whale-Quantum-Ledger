@@ -252,9 +252,12 @@ class NegativeControlTest(unittest.TestCase):
         self.assertGreater(res.forks_committed_at_one, 0)
         self.assertEqual(run(handles=2, attempts=2).forks_committed_at_one, 0)
 
-    def test_control_e_only_breaks_s3(self) -> None:
+    def test_control_e_breaks_s3_and_s5_only(self) -> None:
+        # Fix wave (review M3): with link duplicates modelled, a retransmitted copy of a request that (e)
+        # built on a guessed expectation can land after that request was answered Rejected, so S5
+        # breaks as well. The compare still keeps S1, S2 and S4.
         res = run(handles=2, attempts=2, client="retry_uncertain")
-        self.assertEqual(set(res.violations), {"S3"}, res.violations)
+        self.assertEqual(set(res.violations), {"S3", "S5"}, res.violations)
 
     def test_control_b_signs_an_anchor_that_was_never_committed(self) -> None:
         res = run(handles=2, attempts=2, client="uncertain_as_success")
