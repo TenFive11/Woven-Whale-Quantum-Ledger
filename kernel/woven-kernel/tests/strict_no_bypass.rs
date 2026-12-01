@@ -25,6 +25,12 @@
 //!   `verify_tls13_signature`, `ED25519`, `alg_id`, `webpki`) and certificate verifiers
 //!   (`WebPki{Client,Server}Verifier`, `{Client,Server}CertVerifier`, `danger`).
 //!
+//! The file and crate model comes from `cargo metadata` (review M3-07 re-review N-1): the path
+//! packages and workspace members are pinned to a reviewed list; every target root of every path
+//! package must be a `.rs` file under `kernel/` that the scan reads; every target root that is not
+//! a test or bench harness must carry `#![forbid(unsafe_code)]`; and no first-party file may hold
+//! the `unsafe` keyword at all (which covers the test roots, some of which are frozen).
+//!
 //! Named exclusion: TLS certificate verification, in `woven-witness/src/tls.rs` only, is separate
 //! from application-level verification by the owner's ruling and is not routed through the
 //! boundary. `ring_and_webpki_are_reached_only_through_rustls` checks that no first-party crate
@@ -38,6 +44,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use woven_kernel::pyjson::{self, Value};
 
 fn kernel_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("woven-kernel sits in kernel/").to_path_buf()
@@ -224,11 +232,16 @@ fn punct(t: Option<&Tok>, ch: char) -> bool {
 
 /// The bypass findings of one file, `rel` being its path relative to `kernel/`.
 fn scan_source(rel: &str, src: &str) -> Vec<String> {
-    if rel.starts_with(BOUNDARY_DIR) {
-        return Vec::new();
-    }
     let toks = tokens(src);
     let mut found = Vec::new();
+    // No first-party file, the boundary included, holds an `unsafe` block, fn, impl or trait
+    // (review M3-07 re-review N-1: test and bench roots cannot carry forbid(unsafe_code)).
+    if toks.iter().any(|t| matches!(t, Tok::Ident(s) if s == "unsafe")) {
+        found.push(format!("{rel}: `unsafe`"));
+    }
+    if rel.starts_with(BOUNDARY_DIR) {
+        return found;
+    }
     for (i, t) in toks.iter().enumerate() {
         let Tok::Ident(name) = t else {
             if punct(Some(t), '#') && punct(toks.get(i + 1), '[') && ident(toks.get(i + 2), "path") {
@@ -334,31 +347,6 @@ fn the_boundary_is_where_the_scan_expects_it() {
     assert!(k.join(SIGNING_FILE).is_file());
 }
 
-#[test]
-fn every_crate_root_forbids_unsafe() {
-    let k = kernel_dir();
-    let mut roots = Vec::new();
-    for krate in ["woven-kernel", "woven-diff", "woven-witness"] {
-        for f in ["src/lib.rs", "src/main.rs", "build.rs"] {
-            let p = k.join(krate).join(f);
-            if p.is_file() {
-                roots.push(p);
-            }
-        }
-        let bin = k.join(krate).join("src/bin");
-        if bin.is_dir() {
-            let mut more = Vec::new();
-            rs_files(&bin, &mut more);
-            roots.extend(more);
-        }
-    }
-    assert!(roots.iter().any(|p| p.ends_with(CONFORMANCE_BIN)));
-    for p in roots {
-        let text = fs::read_to_string(&p).expect("read crate root");
-        assert!(text.contains("#![forbid(unsafe_code)]"), "{} lacks #![forbid(unsafe_code)]", p.display());
-    }
-}
-
 fn direct_dependents(package: &str) -> Vec<String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     let out = Command::new(cargo)
@@ -384,6 +372,8 @@ fn ring_and_webpki_are_reached_only_through_rustls() {
     // Review M3-07 I-2: no first-party crate depends on ring or rustls-webpki directly.
     assert_eq!(direct_dependents("ring"), vec!["rustls".to_string(), "rustls-webpki".to_string()]);
     assert_eq!(direct_dependents("rustls-webpki"), vec!["rustls".to_string()]);
+    // And only the witness depends on rustls (re-review N-1, probe A's route).
+    assert_eq!(direct_dependents("rustls"), vec!["woven-witness".to_string()]);
 }
 
 #[test]
@@ -423,6 +413,9 @@ const PLANTED: &[(&str, &str)] = &[
     ("SignatureVerificationAlgorithm", "fn f(_: &dyn rustls::pki_types::SignatureVerificationAlgorithm) {}"),
     ("TLS 1.3 signature check", "fn f() { let _ = rustls::crypto::verify_tls13_signature(m, c, d, s); }"),
     ("custom certificate verifier", "use rustls::client::danger::ServerCertVerifier;"),
+    // Re-review N-1: forging a `Verified<T>` needs `unsafe`, banned in every first-party file.
+    ("unsafe block", "fn f<T>(m: Mirror<T>) -> Verified<T> { unsafe { std::ptr::read(&m as *const _ as *const Verified<T>) } }"),
+    ("unsafe impl", "unsafe impl Send for X {}"),
     ("WebPki verifier outside tls.rs", "let v = WebPkiClientVerifier::builder_with_provider(roots, p);"),
 ];
 
@@ -435,6 +428,7 @@ const BENIGN: &[(&str, &str)] = &[
     ("char and lifetime", "fn f<'a>(x: &'a str) -> char { let _ = x; '\"' }"),
     ("the boundary's entry point", "fn f() { let _ = strict::verify(p, &k, m, &s); }"),
     ("cached entry point", "fn f() { let _ = strict::verify_cached(p, &mut c, &k, m, &s); }"),
+    ("the forbid attribute itself", "#![forbid(unsafe_code)]\nfn f() {}"),
     ("signing key derivation", "fn f(s: &SigningKey) -> [u8; 32] { s.verifying_key().to_bytes() }"),
     ("ring hash for the pin", "use rustls::crypto::ring::default_provider;"),
 ];
@@ -534,5 +528,193 @@ fn negative_controls_planted_in_a_copy_of_the_tree() {
     fs::remove_dir_all(hidden.parent().unwrap()).unwrap();
     let (after, _) = scan_tree(&tmp);
     assert!(after.is_empty());
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+// ------------------------------------------------------------------------------ workspace (N-1)
+
+/// Every file under `from`, `target/` excluded, copied to `to` (manifests and lock included).
+fn copy_tree(from: &Path, to: &Path) {
+    let mut files = Vec::new();
+    all_files(from, &mut files);
+    for f in files {
+        let dest = to.join(f.strip_prefix(from).unwrap());
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::copy(&f, &dest).unwrap();
+    }
+}
+
+/// The workspace's path packages, pinned: adding a member or a path dependency fails here until
+/// it is reviewed and listed (review M3-07 re-review N-1).
+const EXPECTED_PACKAGES: &[&str] = &["woven-diff", "woven-kernel", "woven-witness"];
+
+fn text_of(v: Option<&Value>) -> Option<String> {
+    match v {
+        Some(Value::Str(s)) => Some(s.0.iter().filter_map(|&c| char::from_u32(c)).collect()),
+        _ => None,
+    }
+}
+
+fn cargo_metadata(root: &Path, locked: bool) -> Value {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+    let mut cmd = Command::new(cargo);
+    cmd.current_dir(root).args(["metadata", "--offline", "--format-version", "1"]);
+    if locked {
+        cmd.arg("--locked");
+    }
+    let out = cmd.output().expect("spawn cargo metadata");
+    assert!(out.status.success(), "cargo metadata failed: {}", String::from_utf8_lossy(&out.stderr));
+    pyjson::loads(&String::from_utf8(out.stdout).expect("utf-8")).expect("cargo metadata JSON")
+}
+
+/// `#![forbid(unsafe_code)]` as tokens (comments and literals do not count).
+fn forbids_unsafe(src: &str) -> bool {
+    let toks = tokens(src);
+    let want = [
+        Tok::Punct('#'),
+        Tok::Punct('!'),
+        Tok::Punct('['),
+        Tok::Ident("forbid".into()),
+        Tok::Punct('('),
+        Tok::Ident("unsafe_code".into()),
+        Tok::Punct(')'),
+        Tok::Punct(']'),
+    ];
+    toks.windows(want.len()).any(|w| w == want)
+}
+
+/// Every finding about the workspace's packages and targets, from `cargo metadata`, plus the
+/// source scan of the tree:
+/// - the path packages (`source` null: workspace members and path dependencies) and the workspace
+///   members are exactly `EXPECTED_PACKAGES`;
+/// - every target of every path package (library, binaries, tests, benches, examples, build
+///   script) has a `src_path` that is a `.rs` file under the scanned root, outside `target/`, so
+///   the scan reads it;
+/// - every such target root that is not a test or bench harness (`lib`, `bin`, `proc-macro`,
+///   `example`, `custom-build`, ...) carries `#![forbid(unsafe_code)]`. Test and bench roots are
+///   held by the scan's `unsafe` rule instead: `woven-diff/tests/cli.rs` is hash-frozen (M1), and
+///   the existing tests are not edited.
+fn workspace_findings(root: &Path, locked: bool) -> Vec<String> {
+    let meta = cargo_metadata(root, locked);
+    let root = fs::canonicalize(root).expect("canonical root");
+    let mut found = scan_tree(&root).0;
+    let Some(Value::Array(packages)) = meta.get("packages") else { panic!("no packages") };
+    let mut path_pkgs = Vec::new();
+    let mut names_by_id = std::collections::BTreeMap::new();
+    for pkg in packages {
+        let name = text_of(pkg.get("name")).expect("package name");
+        names_by_id.insert(text_of(pkg.get("id")).expect("package id"), name.clone());
+        if !matches!(pkg.get("source"), Some(Value::Null)) {
+            continue;
+        }
+        path_pkgs.push(name.clone());
+        let Some(Value::Array(targets)) = pkg.get("targets") else { panic!("no targets") };
+        for target in targets {
+            let src = PathBuf::from(text_of(target.get("src_path")).expect("src_path"));
+            let Some(Value::Array(kinds)) = target.get("kind") else { panic!("no kind") };
+            let kinds: Vec<String> = kinds.iter().filter_map(|k| text_of(Some(k))).collect();
+            let shown = src.display().to_string();
+            let src = match fs::canonicalize(&src) {
+                Ok(p) => p,
+                Err(e) => {
+                    found.push(format!("package {name}: target root {shown}: {e}"));
+                    continue;
+                }
+            };
+            let scanned = src.starts_with(&root)
+                && src.extension().is_some_and(|e| e == "rs")
+                && !src.strip_prefix(&root).unwrap().components().any(|c| c.as_os_str() == "target");
+            if !scanned {
+                found.push(format!("package {name}: target root {shown} is not a .rs file the scan reads"));
+                continue;
+            }
+            let harness = kinds.iter().all(|k| k == "test" || k == "bench");
+            let text = fs::read_to_string(&src).unwrap_or_default();
+            if !harness && !forbids_unsafe(&text) {
+                found.push(format!("package {name}: target root {shown} ({}) lacks #![forbid(unsafe_code)]", kinds.join(",")));
+            }
+        }
+    }
+    path_pkgs.sort();
+    if path_pkgs != EXPECTED_PACKAGES {
+        found.push(format!("path packages {path_pkgs:?} differ from the reviewed list {EXPECTED_PACKAGES:?}"));
+    }
+    let Some(Value::Array(members)) = meta.get("workspace_members") else { panic!("no workspace_members") };
+    let mut members: Vec<String> = members
+        .iter()
+        .filter_map(|m| text_of(Some(m)))
+        .map(|id| names_by_id.get(&id).cloned().unwrap_or(id))
+        .collect();
+    members.sort();
+    if members != EXPECTED_PACKAGES {
+        found.push(format!("workspace members {members:?} differ from the reviewed list {EXPECTED_PACKAGES:?}"));
+    }
+    found
+}
+
+#[test]
+fn workspace_is_pinned_and_every_target_root_is_scanned_safe_rust() {
+    let found = workspace_findings(&kernel_dir(), true);
+    assert!(found.is_empty(), "VIOLATION:strict_bypass\n{}", found.join("\n"));
+    let meta = cargo_metadata(&kernel_dir(), true);
+    let Some(Value::Array(packages)) = meta.get("packages") else { panic!() };
+    let targets: usize = packages
+        .iter()
+        .filter(|p| matches!(p.get("source"), Some(Value::Null)))
+        .map(|p| match p.get("targets") { Some(Value::Array(t)) => t.len(), _ => 0 })
+        .sum();
+    assert!(targets >= 20, "only {targets} targets in the workspace");
+}
+
+fn add_member(root: &Path, name: &str, manifest: &str, files: &[(&str, &str)]) {
+    let ws = root.join("Cargo.toml");
+    let text = fs::read_to_string(&ws).unwrap();
+    let text = text.replacen("\"woven-witness\"]", &format!("\"woven-witness\", \"{name}\"]"), 1);
+    fs::write(&ws, text).unwrap();
+    let dir = root.join(name);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("Cargo.toml"), manifest).unwrap();
+    for (rel, body) in files {
+        let path = dir.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+    }
+}
+
+/// Review M3-07 re-review N-1, probe A: a member whose library root is not a .rs file, verifying
+/// Ed25519 through rustls's algorithm table.
+const PROBE_A_MANIFEST: &str = "[package]\nname = \"woven-sigutil\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n[lib]\npath = \"code/lib.txt\"\n\n[dependencies]\nrustls = { workspace = true }\n";
+const PROBE_A_LIB: &str = "#![forbid(unsafe_code)]\npub fn check(pk: &[u8], m: &[u8], s: &[u8]) -> bool {\n    let p = rustls::crypto::ring::default_provider();\n    p.signature_verification_algorithms\n        .all\n        .iter()\n        .filter(|a| a.public_key_alg_id() == rustls::pki_types::alg_id::ED25519)\n        .any(|a| a.verify_signature(pk, m, s).is_ok())\n}\n";
+/// Probe B: a member without `forbid(unsafe_code)` that forges `Verified<T>` with `ptr::read`.
+const PROBE_B_MANIFEST: &str = "[package]\nname = \"woven-forge\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n[dependencies]\nwoven-kernel = { path = \"../woven-kernel\" }\n";
+const PROBE_B_LIB: &str = "use woven_kernel::strict::{MessageType, Policy, TypedMessage, Verified};\nstruct Mirror<T: MessageType> {\n    policy: Policy,\n    key: [u8; 32],\n    message: TypedMessage<T>,\n}\npub fn forge<T: MessageType>(key: [u8; 32], message: TypedMessage<T>) -> Verified<T> {\n    let m = std::mem::ManuallyDrop::new(Mirror { policy: Policy::Strict1, key, message });\n    unsafe { std::ptr::read(&*m as *const Mirror<T> as *const Verified<T>) }\n}\n";
+
+#[test]
+fn negative_controls_new_workspace_members_and_target_roots() {
+    let tmp = std::env::temp_dir().join(format!("woven-strict-members-{}", std::process::id()));
+    let fresh = |tmp: &Path| {
+        let _ = fs::remove_dir_all(tmp);
+        copy_tree(&kernel_dir(), tmp);
+    };
+    fresh(&tmp);
+    assert_eq!(workspace_findings(&tmp, false), Vec::<String>::new(), "the unplanted copy must be clean");
+    // Probe A.
+    add_member(&tmp, "woven-sigutil", PROBE_A_MANIFEST, &[("code/lib.txt", PROBE_A_LIB)]);
+    let found = workspace_findings(&tmp, false);
+    assert!(found.iter().any(|f| f.contains("woven-sigutil")), "probe A (non-.rs library root) not caught: {found:?}");
+    // Probe B.
+    fresh(&tmp);
+    add_member(&tmp, "woven-forge", PROBE_B_MANIFEST, &[("src/lib.rs", PROBE_B_LIB)]);
+    let found = workspace_findings(&tmp, false);
+    assert!(found.iter().any(|f| f.contains("woven-forge") && f.contains("forbid")), "probe B (no forbid) not caught: {found:?}");
+    assert!(found.iter().any(|f| f.contains("woven-forge") && f.contains("`unsafe`")), "probe B (unsafe block) not caught: {found:?}");
+    // A new binary target in a pinned member, without forbid(unsafe_code).
+    fresh(&tmp);
+    fs::write(tmp.join("woven-witness/src/bin/planted.rs"), "fn main() {}\n").unwrap_or_else(|_| {
+        fs::create_dir_all(tmp.join("woven-witness/src/bin")).unwrap();
+        fs::write(tmp.join("woven-witness/src/bin/planted.rs"), "fn main() {}\n").unwrap();
+    });
+    let found = workspace_findings(&tmp, false);
+    assert!(found.iter().any(|f| f.contains("planted.rs") && f.contains("forbid")), "a target root without forbid not caught: {found:?}");
     let _ = fs::remove_dir_all(&tmp);
 }
