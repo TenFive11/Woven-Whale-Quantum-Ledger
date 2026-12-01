@@ -1,0 +1,56 @@
+# M3-09: dependency review of the strict verification boundary
+
+Scope: the Rust workspace under `kernel/` after the WOVEN-ED25519-STRICT-1 boundary (M3-07,
+commits `2bed344`, `c91289d`). Labels: **Measured** (a named run), **Assumed**, **Open**. Measured
+on 2026-12-01 at commit `4c37139` (kernel unchanged since `c91289d`), on one machine (Linux 6.18.44,
+`rustc 1.97.0`).
+
+## 1. What changed
+
+| Item | Before M3 (main `5a5e89c`) | After M3-07 | Evidence |
+|---|---|---|---|
+| Packages in `kernel/Cargo.lock` | 56 `name =` entries | 56: **no package added or removed** | `git diff 5a5e89c HEAD -- kernel/Cargo.lock`: one line |
+| `woven-kernel` dependencies | `ed25519-dalek`, `sha2` | adds a **direct** edge to `curve25519-dalek =5.0.0`, `default-features = false` | `kernel/Cargo.toml` (workspace dependency, with its comment); `kernel/woven-kernel/Cargo.toml` |
+| `curve25519-dalek` | 5.0.0, reached only through `ed25519-dalek` | the same 5.0.0 package; one resolved copy | `check_backend.py`: "1 of 1 resolved curve25519-dalek copies (5.0.0)" |
+| Feature record `kernel/expected_features.txt` | as on main | unchanged by M3-07 (its 24 deleted lines are SEC-EX-2026-001's serial backend, `315c469`) | `features_match_record` passes in `cargo test` |
+
+**No new dependency was added**, so no owner ruling under the contract's dependency constraint
+is needed for M3-07. The direct edge exposes APIs of an already-locked crate
+(`CompressedEdwardsY::decompress`, `EdwardsPoint::compress`, `IsIdentity`, `is_torsion_free`,
+`Scalar::from_canonical_bytes`); no curve arithmetic is written in the repository.
+
+## 2. Checks on the current tree (Measured)
+
+| Check | Result | Record |
+|---|---|---|
+| `cargo build --locked --release` | exit 0 | `docs/research/probes/m3-boundary/kernel_regression.out` |
+| `cargo clippy --locked --all-targets -- -D warnings`, default and `crash-barriers` | exit 0, both | same |
+| `cargo test --locked`, default and `crash-barriers` | exit 0, both | same |
+| `kernel/check_backend.py` | serial, 1 of 1 copies, exit 0 | same |
+| `kernel/check_offline_build.sh` | exit 0 | same |
+| `kernel/check_lock_age.py kernel/Cargo.lock` | 53 registry packages, all pass, exit 0 | run 2026-12-01 (not committed as a log) |
+| `kernel/check_advisories.py` against advisory-db `8cfccd2c` | **exit 1**: RUSTSEC-2026-0620, curve25519-dalek 5.0.0 | run 2026-12-01 |
+
+The advisory finding is **mitigated, not closed** (SEC-EX-2026-001): the serial backend is forced
+by `kernel/.cargo/config.toml` and the repository-root `.cargo/config.toml`, and the shipped
+binaries contain no `backend::vector` code (independent security review). Closing it needs the
+owner's decision on adopting 5.1.0.
+
+## 3. Native code and trust
+
+| Component | Native code | Used for | Label |
+|---|---|---|---|
+| `curve25519-dalek` 5.0.0 (serial) | none (pure Rust; no SIMD backend compiled) | the strict boundary's admission predicates and the equation | correctness **Assumed** (C3, C4 in `boundary-correspondence.md`) |
+| `ed25519-dalek` 3.0.0 | none | signing, and `verify_strict` for the equation | **Assumed** |
+| `ring` 0.17.14 | C and assembly | TLS only (`rustls`); excluded from application-level verification by the no-bypass test | **Assumed**; separate from Ed25519 verification |
+| `rusqlite` 0.41.1 (`bundled`) | SQLite in C | the witness store | **Assumed** |
+
+Every first-party crate root forbids `unsafe` (Measured by `tests/strict_no_bypass.rs`). That
+does not make the system memory-safe: the native components above are outside that guarantee.
+
+## 4. Open
+
+- Hosted CI has not run any of these checks (billing block, claim c128); the strict suites are not
+  yet wired into a workflow.
+- Constant-time behaviour and side channels of the verification path are not assessed.
+- The 5.1.0 decision (SEC-EX-2026-001) is the owner's.
