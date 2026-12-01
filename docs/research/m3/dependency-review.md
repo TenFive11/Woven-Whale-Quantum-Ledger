@@ -45,7 +45,11 @@ owner's decision on adopting 5.1.0.
 | `ring` 0.17.14 | C and assembly | TLS (`rustls`) and the pin's SHA-256 | **Assumed**. Application-level use is restricted, not excluded: `tests/strict_no_bypass.rs` flags `ring::signature` everywhere, and rustls's raw verification APIs (`verify_signature`, `signature_verification_algorithms`, `ED25519`, ...) outside `woven-witness/src/tls.rs`; `ring_and_webpki_are_reached_only_through_rustls` checks that no first-party crate depends on ring directly. A lexical scan; blind spots in `boundary-correspondence.md` section 5 |
 | `rusqlite` 0.41.1 (`bundled`) | SQLite in C | the witness store | **Assumed** |
 
-Every first-party crate root forbids `unsafe` (Measured by `tests/strict_no_bypass.rs`).
+No first-party code holds `unsafe` (Measured by `kernel/woven-kernel/tests/strict_no_bypass.rs`, after
+the re-review's N-1): every non-test target root of every workspace package, as `cargo metadata`
+lists them, carries `#![forbid(unsafe_code)]`; the `unsafe` keyword is a finding in every
+first-party `.rs` file, which covers the test roots; the workspace is pinned to three reviewed
+packages.
 Since the security review's fix wave (`e50d127` to `92c534b`) no dependency, feature or lock line
 changed; the checks of section 2 were rerun on `92c534b` (`docs/research/probes/m3-boundary/`). That
 does not make the system memory-safe: the native components above are outside that guarantee.

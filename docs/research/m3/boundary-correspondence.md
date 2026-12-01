@@ -13,8 +13,9 @@ Sources:
 - the boundary, `kernel/woven-kernel/src/strict/mod.rs`, with its direct tests in
   `kernel/woven-kernel/src/strict/tests.rs`.
 
-Line numbers are those of commit `92c534b`, after the fix wave for the independent security review
-(`.superpowers/sdd/2026-11-30-phase3/m3-07-review.md`, findings I-1 to I-3 and m-1 to m-4).
+Line numbers are those of commit `702ca8b`, after the two fix waves for the independent security
+review (`.superpowers/sdd/2026-11-30-phase3/m3-07-review.md`, findings I-1 to I-3 and m-1 to m-4)
+and its re-review (`m3-07-fix-rereview.md`, N-1, and the remainders of m-3 and I-3).
 
 ## 1. What the boundary is
 
@@ -25,15 +26,15 @@ Line numbers are those of commit `92c534b`, after the fix wave for the independe
 | `Reason`: one variant per model reason code, in `spec.REASONS` order (`Reason::ALL`), plus the API-level `PolicyMismatch`, which is not a predicate reason | `strict/mod.rs:64-137`; `spec.py:50-76` |
 | `CLAUSES`: the model's evaluation order | `strict/mod.rs:142-159`; `spec.py` `CLAUSES` |
 | Key admission `admit_public_key(bytes) -> Result<AdmittedKey, Reason>`; the key records the admitting policy | `strict/mod.rs:360-390` |
-| Policy binding of an admitted key (`key_policy`, review m-2) | `strict/mod.rs:579-582` |
-| Entry point `verify(policy, &AdmittedKey, TypedMessage<T>, sig) -> Result<Verified<T>, Reason>` | `strict/mod.rs:585-600` |
+| Policy binding of an admitted key (`key_policy`, review m-2) | `strict/mod.rs:684-687` |
+| Entry point `verify(policy, &AdmittedKey, TypedMessage<T>, sig) -> Result<Verified<T>, Reason>` | `strict/mod.rs:690-705` |
 | Signature clauses of the production path (`check_signature`) | `strict/mod.rs:395-403` |
 | All clauses in the model's order (the conformance path, `evaluate`) | `strict/mod.rs:339-351` |
 | Text layer (`parse_hex_field`, `parse_key_hex`, `parse_signature_hex`) | `strict/mod.rs:410-431`; `spec.py:421-438` |
-| Typed messages (`MessageType`, `DomainTag`, `TypedMessage`, `FRAME_PREFIX`) | `strict/mod.rs:438-540` |
-| `Verified<T>` (private fields: only the boundary constructs it) | `strict/mod.rs:544-576` |
-| Cache key and `VerificationCache`, `verify_cached` | `strict/mod.rs:604-675` |
-| Byte-level conformance entry points (tests and `woven-strict-diff` only) | `strict/mod.rs:682-706` |
+| Typed messages: the sealed `MessageType` (`:458-467`), the registry `message_types!` with its const assertion (`registry_is_valid`, `type_tag_is_valid`; `:485-551`), `DomainTag`, `TypedMessage`, `FRAME_PREFIX` | `strict/mod.rs:435-645` |
+| `Verified<T>` (private fields: only the boundary constructs it) | `strict/mod.rs:649-681` |
+| Cache key and `VerificationCache`, `verify_cached` | `strict/mod.rs:709-780` |
+| Byte-level conformance entry points (tests and `woven-strict-diff` only) | `strict/mod.rs:787-811` |
 
 `verify` takes a typed message, never raw bytes. The byte-level entry points in `conformance`
 return no `Verified` token, and the no-bypass scan (section 5) allows them only in the conformance
@@ -49,7 +50,7 @@ binary and the `tests/strict_*.rs` files.
 | C4 | curve25519-dalek 5.0.0 on the **serial** backend computes `CompressedEdwardsY::decompress`, `EdwardsPoint::compress`, `IsIdentity::is_identity`, `EdwardsPoint::is_torsion_free` (`[L]P = O`), `Scalar::from_canonical_bytes` and the double-scalar multiplication correctly | **Assumed** | clauses 3 to 16 |
 | C5 | The build selects the serial backend, never AVX-512 or native-CPU code (SEC-EX-2026-001; RUSTSEC-2026-0620 affects the AVX-512 backend of 5.0.0) | **Measured** for the builds in section 6 (`check_backend.py`, `backend_policy.rs`); **Assumed** for any other build | C4 |
 | C6 | The Rust compiler, `core` and `std` (slices, `HashSet`, `u8::is_ascii_hexdigit`) behave as documented | **Assumed** | every clause |
-| C7 | Every first-party crate root is `#![forbid(unsafe_code)]`, so private fields cannot be forged (`Verified<T>`, `AdmittedKey`) | **Measured** (`tests/strict_no_bypass.rs` `every_crate_root_forbids_unsafe`; `woven-witness/tests/policy.rs`) + **Argued** (the type-system consequence) | that `Verified<T>` exists only after the boundary accepted |
+| C7 | No first-party code can forge the private fields of `Verified<T>` or `AdmittedKey`: every non-test target root of every workspace package carries `#![forbid(unsafe_code)]` (compiler-enforced), and no first-party `.rs` file holds the `unsafe` keyword (lexical; this covers the test and bench roots, which cannot all carry the attribute: `woven-diff/tests/cli.rs` is hash-frozen) | **Measured** (`tests/strict_no_bypass.rs` `workspace_is_pinned_and_every_target_root_is_scanned_safe_rust`, which takes the packages and every target root from `cargo metadata` and pins the workspace to three reviewed packages; `scan_source`'s `unsafe` rule; probe B of the re-review, a new member forging `Verified<T>` with `ptr::read`, is a negative control) + **Argued** (the type-system consequence). Not covered: `unsafe` in dependencies, and code outside `kernel/` | that `Verified<T>` exists only after the boundary accepted |
 
 ## 3. Clause correspondence
 
@@ -78,7 +79,7 @@ the model's `decode_strict`, so each encoding fault removes its clause for both 
 tests check both sides. Every other fault removes exactly one clause. Two API-level guards have
 faults too: the cache key's policy binding (`cache_policy_binding`) and the policy binding of an
 admitted key (`key_policy_binding`, `POLICY_MISMATCH`, `verify_rejects_a_key_admitted_under_another_policy`
-`:633`).
+`tests.rs:612`).
 
 Order. `evaluate` (`:315-327`) runs the clauses exactly in `spec.CLAUSES` order, so the first
 failing clause, and with it the reason, is the model's (**Measured**: 3028 of 3028, section 6).
@@ -121,12 +122,13 @@ guards at the verdict: canonicality, negative zero and the R subgroup. At this b
 
 | Mechanism | Where | Label |
 |---|---|---|
-| Lexical scan of every `.rs` file under `kernel/` (`target/` excluded, hidden directories included; comments and string, byte-string, raw-string and char literals removed; raw identifiers read). Outside `woven-kernel/src/strict/` it flags: a verification identifier (`verify` other than `strict::verify`, `verify_strict`, prehashed, batch and stream variants, `Verifier`, `DigestVerifier`, `StreamVerifier`, `VerifyingKey`, ring's `UnparsedPublicKey`, `VerificationAlgorithm`); `curve25519_dalek`; `ed25519_dalek` outside `crypto.rs` (signing); `ring::signature`; `conformance` outside the conformance binary and `tests/strict_*.rs`; `#[path]`; `include!`, `include_str!` and `include_bytes!` (one allowed use: `include_str!` of `Cargo.lock` in `woven-witness/src/buildinfo.rs`); and, outside `woven-witness/src/tls.rs`, raw verification through rustls and its webpki/ring algorithms (`verify_signature`, `SignatureVerificationAlgorithm`, `signature_verification_algorithms`, `WebPkiSupportedAlgorithms`, `verify_tls12_signature`, `verify_tls13_signature`, `ED25519`, `alg_id`, `webpki`) and certificate verifiers (`WebPki{Client,Server}Verifier`, `{Client,Server}CertVerifier`, `danger`) | `kernel/woven-kernel/tests/strict_no_bypass.rs` `no_verification_api_outside_the_boundary` (`:319`), `scan_source` (`:226`) | **Measured** (0 findings) |
-| Any file that is not `.rs` in a crate's `src/`, `tests/`, `benches/` or `examples/` is a finding (it could be `include!`d, and the scan does not read it as Rust) | `scan_tree` (`:299`) | **Measured** (0 findings) |
-| Negative controls: 25 planted forms in memory (the review's two probes among them), 10 benign forms that must not be flagged, per-file allowances (signer, conformance, TLS file, `buildinfo.rs`), and seven bypasses planted in a copy of the tree: four direct uses, the review's rustls algorithm-table Ed25519 verifier in `server.rs`, the review's `include!("sigcheck.inc")` in `handler.rs` with a direct `verify_strict` in the `.inc` file, and a `.rs` file in a hidden directory (each caught; the unplanted copy clean) | same file, `:443-560` | **Measured** |
-| Only `woven-kernel` depends on ed25519-dalek; only ed25519-dalek and `woven-kernel` depend on curve25519-dalek; ring's only direct dependents are rustls and rustls-webpki, and rustls-webpki's only rustls (`cargo tree -i`, normal and build edges, all targets) | `only_the_boundary_crate_depends_on_the_verification_libraries` (`:390`), `ring_and_webpki_are_reached_only_through_rustls` (`:383`) | **Measured** |
-| Every `MessageType` implementation under `kernel/` has a unique (`TYPE_TAG`, `VERSION`); a non-literal tag or version fails | `kernel/woven-kernel/tests/strict_message_types.rs` (review m-3; planted duplicate RED in commit `85428c2`) | **Measured** |
-| `Verified<T>` and `AdmittedKey` have private fields | `strict/mod.rs:360-364`, `:544-548` | **Argued** (with C7) |
+| Lexical scan of every `.rs` file under `kernel/` (`target/` excluded, hidden directories included; comments and string, byte-string, raw-string and char literals removed; raw identifiers read). Outside `woven-kernel/src/strict/` it flags: a verification identifier (`verify` other than `strict::verify`, `verify_strict`, prehashed, batch and stream variants, `Verifier`, `DigestVerifier`, `StreamVerifier`, `VerifyingKey`, ring's `UnparsedPublicKey`, `VerificationAlgorithm`); `curve25519_dalek`; `ed25519_dalek` outside `crypto.rs` (signing); `ring::signature`; `conformance` outside the conformance binary and `tests/strict_*.rs`; `#[path]`; `include!`, `include_str!` and `include_bytes!` (one allowed use: `include_str!` of `Cargo.lock` in `woven-witness/src/buildinfo.rs`); and, outside `woven-witness/src/tls.rs`, raw verification through rustls and its webpki/ring algorithms (`verify_signature`, `SignatureVerificationAlgorithm`, `signature_verification_algorithms`, `WebPkiSupportedAlgorithms`, `verify_tls12_signature`, `verify_tls13_signature`, `ED25519`, `alg_id`, `webpki`) and certificate verifiers (`WebPki{Client,Server}Verifier`, `{Client,Server}CertVerifier`, `danger`) | `kernel/woven-kernel/tests/strict_no_bypass.rs` `no_verification_api_outside_the_boundary` (`:332`), `scan_source` (`:234`) | **Measured** (0 findings) |
+| Any file that is not `.rs` in a crate's `src/`, `tests/`, `benches/` or `examples/` is a finding (it could be `include!`d, and the scan does not read it as Rust) | `scan_tree` (`:312`) | **Measured** (0 findings) |
+| The crate and file model comes from `cargo metadata` (re-review N-1): the path packages and workspace members are pinned to `woven-diff`, `woven-kernel`, `woven-witness`; every target root of every path package (libraries, binaries, tests, benches, examples, build scripts) must be a `.rs` file under `kernel/`, outside `target/`, that the scan reads; every non-test target root must carry `#![forbid(unsafe_code)]` (as tokens); the `unsafe` keyword is a finding in every first-party file, the boundary included | `workspace_findings` (`:597`), `workspace_is_pinned_and_every_target_root_is_scanned_safe_rust` (`:656`), `forbids_unsafe` (`:571`) | **Measured** (0 findings) |
+| Negative controls: 27 planted forms in memory (the review's two probes and an `unsafe` block and impl among them), 11 benign forms that must not be flagged, per-file allowances (signer, conformance, TLS file, `buildinfo.rs`), seven bypasses planted in a copy of the source tree (four direct uses, the review's rustls algorithm-table verifier in `server.rs`, the review's `include!("sigcheck.inc")` in `handler.rs`, a `.rs` file in a hidden directory), and, in a full copy of the workspace, the re-review's probe A (a new member whose `[lib] path` is `code/lib.txt`, verifying Ed25519 through rustls), probe B (a new member without `forbid(unsafe_code)` that forges `Verified<T>` with `ptr::read`) and a forbid-less binary added to a pinned member; each caught, the unplanted copies clean | same file, `:387-536`, `:693-720` | **Measured** |
+| Only `woven-kernel` depends on ed25519-dalek; only ed25519-dalek and `woven-kernel` depend on curve25519-dalek; ring's only direct dependents are rustls and rustls-webpki, rustls-webpki's only rustls, and rustls's only `woven-witness` (`cargo tree -i`, normal and build edges, all targets) | `only_the_boundary_crate_depends_on_the_verification_libraries` (`:380`), `ring_and_webpki_are_reached_only_through_rustls` (`:371`) | **Measured** |
+| Every (`TYPE_TAG`, `VERSION`) is unique, at compile time: `MessageType` is sealed (a private supertrait), every implementation is generated by the `message_types!` registry, and a const assertion over `MESSAGE_TYPES` fails the build on a duplicate or a malformed tag (re-review m-3; planted-duplicate RED in `702ca8b`). The re-review's alias and line-break probes are `compile_fail,E0277` doctests | `strict/mod.rs:435-551`; `tests/strict_message_types.rs`; `strict/tests.rs` `registry_pairs_are_unique_and_tags_valid` | **Measured** (build and doctests) |
+| `Verified<T>` and `AdmittedKey` have private fields | `strict/mod.rs:360-364`, `:649-653` | **Argued** (with C7) |
 
 TLS exclusion, as enforced: TLS certificate and handshake verification (rustls 0.23.46, webpki,
 ring 0.17.14, whose provider also lists Ed25519 for certificates) is separate from
@@ -150,8 +152,11 @@ Remaining blind spots of the scan (it is a heuristic, not a proof):
   locked; a new dependency needs its own entries);
 - a first-party `build.rs` that writes code is caught only where that code is pulled in
   (`include!` is a finding); a build script's own behaviour is not checked;
-- anything outside `kernel/`.
-The review's two working bypasses (I-1, I-2) are now negative controls and caught.
+- anything outside `kernel/`;
+- a reviewed change to the pinned package list itself: adding a member is caught, but once the
+  list is updated the new member is held only by the rules above.
+The review's two working bypasses (I-1, I-2) and the re-review's two (N-1: a member with a non-.rs
+root, a member forging `Verified<T>` with `unsafe`) are negative controls and caught.
 
 ## 6. What is Measured
 
@@ -164,8 +169,8 @@ OpenSSL 3.0.13 for the runner's libcrypto arm. Logs: `docs/research/probes/m3-bo
 | Same test, supported domain D_strict within D_legacy | each loaded legacy arm (`runner_python`, `runner_libcrypto`) accepts all 2206 vectors the boundary accepts; every recorded divergence (`divergences.json`, 37 and 49 pairs per arm, text layer included) is rejected at its recorded strict reason |
 | `kernel/woven-kernel/tests/strict_corpus.rs` (inside `cargo test`) | conformance path: 3028 of 3028 equal; production path (admission, then `verify`'s clauses): verdict equal on 3028, reason among the vector's failing clauses |
 | Planted faults, `kernel/mutants/run_strict_faults.py` | 15 of 15 caught at their intended reason by the direct tests; the corpus also fails at the intended reason for the twelve faults with a corpus row; the `reencoding` (alone), cache-policy and key-policy faults have none, and their corpus runs pass |
-| Direct per-clause and API tests | 29 lib tests |
-| No-bypass scan and message-type uniqueness | 0 findings; every negative control caught |
+| Direct per-clause and API tests | 30 lib tests, 2 `compile_fail` doctests |
+| No-bypass scan, workspace model and message-type registry | 0 findings; every negative control caught; the registry's const assertion holds |
 
 The differential is three-way on the supported domain: model, Rust boundary and pinned reference
 agree on every vector the boundary accepts. Outside it, the boundary rejects exactly what the model
@@ -178,10 +183,10 @@ unexpected semantic divergence was found.
   admission and signature checks).
 - R-subgroup redundancy at the verdict under the cofactorless equation (strict-policy.md section 9).
 - x = 0 iff y = ±1, so the byte-level negative-zero test is the model's clause.
-- `Verified<T>` cannot be built outside the boundary (private fields, no `unsafe`).
+- `Verified<T>` cannot be built outside the boundary (private fields; no `unsafe` in first-party code, C7).
 - The typed framing is unambiguous: the type tag holds no `/`, the version ends at a 0x00 byte, the
   domain is length-prefixed, and no frame starts with `{`, so no untagged JSON body equals one
-  (`strict/mod.rs:461-540`; **Measured** on the shifted-boundary cases of
+  (`strict/mod.rs:571-645`; **Measured** on the shifted-boundary cases of
   `typed_messages_bind_type_version_and_domain`).
 - The cache key is unambiguous (length-prefixed fields starting with the policy identifier) and
   binds the policy (C1).
@@ -206,8 +211,6 @@ unexpected semantic divergence was found.
   (not admitted), Python 3.12, and hosted CI (not observed).
 - **Inputs beyond the corpus and the direct tests**: no fuzzing. A finite corpus is Measured, not a
   proof (03_M3 section 7).
-- **Message-type uniqueness beyond `kernel/`, and macro-generated `MessageType` implementations**:
-  the uniqueness test is lexical over `kernel/` (section 5).
 - **Provider failure and configuration rows**: there is one policy and no fallback by construction
   (`Policy` has one variant); a fail-closed start of a deployment is not built.
 
