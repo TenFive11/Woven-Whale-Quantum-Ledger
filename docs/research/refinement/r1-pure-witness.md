@@ -7,6 +7,10 @@ kernel file is changed by this work. R1b (2026-11-29, §8) adds an executable `S
 (health, quarantine, the marker, process events), restates R1.5 and R1.6a there, and adds the
 executable `s_q.py` with its tests. This document's own statements and pins are unchanged.
 
+**Register (2026-11-30).** Every R1, R2 and R3 obligation, with its current label, is tracked in
+[`register.md`](register.md). Where that register's label differs from this document's (it
+labels written proofs Argued, pending the owner's promotion rule), the register says so.
+
 **Pins.**
 - Python reference: `verification/run_p5_multiheight_testnet.py`, sha256
   `7fa457b61f74c506d4c4205faafd070e2342d7bffcb451240681a4aab376eb9d` (checked when this was

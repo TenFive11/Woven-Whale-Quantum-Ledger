@@ -5,6 +5,10 @@ Research work package R1, continued (owner rating: Critical). Written 2026-11-29
 executable form with tests, and states what the code discharges and what is left to deployment.
 It changes no implementation file, no shared document and no recorded evidence.
 
+**Register (2026-11-30).** Every R1, R2 and R3 obligation, with its current label, is tracked in
+[`register.md`](register.md). R1.12 (§10 item 1 below) stays Open there; the fence-to-core
+link is checked in `register.md` §3.
+
 **Pins.**
 - Rust: `kernel/woven-witness/src/store.rs` and `server.rs` at **`0e7d408`** (M2.1-02/03 fix).
   Line numbers below are for that tree. R1 itself is pinned at `2f4f9db`, and its line numbers
