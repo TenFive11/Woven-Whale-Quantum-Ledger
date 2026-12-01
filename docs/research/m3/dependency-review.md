@@ -2,7 +2,7 @@
 
 Scope: the Rust workspace under `kernel/` after the WOVEN-ED25519-STRICT-1 boundary (M3-07,
 commits `2bed344`, `c91289d`). Labels: **Measured** (a named run), **Assumed**, **Open**. Measured
-on 2026-12-01: first at commit `4c37139`, then again after the security review's fix wave at `8170c3e` (kernel identical to `92c534b`), on one machine (Linux 6.18.44,
+on 2026-12-01: first at commit `4c37139`, then after the security review's two fix waves at `8170c3e` and `702ca8b`, on one machine (Linux 6.18.44,
 `rustc 1.97.0`).
 
 ## 1. What changed

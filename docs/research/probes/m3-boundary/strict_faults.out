@@ -1,4 +1,4 @@
-# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
+# commit 702ca8b5bf2a5e44c5e3620e1dcc9d2f76dc8f61
 # command: nice -n 19 python3 -I kernel/mutants/run_strict_faults.py . <tmp>
 unpatched copy: direct selectors 14 of 14 pass; corpus passes
 
@@ -109,5 +109,5 @@ fault key_policy_binding
   => CAUGHT
 
 15 of 15 strict faults caught at their intended reason
-runtime: 61s
+runtime: 97s
 exit 0

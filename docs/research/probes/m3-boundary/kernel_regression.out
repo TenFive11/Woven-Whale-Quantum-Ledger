@@ -1,6 +1,6 @@
-# security-review fix wave (M3-07 review I-1..I-3, m-1..m-4): final regression, run 2026-12-01
-# commit 70c26f1240dba27b741089496711d3cbfd50553a
-# kernel/ and the strict suites are byte-identical at 70c26f1, 92c534b and 8170c3e (git diff --quiet)
+# security re-review fix round 2 (N-1, m-3, I-3 remainder): final regression, run 2026-12-01
+# commit 702ca8b5bf2a5e44c5e3620e1dcc9d2f76dc8f61
+# kernel/ and verification/ are identical at 702ca8b and d70e768 (later commits change docs only)
 # commands run from kernel/ under nice -n 19, CARGO_BUILD_JOBS=2
 # git status --porcelain -- kernel: 0 entries
 ### cargo build --locked --release
@@ -9,28 +9,28 @@ exit 0
 exit 0
 ### cargo test --locked
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
-test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.11s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.84s
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.09s
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.59s
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
-test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.89s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.12s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.21s
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.76s
-test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 6.09s
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.82s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.17s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.25s
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 6.07s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 exit 0
 ### cargo build --locked --release -p woven-witness --features crash-barriers --target-dir target/barriers
@@ -38,15 +38,15 @@ exit 0
 ### cargo clippy --locked -p woven-witness --features crash-barriers --all-targets --target-dir target/barriers -- -D warnings
 exit 0
 ### cargo test --locked -p woven-witness --features crash-barriers --target-dir target/barriers
-test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.24s
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.19s
-test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.03s
-test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.24s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.81s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.10s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.09s
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.93s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 exit 0
 ### python3 -I check_backend.py
@@ -58,30 +58,30 @@ exit 0
 exit 0
 
 ## verification/test_witness_m2_frozen.py
-# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
+# commit 702ca8b5bf2a5e44c5e3620e1dcc9d2f76dc8f61
 # command: python3 -I /home/user/Woven-Whale-Quantum-Ledger/verification/test_witness_m2_frozen.py
 .....
 ----------------------------------------------------------------------
-Ran 5 tests in 0.005s
+Ran 5 tests in 0.004s
 
 OK
 exit 0
 
 ## verification/test_kernel_parity.py (WOVEN_ED25519_BACKEND=openssl, KERNEL_DIFF_BIN=kernel/target/release/woven-diff)
-# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
+# commit 702ca8b5bf2a5e44c5e3620e1dcc9d2f76dc8f61
 # command: python3 -I -W error::ResourceWarning /home/user/Woven-Whale-Quantum-Ledger/verification/test_kernel_parity.py
-Ran 80 tests in 71.335s
+Ran 80 tests in 72.481s
 OK
 exit 0
 
 ## kernel/mutants/test_run_strict_faults.py
-# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
+# commit 702ca8b5bf2a5e44c5e3620e1dcc9d2f76dc8f61
 # command: python3 -I /home/user/Woven-Whale-Quantum-Ledger/kernel/mutants/test_run_strict_faults.py
-Ran 11 tests in 0.188s
+Ran 11 tests in 0.171s
 OK
 exit 0
 
 ## npm run check
-# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
-PASS 116  FAIL 0  SKIP 0  TODO 0  (10.70s)
+# commit 702ca8b5bf2a5e44c5e3620e1dcc9d2f76dc8f61
+PASS 125  FAIL 0  SKIP 0  TODO 0  (12.31s)
 exit 0
