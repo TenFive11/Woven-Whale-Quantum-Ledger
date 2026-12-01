@@ -1,68 +1,87 @@
-# commit 4c37139790d8194e2e6eb2184031586c1bf0884d
-# git status --porcelain -- kernel: clean at run start (HEAD 6aee5e6; kernel unchanged since 2bed344/c91289d)
-# commands: cargo build --locked --release; cargo clippy --locked --all-targets [--features crash-barriers] -- -D warnings; cargo test --locked [--features crash-barriers]; python3 -I check_backend.py; ./check_offline_build.sh (all under nice -n 19, from kernel/)
-## HEAD 6aee5e6d6c02a491cdb2809f38406ecba9dd261c
+# security-review fix wave (M3-07 review I-1..I-3, m-1..m-4): final regression, run 2026-12-01
+# commit 70c26f1240dba27b741089496711d3cbfd50553a
+# kernel/ and the strict suites are byte-identical at 70c26f1, 92c534b and 8170c3e (git diff --quiet)
+# commands run from kernel/ under nice -n 19, CARGO_BUILD_JOBS=2
+# git status --porcelain -- kernel: 0 entries
 ### cargo build --locked --release
 exit 0
 ### cargo clippy --locked --all-targets -- -D warnings
 exit 0
 ### cargo test --locked
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
-test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.07s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.11s
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.05s
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.96s
-test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.29s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.09s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.59s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.89s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
-test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.46s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.21s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.76s
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 6.09s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit 0
+### cargo build --locked --release -p woven-witness --features crash-barriers --target-dir target/barriers
+exit 0
+### cargo clippy --locked -p woven-witness --features crash-barriers --all-targets --target-dir target/barriers -- -D warnings
+exit 0
+### cargo test --locked -p woven-witness --features crash-barriers --target-dir target/barriers
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.26s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.24s
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.19s
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.03s
-test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.17s
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-exit 0
-### cargo clippy --locked --all-targets --features crash-barriers -- -D warnings
-exit 0
-### cargo test --locked --features crash-barriers
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
-test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.31s
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.57s
-test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
-test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
-test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.44s
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.11s
-test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.04s
-test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.26s
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.03s
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.24s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 exit 0
-### check_backend
+### python3 -I check_backend.py
 build curve25519-dalek 5.0.0: backend serial
 clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.0.0)
 exit 0
-### offline
-ring=0.17.14
-rustc=rustc 1.97.0 (2d8144b78 2026-07-07)
+### ./check_offline_build.sh
+== cargo build --locked --offline --release -p woven-witness
+exit 0
+
+## verification/test_witness_m2_frozen.py
+# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
+# command: python3 -I /home/user/Woven-Whale-Quantum-Ledger/verification/test_witness_m2_frozen.py
+.....
+----------------------------------------------------------------------
+Ran 5 tests in 0.005s
+
+OK
+exit 0
+
+## verification/test_kernel_parity.py (WOVEN_ED25519_BACKEND=openssl, KERNEL_DIFF_BIN=kernel/target/release/woven-diff)
+# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
+# command: python3 -I -W error::ResourceWarning /home/user/Woven-Whale-Quantum-Ledger/verification/test_kernel_parity.py
+Ran 80 tests in 71.335s
+OK
+exit 0
+
+## kernel/mutants/test_run_strict_faults.py
+# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
+# command: python3 -I /home/user/Woven-Whale-Quantum-Ledger/kernel/mutants/test_run_strict_faults.py
+Ran 11 tests in 0.188s
+OK
+exit 0
+
+## npm run check
+# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
+PASS 116  FAIL 0  SKIP 0  TODO 0  (10.70s)
 exit 0

@@ -1,29 +1,55 @@
-# commit 4c37139790d8194e2e6eb2184031586c1bf0884d
-# git status --porcelain -- kernel: clean
-# command: nice -n 19 python3 -I kernel/mutants/run_strict_faults.py . "$(mktemp -d)" (run 2026-12-01 by the controller)
-unpatched copy: direct selectors 10 of 10 pass; corpus passes
+# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
+# command: nice -n 19 python3 -I kernel/mutants/run_strict_faults.py . <tmp>
+unpatched copy: direct selectors 14 of 14 pass; corpus passes
 
-fault length
+fault key_length
   guard:strict_key_length -> if key.len() < 32 { return Err(Reason::KeyLength); } // guard:strict_key_length
+  intended: key_length_clause  tag VIOLATION:strict:KEY_LENGTH
+  direct tests: failed (1); tag present: yes
+  corpus: failed at KEY_LENGTH, production; caught at KEY_LENGTH
+  => CAUGHT
+
+fault sig_length
   guard:strict_sig_length -> if sig.len() < 64 { return Err(Reason::SigLength); } // guard:strict_sig_length
-  intended: key_length_clause, sig_length_clause  tag VIOLATION:strict:KEY_LENGTH
-  direct tests: failed (2); tag present: yes
-  corpus: failed at KEY_LENGTH, SIG_LENGTH, production; caught at KEY_LENGTH
+  intended: sig_length_clause  tag VIOLATION:strict:SIG_LENGTH
+  direct tests: failed (1); tag present: yes
+  corpus: failed at SIG_LENGTH, production; caught at SIG_LENGTH
   => CAUGHT
 
 fault canonicality
-  guard:strict_y_range -> let _ = y_range; // guard:strict_y_range
-  guard:strict_reencoding -> let _ = reencoding; // guard:strict_reencoding
+  guard:strict_y_range -> let _ = (enc, side); Ok(()) // guard:strict_y_range
+  guard:strict_reencoding -> let _ = (point, enc, side); Ok(()) // guard:strict_reencoding
   intended: y_range_clause_for_a_and_r, y_range_is_decided_before_decoding  tag VIOLATION:strict:A_Y_OUT_OF_RANGE
   direct tests: failed (2); tag present: yes
   corpus: failed at A_Y_OUT_OF_RANGE, R_Y_OUT_OF_RANGE; caught at A_Y_OUT_OF_RANGE
   => CAUGHT
 
+fault y_range
+  guard:strict_y_range -> let _ = (enc, side); Ok(()) // guard:strict_y_range
+  intended: y_range_clause_for_a_and_r, y_range_is_decided_before_decoding  tag VIOLATION:strict:A_Y_OUT_OF_RANGE
+  direct tests: failed (2); tag present: yes
+  corpus: failed at A_Y_OUT_OF_RANGE, R_Y_OUT_OF_RANGE; caught at A_Y_OUT_OF_RANGE
+  => CAUGHT
+
+fault on_curve
+  guard:strict_on_curve -> decoded.or(Some(EdwardsPoint::default())).ok_or(side.reasons().1) // guard:strict_on_curve
+  intended: not_on_curve_clause, on_curve_clause_alone  tag VIOLATION:strict:A_NOT_ON_CURVE
+  direct tests: failed (2); tag present: yes
+  corpus: failed at A_NOT_ON_CURVE, R_NOT_ON_CURVE; caught at A_NOT_ON_CURVE
+  => CAUGHT
+
 fault negative_zero
-  guard:strict_negative_zero -> let _ = neg_zero; // guard:strict_negative_zero
+  guard:strict_negative_zero -> let _ = (enc, side); Ok(()) // guard:strict_negative_zero
   intended: negative_zero_clause_for_a_and_r  tag VIOLATION:strict:A_NEGATIVE_ZERO
   direct tests: failed (1); tag present: yes
   corpus: failed at A_NEGATIVE_ZERO, R_NEGATIVE_ZERO; caught at A_NEGATIVE_ZERO
+  => CAUGHT
+
+fault reencoding
+  guard:strict_reencoding -> let _ = (point, enc, side); Ok(()) // guard:strict_reencoding
+  intended: reencoding_clause_alone  tag VIOLATION:strict:A_REENCODING_MISMATCH
+  direct tests: failed (1); tag present: yes
+  corpus: passed (no vector disagrees)
   => CAUGHT
 
 fault scalar_bound
@@ -75,6 +101,13 @@ fault cache_policy_binding
   corpus: passed (no vector disagrees)
   => CAUGHT
 
-10 of 10 strict faults caught at their intended reason
-runtime: 55s
+fault key_policy_binding
+  guard:strict_key_policy -> let _ = (policy, key); // guard:strict_key_policy
+  intended: verify_rejects_a_key_admitted_under_another_policy  tag VIOLATION:strict:POLICY_MISMATCH
+  direct tests: failed (1); tag present: yes
+  corpus: passed (no vector disagrees)
+  => CAUGHT
+
+15 of 15 strict faults caught at their intended reason
+runtime: 61s
 exit 0

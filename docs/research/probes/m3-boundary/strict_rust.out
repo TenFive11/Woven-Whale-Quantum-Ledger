@@ -1,5 +1,5 @@
-# commit 4c37139790d8194e2e6eb2184031586c1bf0884d
-# command: cd $(mktemp -d) && nice -n 19 python3 -I verification/test_ed25519_strict_rust.py -v
+# commit 8170c3efaaaa61a84aa80c70f234b909ff47e97d
+# command: python3 -I /home/user/Woven-Whale-Quantum-Ledger/verification/test_ed25519_strict_rust.py -v
 test_a_malformed_line_fails_closed (__main__.Binary.test_a_malformed_line_fails_closed) ... ok
 test_clause_order_is_the_models (__main__.Binary.test_clause_order_is_the_models) ... ok
 test_policy_identifier (__main__.Binary.test_policy_identifier) ... ok
@@ -8,6 +8,9 @@ test_accept_count (__main__.Differential.test_accept_count) ... ok
 test_every_reason_is_exercised (__main__.Differential.test_every_reason_is_exercised)
 Each reason the corpus expects is produced by the boundary (the two re-encoding reasons ... ok
 test_every_vector_has_the_models_verdict_and_reason (__main__.Differential.test_every_vector_has_the_models_verdict_and_reason) ... ok
+test_every_vector_has_the_models_verdict (__main__.ProductionPath.test_every_vector_has_the_models_verdict) ... production path: 3028 of 3028 agree; 3028 with the model's first reason
+ok
+test_production_accepts_are_the_conformance_accepts (__main__.ProductionPath.test_production_accepts_are_the_conformance_accepts) ... ok
 test_divergences_are_only_recorded_ones (__main__.SupportedDomain.test_divergences_are_only_recorded_ones)
 Every vector a legacy arm accepts and the boundary rejects is in the record: the ... ok
 test_recorded_divergences_are_rejected_at_their_reason (__main__.SupportedDomain.test_recorded_divergences_are_rejected_at_their_reason) ... ok
@@ -15,6 +18,7 @@ test_rust_accepts_imply_legacy_accepts (__main__.SupportedDomain.test_rust_accep
 D_strict within D_legacy, measured: each loaded legacy arm accepts every vector the ... ok
 
 ----------------------------------------------------------------------
-Ran 10 tests in 8.627s
+Ran 12 tests in 8.216s
 
 OK
+exit 0
