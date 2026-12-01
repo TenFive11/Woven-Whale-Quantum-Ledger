@@ -42,10 +42,12 @@ owner's decision on adopting 5.1.0.
 |---|---|---|---|
 | `curve25519-dalek` 5.0.0 (serial) | none (pure Rust; no SIMD backend compiled) | the strict boundary's admission predicates and the equation | correctness **Assumed** (C3, C4 in `boundary-correspondence.md`) |
 | `ed25519-dalek` 3.0.0 | none | signing, and `verify_strict` for the equation | **Assumed** |
-| `ring` 0.17.14 | C and assembly | TLS only (`rustls`); excluded from application-level verification by the no-bypass test | **Assumed**; separate from Ed25519 verification |
+| `ring` 0.17.14 | C and assembly | TLS (`rustls`) and the pin's SHA-256 | **Assumed**. Application-level use is restricted, not excluded: `tests/strict_no_bypass.rs` flags `ring::signature` everywhere, and rustls's raw verification APIs (`verify_signature`, `signature_verification_algorithms`, `ED25519`, ...) outside `woven-witness/src/tls.rs`; `ring_and_webpki_are_reached_only_through_rustls` checks that no first-party crate depends on ring directly. A lexical scan; blind spots in `boundary-correspondence.md` section 5 |
 | `rusqlite` 0.41.1 (`bundled`) | SQLite in C | the witness store | **Assumed** |
 
-Every first-party crate root forbids `unsafe` (Measured by `tests/strict_no_bypass.rs`). That
+Every first-party crate root forbids `unsafe` (Measured by `tests/strict_no_bypass.rs`).
+Since the security review's fix wave (`e50d127` to `92c534b`) no dependency, feature or lock line
+changed; the checks of section 2 were rerun on `92c534b` (`docs/research/probes/m3-boundary/`). That
 does not make the system memory-safe: the native components above are outside that guarantee.
 
 ## 4. Open

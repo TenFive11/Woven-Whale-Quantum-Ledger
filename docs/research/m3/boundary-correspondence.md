@@ -13,7 +13,8 @@ Sources:
 - the boundary, `kernel/woven-kernel/src/strict/mod.rs`, with its direct tests in
   `kernel/woven-kernel/src/strict/tests.rs`.
 
-Line numbers are those of the commit that adds this file.
+Line numbers are those of commit `92c534b`, after the fix wave for the independent security review
+(`.superpowers/sdd/2026-11-30-phase3/m3-07-review.md`, findings I-1 to I-3 and m-1 to m-4).
 
 ## 1. What the boundary is
 
@@ -21,17 +22,18 @@ Line numbers are those of the commit that adds this file.
 |---|---|
 | Policy identifier `WOVEN-ED25519-STRICT-1`, version 1 | `strict/mod.rs:43-44`; `spec.py` `POLICY_ID`, `POLICY_VERSION` |
 | `Policy` (one variant, no fallback) | `strict/mod.rs:49-59` |
-| `Reason`: one variant per model reason code, in `spec.REASONS` order | `strict/mod.rs:64-133`; `spec.py:50-76` |
-| `CLAUSES`: the model's evaluation order | `strict/mod.rs:138-155`; `spec.py` `CLAUSES` |
-| Key admission `admit_public_key(bytes) -> Result<AdmittedKey, Reason>` | `strict/mod.rs:348-357` |
-| Entry point `verify(policy, &AdmittedKey, TypedMessage<T>, sig) -> Result<Verified<T>, Reason>` | `strict/mod.rs:544-558` |
-| Signature clauses of the production path (`check_signature`) | `strict/mod.rs:362-370` |
-| All clauses in the model's order (the conformance path, `evaluate`) | `strict/mod.rs:315-327` |
-| Text layer (`parse_hex_field`, `parse_key_hex`, `parse_signature_hex`) | `strict/mod.rs:377-398`; `spec.py:421-438` |
-| Typed messages (`MessageType`, `DomainTag`, `TypedMessage`, `FRAME_PREFIX`) | `strict/mod.rs:403-505` |
-| `Verified<T>` (private fields: only the boundary constructs it) | `strict/mod.rs:509-540` |
-| Cache key and `VerificationCache`, `verify_cached` | `strict/mod.rs:562-631` |
-| Byte-level conformance entry points (tests and `woven-strict-diff` only) | `strict/mod.rs:639-663` |
+| `Reason`: one variant per model reason code, in `spec.REASONS` order (`Reason::ALL`), plus the API-level `PolicyMismatch`, which is not a predicate reason | `strict/mod.rs:64-137`; `spec.py:50-76` |
+| `CLAUSES`: the model's evaluation order | `strict/mod.rs:142-159`; `spec.py` `CLAUSES` |
+| Key admission `admit_public_key(bytes) -> Result<AdmittedKey, Reason>`; the key records the admitting policy | `strict/mod.rs:360-390` |
+| Policy binding of an admitted key (`key_policy`, review m-2) | `strict/mod.rs:579-582` |
+| Entry point `verify(policy, &AdmittedKey, TypedMessage<T>, sig) -> Result<Verified<T>, Reason>` | `strict/mod.rs:585-600` |
+| Signature clauses of the production path (`check_signature`) | `strict/mod.rs:395-403` |
+| All clauses in the model's order (the conformance path, `evaluate`) | `strict/mod.rs:339-351` |
+| Text layer (`parse_hex_field`, `parse_key_hex`, `parse_signature_hex`) | `strict/mod.rs:410-431`; `spec.py:421-438` |
+| Typed messages (`MessageType`, `DomainTag`, `TypedMessage`, `FRAME_PREFIX`) | `strict/mod.rs:438-540` |
+| `Verified<T>` (private fields: only the boundary constructs it) | `strict/mod.rs:544-576` |
+| Cache key and `VerificationCache`, `verify_cached` | `strict/mod.rs:604-675` |
+| Byte-level conformance entry points (tests and `woven-strict-diff` only) | `strict/mod.rs:682-706` |
 
 `verify` takes a typed message, never raw bytes. The byte-level entry points in `conformance`
 return no `Verified` token, and the no-bypass scan (section 5) allows them only in the conformance
@@ -57,19 +59,26 @@ scalar reduction (contract constraint "no custom production elliptic-curve arith
 
 | # | `spec.py` clause | Rust (`strict/mod.rs`) | Library call or byte operation | Direct tests (`strict/tests.rs`) | Planted fault | Label |
 |---:|---|---|---|---|---|---|
-| 1 | `clause_key_length` `:287` | `key_length` `:243-248`, marker `:244` | `len() != 32` | `key_length_clause` `:117` | `length` | **Measured** |
-| 2 | `clause_sig_length` `:291` | `sig_length` `:251-256`, `:252` | `len() != 64`; split at 32 (`:259-265`) | `sig_length_clause` `:133` | `length` | **Measured** |
-| 3, 7 | `clause_a_y_range`, `clause_r_y_range` `:295`, `:311` | `decode_point` `:231` via `y_out_of_range` `:212-220` | the 255-bit y field (bit 255 cleared) compared with the little-endian encoding of p, most significant byte first | `y_range_clause_for_a_and_r` `:151` (all 38 encodings y = p..p+18, both signs, A and R), `y_range_is_decided_before_decoding` `:171` | `canonicality` | **Measured** |
-| 4, 8 | `clause_a_on_curve`, `clause_r_on_curve` `:299`, `:315` | `decode_point` `:232-234` | `CompressedEdwardsY(enc).decompress()` | `not_on_curve_clause` `:202` | (none: no other way to obtain a point) | **Measured** |
-| 5, 9 | `clause_a_negative_zero`, `clause_r_negative_zero` `:303`, `:319` | `decode_point` `:235` via `negative_zero` `:223-226` | sign bit set and y field equal to the encoding of 1 or p - 1 | `negative_zero_clause_for_a_and_r` `:220`, `negative_zero_encodings_are_exactly_the_x_zero_points` `:239` | `negative_zero` | **Measured**; that x = 0 iff y = ±1 is **Argued** (curve equation: x = 0 gives y² = 1), and the library decodes both to the x = 0 points (**Measured**, `:239`) |
-| 6, 10 | `clause_a_reencoding`, `clause_r_reencoding` `:307`, `:323` | `decode_point` `:236` | `point.compress().to_bytes() != enc` | `reencoding_clause_backs_up_the_range_clause` `:185` | `canonicality` (with clause 3) | **Measured**; never fires first, as in the model (strict-policy.md section 3) |
-| 11 | `clause_s_range` `:327` | `s_range` `:268-272`, `:270` | `Scalar::from_canonical_bytes` (`Some` iff bit 255 clear and value < L) | `s_range_clause` `:251` (L, L+1, L+200, 2^255, 2^256-1, S + L; 0 and L - 1 reach the equation) | `scalar_bound` | **Measured** |
-| 12 | `clause_a_not_identity` `:332` | `a_not_identity` `:275-278`, `:276` | `IsIdentity::is_identity` | `a_identity_clause` `:285` (incl. the message-independent forgery under A = O) | `a_identity` | **Measured** |
-| 13 | `clause_r_not_identity` `:338` | `r_not_identity` `:281-284`, `:282` | `IsIdentity::is_identity` | `r_identity_clause` `:301` | `r_identity` | **Measured** |
-| 14 | `clause_a_prime_order` `:344` | `a_prime_order` `:287-290`, `:288` | `EdwardsPoint::is_torsion_free` | `a_subgroup_clause` `:315` (T1 to T7, small and mixed), `a_subgroup_clause_rejects_a_mixed_order_key_that_verify_strict_accepts` `:330` | `a_subgroup` | **Measured** |
-| 15 | `clause_r_prime_order` `:351` | `r_prime_order` `:294-297`, `:295` | `EdwardsPoint::is_torsion_free` | `r_subgroup_clause` `:360` (on the clause itself), `r_subgroup_clause_is_reported_before_the_equation` `:374`, `r_subgroup_clause_sees_what_verify_strict_does_not` `:389` | `r_subgroup` | **Measured** at the clause and at the reason; masked at the verdict (section 4) |
-| 16 | `clause_equation` `:357` with `challenge` `:177` | `equation` `:302-306`, `:304` | `VerifyingKey::from_bytes(A_enc)` (`:310-312`), `Signature::from_bytes`, `verify_strict(msg, sig)` | `equation_clause` `:403` | `equation` | **Measured** |
-| text | `parse_hex_field`, `verify_spec_text` `:421`, `:431` | `parse_hex_field` `:377-389`; `conformance::evaluate_text` | exactly `2n` bytes of `[0-9a-fA-F]`; non-UTF-8 text is malformed | `hex_fields` `:424` | (none) | **Measured** (corpus `hex_admitted`, `malformed_hex`) |
+| 1 | `clause_key_length` `:287` | `key_length` `:267-272`, marker `:268` | `len() != 32` | `key_length_clause` `:117` | `key_length` | **Measured** |
+| 2 | `clause_sig_length` `:291` | `sig_length` `:275-280`, `:276` | `len() != 64`; split at 32 (`:283-289`) | `sig_length_clause` `:133` | `sig_length` | **Measured** |
+| 3, 7 | `clause_a_y_range`, `clause_r_y_range` `:295`, `:311` | `y_range_clause` `:233-235`, `:234`, via `y_out_of_range` `:216-224` | the 255-bit y field (bit 255 cleared) compared with the little-endian encoding of p, most significant byte first | `y_range_clause_for_a_and_r` `:151` (all 38 encodings y = p..p+18, both signs, A and R), `y_range_is_decided_before_decoding` `:171` | `y_range`; `canonicality` (with 6/10) | **Measured** |
+| 4, 8 | `clause_a_on_curve`, `clause_r_on_curve` `:299`, `:315` | `on_curve_clause` `:238-241`, `:240` | `CompressedEdwardsY(enc).decompress()` | `not_on_curve_clause` `:202`, `on_curve_clause_alone` `:220` | `on_curve` (a decoder that never fails: an undecodable encoding becomes the identity) | **Measured** |
+| 5, 9 | `clause_a_negative_zero`, `clause_r_negative_zero` `:303`, `:319` | `negative_zero_clause` `:244-246`, `:245`, via `negative_zero` `:227-230` | sign bit set and y field equal to the encoding of 1 or p - 1 | `negative_zero_clause_for_a_and_r` `:261`, `negative_zero_encodings_are_exactly_the_x_zero_points` `:280` | `negative_zero` | **Measured**; that x = 0 iff y = ±1 is **Argued** (curve equation: x = 0 gives y² = 1), and the library decodes both to the x = 0 points (**Measured**, `:280`) |
+| 6, 10 | `clause_a_reencoding`, `clause_r_reencoding` `:307`, `:323` | `reencoding_clause` `:251-253`, `:252` | `point.compress().to_bytes() != enc` | `reencoding_clause_alone` `:238` (the clause called on a decoded point and a non-canonical encoding), `reencoding_clause_backs_up_the_range_clause` `:185` | `reencoding` (alone); `canonicality` (with 3/7) | **Measured** at the clause; **Argued** unreachable through the decoder once 3 and 5 hold (decompress returns the x of the requested sign whenever x != 0, and compress reproduces y < p and that sign), so it never fires first, as in the model; the `reencoding` fault's corpus run passes (**Measured**, consistent) |
+| 11 | `clause_s_range` `:327` | `s_range` `:292-296`, `:294` | `Scalar::from_canonical_bytes` (`Some` iff bit 255 clear and value < L) | `s_range_clause` `:292` (L, L+1, L+200, 2^255, 2^256-1, S + L; 0 and L - 1 reach the equation) | `scalar_bound` | **Measured** |
+| 12 | `clause_a_not_identity` `:332` | `a_not_identity` `:299-302`, `:300` | `IsIdentity::is_identity` | `a_identity_clause` `:326` (incl. the message-independent forgery under A = O) | `a_identity` | **Measured** |
+| 13 | `clause_r_not_identity` `:338` | `r_not_identity` `:305-308`, `:306` | `IsIdentity::is_identity` | `r_identity_clause` `:342` | `r_identity` | **Measured** |
+| 14 | `clause_a_prime_order` `:344` | `a_prime_order` `:311-314`, `:312` | `EdwardsPoint::is_torsion_free` | `a_subgroup_clause` `:356` (T1 to T7, small and mixed), `a_subgroup_clause_rejects_a_mixed_order_key_that_verify_strict_accepts` `:371` | `a_subgroup` | **Measured** |
+| 15 | `clause_r_prime_order` `:351` | `r_prime_order` `:318-321`, `:319` | `EdwardsPoint::is_torsion_free` | `r_subgroup_clause` `:401` (on the clause itself), `r_subgroup_clause_is_reported_before_the_equation` `:415`, `r_subgroup_clause_sees_what_verify_strict_does_not` `:430` | `r_subgroup` | **Measured** at the clause and at the reason; masked at the verdict (section 4) |
+| 16 | `clause_equation` `:357` with `challenge` `:177` | `equation` `:326-330`, `:328` | `VerifyingKey::from_bytes(A_enc)` (`:334-336`), `Signature::from_bytes`, `verify_strict(msg, sig)` | `equation_clause` `:444` | `equation` | **Measured** |
+| text | `parse_hex_field`, `verify_spec_text` `:421`, `:431` | `parse_hex_field` `:410-422`; `conformance::evaluate_text` | exactly `2n` bytes of `[0-9a-fA-F]`; non-UTF-8 text is malformed | `hex_fields` `:465` | (none) | **Measured** (corpus `hex_admitted`, `malformed_hex`) |
+
+The encoding clauses (3 to 10) are one decoder shared by A and R (`decode_point` `:256-262`), as in
+the model's `decode_strict`, so each encoding fault removes its clause for both points; the direct
+tests check both sides. Every other fault removes exactly one clause. Two API-level guards have
+faults too: the cache key's policy binding (`cache_policy_binding`) and the policy binding of an
+admitted key (`key_policy_binding`, `POLICY_MISMATCH`, `verify_rejects_a_key_admitted_under_another_policy`
+`:633`).
 
 Order. `evaluate` (`:315-327`) runs the clauses exactly in `spec.CLAUSES` order, so the first
 failing clause, and with it the reason, is the model's (**Measured**: 3028 of 3028, section 6).
@@ -78,13 +87,16 @@ The production path splits the clauses: `admit_public_key` runs 1, 3 to 6, 12 an
 and 16 per signature. The verdict is the conjunction of the same clauses, so it is the model's
 (**Argued**; **Measured** on 3028 vectors). The reason can differ only when a key clause and an
 earlier-ordered signature clause both fail. No corpus vector does that (counted from the corpus's
-`violations` field: 0 vectors), and `tests/strict_corpus.rs` checks that the production reason is
-always one of the vector's failing clauses (**Measured**).
+`violations` field: 0 vectors). `tests/strict_corpus.rs` and, since the review's m-4,
+`verification/test_ed25519_strict_rust.py` (`woven-strict-diff --production`) check that the
+production reason is always one of the vector's failing clauses; on the corpus it is the model's
+first reason on 3028 of 3028 (**Measured**).
 
 Redundancy with the library. `verify_strict` repeats checks the boundary has already made: S < L
 (`check_scalar`, valid while ed25519-dalek's `legacy_compatibility` feature is off: guarded by
 `features_match_record`), R decoding and small order of A and R. None of these is relied on: every
-clause has its own call (the planted faults in section 6 remove each one and are caught).
+clause has its own call, and the planted faults in section 6 remove each clause's call and are
+caught (re-encoding, unreachable through the decoder, by its direct test only).
 
 ## 4. Where the corpus cannot see a clause, and the direct tests that can
 
@@ -101,7 +113,7 @@ guards at the verdict: canonicality, negative zero and the R subgroup. At this b
   because it checks verdicts and accepts any failing clause: that is the masking, as stated.
 - **Canonicality and negative zero.** Every non-canonical encoding that decodes is the identity,
   small order or mixed order (strict-policy.md section 9, **Measured** over all 40). With clauses
-  3, 6 (or 5) removed, clauses 12 and 14 still reject, at another reason. The direct tests check
+  3 and 6 (or 5) removed, clauses 12 and 14 still reject, at another reason. The direct tests check
   the clauses on all 38 y >= p encodings and both negative-zero encodings, for A and R, at their
   reasons; the planted faults are caught there and in the conformance corpus run.
 
@@ -109,19 +121,37 @@ guards at the verdict: canonicality, negative zero and the R subgroup. At this b
 
 | Mechanism | Where | Label |
 |---|---|---|
-| Lexical scan of every first-party `.rs` file under `kernel/` (comments and literals removed, raw identifiers read): no verification identifier (`verify` other than `strict::verify`, `verify_strict`, prehashed, batch and stream variants, `Verifier`, `DigestVerifier`, `StreamVerifier`, `VerifyingKey`, ring's `UnparsedPublicKey`, `VerificationAlgorithm`), no `curve25519_dalek`, no `ed25519_dalek` outside `crypto.rs` (signing), no `ring::signature`, no `conformance` outside the conformance binary and `tests/strict_*.rs`, no `#[path]`, outside `woven-kernel/src/strict/` | `kernel/woven-kernel/tests/strict_no_bypass.rs` `no_verification_api_outside_the_boundary` | **Measured** (0 findings) |
-| Negative controls: 13 planted forms in memory, 11 benign forms that must not be flagged, per-file allowances, and four bypasses planted in a copy of the tree (each caught, the unplanted copy clean) | same file | **Measured** |
-| Only `woven-kernel` depends on ed25519-dalek; only ed25519-dalek and `woven-kernel` depend on curve25519-dalek (`cargo tree -i`, normal and build edges, all targets) | `only_the_boundary_crate_depends_on_the_verification_libraries` | **Measured** |
-| `Verified<T>` and `AdmittedKey` have private fields | `strict/mod.rs:335-338`, `:509-513` | **Argued** (with C7) |
+| Lexical scan of every `.rs` file under `kernel/` (`target/` excluded, hidden directories included; comments and string, byte-string, raw-string and char literals removed; raw identifiers read). Outside `woven-kernel/src/strict/` it flags: a verification identifier (`verify` other than `strict::verify`, `verify_strict`, prehashed, batch and stream variants, `Verifier`, `DigestVerifier`, `StreamVerifier`, `VerifyingKey`, ring's `UnparsedPublicKey`, `VerificationAlgorithm`); `curve25519_dalek`; `ed25519_dalek` outside `crypto.rs` (signing); `ring::signature`; `conformance` outside the conformance binary and `tests/strict_*.rs`; `#[path]`; `include!`, `include_str!` and `include_bytes!` (one allowed use: `include_str!` of `Cargo.lock` in `woven-witness/src/buildinfo.rs`); and, outside `woven-witness/src/tls.rs`, raw verification through rustls and its webpki/ring algorithms (`verify_signature`, `SignatureVerificationAlgorithm`, `signature_verification_algorithms`, `WebPkiSupportedAlgorithms`, `verify_tls12_signature`, `verify_tls13_signature`, `ED25519`, `alg_id`, `webpki`) and certificate verifiers (`WebPki{Client,Server}Verifier`, `{Client,Server}CertVerifier`, `danger`) | `kernel/woven-kernel/tests/strict_no_bypass.rs` `no_verification_api_outside_the_boundary` (`:319`), `scan_source` (`:226`) | **Measured** (0 findings) |
+| Any file that is not `.rs` in a crate's `src/`, `tests/`, `benches/` or `examples/` is a finding (it could be `include!`d, and the scan does not read it as Rust) | `scan_tree` (`:299`) | **Measured** (0 findings) |
+| Negative controls: 25 planted forms in memory (the review's two probes among them), 10 benign forms that must not be flagged, per-file allowances (signer, conformance, TLS file, `buildinfo.rs`), and seven bypasses planted in a copy of the tree: four direct uses, the review's rustls algorithm-table Ed25519 verifier in `server.rs`, the review's `include!("sigcheck.inc")` in `handler.rs` with a direct `verify_strict` in the `.inc` file, and a `.rs` file in a hidden directory (each caught; the unplanted copy clean) | same file, `:443-560` | **Measured** |
+| Only `woven-kernel` depends on ed25519-dalek; only ed25519-dalek and `woven-kernel` depend on curve25519-dalek; ring's only direct dependents are rustls and rustls-webpki, and rustls-webpki's only rustls (`cargo tree -i`, normal and build edges, all targets) | `only_the_boundary_crate_depends_on_the_verification_libraries` (`:390`), `ring_and_webpki_are_reached_only_through_rustls` (`:383`) | **Measured** |
+| Every `MessageType` implementation under `kernel/` has a unique (`TYPE_TAG`, `VERSION`); a non-literal tag or version fails | `kernel/woven-kernel/tests/strict_message_types.rs` (review m-3; planted duplicate RED in commit `85428c2`) | **Measured** |
+| `Verified<T>` and `AdmittedKey` have private fields | `strict/mod.rs:360-364`, `:544-548` | **Argued** (with C7) |
 
-Named exclusion: TLS certificate and handshake verification in `woven-witness` (rustls 0.23.46,
-webpki, ring 0.17.14, whose provider also lists Ed25519 for certificates) is separate from
-application-level verification by the owner's ruling and is not routed through the boundary.
+TLS exclusion, as enforced: TLS certificate and handshake verification (rustls 0.23.46, webpki,
+ring 0.17.14, whose provider also lists Ed25519 for certificates) is separate from
+application-level verification by the owner's ruling and is not routed through the boundary. The
+scan allows the TLS and raw-algorithm identifiers above in `woven-witness/src/tls.rs` only. It does
+not, and cannot lexically, stop `tls.rs` itself from calling those APIs for a non-TLS purpose; that
+file is under review like any other. The scan does not ban the `rustls::crypto::ring` provider path
+as such, because `server.rs` hashes the pin through it and the test clients build TLS configs with
+it; only the verification identifiers reachable from it are restricted.
 
 Inventory (M3-01, confirmed by the critics): first-party Rust signs and never verified before this
 boundary. So the boundary has no application consumer yet; it is the module future verification
-must use (M3-AUTH, the anchored SEED path, vote and QC checks). The lexical scan is a heuristic: it
-does not see identifiers built by macros (no first-party macro builds any), and it is not a proof.
+must use (M3-AUTH, the anchored SEED path, vote and QC checks).
+
+Remaining blind spots of the scan (it is a heuristic, not a proof):
+- identifiers built by macros: no first-party macro builds any, but the scan does not prove it;
+- procedural and declarative macros of dependencies, which can expand to any code at a call site
+  whose own tokens look harmless (no first-party code invokes a dependency macro that verifies);
+- code a dependency's build script generates inside that dependency, and any dependency API that
+  verifies under a name not in the lists (the lists cover dalek, ring, webpki and rustls as
+  locked; a new dependency needs its own entries);
+- a first-party `build.rs` that writes code is caught only where that code is pulled in
+  (`include!` is a finding); a build script's own behaviour is not checked;
+- anything outside `kernel/`.
+The review's two working bypasses (I-1, I-2) are now negative controls and caught.
 
 ## 6. What is Measured
 
@@ -130,12 +160,12 @@ OpenSSL 3.0.13 for the runner's libcrypto arm. Logs: `docs/research/probes/m3-bo
 
 | Measurement | Result |
 |---|---|
-| `verification/test_ed25519_strict_rust.py`: 3028 corpus vectors through `woven-strict-diff` (conformance path) | verdict and reason equal to the model on 3028 of 3028; 0 disagreements; reason codes and clause order identical to `spec.py` |
+| `verification/test_ed25519_strict_rust.py`: 3028 corpus vectors through `woven-strict-diff`, conformance path and (`--production`) production path | conformance: verdict and reason equal to the model on 3028 of 3028; production: verdict equal on 3028, reason among the failing clauses and equal to the model's first reason on 3028; 0 disagreements; reason codes and clause order identical to `spec.py` |
 | Same test, supported domain D_strict within D_legacy | each loaded legacy arm (`runner_python`, `runner_libcrypto`) accepts all 2206 vectors the boundary accepts; every recorded divergence (`divergences.json`, 37 and 49 pairs per arm, text layer included) is rejected at its recorded strict reason |
 | `kernel/woven-kernel/tests/strict_corpus.rs` (inside `cargo test`) | conformance path: 3028 of 3028 equal; production path (admission, then `verify`'s clauses): verdict equal on 3028, reason among the vector's failing clauses |
-| Planted faults, `kernel/mutants/run_strict_faults.py` | 10 of 10 caught at their intended reason by the direct tests; the corpus also fails at the intended reason for the nine byte-level faults; the cache fault has no corpus row |
-| Direct per-clause tests | 26 lib tests |
-| No-bypass scan | 0 findings; every negative control caught |
+| Planted faults, `kernel/mutants/run_strict_faults.py` | 15 of 15 caught at their intended reason by the direct tests; the corpus also fails at the intended reason for the twelve faults with a corpus row; the `reencoding` (alone), cache-policy and key-policy faults have none, and their corpus runs pass |
+| Direct per-clause and API tests | 29 lib tests |
+| No-bypass scan and message-type uniqueness | 0 findings; every negative control caught |
 
 The differential is three-way on the supported domain: model, Rust boundary and pinned reference
 agree on every vector the boundary accepts. Outside it, the boundary rejects exactly what the model
@@ -151,10 +181,11 @@ unexpected semantic divergence was found.
 - `Verified<T>` cannot be built outside the boundary (private fields, no `unsafe`).
 - The typed framing is unambiguous: the type tag holds no `/`, the version ends at a 0x00 byte, the
   domain is length-prefixed, and no frame starts with `{`, so no untagged JSON body equals one
-  (`strict/mod.rs:426-505`; **Measured** on the shifted-boundary cases of
+  (`strict/mod.rs:461-540`; **Measured** on the shifted-boundary cases of
   `typed_messages_bind_type_version_and_domain`).
 - The cache key is unambiguous (length-prefixed fields starting with the policy identifier) and
   binds the policy (C1).
+- Re-encoding (clauses 6 and 10) never fires first through the decoder (table, row 6/10).
 
 ## 8. What is not covered
 
@@ -175,6 +206,8 @@ unexpected semantic divergence was found.
   (not admitted), Python 3.12, and hosted CI (not observed).
 - **Inputs beyond the corpus and the direct tests**: no fuzzing. A finite corpus is Measured, not a
   proof (03_M3 section 7).
+- **Message-type uniqueness beyond `kernel/`, and macro-generated `MessageType` implementations**:
+  the uniqueness test is lexical over `kernel/` (section 5).
 - **Provider failure and configuration rows**: there is one policy and no fallback by construction
   (`Policy` has one variant); a fail-closed start of a deployment is not built.
 
@@ -183,7 +216,7 @@ unexpected semantic divergence was found.
 From a temporary directory, never with `-O`; cargo from `kernel/` (so `.cargo/config.toml` applies):
 
 ```
-cd kernel && cargo test --locked -p woven-kernel          # strict lib tests, strict_corpus, strict_no_bypass
+cd kernel && cargo test --locked -p woven-kernel          # strict lib tests, strict_corpus, strict_no_bypass, strict_message_types
 python3 -I <repo>/verification/test_ed25519_strict_rust.py
 python3 -I <repo>/kernel/mutants/test_run_strict_faults.py
 python3 -I <repo>/kernel/mutants/run_strict_faults.py <repo> "$(mktemp -d)"
