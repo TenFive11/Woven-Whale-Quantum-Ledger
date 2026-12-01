@@ -650,7 +650,9 @@ fn lock_findings(root: &Path) -> Vec<String> {
     found
 }
 
-/// `#![forbid(unsafe_code)]` as tokens (comments and literals do not count).
+/// `#![forbid(unsafe_code)]` among the file's leading inner attributes: the crate-level
+/// attributes before the first item (comments and doc comments are not tokens). An attribute in a
+/// nested module, in a macro body or after an item does not count.
 fn forbids_unsafe(src: &str) -> bool {
     let toks = tokens(src);
     let want = [
@@ -663,7 +665,30 @@ fn forbids_unsafe(src: &str) -> bool {
         Tok::Punct(')'),
         Tok::Punct(']'),
     ];
-    toks.windows(want.len()).any(|w| w == want)
+    let mut i = 0;
+    while toks.get(i) == Some(&Tok::Punct('#')) && toks.get(i + 1) == Some(&Tok::Punct('!')) && toks.get(i + 2) == Some(&Tok::Punct('[')) {
+        // The end of this inner attribute: the `]` that balances its `[`.
+        let mut depth = 0;
+        let mut j = i + 2;
+        while j < toks.len() {
+            match toks[j] {
+                Tok::Punct('[') => depth += 1,
+                Tok::Punct(']') => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            j += 1;
+        }
+        if toks[i..=j.min(toks.len() - 1)] == want {
+            return true;
+        }
+        i = j + 1;
+    }
+    false
 }
 
 /// Every finding about the workspace's packages and targets, from `cargo metadata`, plus the
@@ -898,4 +923,24 @@ fn negative_controls_non_registry_sources_patch_and_replace() {
     let found = workspace_findings(&ws, false);
     assert!(found.iter().any(|f| f.contains("[patch") && f.contains("config")), "[patch] in a cargo config not caught: {found:?}");
     let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn forbid_must_be_a_leading_crate_attribute() {
+    // Fix-2 re-review Minor: the attribute counts only among the file's leading inner attributes.
+    for (what, src) in [
+        ("first", "#![forbid(unsafe_code)]\nfn main() {}"),
+        ("after a doc comment and another inner attribute", "//! Root.\n#![allow(dead_code)]\n#![forbid(unsafe_code)]\nfn main() {}"),
+    ] {
+        assert!(forbids_unsafe(src), "rejected: {what}");
+    }
+    for (what, src) in [
+        ("inside a nested module", "mod inner {\n    #![forbid(unsafe_code)]\n}\nfn main() {}"),
+        ("inside a macro that is never invoked", "macro_rules! m { () => { #![forbid(unsafe_code)] } }\nfn main() {}"),
+        ("after an item", "use std::fs;\n#![forbid(unsafe_code)]\nfn main() {}"),
+        ("in a comment", "// #![forbid(unsafe_code)]\nfn main() {}"),
+        ("absent", "fn main() {}"),
+    ] {
+        assert!(!forbids_unsafe(src), "accepted: {what}");
+    }
 }
