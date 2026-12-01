@@ -1,0 +1,932 @@
+{
+  "schema": "woven-verify-kit/1",
+  "label": "The kit reproduces Measured results on one machine; it proves nothing. Expected lines are quoted from committed evidence logs or, where no current log is committed, from the commit message that recorded the result.",
+  "pinned_runner": {
+    "path": "verification/run_p5_multiheight_testnet.py",
+    "sha256": "7fa457b61f74c506d4c4205faafd070e2342d7bffcb451240681a4aab376eb9d",
+    "source": {
+      "path": "verification/test_witness_m2_frozen.py",
+      "line": 27
+    }
+  },
+  "frozen_files": {
+    "at": "a616149",
+    "source": {
+      "path": "verification/test_witness_m2_frozen.py",
+      "line": 30
+    },
+    "sha256": {
+      "verification/test_kernel_parity.py": "f60dfbb4624c7372e9c4e66056af36c9c1522beaae13112628d7eeb8db63cc35",
+      "verification/kernel_parity/capture.py": "a9d5dff21aea36faf4c81b3ab7afbe76058c8d36f852f31fde1fa7b2541a6009",
+      "verification/kernel_parity/compare.py": "3dcaac97f05b92f3defbcd28ffb9355fe961eddd8327169c658994dacf39ffcc",
+      "verification/kernel_parity/gen_mutations.py": "5e0c6c9c370fba475af1eae2ae4adfc8527c5590b55264983ae5ef8a684710cf",
+      "verification/kernel_parity/make_handwritten.py": "c3b56913b594867da0f72030b4312444a691df3ea7e0bfe8a2637d5c5d56e934",
+      "verification/kernel_parity/reference_adapter.py": "1ea0f432067c44f9022bf872894a79aac68708b16bcaaf987666907a171b3d41",
+      "verification/kernel_parity/run_extended.py": "12f1a797985861e67efde67a27c6bd430b81665519d96e2b084a3aa69705cde3",
+      "verification/kernel_parity/vectors.py": "da2a8ef69fad68b963fb2c3152a5bb5d165d061741a2de99cd4887a65982dbb3",
+      "verification/kernel_parity/vectors/README.md": "0f8acf50fefa30265fc21be03b424da4a6a0dbd6db490446e36fac2eed4dc0dd",
+      "verification/kernel_parity/vectors/captured.jsonl.gz": "718b74c9a3f3dd9b2ebdbdd602335f31a76c3430fc43223dfc15b0ec735769c0",
+      "verification/kernel_parity/vectors/handwritten.jsonl": "6ae0e617e42bf8bb13dcac0f42d736b137e486c464a3d8a8ee70bfaffa082f36",
+      "kernel/mutants/run_mutants.py": "613b1395fb0cb8a37f8c3c9c437ad18d97939a29236f6f7ea30c206e40387825",
+      "kernel/mutants/test_run_mutants.py": "ebf235c4535ca68d14af9ff80eff3f192c7040ab159f7dc0f631b1d724fcb88d",
+      "kernel/woven-diff/Cargo.toml": "e5f93d84042324d24b6de8be9c4c7227005c319e3c6f1701a7b0f2f36c7ceab5",
+      "kernel/woven-diff/src/b64.rs": "30eda58a2b2d3fe44d4ff7307ec02edf67c795d7f018a4447d503a5955a0119f",
+      "kernel/woven-diff/src/main.rs": "1939142f4d079d023351e197bad52dbabca5c5f47ce5daff1a8d3ee5288f09ae",
+      "kernel/woven-diff/src/obs.rs": "07bfa29a756b280796aac1e3548db85fedb2dcdc1cf441767b64b5a2a088b295",
+      "kernel/woven-diff/src/vector.rs": "b19085926cf8bb9b698a534d7bf9414f5071ec8db8146da509a372bc34ff2da4",
+      "kernel/woven-diff/tests/cli.rs": "925e3fa1b401ded132425d0d158ec3a4985c8998c80cf001f4f93187d71638cc"
+    }
+  },
+  "reference_environments": {
+    "openssl": [
+      "OpenSSL 3.5.9 29 Sep 2026",
+      "OpenSSL 3.0.13 30 Jan 2024"
+    ],
+    "storage": [
+      "Python 3.13.18 / SQLite 3.53.1",
+      "Python 3.12.3 / SQLite 3.45.1"
+    ],
+    "source": {
+      "path": "verification/witness_m2/reference_outcomes.json"
+    }
+  },
+  "steps": [
+    {
+      "id": "kernel_build",
+      "title": "cargo build --locked --release (kernel/)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "exit": 0,
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_build.out",
+            "line": 106
+          }
+        }
+      ]
+    },
+    {
+      "id": "kernel_build_barriers",
+      "title": "cargo build --locked --release -p woven-witness --features crash-barriers --target-dir target/barriers",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "exit": 0,
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_build.out",
+            "line": 106
+          }
+        }
+      ],
+      "note": "m21_build.out records both builds in one log"
+    },
+    {
+      "id": "kernel_clippy",
+      "title": "cargo clippy --locked --all-targets -- -D warnings",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "exit": 0,
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_clippy.out",
+            "line": 38
+          }
+        }
+      ]
+    },
+    {
+      "id": "kernel_clippy_barriers",
+      "title": "cargo clippy --locked -p woven-witness --features crash-barriers --all-targets --target-dir target/barriers -- -D warnings",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "exit": 0,
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_clippy_barriers.out",
+            "line": 37
+          }
+        }
+      ]
+    },
+    {
+      "id": "kernel_test",
+      "title": "cargo test --locked (workspace)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^test result: ok\\.",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_cargo_test.out",
+            "line": 57
+          }
+        },
+        {
+          "absent_re": "^test result: FAILED",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_cargo_test.out"
+          }
+        },
+        {
+          "exit": 0,
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_cargo_test.out",
+            "line": 407
+          }
+        }
+      ],
+      "note": "totals are not fixed: M3 adds Rust tests after the last committed count (170 passed, 2 ignored on 703d771)"
+    },
+    {
+      "id": "kernel_test_barriers",
+      "title": "cargo test --locked -p woven-witness --features crash-barriers --target-dir target/barriers",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^test result: ok\\.",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_cargo_test_barriers.out",
+            "line": 122
+          }
+        },
+        {
+          "absent_re": "^test result: FAILED",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_cargo_test_barriers.out"
+          }
+        },
+        {
+          "exit": 0,
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_cargo_test_barriers.out",
+            "line": 293
+          }
+        }
+      ],
+      "note": "last committed count: 117 passed, 2 ignored on 703d771"
+    },
+    {
+      "id": "check_backend",
+      "title": "kernel/check_backend.py for a build in kernel/ and one at the repository root (SEC-EX-2026-001)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "line": "clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.0.0)",
+          "source": {
+            "path": "docs/research/probes/m3-boundary/kernel_regression.out",
+            "line": 54
+          }
+        }
+      ]
+    },
+    {
+      "id": "check_backend_tests",
+      "title": "kernel/test_check_backend.py (negative controls of the backend check)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 39 tests",
+          "source": {
+            "path": "docs/research/probes/sec-ex-2026-001/fix_green_review_test_check_backend.python3.out",
+            "line": 47
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/sec-ex-2026-001/fix_green_review_test_check_backend.python3.out",
+            "line": 49
+          }
+        }
+      ]
+    },
+    {
+      "id": "check_offline_build",
+      "title": "kernel/check_offline_build.sh (M2 gate 3: --locked --offline from vendored sources)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "line": "vendored 53 crates",
+          "source": {
+            "path": "docs/research/probes/sec-ex-2026-001/green_offline_build.out",
+            "line": 4
+          }
+        },
+        {
+          "exit": 0,
+          "source": {
+            "path": "docs/research/probes/sec-ex-2026-001/green_offline_build.out",
+            "line": 54
+          }
+        }
+      ]
+    },
+    {
+      "id": "check_lock_age",
+      "title": "kernel/check_lock_age.py kernel/Cargo.lock (queries crates.io)",
+      "mode": "all",
+      "needs": [
+        "net"
+      ],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^checked 53 registry packages at ",
+          "source": {
+            "path": "docs/research/probes/witness-m2/lock_age.out",
+            "line": 118
+          }
+        }
+      ],
+      "note": "the committed record is for an earlier Cargo.lock (6dbad79c); the current lock (M3-07 direct curve25519-dalek edge, no new package) was checked on 2026-12-01 without a committed log (docs/research/m3/dependency-review.md)"
+    },
+    {
+      "id": "m1_frozen",
+      "title": "verification/test_witness_m2_frozen.py (M1 frozen at a616149, pinned runner)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": true,
+      "expect": [
+        {
+          "re": "^Ran 5 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_frozen.py313.out",
+            "line": 12
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_frozen.py313.out",
+            "line": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "m1_parity",
+      "title": "verification/test_kernel_parity.py (M1 parity, WOVEN_ED25519_BACKEND=openssl)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": true,
+      "expect": [
+        {
+          "re": "compared=22120 .*disagreements=0 signatures_checked=12966 libcrypto_checked=12966",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_m1_parity.py313.out",
+            "line": 16
+          }
+        },
+        {
+          "re": "^Ran 80 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_m1_parity.py313.out",
+            "line": 25
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_m1_parity.py313.out",
+            "line": 27
+          }
+        }
+      ]
+    },
+    {
+      "id": "m1_mutants_selftest",
+      "title": "kernel/mutants/test_run_mutants.py",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 15 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_m1_mutants_selftest.out",
+            "line": 7
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_m1_mutants_selftest.out",
+            "line": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "m1_mutants",
+      "title": "kernel/mutants/run_mutants.py (M1, seven planted faults)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "line": "7 of 7 mutants caught at their intended comparison",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_m1_mutants.out",
+            "line": 92
+          }
+        }
+      ]
+    },
+    {
+      "id": "m1_extended",
+      "title": "verification/kernel_parity/run_extended.py --steps 200000 --seed 1990529179 (about 11 min)",
+      "mode": "full",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "ordered_lines": {
+            "path": "docs/research/probes/kernel-m1/extended.out",
+            "from": 2,
+            "to": 6
+          },
+          "source": {
+            "path": "scripts/package/verify.sh",
+            "line": 114
+          }
+        },
+        {
+          "re": "^signatures_checked=120280 libcrypto_checked=120280$",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_m1_extended.out",
+            "line": 48
+          }
+        }
+      ],
+      "note": "lines 2 to 6 of the record must appear in order; line 1 records the environment and is not compared (verify.sh)"
+    },
+    {
+      "id": "m2_history",
+      "title": "verification/witness_m2/test_history.py",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": true,
+      "expect": [
+        {
+          "re": "^Ran 24 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_history.py313.out",
+            "line": 34
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_history.py313.out",
+            "line": 36
+          }
+        }
+      ]
+    },
+    {
+      "id": "m2_acceptance",
+      "title": "verification/test_witness_m2.py (T-ACC, T-PAR, T-RIG)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": true,
+      "expect": [
+        {
+          "re": "^Ran 10 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2.py313.out",
+            "line": 19
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2.py313.out",
+            "line": 21
+          }
+        }
+      ]
+    },
+    {
+      "id": "m2_wire",
+      "title": "verification/test_witness_m2_wire.py (wire, F and A series)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": true,
+      "expect": [
+        {
+          "line": "N_total=88 N_exact=44 N_accepted=44 N_unexpected=0",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_wire.py313.out",
+            "line": 327
+          },
+          "openssl": "OpenSSL 3.5.9 29 Sep 2026"
+        },
+        {
+          "line": "N_total=88 N_exact=39 N_accepted=49 N_unexpected=0",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_wire.py312.out",
+            "line": 337
+          },
+          "openssl": "OpenSSL 3.0.13 30 Jan 2024"
+        },
+        {
+          "re": "^Ran 144 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_wire.py313.out",
+            "line": 338
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_wire.py313.out",
+            "line": 340
+          }
+        }
+      ]
+    },
+    {
+      "id": "m2_crash",
+      "title": "verification/test_witness_m2_crash.py (M2.1 crash cuts, storage faults, quarantine)",
+      "mode": "all",
+      "needs": [
+        "root",
+        "ptrace"
+      ],
+      "per_interpreter": true,
+      "expect": [
+        {
+          "line": "T9 parity: N_total=75 N_exact=68 N_accepted=7 N_unexpected=0",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_suite_test_witness_m2_crash.py313.out",
+            "line": 105
+          }
+        },
+        {
+          "re": "^Ran 95 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_suite_test_witness_m2_crash.py313.out",
+            "line": 110
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_suite_test_witness_m2_crash.py313.out",
+            "line": 112
+          }
+        }
+      ],
+      "note": "root: S2 starts the witness under setpriv, which needs CAP_SETPCAP; ptrace: the cuts attach strace -p"
+    },
+    {
+      "id": "m2_interop",
+      "title": "verification/test_witness_m2_interop.py (hand-overs and concurrency)",
+      "mode": "all",
+      "needs": [
+        "ptrace"
+      ],
+      "per_interpreter": true,
+      "expect": [
+        {
+          "line": "T10 interop: N_total=55 N_exact=53 N_accepted=2 N_unexpected=0",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_interop.py313.out",
+            "line": 41
+          }
+        },
+        {
+          "line": "T10 concurrency identical (Rust against the reference): N_total=140 N_exact=140 N_accepted=0 N_unexpected=0",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_interop.py313.out",
+            "line": 45
+          }
+        },
+        {
+          "line": "T10 concurrency conflicting (Rust against the reference): N_total=140 N_exact=140 N_accepted=0 N_unexpected=0",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_interop.py313.out",
+            "line": 44
+          }
+        },
+        {
+          "line": "T10 concurrency separate (Rust against the reference): N_total=140 N_exact=140 N_accepted=0 N_unexpected=0",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_interop.py313.out",
+            "line": 47
+          }
+        },
+        {
+          "line": "T10 concurrency burst32 (Rust against the reference): N_total=1 N_exact=1 N_accepted=0 N_unexpected=0",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_interop.py313.out",
+            "line": 42
+          }
+        },
+        {
+          "re": "^T10 concurrency competing \\(Rust against the reference\\): N_total=140 N_exact=[0-9]+ N_accepted=[0-9]+ N_unexpected=0$",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_interop.py313.out",
+            "line": 43
+          }
+        },
+        {
+          "re": "^T10 concurrency queries \\(Rust against the reference\\): N_total=140 N_exact=[0-9]+ N_accepted=[0-9]+ N_unexpected=0$",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_interop.py313.out",
+            "line": 46
+          }
+        },
+        {
+          "re": "^Ran 30 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_interop.py313.out",
+            "line": 50
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_suite_test_witness_m2_interop.py313.out",
+            "line": 52
+          }
+        }
+      ],
+      "note": "the competing and queries counts vary from run to run; N_total and N_unexpected=0 are fixed"
+    },
+    {
+      "id": "refinement_s_a",
+      "title": "verification/refinement/test_s_a.py (R1 oracle)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 38 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_refinement_s_a.out",
+            "line": 85
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_refinement_s_a.out",
+            "line": 87
+          }
+        }
+      ]
+    },
+    {
+      "id": "availability_ctmc",
+      "title": "verification/test_availability_ctmc.py (A1 / O13, the M2.1 CTMC)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 51 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_availability_ctmc.out",
+            "line": 7
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21_availability_ctmc.out",
+            "line": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "witness_faults_selftest",
+      "title": "kernel/mutants/test_run_witness_faults.py",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 44 tests",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_faults_selftest.out",
+            "line": 7
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_faults_selftest.out",
+            "line": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "witness_faults",
+      "title": "kernel/mutants/run_witness_faults.py (M2.1, seventeen planted faults, about 40 min)",
+      "mode": "full",
+      "needs": [
+        "root",
+        "ptrace"
+      ],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "line": "17 of 17 caught",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_witness_faults.out",
+            "line": 186
+          }
+        }
+      ],
+      "note": "runs the crash suite's selectors in a copy per fault, as root like the workflow"
+    },
+    {
+      "id": "strict_corpus",
+      "title": "verification/test_ed25519_strict_corpus.py (WOVEN-ED25519-STRICT-1 model and corpus)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "Ran 27 tests",
+          "source": {
+            "commit": "8d65d64",
+            "quote": "test_ed25519_strict_corpus.py: Ran 27 tests, OK"
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "commit": "8d65d64",
+            "quote": "test_ed25519_strict_corpus.py: Ran 27 tests, OK"
+          }
+        }
+      ]
+    },
+    {
+      "id": "strict_legacy",
+      "title": "verification/test_ed25519_strict_legacy.py (legacy backends on the strict corpus)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "(Ran 17 tests|legacy suite 17 OK)",
+          "source": {
+            "commit": "3c51811",
+            "quote": "GREEN: legacy suite 17 OK"
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "commit": "3c51811",
+            "quote": "GREEN: legacy suite 17 OK"
+          }
+        }
+      ]
+    },
+    {
+      "id": "strict_rust",
+      "title": "verification/test_ed25519_strict_rust.py (M3-10 differential, Rust boundary)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 12 tests",
+          "source": {
+            "path": "docs/research/probes/m3-boundary/strict_rust.out",
+            "line": 21
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/m3-boundary/strict_rust.out",
+            "line": 23
+          }
+        }
+      ]
+    },
+    {
+      "id": "strict_faults_selftest",
+      "title": "kernel/mutants/test_run_strict_faults.py",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 11 tests",
+          "source": {
+            "path": "docs/research/probes/m3-boundary/kernel_regression.out",
+            "line": 80
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/m3-boundary/kernel_regression.out",
+            "line": 81
+          }
+        }
+      ]
+    },
+    {
+      "id": "strict_faults",
+      "title": "kernel/mutants/run_strict_faults.py (M3-07 planted faults, one per clause)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "line": "15 of 15 strict faults caught at their intended reason",
+          "source": {
+            "path": "docs/research/probes/m3-boundary/strict_faults.out",
+            "line": 111
+          }
+        }
+      ]
+    },
+    {
+      "id": "o13_full",
+      "title": "verification/test_availability_full.py (O13-F, full correlated CTMC)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 54 tests",
+          "source": {
+            "path": "docs/research/availability/o13-full-run.out",
+            "line": 6
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/availability/o13-full-run.out",
+            "line": 7
+          }
+        }
+      ]
+    },
+    {
+      "id": "o13_scenarios",
+      "title": "verification/test_availability_full_scenarios.py (O13-F scenarios)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 14 tests",
+          "source": {
+            "path": "docs/research/availability/o13-full-run.out",
+            "line": 14
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/availability/o13-full-run.out",
+            "line": 15
+          }
+        }
+      ]
+    },
+    {
+      "id": "anchor_sim_round2",
+      "title": "verification/test_anchor_sim_round2.py (A-IF round 2 controls)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "Ran 6 tests",
+          "source": {
+            "commit": "7554c16",
+            "quote": "test_anchor_sim_round2.py: Ran 6 tests, FAILED (failures=2)"
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "commit": "d8cfabd",
+            "quote": "test_anchor_sim_round2.py 5 OK (7 s)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "anchor_sim_fixwave",
+      "title": "verification/test_anchor_sim_fixwave.py (A-IF fix wave)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "(Ran 17 tests|test_anchor_sim_fixwave\\.py 17 OK)",
+          "source": {
+            "commit": "d8cfabd",
+            "quote": "test_anchor_sim_fixwave.py 17 OK"
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "commit": "d8cfabd",
+            "quote": "test_anchor_sim_fixwave.py 17 OK"
+          }
+        }
+      ]
+    },
+    {
+      "id": "anchor_sim_full",
+      "title": "verification/test_anchor_sim.py (A-IF full crash-cut suite, about 17 to 20 min)",
+      "mode": "full",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "(Ran 26 tests|test_anchor_sim\\.py 26 OK)",
+          "source": {
+            "commit": "d8cfabd",
+            "quote": "test_anchor_sim.py 26 OK (1102 s)"
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "commit": "d8cfabd",
+            "quote": "test_anchor_sim.py 26 OK (1102 s)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "s1_controls",
+      "title": "formal/tlc/run_s1_controls.sh (25 S1/O3 TLC controls, WORKERS=1, about 16 min)",
+      "mode": "full",
+      "needs": [
+        "java"
+      ],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "line": "25 of 25 controls as expected",
+          "source": {
+            "path": "docs/research/probes/s1-induction/controls.out",
+            "line": 80
+          }
+        }
+      ],
+      "note": "fetches tla2tools 1.7.4 from github.com (sha256 checked by run_core.sh) when formal/tlc/.tools/tla2tools.jar is missing"
+    },
+    {
+      "id": "npm_check",
+      "title": "npm ci, then npm run check (typecheck, lint, tests, build)",
+      "mode": "all",
+      "needs": [
+        "net"
+      ],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^PASS [0-9]+  FAIL 0  SKIP 0 ",
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_npm_check.out",
+            "line": 21
+          }
+        },
+        {
+          "exit": 0,
+          "source": {
+            "path": "docs/research/probes/witness-m2/m21f_npm_check.out",
+            "line": 49
+          }
+        }
+      ],
+      "note": "the PASS count grows with the harness tests (116 on 703d771); FAIL 0 is fixed. npm ci needs the npm registry"
+    }
+  ]
+}
