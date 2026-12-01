@@ -46,7 +46,7 @@ FAULTS = ("crash_before_write", "crash_after_write", "crash_after_ack", "lost_ac
 CRASH_CUTS = ("crash_before_write", "crash_after_write", "crash_after_ack")
 CLIENTS = ("correct", "uncertain_as_success", "sign_before_ack", "retry_uncertain", "sign_after_write",
            "auto_restart_quarantined", "no_journal", "reconcile_external_signs", "reconcile_not_landed_signs",
-           "reconcile_every_read_signs")
+           "reconcile_every_read_signs", "uncertain_writes_grant")
 SCHEDULES = ((2, 2), (2, 3), (3, 2), (3, 3))   # (handles, attempts per handle)
 
 CONTROLS = {
@@ -75,6 +75,8 @@ ROUND2_CONTROLS = {
     "k1": ("reconciler that signs over an external advance", {"client": "reconcile_external_signs"}, "S2'"),
     "k2": ("reconciler that treats 'not landed' as landed", {"client": "reconcile_not_landed_signs"}, "S2'"),
     "k3": ("reconciler in which every read grants", {"client": "reconcile_every_read_signs"}, "S2'"),
+    "k4": ("client that writes the S2' grant itself on Uncertain and signs later",
+           {"client": "uncertain_writes_grant"}, "S2'"),
     "l": ("cas cell whose own successor rule is weakened to accept jumps", {"device": "cas_weakened_rule"}, "S6"),
 }
 QUARANTINING = ("correct", "sign_before_ack", "sign_after_write", "auto_restart_quarantined", "no_journal",
@@ -349,6 +351,8 @@ class _World:
             return s, self.sign(s, p, nxt, info)
         if client == "retry_uncertain":                                   # control (e)
             return s, p._replace(view=nxt, attempt=nxt_attempt, uncertain=True)
+        if client == "uncertain_writes_grant":                            # control (k4), fix round 3
+            return s, p._replace(status="acked", ack=nxt, grant=nxt, view=nxt, attempt=nxt_attempt)
         assert client in QUARANTINING, client
         return s, p._replace(status="quarantined", view=NONE, attempt=nxt_attempt, uncertain=True, marker=True)
 

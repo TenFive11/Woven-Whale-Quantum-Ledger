@@ -46,7 +46,7 @@ def run(**kw) -> "sim.Result":
 class ListTest(unittest.TestCase):
     def test_round2_controls(self) -> None:
         self.assertEqual({k: v[2] for k, v in sim.ROUND2_CONTROLS.items()},
-                         {"k1": "S2'", "k2": "S2'", "k3": "S2'", "l": "S6"})
+                         {"k1": "S2'", "k2": "S2'", "k3": "S2'", "k4": "S2'", "l": "S6"})
 
 
 class MonitoredReconciliationTest(unittest.TestCase):
@@ -68,6 +68,17 @@ class MonitoredReconciliationTest(unittest.TestCase):
                     res = run(handles=h, attempts=k, **overrides)
                     self.assertEqual(set(res.violations), {prop}, res.violations)
                     self.assertTrue(res.examples[prop])
+
+
+    def test_k4_a_client_written_grant_on_uncertain_is_caught_at_s2_prime(self) -> None:
+        # Fix round 3 (re-review a-if-fix2-rereview.md, R-1): only the monitor may set a grant, so a
+        # grant the client writes on a call that got no Committed must not let its signature pass S2'.
+        _desc, overrides, prop = sim.ROUND2_CONTROLS["k4"]
+        for h, k in ROUND2:
+            with self.subTest(handles=h, attempts=k):
+                res = run(handles=h, attempts=k, **overrides)
+                self.assertGreater(res.violations.get(prop, 0), 0, res.violations)
+                self.assertTrue(res.examples.get(prop))
 
 
 class IndependentSuccessorRuleTest(unittest.TestCase):
