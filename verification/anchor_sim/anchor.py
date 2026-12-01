@@ -33,9 +33,11 @@ _HEX = frozenset("0123456789abcdef")
 #   write and then reports Unavailable;
 # - "accepts_same_counter": compares, but accepts c_next = c_expected (a same-counter rewrite);
 # - "accepts_jump": compares, but accepts any c_next > c_expected;
-# - "accepts_generation_change": compares, but accepts g_next = g_expected + 1.
+# - "accepts_generation_change": compares, but accepts g_next = g_expected + 1;
+# - "cas_weakened_rule": the cas cell with its own successor rule weakened to c_next > c_expected
+#   (fix round 2, N2: the monitor's S6 must not share the cell's rule).
 DEVICE_KINDS = ("cas", "no_compare", "accepts_rollback", "unavailable_after_apply", "accepts_same_counter",
-                "accepts_jump", "accepts_generation_change")
+                "accepts_jump", "accepts_generation_change", "cas_weakened_rule")
 
 # Per-call faults of the device link. "*_applied": the device processed the request (its own rule
 # decides whether anything changed) and the caller cannot know; "*_not_applied": it never did.
@@ -83,6 +85,12 @@ def valid_successor(a: Anchor, b: Anchor, c_max: Optional[int] = None) -> bool:
             and well_formed_root(b.R) and b.R != a.R)
 
 
+def weakened_valid_successor(a: Anchor, b: Anchor, c_max: Optional[int] = None) -> bool:
+    """Control (l): valid_successor with 'plus exactly one' weakened to 'greater'."""
+    return (b.g == a.g and b.c > a.c and (c_max is None or b.c <= c_max)
+            and well_formed_root(b.R) and b.R != a.R)
+
+
 def anchor_le(a: Anchor, b: Anchor) -> bool:
     """The anchor order: same generation, and a lower counter or the same anchor."""
     return a.g == b.g and (a.c < b.c or a == b)
@@ -96,6 +104,8 @@ def _successor_rule(kind: str, exp: Anchor, nxt: Anchor, c_max: Optional[int]) -
                 and nxt.R != exp.R)
     if kind == "accepts_jump":
         return nxt.g == exp.g and nxt.c > exp.c and well_formed_root(nxt.R) and nxt.R != exp.R
+    if kind == "cas_weakened_rule":
+        return weakened_valid_successor(exp, nxt, c_max)
     if kind == "accepts_generation_change":
         return (nxt.g in (exp.g, exp.g + 1) and nxt.c == exp.c + 1 and well_formed_root(nxt.R)
                 and nxt.R != exp.R)

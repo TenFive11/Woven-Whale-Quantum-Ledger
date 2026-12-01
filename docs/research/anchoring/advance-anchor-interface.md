@@ -10,12 +10,22 @@ Production stays NO-GO; O5.1 stays on HOLD.
 Revision: fix wave of 2026-11-30, after the independent review
 `.superpowers/sdd/2026-11-30-phase3/a-if-review.md` (CHANGES REQUIRED: I1 to I4 and M1 to M4; no
 inconsistency found in the owner's semantics). The fix-wave brief, relayed by the coordinator, ruled
-two points. Neither has an owner record in the repository yet:
+two points. They are now recorded in `.claude/state.json` as the decision "Assumption A controller
+rulings" (controller rulings under the owner's standing authorization; the owner may overrule):
 - I3: quarantine is absorbing for the process, and a restart after quarantine needs an
   operator-authorized restart (DG-Q);
 - I4: the caller durably journals `α_next` before it calls `AdvanceAnchor`.
 
-Both are applied in §4.1, §4.2 and §8. This revision adds:
+Both are applied in §4.1, §4.2 and §8.
+
+Fix round 2 (scoped re-review `a-if-fix1-rereview.md`, N1 to N4) changes four things:
+- the reconciliation grant behind S2' is computed by the monitor, not by the client, with controls (k1) to
+  (k3);
+- S6 has its own rule, with control (l);
+- the DR-8 row is reconciled with §9;
+- the protection of S5 is credited to P0 alone.
+
+The fix wave (round 1) adds:
 - properties S2', S6 and S7, and the copy clause of S5;
 - controls (c'), (g), (h), (i) and (j);
 - the reconciliation decision table;
@@ -314,7 +324,7 @@ here** (REQ §6).
 | DR-5 | **Honest outcomes.** `Committed` only if applied durably, or for an identical copy of the transition the cell holds (`Idempotent`, no change). `Rejected` and `Unavailable` only if not applied and never to be applied. Every other case is `Uncertain`, including an adapter retransmission whose copy was `Rejected` after a lost acknowledgement | S5: control (f) applies, then reports `Unavailable` | control (f); F1r and F6 explored |
 | DR-6 | **P2 to P4 enforced inside the trusted boundary**, not by the untrusted host | S4 and S6, through the interface itself | controls (d) rollback, (h) same counter, (i) jump, (j) generation change; the rogue attempts of F5 against the correct cell |
 | DR-7 | **Bounded in-flight lifetime, or a fence.** A request not processed within a bound the caller knows is never processed; or the device offers a fence that drops older requests | finality of reconciliation after `Uncertain` (availability only; safety holds without it, §4) | late delivery is explored |
-| DR-8 | **Counter range.** `c` never wraps or saturates within the service life (FA-8); at `C_max`, `Rejected(NotSuccessor)` | FA-8 | not simulated |
+| DR-8 | **Counter range.** `c` never wraps or saturates within the service life (FA-8); at `C_max`, `Rejected(NotSuccessor)` | FA-8 | the cell's behaviour at `C_max` is simulated (`c_max = 2`: `Rejected(NotSuccessor)`, a fail-closed stop, no violation; §9). A real counter's width, wrap or saturation is not simulated |
 | DR-9 | **Authenticated, fresh reads.** `ReadAnchor`'s proof binds the caller's nonce, `w` and `A_current`, where the device is reached over a link the host controls | an old read replayed makes a caller act on a stale view | not simulated |
 | DR-10 | **No clock.** No operation takes or depends on time (FA-9, OD-7) | change 37's bounds | the interface has no time input |
 | DR-11 | **One fault domain per witness** (FA-10, DG-A2, ruling item 4) | `\|B_eff\| ≤ 1` against a correlated anchor fault | not simulated |
@@ -364,10 +374,21 @@ advance(change):
 - **S1 (no fork).** No two different `A_next` are both applied by the cell from the same
   `A_expected`. A request applied without an acknowledgement counts.
 - **S2 (sign only the durable).** At every signature over `A`, `A` is in the cell's durable history.
-- **S2' (sign only after this process's Committed).** Every signature by process `p` over `A` consumes
-  a `Committed` that `p` received for its own call with `A_next = A`, or `p`'s own
-  committed-by-reconciliation decision for `A` (§4.1). S2 alone accepts a signature made before the
-  acknowledgement over an anchor that happened to be applied. S2' does not (review I1).
+- **S2' (sign only after this process's Committed, or a monitored reconciliation).** Every
+  signature by process `p` over `A` consumes a grant held by `p`. Only the **monitor** sets grants,
+  never the client's code (re-review N1). There are two sources:
+  - a `Committed` answer that the environment gave to `p`'s own call with `A_next = A`;
+  - a read by `p` returning `A`, when `A` equals the handle's ghost `mu` and the handle's ghost `mq`
+    is false. `mu` is the last `A_next` of this handle's calls that got no answer: it is set when a
+    call ends in `Uncertain` or a crash, cleared by any answer, and resolved by the next read. `mq`
+    is set when the handle's process enters quarantine and cleared only by an operator-authorized
+    restart.
+
+  This is the decision table's "landed" row (§4.1), computed independently from the durable
+  unanswered request, the value read back and the quarantine and authorization state. In the
+  correct model the monitor's grants equal the client's "landed" decisions: 94 on `(2, 2)` and 980
+  on `(2, 3)`. S2 alone accepts a signature made before the acknowledgement over an anchor that
+  happened to be applied. S2' does not (review I1).
 - **S3 (quarantine is absorbing).** A process that has seen `Uncertain` never signs again.
 - **S4 (never backwards).** Every durable change of the cell keeps `g` and raises `c`. A change that
   keeps `c` is a sideways move and is also a violation.
@@ -377,7 +398,9 @@ advance(change):
   - every later delivery of a copy of an answered request.
 - **S6 (a +1 chain).** Every durable change of the cell is a valid successor: the same `g`, and `c`
   plus exactly one. This is P3 and DR-6 as a property (review I2). A counter jump passes S4 and
-  fails S6.
+  fails S6. The monitor states this rule itself and shares no code with any cell's rule (re-review
+  N2). Control (l) weakens the `cas` cell's own rule, and a test patches the library's
+  `valid_successor` wherever the package binds it. In both cases the explorer still reports S6.
 - **S7 (DG-Q).** A handle whose process quarantined, and whose marker is therefore set, restarts only
   through an operator-authorized restart (review I3).
 
@@ -528,15 +551,36 @@ Notes on the controls:
   - **With copies** (F6, review M3), (e) also breaks S5. Its guessed expectation can be ahead of the
     cell. The request is `Rejected`, a copy stays in flight, the original then lands, and the copy
     applies.
-  - So within this model, quarantine and reconciliation also protect S5: a caller that never guesses
-    an expectation (P0) never has a rejected request land later. (e) still keeps S1, S2, S2', S4, S6
-    and S7.
+  - So within this model, **P0 alone protects S5**: a caller that never guesses an expectation never
+    has a rejected request land later. Quarantine protects S3 only.
+    - The re-reviewer checked this with a client that skips quarantine after `Uncertain` but reads
+      and reconciles in-process, so it keeps P0. That client violates only S3 (522 on (2,2), 6,000
+      on (2,3)), never S5 (N4).
+    - (e) still keeps S1, S2, S2', S4, S6 and S7.
 - **(a).** Control (a) also violates S4 and S6 (the second blind write keeps `c = 1`) and S5 (a copy
   is blind-written).
 - **(b).** Control (b) violates S2' and S3 as well as S2.
 - **(g).** Control (g) violates S7 alone. After the unauthorized restart, the new process reconciles
   correctly; what is wrong is only that nobody authorized it.
 - **(i).** Control (i) violates S6 alone, because a jump raises `c`.
+
+**Fix round 2 controls**, `test_anchor_sim_round2.py`, on `(2, 2)` and `(2, 3)`. Each cell gives the
+number of violating transitions, then the distinct states:
+
+| Control | Planted fault | Intended | (2, 2) | (2, 3) | Also violated |
+|---|---|---|---|---|---|
+| (k1) | the reconciler signs over an external advance | S2' | 282; 5,120 | 1,982; 43,372 | none |
+| (k2) | the reconciler treats "not landed" as landed | S2' | 272; 5,166 | 2,176; 39,798 | none |
+| (k3) | every read grants a signature | S2' | 982; 1,740 | 2,834; 4,354 | none |
+| (l) | the `cas` cell's own successor rule weakened to accept jumps | S6 | 5,868; 5,868 | 48,142; 48,142 | none |
+
+The re-reviewer's mutants were re-run on this code (its `mutants.py`):
+- the three reconciliation mutants are now caught at S2' (282, 272 and 982 on (2,2));
+- `valid_successor` patched for both the device and the monitor is now caught at S6 (5,868 on
+  (2,2));
+- the remaining mutant, a quarantine turned into a crash without a marker, still passes. The
+  monitor's quarantine ghost follows the client's entry into quarantine, and an unmarked crash
+  restarts automatically (SC-10, OD-4).
 
 **Without the journal.** The `no_journal` client (an availability variant, not a safety control)
 violates nothing. It loses its anchor after K2 or an applied `Uncertain`, which is REQ's FA-2a cost
@@ -570,7 +614,7 @@ cell answers the second call `Rejected`.
 - K0 (equal to K1 with the request dropped) and K4 (a signature over a committed anchor, then a
   restart that is K3's).
 - DR-2, DR-3 and DR-4 as device faults, except in controls (d), (h), (i) and (j).
-- DR-7 to DR-12.
+- DR-7 and DR-9 to DR-12 (DR-8 only at `C_max`, as above).
 - The record store's own durability, and the marker's (OD-4).
 
 **What the simulator is not.**
@@ -646,9 +690,9 @@ Nothing here is decided.
   copy of a `Rejected` request can land later (control (e) with F6).
 - **SC-9, new.** Identical retries are `Committed` idempotently and other copies are `Rejected`
   (DR-13). An adapter retransmission whose copy is `Rejected` reports `Uncertain`.
-- **SC-10, new.** J and the marker come from the fix-wave brief's rulings (I3, I4), relayed by the
-  coordinator, with no owner record in the repository yet. A crash without quarantine restarts
-  automatically and reconciles through J.
+- **SC-10, new.** J, the marker and P0 rest on the controller rulings recorded in
+  `.claude/state.json` ("Assumption A controller rulings"). The owner may overrule them. A crash
+  without quarantine restarts automatically and reconciles through J.
 - **Consistency.** No internal inconsistency was found in the owner's semantics, and the review found
   none either.
   - The four outcomes, the quarantine rule, "uncertain is never success", J and DG-Q are jointly

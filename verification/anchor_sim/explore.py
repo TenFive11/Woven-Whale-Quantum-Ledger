@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 
 from .anchor import (APPLIED, COMMITTED, IDEMPOTENT, MISMATCH, NOT_SUCCESSOR, REJECTED, UNAVAILABLE, UNCERTAIN,
-                     Anchor, DEVICE_KINDS, decide, genesis, root, successor, valid_successor)
+                     Anchor, DEVICE_KINDS, decide, genesis, root, successor)
 
 PROPERTIES = ("S1", "S2", "S3", "S4", "S5")
 ALL_PROPERTIES = ("S1", "S2", "S2'", "S3", "S4", "S5", "S6", "S7")
@@ -45,7 +45,8 @@ FAULTS = ("crash_before_write", "crash_after_write", "crash_after_ack", "lost_ac
           "rogue_generation")
 CRASH_CUTS = ("crash_before_write", "crash_after_write", "crash_after_ack")
 CLIENTS = ("correct", "uncertain_as_success", "sign_before_ack", "retry_uncertain", "sign_after_write",
-           "auto_restart_quarantined", "no_journal")
+           "auto_restart_quarantined", "no_journal", "reconcile_external_signs", "reconcile_not_landed_signs",
+           "reconcile_every_read_signs")
 SCHEDULES = ((2, 2), (2, 3), (3, 2), (3, 3))   # (handles, attempts per handle)
 
 CONTROLS = {
@@ -69,7 +70,15 @@ MORE_CONTROLS = {
           "S4"),
 }
 ALL_CONTROLS = {**CONTROLS, **MORE_CONTROLS}
-QUARANTINING = ("correct", "sign_before_ack", "sign_after_write", "auto_restart_quarantined", "no_journal")
+# Fix round 2 (re-review N1, N2). Kept apart so that ALL_CONTROLS keeps the meaning the earlier suites test.
+ROUND2_CONTROLS = {
+    "k1": ("reconciler that signs over an external advance", {"client": "reconcile_external_signs"}, "S2'"),
+    "k2": ("reconciler that treats 'not landed' as landed", {"client": "reconcile_not_landed_signs"}, "S2'"),
+    "k3": ("reconciler in which every read grants", {"client": "reconcile_every_read_signs"}, "S2'"),
+    "l": ("cas cell whose own successor rule is weakened to accept jumps", {"device": "cas_weakened_rule"}, "S6"),
+}
+QUARANTINING = ("correct", "sign_before_ack", "sign_after_write", "auto_restart_quarantined", "no_journal",
+                "reconcile_external_signs", "reconcile_not_landed_signs", "reconcile_every_read_signs")
 
 
 @dataclass(frozen=True)
@@ -110,10 +119,12 @@ class Proc(NamedTuple):
     restarts: int               # the incarnation: a restart is a new process
     uncertain: bool             # this process has seen Uncertain
     ack: int                    # anchor id acknowledged Committed (or reconciled) and not yet signed
-    grant: int                  # S2' ghost: the anchor this process may sign once
-    jexp: int                   # durable journal: A_expected of the call whose outcome is not known
-    jnxt: int                   # durable journal: its A_next
-    marker: bool                # durable quarantine marker of the handle
+    grant: int                  # monitor ghost (S2'): the anchor this process may sign once
+    jexp: int                   # client's durable journal: A_expected of the call whose outcome is not known
+    jnxt: int                   # client's durable journal: its A_next
+    marker: bool                # client's durable quarantine marker of the handle
+    mu: int                     # monitor ghost: the handle's last A_next that got no answer (crash, Uncertain)
+    mq: bool                    # monitor ghost: the handle quarantined and no operator-authorized restart since
 
 
 class State(NamedTuple):
@@ -131,7 +142,8 @@ class State(NamedTuple):
 class Info:
     """What one transition did, for the monitor and the tallies."""
     __slots__ = ("outcome", "fault", "signs", "viol", "applies", "s5", "crash", "restart", "delivery", "fork",
-                 "reason", "ante", "reconcile", "lost", "dup", "stopped", "s2p_only", "operator", "stutter")
+                 "reason", "ante", "reconcile", "lost", "dup", "stopped", "s2p_only", "operator", "stutter",
+                 "monitor_grant")
 
     def __init__(self, fault: Optional[str] = None, outcome: Optional[str] = None) -> None:
         self.outcome, self.fault = outcome, fault
@@ -140,6 +152,7 @@ class Info:
         self.crash: Optional[Tuple[str, Tuple[bool, bool, bool]]] = None
         self.restart = self.delivery = self.fork = self.lost = self.stopped = self.operator = False
         self.stutter = False    # check-only: the successor's behaviours are a subset of this state's
+        self.monitor_grant = False
         self.reason: Optional[str] = None
         self.ante: Optional[List[str]] = None
         self.reconcile: Optional[List[str]] = None
@@ -171,6 +184,7 @@ class Result:
     lost_anchors: int = 0
     stopped: int = 0
     s2prime_only: int = 0
+    monitor_grants: int = 0
     violations: Dict[str, int] = field(default_factory=dict)
     examples: Dict[str, List[str]] = field(default_factory=dict)
     outcomes: Dict[str, int] = field(default_factory=dict)
@@ -273,7 +287,8 @@ class _World:
         a_new, a_cur = self.anchors[new], self.anchors[s.cur]
         if not (a_new.g == a_cur.g and a_new.c > a_cur.c):
             info.violate("S4")
-        if not valid_successor(a_cur, a_new):
+        # S6 has its own rule, written here and shared with no cell: same g, c plus exactly one.
+        if not (a_new.g == a_cur.g and a_new.c == a_cur.c + 1):
             info.violate("S6")
         applied = tuple(sorted(s.applied + ((exp, nxt, acked),)))
         return s._replace(cur=new, hist=s.hist + (new,), applied=applied), why
@@ -318,7 +333,7 @@ class _World:
                 s = s._replace(store=tuple(sorted(s.store + (nxt,))))    # the record, written after the ack
             if client in ("sign_before_ack", "sign_after_write"):
                 return s, p                                               # it signed already
-            return s, p._replace(status="acked", ack=nxt, grant=nxt)
+            return s, p._replace(status="acked", ack=nxt)
         if outcome == REJECTED:
             info.reason = reason
             if reason == NOT_SUCCESSOR:                                   # a bug or exhaustion: fail closed
@@ -344,17 +359,36 @@ class _World:
             info.lost = True
             return "lost anchor", p._replace(status="lost", view=NONE)
         cleared = p._replace(view=cur, jexp=NONE, jnxt=NONE)
+        signs = cleared._replace(status="acked", ack=cur)       # the client decides to sign over cur
+        client = self.cfg.client
         if p.jnxt != NONE and cur == p.jnxt:
             info.reconcile = ["landed"] + (["landed_after_operator"] if operator else [])
             info.antecedent("S2'")      # a durable anchor that only reconciliation may authorize
-            return "landed", cleared._replace(status="acked", ack=cur, grant=cur)
+            return "landed", signs
         if p.jexp != NONE and cur == p.jexp:
             info.reconcile = ["not_landed"]
+            if client in ("reconcile_not_landed_signs", "reconcile_every_read_signs"):     # controls (k2), (k3)
+                return "not landed, signed anyway", signs
             return "not landed", cleared
         if p.jnxt != NONE:
             info.reconcile = ["external"]
+            if client in ("reconcile_external_signs", "reconcile_every_read_signs"):       # controls (k1), (k3)
+                return "external advance, signed anyway", signs
             return "external advance", cleared
+        if client == "reconcile_every_read_signs":                                         # control (k3)
+            return "read, signed anyway", signs
         return "read", cleared
+
+    @staticmethod
+    def monitor_read(s: State, q: Proc, info: Info) -> Proc:
+        """The monitor's own reconciliation decision (re-review N1), independent of the client's:
+        a read grants a signature over the value read iff that value is the handle's last unanswered
+        A_next (ghost mu) and the handle is not under an unrecovered quarantine (ghost mq). Either way
+        the unanswered call is resolved by the read."""
+        if q.mu != NONE and s.cur == q.mu and not q.mq:
+            info.monitor_grant = True
+            return q._replace(grant=s.cur, mu=NONE)
+        return q._replace(mu=NONE)
 
     # --- successors -------------------------------------------------------------------------------
     def steps(self, s: State) -> List[Tuple[tuple, State, Info]]:
@@ -382,9 +416,10 @@ class _World:
                         info.violate("S7")
                     info.operator = operator
                     q = Proc("ready", NONE, p.attempt, p.restarts + 1, False, NONE, NONE, p.jexp, p.jnxt,
-                             p.marker and not operator)
+                             p.marker and not operator, p.mu, p.mq and not operator)
                     kind = "operator-authorized" if operator else "automatic"
                     decision, q2 = self.reconcile(s, i, q, info, operator)
+                    q2 = self.monitor_read(s, q2._replace(grant=NONE), info)
                     out.append((("restart", i, p.status, kind, decision), self.put(s, i, q2), info))
                     if budget:                                  # its first ReadAnchor is Unavailable
                         info2 = Info(fault="unavailable", outcome=UNAVAILABLE)
@@ -399,6 +434,7 @@ class _World:
             if p.view == NONE:
                 info = Info()
                 decision, q = self.reconcile(s, i, p, info)
+                q = self.monitor_read(s, q._replace(grant=p.grant), info)
                 out.append((("read", i, s.cur, decision), self.put(s, i, q), info))
                 if budget:
                     info = Info(fault="unavailable", outcome=UNAVAILABLE)
@@ -520,6 +556,17 @@ class _World:
                         info.antecedent("S5")
                     self.check_s5(s0, t if t.store == s0.store else t._replace(store=s0.store),
                                   info.signs - signs_before, info)
+            # The monitor's ghosts, set from the answer the environment gave, never by the client:
+            # Committed grants one signature over A_next; an answered call resolves the handle's
+            # unanswered A_next; a call that ends without an answer (Uncertain, crash) leaves it.
+            if outcome == COMMITTED:
+                q = q._replace(grant=nxt, mu=NONE)
+            elif outcome in (REJECTED, UNAVAILABLE):
+                q = q._replace(mu=NONE)
+            else:
+                q = q._replace(mu=nxt)
+            if q.status == "quarantined":
+                q = q._replace(mq=True)
             out.append((("advance", i, exp, nxt, fault, mode, outcome), self.put(t, i, q), info))
         return out
 
@@ -543,7 +590,8 @@ def _trace(world: _World, path) -> List[str]:
 def initial_state(cfg: Config, world: Optional[_World] = None) -> State:
     world = world or _World(cfg)
     a0 = world.genesis
-    procs = tuple(Proc("ready", a0, 0, 0, False, NONE, NONE, NONE, NONE, False) for _ in range(cfg.handles))
+    procs = tuple(Proc("ready", a0, 0, 0, False, NONE, NONE, NONE, NONE, False, NONE, False)
+                  for _ in range(cfg.handles))
     return State(a0, (a0,), (), (), procs, 0, 0, ())
 
 
@@ -579,6 +627,8 @@ def explore(cfg: Config) -> Result:
                 res.lost_anchors += 1
             if info.stopped:
                 res.stopped += 1
+            if info.monitor_grant:
+                res.monitor_grants += 1
             if info.outcome:
                 outcomes[info.outcome] += 1
             if info.fault:

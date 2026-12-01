@@ -10,7 +10,7 @@ from .anchor import (APPLIED, COMMITTED, DEVICE_FAULTS, DEVICE_KINDS, IDEMPOTENT
                      OUTCOMES, REJECT_REASONS, REJECTED, UNAVAILABLE, UNCERTAIN, Anchor, Device, anchor_le, decide,
                      device_step, genesis, is_bound, root, successor, valid_successor, well_formed_root)
 from .explore import (ALL_CONTROLS, ALL_PROPERTIES, CLIENTS, CONTROLS, CRASH_CUTS, FAULTS, MORE_CONTROLS, PROPERTIES,
-                      SCHEDULES, Config, Result, describe, explore, initial_state)
+                      ROUND2_CONTROLS, SCHEDULES, Config, Result, describe, explore, initial_state)
 
 __all__ = [
     "COMMITTED", "REJECTED", "UNCERTAIN", "UNAVAILABLE", "OUTCOMES", "DEVICE_KINDS", "DEVICE_FAULTS",
@@ -18,5 +18,6 @@ __all__ = [
     "Anchor", "Device", "anchor_le", "decide", "device_step", "genesis", "is_bound", "root", "successor",
     "valid_successor", "well_formed_root",
     "ALL_CONTROLS", "ALL_PROPERTIES", "CLIENTS", "CONTROLS", "CRASH_CUTS", "FAULTS", "MORE_CONTROLS", "PROPERTIES",
+    "ROUND2_CONTROLS",
     "SCHEDULES", "Config", "Result", "describe", "explore", "initial_state",
 ]

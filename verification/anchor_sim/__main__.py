@@ -22,7 +22,7 @@ def main(argv) -> int:
     print(f"AdvanceAnchor simulator. {LABEL}.")
     for h, k in schedules:
         for name, overrides, prop in [("correct", {}, None)] + [
-                (f"control ({n})", o, p) for n, (_d, o, p) in sorted(sim.ALL_CONTROLS.items())]:
+                (f"control ({n})", o, p) for n, (_d, o, p) in sorted({**sim.ALL_CONTROLS, **sim.ROUND2_CONTROLS}.items())]:
             cfg = sim.Config(handles=h, attempts=k, **overrides)
             t0 = time.monotonic()
             res = sim.explore(cfg)
