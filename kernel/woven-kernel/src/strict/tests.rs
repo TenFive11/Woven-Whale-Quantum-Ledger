@@ -489,29 +489,8 @@ fn hex_fields() {
 
 // ------------------------------------------------------------------------------ typed messages
 
-struct Vote;
-impl MessageType for Vote {
-    const TYPE_TAG: &'static str = "VOTE";
-    const VERSION: u32 = 1;
-}
-
-struct VoteV2;
-impl MessageType for VoteV2 {
-    const TYPE_TAG: &'static str = "VOTE";
-    const VERSION: u32 = 2;
-}
-
-struct Proposal;
-impl MessageType for Proposal {
-    const TYPE_TAG: &'static str = "PROPOSAL";
-    const VERSION: u32 = 1;
-}
-
-struct BadTag;
-impl MessageType for BadTag {
-    const TYPE_TAG: &'static str = "VOTE/v1";
-    const VERSION: u32 = 1;
-}
+// The registry's test-only types (`message_types!` in mod.rs).
+use super::{TestProposal as Proposal, TestVote as Vote, TestVoteV2 as VoteV2};
 
 fn domain(d: &[u8]) -> DomainTag {
     DomainTag::new(d).unwrap()
@@ -535,7 +514,7 @@ fn typed_messages_bind_type_version_and_domain() {
     for o in &others {
         assert_ne!(&bytes, o, "two typed messages share signed bytes");
     }
-    assert!(TypedMessage::<BadTag>::new(domain(b"d"), body).is_none());
+    assert!(!type_tag_is_valid("VOTE/v1") && !type_tag_is_valid("") && !type_tag_is_valid("vote"));
     assert!(DomainTag::new(b"").is_none() && DomainTag::new(&[0u8; 256]).is_none());
 }
 
@@ -645,4 +624,18 @@ fn verify_rejects_a_key_admitted_under_another_policy() {
     cache.insert(cache_key(POLICY_ID, key.as_bytes(), &vote.signed_bytes(), &sig));
     expect_reason(verify_cached(Policy::Strict1, &mut cache, &key, vote, &sig), Reason::PolicyMismatch, "cached, key admitted under STRICT-2");
     assert!(!Reason::ALL.contains(&Reason::PolicyMismatch), "POLICY_MISMATCH is not a predicate reason");
+}
+
+// ------------------------------------------------------------------------------ registry (m-3)
+
+#[test]
+fn registry_pairs_are_unique_and_tags_valid() {
+    assert!(registry_is_valid(MESSAGE_TYPES));
+    assert_eq!(MESSAGE_TYPES, &[("VOTE", 1), ("VOTE", 2), ("PROPOSAL", 1)]);
+    // Negative controls for the const assertion's predicate.
+    assert!(!registry_is_valid(&[("VOTE", 1), ("PROPOSAL", 1), ("VOTE", 1)]), "VIOLATION:strict_message_type:duplicate");
+    assert!(!registry_is_valid(&[("VOTE/v1", 1)]));
+    assert!(!registry_is_valid(&[("", 1)]));
+    assert!(registry_is_valid(&[("VOTE", 1), ("VOTE", 2), ("VOTES", 1)]));
+    assert!(!type_tag_is_valid(&"A".repeat(33)) && type_tag_is_valid(&"A".repeat(32)));
 }

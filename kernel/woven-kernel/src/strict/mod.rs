@@ -433,11 +433,121 @@ pub fn parse_signature_hex(text: &str) -> Result<Vec<u8>, Reason> {
 // ------------------------------------------------------------------------------ typed messages
 
 /// A signed message type: a versioned type tag. The tag is 1 to 32 characters of `[A-Z0-9_]`.
-/// Types are separated by (`TYPE_TAG`, `VERSION`), not by the Rust type: every pair must be unique
-/// across `kernel/`, which `tests/strict_message_types.rs` enforces (review M3-07 m-3).
-pub trait MessageType {
+/// Types are separated by (`TYPE_TAG`, `VERSION`), not by the Rust type, so every pair must be
+/// unique (review M3-07 m-3 and its re-review). No type outside the registry may implement this
+/// trait; the re-review's two probes must not compile:
+///
+/// ```compile_fail,E0277
+/// use woven_kernel::strict::MessageType as Mt;
+/// struct Dup;
+/// impl Mt for Dup {
+///     const TYPE_TAG: &'static str = "VOTE";
+///     const VERSION: u32 = 1;
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use woven_kernel::strict::MessageType;
+/// struct Dup;
+/// impl MessageType
+///     for Dup {
+///     const TYPE_TAG: &'static str = "VOTE";
+///     const VERSION: u32 = 1;
+/// }
+/// ```
+pub trait MessageType: sealed::Sealed {
     const TYPE_TAG: &'static str;
     const VERSION: u32;
+}
+
+mod sealed {
+    /// Implemented only by `message_types!` in this module, so no type elsewhere can be a
+    /// `MessageType` (the trait is public, this module is not).
+    pub trait Sealed {}
+}
+
+const fn str_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// A type tag is 1 to 32 bytes of `[A-Z0-9_]` (no `/`, so the frame stays unambiguous).
+pub const fn type_tag_is_valid(tag: &str) -> bool {
+    let b = tag.as_bytes();
+    if b.is_empty() || b.len() > 32 {
+        return false;
+    }
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_') {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Every tag is valid and no (type tag, version) occurs twice.
+pub const fn registry_is_valid(list: &[(&str, u32)]) -> bool {
+    let mut i = 0;
+    while i < list.len() {
+        if !type_tag_is_valid(list[i].0) {
+            return false;
+        }
+        let mut j = i + 1;
+        while j < list.len() {
+            if list[i].1 == list[j].1 && str_eq(list[i].0, list[j].0) {
+                return false;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The message-type registry: the one place a `MessageType` is implemented. Each entry defines a
+/// marker type, implements the sealed trait for it, and adds its pair to `MESSAGE_TYPES`, whose
+/// uniqueness and tag validity a const assertion checks at compile time.
+macro_rules! message_types {
+    ($($(#[$attr:meta])* $name:ident = ($tag:literal, $version:literal);)*) => {
+        $(
+            $(#[$attr])*
+            pub struct $name;
+            $(#[$attr])*
+            impl sealed::Sealed for $name {}
+            $(#[$attr])*
+            impl MessageType for $name {
+                const TYPE_TAG: &'static str = $tag;
+                const VERSION: u32 = $version;
+            }
+        )*
+        /// Every registered (type tag, version).
+        pub const MESSAGE_TYPES: &[(&str, u32)] = &[$($(#[$attr])* ($tag, $version)),*];
+        const _: () = assert!(
+            registry_is_valid(MESSAGE_TYPES),
+            "MESSAGE_TYPES: a duplicate (type tag, version) or a malformed type tag"
+        );
+    };
+}
+
+message_types! {
+    // Production message types are registered here (M4 to M6 own their formats); none exists yet.
+    // The boundary's own tests use these three, compiled in tests only.
+    #[cfg(test)] TestVote = ("VOTE", 1);
+    #[cfg(test)] TestVoteV2 = ("VOTE", 2);
+    #[cfg(test)] TestProposal = ("PROPOSAL", 1);
 }
 
 /// The deployment or roster domain a message is bound to: 1 to 255 bytes.
@@ -460,11 +570,6 @@ impl DomainTag {
 /// is in every cache key and every `verify` call.
 pub const FRAME_PREFIX: &[u8] = b"WOVEN-SIG/";
 
-fn valid_type_tag(tag: &str) -> bool {
-    !tag.is_empty()
-        && tag.len() <= 32
-        && tag.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
-}
 
 /// A message of type `T` in domain `domain`. Its signed bytes are
 /// `FRAME_PREFIX || TYPE_TAG || "/v" || VERSION (decimal) || 0x00 || len(domain) (1 byte) || domain
@@ -509,7 +614,7 @@ impl<T: MessageType> std::fmt::Debug for TypedMessage<T> {
 impl<T: MessageType> TypedMessage<T> {
     /// `None` if `T`'s type tag is malformed.
     pub fn new(domain: DomainTag, body: &[u8]) -> Option<TypedMessage<T>> {
-        valid_type_tag(T::TYPE_TAG).then(|| TypedMessage {
+        type_tag_is_valid(T::TYPE_TAG).then(|| TypedMessage {
             domain,
             body: body.to_vec(),
             message_type: PhantomData,
