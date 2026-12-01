@@ -585,3 +585,23 @@ fn cache_holds_only_full_successes_and_is_bounded() {
     let other = admit_public_key(&public_key(&seed(19))).unwrap();
     assert!(verify_cached(Policy::Strict1, &mut cache, &other, msgs[0].clone(), &sig0).is_err());
 }
+
+// ------------------------------------------------------------------------------ policy binding
+
+#[test]
+fn verify_rejects_a_key_admitted_under_another_policy() {
+    // Review M3-07 m-2. A key admitted under another policy identifier (here a future STRICT-2,
+    // built directly because `Policy` has one variant) must not verify under STRICT-1, with or
+    // without a cache entry.
+    let vote = TypedMessage::<Vote>::new(domain(b"roster-a"), b"policy-bound").unwrap();
+    let sig = sign(&seed(20), &vote.signed_bytes());
+    let mut key = admit_public_key(&public_key(&seed(20))).unwrap();
+    assert_eq!(key.policy_id(), POLICY_ID);
+    expect_pass(verify(Policy::Strict1, &key, vote.clone(), &sig), Reason::PolicyMismatch, "same policy");
+    key.policy_id = "WOVEN-ED25519-STRICT-2";
+    expect_reason(verify(Policy::Strict1, &key, vote.clone(), &sig), Reason::PolicyMismatch, "key admitted under STRICT-2");
+    let mut cache = VerificationCache::new(4);
+    cache.insert(cache_key(POLICY_ID, key.as_bytes(), &vote.signed_bytes(), &sig));
+    expect_reason(verify_cached(Policy::Strict1, &mut cache, &key, vote, &sig), Reason::PolicyMismatch, "cached, key admitted under STRICT-2");
+    assert!(!Reason::ALL.contains(&Reason::PolicyMismatch), "POLICY_MISMATCH is not a predicate reason");
+}

@@ -80,6 +80,9 @@ pub enum Reason {
     Equation,
     HexKeyMalformed,
     HexSigMalformed,
+    /// Not a predicate reason (not in `ALL`, never produced on bytes): the key was admitted under
+    /// another policy than the one `verify` was asked to apply.
+    PolicyMismatch,
 }
 
 /// The code of an accepted input (`spec.OK`).
@@ -128,6 +131,7 @@ impl Reason {
             Reason::Equation => "EQUATION",
             Reason::HexKeyMalformed => "HEX_KEY_MALFORMED",
             Reason::HexSigMalformed => "HEX_SIG_MALFORMED",
+            Reason::PolicyMismatch => "POLICY_MISMATCH",
         }
     }
 }
@@ -328,11 +332,13 @@ fn evaluate(key: &[u8], msg: &[u8], sig: &[u8]) -> Result<(), Reason> {
 
 // ------------------------------------------------------------------------------ key admission
 
-/// A public key that passed clauses 1, 3 to 6, 12 and 14 under WOVEN-ED25519-STRICT-1. Only
+/// A public key that passed clauses 1, 3 to 6, 12 and 14 under the policy it records. Only
 /// `admit_public_key` constructs one (private fields; every first-party crate root is
-/// `#![forbid(unsafe_code)]`).
+/// `#![forbid(unsafe_code)]`). Admission is bound to (policy identifier, key bytes)
+/// (strict-policy.md section 8): `verify` rejects a key admitted under another policy.
 #[derive(Clone, Debug)]
 pub struct AdmittedKey {
+    policy_id: &'static str,
     bytes: [u8; 32],
     key: VerifyingKey,
 }
@@ -341,16 +347,23 @@ impl AdmittedKey {
     pub fn as_bytes(&self) -> &[u8; 32] {
         &self.bytes
     }
+
+    /// The identifier of the policy that admitted this key.
+    pub fn policy_id(&self) -> &'static str {
+        self.policy_id
+    }
 }
 
-/// Key admission: the A clauses (length, canonical encoding, not the identity, prime order). It
-/// may be cached per `(policy identifier, key bytes)` (strict-policy.md section 8).
+/// Key admission under WOVEN-ED25519-STRICT-1: the A clauses (length, canonical encoding, not the
+/// identity, prime order). It may be cached per `(policy identifier, key bytes)` (strict-policy.md
+/// section 8); the key records the policy.
 pub fn admit_public_key(bytes: &[u8]) -> Result<AdmittedKey, Reason> {
     let a_enc = key_length(bytes)?;
     let a = decode_point(&a_enc, Side::A)?;
     a_not_identity(&a)?;
     a_prime_order(&a)?;
     Ok(AdmittedKey {
+        policy_id: POLICY_ID,
         bytes: a_enc,
         key: verifying_key(&a_enc)?,
     })
@@ -540,6 +553,12 @@ impl<T: MessageType> Verified<T> {
     }
 }
 
+/// The key was admitted under `policy` (review M3-07 m-2).
+fn key_policy(policy: Policy, key: &AdmittedKey) -> Result<(), Reason> {
+    if key.policy_id != policy.id() { return Err(Reason::PolicyMismatch); } // guard:strict_key_policy
+    Ok(())
+}
+
 /// THE verification entry point: `message` under `key` with signature `sig`, by `policy`.
 pub fn verify<T: MessageType>(
     policy: Policy,
@@ -547,6 +566,7 @@ pub fn verify<T: MessageType>(
     message: TypedMessage<T>,
     sig: &[u8],
 ) -> Result<Verified<T>, Reason> {
+    key_policy(policy, key)?;
     match policy {
         Policy::Strict1 => check_signature(key, &message.signed_bytes(), sig)?,
     }
@@ -618,6 +638,7 @@ pub fn verify_cached<T: MessageType>(
     message: TypedMessage<T>,
     sig: &[u8],
 ) -> Result<Verified<T>, Reason> {
+    key_policy(policy, key)?;
     let entry = cache_key(policy.id(), &key.bytes, &message.signed_bytes(), sig);
     if cache.entries.contains(&entry) {
         return Ok(Verified {

@@ -95,6 +95,11 @@ FAULTS = [
           [("strict_cache_policy", "    let _ = policy_id; // guard:strict_cache_policy")],
           (T + "cache_key_binds_the_policy_identifier", T + "cache_serves_nothing_recorded_under_another_policy"),
           "VIOLATION:strict_cache:policy_unbound", None),
+    # Review M3-07 m-2: a key admitted under another policy is accepted. API-level, no corpus row.
+    Fault("key_policy_binding",
+          [("strict_key_policy", "    let _ = (policy, key); // guard:strict_key_policy")],
+          (T + "verify_rejects_a_key_admitted_under_another_policy",),
+          "VIOLATION:strict:POLICY_MISMATCH", None),
 ]
 
 CORPUS_TESTS = 2   # tests/strict_corpus.rs
