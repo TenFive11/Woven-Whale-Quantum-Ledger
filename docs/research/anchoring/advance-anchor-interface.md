@@ -376,7 +376,11 @@ advance(change):
 - **S2 (sign only the durable).** At every signature over `A`, `A` is in the cell's durable history.
 - **S2' (sign only after this process's Committed, or a monitored reconciliation).** Every
   signature by process `p` over `A` consumes a grant held by `p`. Only the **monitor** sets grants,
-  never the client's code (re-review N1). There are two sources:
+  never the client's code (re-review N1). **What enforces it:** after every client step the monitor
+  overwrites the grant itself. It sets the grant to `A_next` on `Committed` and resets it on every
+  other outcome (`Rejected`, `Unavailable`, `Uncertain` or a crash). On every read it discards the
+  grant the client's reconciler returned and applies its own rule. Control (k4), a client that writes
+  the grant on `Uncertain`, is caught at S2' (fix round 3, R-1). There are two sources:
   - a `Committed` answer that the environment gave to `p`'s own call with `A_next = A`;
   - a read by `p` returning `A`, when `A` equals the handle's ghost `mu` and the handle's ghost `mq`
     is false. `mu` is the last `A_next` of this handle's calls that got no answer: it is set when a
@@ -572,6 +576,7 @@ number of violating transitions, then the distinct states:
 | (k1) | the reconciler signs over an external advance | S2' | 282; 5,120 | 1,982; 43,372 | none |
 | (k2) | the reconciler treats "not landed" as landed | S2' | 272; 5,166 | 2,176; 39,798 | none |
 | (k3) | every read grants a signature | S2' | 982; 1,740 | 2,834; 4,354 | none |
+| (k4) (fix round 3) | the client writes the grant on `Uncertain` and signs later | S2' | 1,062; 5,892 | 6,508; 48,178 | S2 (644; 3,776), where the write did not land |
 | (l) | the `cas` cell's own successor rule weakened to accept jumps | S6 | 5,868; 5,868 | 48,142; 48,142 | none |
 
 The re-reviewer's mutants were re-run on this code (its `mutants.py`):

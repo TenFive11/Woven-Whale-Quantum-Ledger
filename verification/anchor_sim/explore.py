@@ -561,14 +561,16 @@ class _World:
                     self.check_s5(s0, t if t.store == s0.store else t._replace(store=s0.store),
                                   info.signs - signs_before, info)
             # The monitor's ghosts, set from the answer the environment gave, never by the client:
-            # Committed grants one signature over A_next; an answered call resolves the handle's
+            # Committed grants one signature over A_next; every other outcome (Rejected, Unavailable,
+            # Uncertain, a crash) resets the grant, whatever the client's react returned (fix round 3,
+            # R-1), so only the monitor ever sets a grant. An answered call resolves the handle's
             # unanswered A_next; a call that ends without an answer (Uncertain, crash) leaves it.
             if outcome == COMMITTED:
                 q = q._replace(grant=nxt, mu=NONE)
             elif outcome in (REJECTED, UNAVAILABLE):
-                q = q._replace(mu=NONE)
+                q = q._replace(grant=NONE, mu=NONE)
             else:
-                q = q._replace(mu=nxt)
+                q = q._replace(grant=NONE, mu=nxt)
             if q.status == "quarantined":
                 q = q._replace(mq=True)
             out.append((("advance", i, exp, nxt, fault, mode, outcome), self.put(t, i, q), info))
