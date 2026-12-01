@@ -17,7 +17,10 @@ What must hold:
   - on the supported domain D_strict within D_legacy: every vector the Rust boundary accepts, each
     loaded legacy arm accepts (measured here); every input a legacy arm accepts and the boundary
     rejects is a recorded intentional divergence (divergences.json), rejected at its recorded reason;
-  - the conformance binary fails closed on a malformed input line.
+  - the conformance binary fails closed on a malformed input line;
+  - the production path (`--production`: the hex-field rule, `admit_public_key`, then the signature
+    clauses `verify` applies) gives the model's verdict on every vector, and a reason that is one of
+    the clauses the vector fails (admission runs the A clauses first; review M3-07 m-4).
 
 The binary: WOVEN_STRICT_DIFF_BIN names it; otherwise this test builds it with
 `cargo build --locked --release -p woven-kernel --bin woven-strict-diff` from kernel/ (so that
@@ -29,6 +32,7 @@ Binary protocol (stdin, one vector per line, tab-separated):
   T <id> <key text as UTF-8, hex> <msg hex> <sig text as UTF-8, hex>   text layer
 stdout, one line per vector: <id> <1|0> <REASON>. `--policy` prints the policy identifier,
 `--reasons` the reason codes, `--clauses` the clauses in evaluation order with their reasons.
+`--production` reads the same input and answers through the production path.
 """
 from __future__ import annotations
 
@@ -123,6 +127,14 @@ def state():
             assert acc in ("0", "1"), line
             rust[vid] = (acc == "1", reason)
         _STATE["rust"] = rust
+        r = run_binary(["--production"], stdin)
+        assert r.returncode == 0, f"{BIN_NAME} --production exited {r.returncode}: {r.stderr[-2000:]}"
+        prod = {}
+        for line in r.stdout.splitlines():
+            vid, acc, reason = line.split("\t")
+            assert vid not in prod and acc in ("0", "1"), line
+            prod[vid] = (acc == "1", reason)
+        _STATE["production"] = prod
         _STATE["record"] = json.loads(RECORD_FILE.read_text(encoding="utf-8"))
     return _STATE
 
@@ -197,6 +209,31 @@ class Differential(unittest.TestCase):
         s = state()
         self.assertEqual(sum(acc for acc, _ in s["rust"].values()),
                          sum(v["expect"]["accept"] for v in s["doc"]["vectors"]))
+
+
+class ProductionPath(unittest.TestCase):
+    def test_every_vector_has_the_models_verdict(self):
+        s = state()
+        vectors = s["doc"]["vectors"]
+        self.assertEqual(sorted(s["production"]), sorted(v["id"] for v in vectors))
+        bad, same_reason = [], 0
+        for v in vectors:
+            acc, reason = s["production"][v["id"]]
+            allowed = {v["expect"]["reason"], *v["violations"]}
+            if acc != v["expect"]["accept"] or reason not in allowed:
+                bad.append((v["id"], v["family"], (v["expect"]["accept"], v["expect"]["reason"]), (acc, reason)))
+            same_reason += reason == v["expect"]["reason"]
+        for row in bad[:20]:
+            print("DISAGREEMENT (production)", row)
+        print(f"production path: {len(vectors) - len(bad)} of {len(vectors)} agree; "
+              f"{same_reason} with the model's first reason", file=sys.stderr)
+        self.assertEqual(bad, [], f"UNEXPECTED SEMANTIC DIVERGENCE: {len(bad)} vectors where the production "
+                                  "path and the specification model disagree")
+
+    def test_production_accepts_are_the_conformance_accepts(self):
+        s = state()
+        self.assertEqual({vid for vid, (acc, _) in s["production"].items() if acc},
+                         {vid for vid, (acc, _) in s["rust"].items() if acc})
 
 
 class SupportedDomain(unittest.TestCase):
