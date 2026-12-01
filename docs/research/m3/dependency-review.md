@@ -49,7 +49,8 @@ No first-party code holds `unsafe` (Measured by `kernel/woven-kernel/tests/stric
 the re-review's N-1): every non-test target root of every workspace package, as `cargo metadata`
 lists them, carries `#![forbid(unsafe_code)]`; the `unsafe` keyword is a finding in every
 first-party `.rs` file, which covers the test roots; the workspace is pinned to three reviewed
-packages.
+packages. Every package outside the workspace comes from crates.io, and no `[patch]`
+or `[replace]` overrides a source (same test, since `58fb195`).
 Since the security review's fix wave (`e50d127` to `92c534b`) no dependency, feature or lock line
 changed; the checks of section 2 were rerun on `92c534b` (`docs/research/probes/m3-boundary/`). That
 does not make the system memory-safe: the native components above are outside that guarantee.
@@ -60,3 +61,10 @@ does not make the system memory-safe: the native components above are outside th
   yet wired into a workflow.
 - Constant-time behaviour and side channels of the verification path are not assessed.
 - The 5.1.0 decision (SEC-EX-2026-001) is the owner's.
+- **Owner item: the lock-age check does not see non-registry packages.** `kernel/check_lock_age.py`
+  counts only `registry+` sources, so a git package in `Cargo.lock` is skipped silently, not failed
+  (security re-review N-2, `m3-07-fix2-rereview.md`). It is an existing check and is not changed
+  here. Since `58fb195`, `kernel/woven-kernel/tests/strict_no_bypass.rs` fails on any `Cargo.lock` or
+  `cargo metadata` source other than crates.io and on any `[patch]` or `[replace]`, so the gap is
+  covered in `cargo test`; making the lock-age script itself fail closed on such a package needs
+  the owner's approval.
