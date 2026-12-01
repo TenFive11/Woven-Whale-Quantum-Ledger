@@ -1,0 +1,45 @@
+# 2026-11-30T21:17:01Z commit 0a383dababdb6ed51fe621d7b538c58b54d5ca55; config sha256 522dbde96b116d202d7087cf47ae69703d18bf84438d8a299d7c09436cfdd64d; modules WovenP2_Core.tla 59b47c27ffb1040596470b295125581843e6aa8b19f11092a643c45dd10a4f35; WovenP2_Inductive.tla d296cf50b0768753f59b26ab80cd64f6b10901fcd39b4eb3d33ad36db785db8d; WovenP2_L1C1S.tla 2bbfbf2738144cf6c4577d2b64157cb1badb688582ddee1f999883794955de09; WovenP2_L1C1D.tla bf7e60178e4ba9bc9ecb17ea87ac9f50818902bdb277a7112394924109d40370; WovenP2_L1C1MC.tla 93c520f007c3d3b88aaeb07caddefbdd3cf86807489a5086b14cb3df1b2bc10d; WovenP2_L1C1SMC.tla 9fc7d3fc618c09b2e0bf36a2e24d2359e6f076eff8fec98d22653036dade7261; 
+# nice -n 19 env WORKERS=1 timeout 1800 formal/tlc/run_core.sh WovenP2_L1C1MC.tla ../../docs/research/probes/l1-liveness/l1-c1/l1c1_d1_h2g2.cfg 
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 82 and seed -1987469514778306984 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 16663] (Linux 6.18.44-fc-v880 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.TRBJiAfkvM/WovenP2_L1C1MC.tla
+Parsing file /tmp/tmp.TRBJiAfkvM/WovenP2_L1C1D.tla
+Parsing file /tmp/tmp.TRBJiAfkvM/WovenP2_L1C1S.tla
+Parsing file /tmp/tmp.TRBJiAfkvM/WovenP2_Inductive.tla
+Parsing file /tmp/Sequences.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/tmp.TRBJiAfkvM/WovenP2_Core.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module WovenP2_Inductive
+Semantic processing of module WovenP2_L1C1S
+Semantic processing of module WovenP2_L1C1D
+Semantic processing of module WovenP2_L1C1MC
+Starting... (2026-11-30 21:17:02)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-11-30 21:17:14.
+Progress(20) at 2026-11-30 21:17:17: 2,518 states generated (2,518 s/min), 2,038 distinct states found (2,038 ds/min), 1,488 states left on queue.
+Progress(29) at 2026-11-30 21:18:17: 100,102 states generated (97,584 s/min), 98,805 distinct states found (96,767 ds/min), 16,365 states left on queue.
+Progress(33) at 2026-11-30 21:19:17: 193,723 states generated (93,621 s/min), 192,426 distinct states found (93,621 ds/min), 21,190 states left on queue.
+Progress(36) at 2026-11-30 21:20:17: 272,500 states generated (78,777 s/min), 269,673 distinct states found (77,247 ds/min), 33,418 states left on queue.
+Progress(38) at 2026-11-30 21:21:17: 359,989 states generated (87,489 s/min), 339,718 distinct states found (70,045 ds/min), 26,402 states left on queue.
+Progress(41) at 2026-11-30 21:22:17: 549,065 states generated (189,076 s/min), 404,611 distinct states found (64,893 ds/min), 29,037 states left on queue.
+Progress(48) at 2026-11-30 21:23:17: 682,315 states generated (133,250 s/min), 470,870 distinct states found (66,259 ds/min), 6,202 states left on queue.
+Progress(60) at 2026-11-30 21:24:17: 751,991 states generated (69,676 s/min), 539,469 distinct states found (68,599 ds/min), 5,124 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 6.4E-9
+  based on the actual fingerprints:  val = 3.4E-8
+761460 states generated, 543813 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 60.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 31 and the 95th percentile is 2).
+Finished in 07min 21s at (2026-11-30 21:24:22)
+# exit 0 after 442 s
