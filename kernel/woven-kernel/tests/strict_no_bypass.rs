@@ -555,16 +555,99 @@ fn text_of(v: Option<&Value>) -> Option<String> {
     }
 }
 
-fn cargo_metadata(root: &Path, locked: bool) -> Value {
+/// `cargo metadata` of `root`. The real tree is read `--locked --offline`. A planted copy is read
+/// unlocked (its lock changes), with every proxy pointed at a closed port so that nothing leaves
+/// the machine: only local `file://` git sources resolve, and the registry is already locked.
+fn cargo_metadata(root: &Path, locked: bool) -> Result<Value, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     let mut cmd = Command::new(cargo);
-    cmd.current_dir(root).args(["metadata", "--offline", "--format-version", "1"]);
+    cmd.current_dir(root).args(["metadata", "--format-version", "1"]);
     if locked {
-        cmd.arg("--locked");
+        cmd.args(["--locked", "--offline"]);
+    } else {
+        for var in ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", "CARGO_HTTP_PROXY"] {
+            cmd.env(var, "http://127.0.0.1:9");
+        }
     }
-    let out = cmd.output().expect("spawn cargo metadata");
-    assert!(out.status.success(), "cargo metadata failed: {}", String::from_utf8_lossy(&out.stderr));
-    pyjson::loads(&String::from_utf8(out.stdout).expect("utf-8")).expect("cargo metadata JSON")
+    let out = cmd.output().map_err(|e| format!("spawn cargo metadata: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("cargo metadata failed: {}", String::from_utf8_lossy(&out.stderr)));
+    }
+    pyjson::loads(&String::from_utf8_lossy(&out.stdout)).map_err(|e| format!("cargo metadata JSON: {e:?}"))
+}
+
+/// The only source a package outside the workspace may come from (re-review N-2): not git, not a
+/// path outside the workspace, not another or a local registry.
+const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
+/// The only packages that may depend on the boundary crate, by any kind of edge.
+const KERNEL_DEPENDENTS: &[&str] = &["woven-diff", "woven-witness"];
+
+/// `[patch]` and `[replace]` (as tables, array tables or dotted keys) in a manifest or cargo config.
+fn patch_or_replace(text: &str) -> Option<&'static str> {
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or("").trim().trim_start_matches('[').trim_start();
+        for key in ["patch", "replace"] {
+            if let Some(rest) = line.strip_prefix(key)
+                && (rest.starts_with(['.', ']', '=', ' ', '"']) || rest.is_empty())
+            {
+                return Some(key);
+            }
+        }
+    }
+    None
+}
+
+/// `[patch]` and `[replace]` in every `Cargo.toml` under `root` and in every cargo config file
+/// cargo would read for a build in `root`: `.cargo/config(.toml)` in `root` and each ancestor, and
+/// in `CARGO_HOME`.
+fn manifest_findings(root: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut files = Vec::new();
+    all_files(root, &mut files);
+    let mut configs: Vec<PathBuf> = files.into_iter().filter(|f| f.file_name().is_some_and(|n| n == "Cargo.toml")).collect();
+    for dir in root.ancestors() {
+        configs.push(dir.join(".cargo/config.toml"));
+        configs.push(dir.join(".cargo/config"));
+    }
+    let home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cargo")));
+    if let Some(home) = home {
+        configs.push(home.join("config.toml"));
+        configs.push(home.join("config"));
+    }
+    configs.sort();
+    configs.dedup();
+    for f in configs {
+        if let Ok(text) = fs::read_to_string(&f)
+            && let Some(key) = patch_or_replace(&text)
+        {
+            let kind = if f.file_name().is_some_and(|n| n == "Cargo.toml") { "manifest" } else { "cargo config" };
+            found.push(format!("{} ({kind}): a [{key}] section overrides a dependency's source", f.display()));
+        }
+    }
+    found
+}
+
+/// Every `source` in `Cargo.lock` is crates.io, and a package without one is a reviewed path package.
+fn lock_findings(root: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let Ok(lock) = fs::read_to_string(root.join("Cargo.lock")) else {
+        return vec!["no Cargo.lock".to_string()];
+    };
+    for block in lock.split("[[package]]").skip(1) {
+        let field = |key: &str| {
+            block.lines().find_map(|l| l.strip_prefix(key).map(|v| v.trim().trim_start_matches('=').trim().trim_matches('"').to_string()))
+        };
+        let name = field("name ").unwrap_or_default();
+        match field("source ") {
+            Some(src) if src == CRATES_IO => {}
+            Some(src) => found.push(format!("Cargo.lock: package {name}: source {src} is not crates.io")),
+            None if EXPECTED_PACKAGES.contains(&name.as_str()) => {}
+            None => found.push(format!("Cargo.lock: package {name}: a path package not in the reviewed list")),
+        }
+    }
+    found
 }
 
 /// `#![forbid(unsafe_code)]` as tokens (comments and literals do not count).
@@ -595,9 +678,16 @@ fn forbids_unsafe(src: &str) -> bool {
 ///   held by the scan's `unsafe` rule instead: `woven-diff/tests/cli.rs` is hash-frozen (M1), and
 ///   the existing tests are not edited.
 fn workspace_findings(root: &Path, locked: bool) -> Vec<String> {
-    let meta = cargo_metadata(root, locked);
     let root = fs::canonicalize(root).expect("canonical root");
     let mut found = scan_tree(&root).0;
+    found.extend(manifest_findings(&root));
+    let meta = match cargo_metadata(&root, locked) {
+        Ok(m) => m,
+        Err(e) => {
+            found.push(e);
+            return found;
+        }
+    };
     let Some(Value::Array(packages)) = meta.get("packages") else { panic!("no packages") };
     let mut path_pkgs = Vec::new();
     let mut names_by_id = std::collections::BTreeMap::new();
@@ -605,6 +695,10 @@ fn workspace_findings(root: &Path, locked: bool) -> Vec<String> {
         let name = text_of(pkg.get("name")).expect("package name");
         names_by_id.insert(text_of(pkg.get("id")).expect("package id"), name.clone());
         if !matches!(pkg.get("source"), Some(Value::Null)) {
+            let source = text_of(pkg.get("source")).unwrap_or_default();
+            if source != CRATES_IO {
+                found.push(format!("package {name}: source {source} is not the crates.io registry"));
+            }
             continue;
         }
         path_pkgs.push(name.clone());
@@ -649,6 +743,23 @@ fn workspace_findings(root: &Path, locked: bool) -> Vec<String> {
     if members != EXPECTED_PACKAGES {
         found.push(format!("workspace members {members:?} differ from the reviewed list {EXPECTED_PACKAGES:?}"));
     }
+    // Who depends on woven-kernel, by any edge (normal, build, dev), from the resolved graph.
+    let kernel_ids: Vec<&String> = names_by_id.iter().filter(|(_, n)| n.as_str() == "woven-kernel").map(|(id, _)| id).collect();
+    let Some(Value::Array(nodes)) = meta.get("resolve").and_then(|r| r.get("nodes")) else { panic!("no resolve graph") };
+    let mut dependents = Vec::new();
+    for node in nodes {
+        let Some(Value::Array(deps)) = node.get("dependencies") else { continue };
+        if deps.iter().filter_map(|d| text_of(Some(d))).any(|d| kernel_ids.contains(&&d)) {
+            let id = text_of(node.get("id")).unwrap_or_default();
+            dependents.push(names_by_id.get(&id).cloned().unwrap_or(id));
+        }
+    }
+    dependents.sort();
+    dependents.dedup();
+    if dependents != KERNEL_DEPENDENTS {
+        found.push(format!("woven-kernel dependents {dependents:?} differ from the reviewed list {KERNEL_DEPENDENTS:?}"));
+    }
+    found.extend(lock_findings(&root));
     found
 }
 
@@ -656,7 +767,7 @@ fn workspace_findings(root: &Path, locked: bool) -> Vec<String> {
 fn workspace_is_pinned_and_every_target_root_is_scanned_safe_rust() {
     let found = workspace_findings(&kernel_dir(), true);
     assert!(found.is_empty(), "VIOLATION:strict_bypass\n{}", found.join("\n"));
-    let meta = cargo_metadata(&kernel_dir(), true);
+    let meta = cargo_metadata(&kernel_dir(), true).expect("cargo metadata");
     let Some(Value::Array(packages)) = meta.get("packages") else { panic!() };
     let targets: usize = packages
         .iter()
@@ -717,4 +828,74 @@ fn negative_controls_new_workspace_members_and_target_roots() {
     let found = workspace_findings(&tmp, false);
     assert!(found.iter().any(|f| f.contains("planted.rs") && f.contains("forbid")), "a target root without forbid not caught: {found:?}");
     let _ = fs::remove_dir_all(&tmp);
+}
+
+// ------------------------------------------------------------------------------ sources (N-2)
+
+fn git_repo(dir: &Path, files: &[(&str, &str)]) {
+    for (rel, body) in files {
+        let path = dir.join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+    }
+    for args in [&["init", "-q"][..], &["add", "-A"], &["-c", "user.email=probe@invalid", "-c", "user.name=probe", "commit", "-qm", "probe"]] {
+        let ok = Command::new("git").current_dir(dir).args(args).status().expect("spawn git").success();
+        assert!(ok, "git {args:?} in {}", dir.display());
+    }
+}
+
+fn add_dependency(manifest: &Path, line: &str) {
+    let text = fs::read_to_string(manifest).unwrap();
+    let text = text.replacen("[dependencies]\n", &format!("[dependencies]\n{line}\n"), 1);
+    fs::write(manifest, text).unwrap();
+}
+
+/// The fix-2 re-review's probe: a git-sourced crate that mints `Verified<T>` with `unsafe`.
+const GITFORGE_LIB: &str = "use woven_kernel::strict::{MessageType, Policy, TypedMessage, Verified};\nstruct Mirror<T: MessageType> { policy: Policy, key: [u8; 32], message: TypedMessage<T> }\npub fn mint<T: MessageType>(key: [u8; 32], message: TypedMessage<T>) -> Verified<T> {\n    let m = std::mem::ManuallyDrop::new(Mirror { policy: Policy::Strict1, key, message });\n    unsafe { std::ptr::read(&*m as *const Mirror<T> as *const Verified<T>) }\n}\n";
+
+#[test]
+fn negative_controls_non_registry_sources_patch_and_replace() {
+    let base = std::env::temp_dir().join(format!("woven-strict-sources-{}", std::process::id()));
+    let ws = base.join("kernel");
+    let fresh = || {
+        let _ = fs::remove_dir_all(&base);
+        copy_tree(&kernel_dir(), &ws);
+    };
+    // 1. Re-review N-2: git crate + [patch] unifying its woven-kernel with the workspace's.
+    fresh();
+    let stub = base.join("wk-git");
+    git_repo(&stub, &[("Cargo.toml", "[package]\nname = \"woven-kernel\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n"), ("src/lib.rs", "\n")]);
+    let forge = base.join("gitforge");
+    let forge_manifest = format!("[package]\nname = \"gitforge\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n\n[dependencies]\nwoven-kernel = {{ git = \"file://{}\" }}\n", stub.display());
+    git_repo(&forge, &[("Cargo.toml", &forge_manifest), ("src/lib.rs", GITFORGE_LIB)]);
+    add_dependency(&ws.join("woven-diff/Cargo.toml"), &format!("gitforge = {{ git = \"file://{}\" }}", forge.display()));
+    let ws_manifest = ws.join("Cargo.toml");
+    let text = fs::read_to_string(&ws_manifest).unwrap();
+    fs::write(&ws_manifest, format!("{text}\n[patch.\"file://{}\"]\nwoven-kernel = {{ path = \"woven-kernel\" }}\n", stub.display())).unwrap();
+    let found = workspace_findings(&ws, false);
+    assert!(found.iter().any(|f| f.contains("gitforge") && f.contains("source")), "git source not caught: {found:?}");
+    assert!(found.iter().any(|f| f.contains("[patch")), "[patch] not caught: {found:?}");
+    assert!(found.iter().any(|f| f.contains("woven-kernel") && f.contains("dependents")), "woven-kernel dependent not caught: {found:?}");
+    // 2. A path dependency outside the workspace (and outside the scanned tree).
+    fresh();
+    let evil = base.join("evil-dep");
+    fs::create_dir_all(evil.join("src")).unwrap();
+    fs::write(evil.join("Cargo.toml"), "[package]\nname = \"evil-dep\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n").unwrap();
+    fs::write(evil.join("src/lib.rs"), "pub fn f() -> u8 { unsafe { core::mem::zeroed() } }\n").unwrap();
+    add_dependency(&ws.join("woven-diff/Cargo.toml"), "evil-dep = { path = \"../../evil-dep\" }");
+    let found = workspace_findings(&ws, false);
+    assert!(found.iter().any(|f| f.contains("evil-dep")), "path dependency outside the workspace not caught: {found:?}");
+    // 3. [replace] in the workspace manifest, and [patch] in a cargo config inside the tree.
+    fresh();
+    let text = fs::read_to_string(&ws_manifest).unwrap();
+    fs::write(&ws_manifest, format!("{text}\n[replace]\n\"sha2:0.11.1\" = {{ path = \"../sha2-fork\" }}\n")).unwrap();
+    let found = workspace_findings(&ws, false);
+    assert!(found.iter().any(|f| f.contains("[replace]")), "[replace] not caught: {found:?}");
+    fresh();
+    let config = ws.join(".cargo/config.toml");
+    let text = fs::read_to_string(&config).unwrap_or_default();
+    fs::write(&config, format!("{text}\n[patch.crates-io]\nsha2 = {{ path = \"../sha2-fork\" }}\n")).unwrap();
+    let found = workspace_findings(&ws, false);
+    assert!(found.iter().any(|f| f.contains("[patch") && f.contains("config")), "[patch] in a cargo config not caught: {found:?}");
+    let _ = fs::remove_dir_all(&base);
 }
