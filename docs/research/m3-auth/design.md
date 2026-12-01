@@ -1,4 +1,4 @@
-# M3-AUTH: validator-authenticated witness ADVANCE (design, closes O14 when implemented)
+# M3-AUTH: validator-authenticated witness ADVANCE (design; proposed to close O14, subject to review and acceptance)
 
 Status: **design only.** No code, no runtime file, no test and no model is changed by this document.
 The owner's ruling allows M3-AUTH design in parallel with M3 and allows runtime work only after a
@@ -14,6 +14,14 @@ is a proposal until that specification is reviewed and the owner rules. **Argued
 argument, not machine-checked. **Open**: not established. **Assumed** marks the cryptographic and
 platform assumptions of section 2 and nothing else. No claim here is proved, model-checked or
 measured, and nothing here is called secure without the assumption it rests on.
+
+**Revision 1 (2026-12-01)**, after an independent review that returned CHANGES REQUIRED with no STOP
+(`.superpowers/sdd/2026-11-30-phase3/m3-auth-review.md`, gitignored). It narrows G1 to what the design
+guarantees and states how rows written before migration are treated (§2.2, §3.9). It adds a durable
+one-way mode latch as an option and the mixed-set bound (§3.9). It requires unique, bounded witness IDs
+(§3.10). It rewrites the formal plan so that every control names the invariant it must break, with the
+model extensions it needs (§7.1). §5.2 is now a list of proposals. It adds decisions 18 to 24 and the
+minor fixes: `v` is the JSON integer 4, TLS resumption, the A6/A7 swap, and more test rows.
 
 Line numbers are those of commit `e50d127` (for every cited file identical to `bcc320f`). Some cited
 files had uncommitted edits in the working tree while this was written
@@ -88,9 +96,9 @@ receipt (H15).
 | # | Attacker capability | Can it get an ADVANCE accepted today? | What it can do with that |
 |---|---|---|---|
 | A1 | **Network attacker**: reads, drops, delays, reorders, injects and replays packets between validators and witnesses; holds no registered TLS private key | **No** (**Argued**, §1.3) | Delay and drop: availability only. It can cut a connection after the request so that the witness commits and the reply is lost (ragged EOF, `server.rs:21-22`, M2 design `:129`); the client then sees silence, which is a documented behaviour, not a forgery |
-| A2 | **Compromised TLS client key, without the validator's Ed25519 signing key** (for example the node key, which also serves the peer mesh) | **Yes, every request for that pin's key ID, with any fields** | (a) *Watermark poisoning*: write `height` and `seq` near `2^63` on two or more witnesses. The store rule then refuses every later request of the honest validator as `monotonic_regression` (`handler.rs:147`), and it cannot reach three receipts again: permanent loss of that validator until an operator edits witness databases. (b) *False duplicate-signer halt*: write another `op_digest` at the validator's next `(height, seq)`, which is predictable, on two witnesses. The honest request is then refused as `conflicting_equal_sequence_advance` by two witnesses, and the validator halts with `DuplicateSignerDetected` (`:2421-2429`; O6), so the operator is told that a second copy exists when none does. (c) *Registration denial*: write a seq-0 row before `register_key` (`:2432-2470`). It cannot make the validator sign anything: the validator signs only after three receipts that state its own exact tuple (`:2411-2414`). **Argued.** It also cannot write another key's row (T5). |
-| A3 | **Stale validator key** (an Ed25519 key that was rotated out or revoked) | Not applicable today: the witness never checks a validator key (§1.1). A stale **TLS** certificate whose pin is still configured is accepted until its expiry, with no revocation check (`tls.rs:145-147`) | As A2 for as long as the pin stays in `pin_to_key` |
-| A4 | **Replayed request** | By A1: no. TLS 1.3 protects each record within its session, so a recorded request cannot be injected into another session (**Assumed**, T-A3). Neither server enables 0-RTT early data: `tls.rs` never sets it (grep `early_data`: 0 matches), and the rustls server default is no early data (**Assumed**, library default, not checked here). By A2: replay is moot, since A2 can write anything | An exact replay through a legitimate client is harmless by the store rule: a replay receipt with the state unchanged (H12; R1.6a, `docs/research/refinement/r1-pure-witness.md:68`) |
+| A2 | **Compromised TLS client key, without the validator's Ed25519 signing key** (for example the node key, which also serves the peer mesh) | **Yes, every request for that pin's key ID, with any fields** | (a) *Watermark poisoning*: write `height` and `seq` near `2^63` on two or more witnesses. The store rule then refuses every later request of the honest validator as `monotonic_regression` (`handler.rs:147`), and it cannot reach three receipts again: permanent loss of that validator until an operator edits witness databases. (b) *False duplicate-signer halt*: write another `op_digest` at the validator's next `(height, seq)`, which is predictable, on two witnesses. The honest request is then refused as `conflicting_equal_sequence_advance` by two witnesses, and the validator halts with `DuplicateSignerDetected` (`:2421-2429`; O6), so the operator is told that a second copy exists when none does. (c) *Registration denial*: write a seq-0 row before `register_key` (`:2432-2470`). (d) *Start-up quarantine*: rows that disagree with the signer's record make a restarting validator's start-up check end in a final mismatch, and the signer quarantines (`:3003-3015`). It cannot make the validator sign anything: the validator signs only after three receipts that state its own exact tuple (`:2411-2414`). **Argued.** It also cannot write another key's row (T5). |
+| A3 | **Stale validator key** (an Ed25519 key that was rotated out or revoked) | Not applicable today: the witness never checks a validator key (§1.1). A stale **TLS** certificate whose pin is still configured is accepted until its expiry, with no revocation check (`tls.rs:145-147`). A resumed session can outlast the expiry: rustls keeps a stateful resumption cache and sends two TLS 1.3 tickets by default (rustls 0.23.46 `src/server/builder.rs:113`, `:123`). On resumption it restores the stored client chain without running the verifier again (`src/server/tls13.rs:372-376`, read in the library source). The overrun is bounded by the ticket lifetime, within one process | As A2 for as long as the pin stays in `pin_to_key`, or a resumable session lasts |
+| A4 | **Replayed request** | By A1: no. TLS 1.3 protects each record within its session, so a recorded request cannot be injected into another session (**Assumed**, T-A3). Neither server enables 0-RTT early data: `tls.rs` never sets it (grep `early_data`: 0 matches), and the rustls server default is `max_early_data_size: 0` (rustls 0.23.46 `src/server/builder.rs:121`, read in the library source). For the reference, OpenSSL's default of no early data is **Assumed**. By A2: replay is moot, since A2 can write anything | An exact replay through a legitimate client is harmless by the store rule: a replay receipt with the state unchanged (H12; R1.6a, `docs/research/refinement/r1-pure-witness.md:68`) |
 | A5 | CA private key, no registered key | **No**: a new certificate has a new pin, which gives H2 (`server.rs:157`) | none for ADVANCE |
 | A6 | Witness misconfiguration: the pin of validator X bound to key ID Y | **Yes**: X writes Y's row | as A2, against Y |
 | A7 | One Byzantine witness | It controls its own row only | already inside the fence's budget `|B_eff| <= 1` (`.claude/state.json:72` item 4) |
@@ -151,9 +159,9 @@ The finding that remains is the documented one: **authorization rests on the TLS
 
 | # | Goal | Rests on | Label |
 |---|---|---|---|
-| G1 | **Origin.** A witness in authenticated mode stores a tuple for key ID `k` only if the holder of `k`'s registered signing key, at its current generation, signed a request for exactly that tuple, addressed to this witness and, if anchored, to its current generation | T-A1, T-A2, T-A5, T-A7 | **Specified**; that the design achieves it is **Argued** (§4) |
-| G2 | **The TLS key alone is not enough.** A2 can no longer write a tuple; it can only deliver requests the key holder signed, to the witness each was addressed to | G1, §3.8 | **Argued** |
-| G3 | **No false duplicate-signer halt.** Two `conflicting_equal_sequence_advance` refusals for one request at two honest witnesses imply that the key signed two different tuples at one `(height, seq)` | G1, T-A6 | **Argued** (§3.8); to be model-checked (§7.1) |
+| G1 | **Origin of authenticated ADVANCE writes.** Every row write that an **ADVANCE** causes at a witness **in authenticated mode** stores, for key ID `k`, a tuple that the holder of `k`'s registered signing key, at its current generation, signed in a request addressed to this witness (and, if anchored, to its current generation). **Not covered:** rows written before the witness entered authenticated mode (§3.9, decision 19); writes through `SEED` on an anchored witness, where the reference writes a row in `seed_key` (`:1894-1920`, the write at `:1917`), called at `:1984-1985` (decisions 16 and 24); and witnesses that are not in authenticated mode (§3.9) | T-A1, T-A2, T-A5, T-A7 | **Specified**; that the design achieves it is **Argued** (§4) |
+| G2 | **The TLS key alone is not enough.** At a witness in authenticated mode, A2 can no longer write a tuple through ADVANCE. It can only deliver requests the key holder signed, to the witness each was addressed to. Against the whole set this holds only if **at most one** witness is not in authenticated mode, and that witness is counted against `|B_eff| <= 1` (§3.9) | G1, §3.8, §3.9 | **Argued** |
+| G3 | **No false duplicate-signer halt.** Two `conflicting_equal_sequence_advance` refusals for one request, from two witnesses that are honest, in authenticated mode and whose conflicting rows were written in authenticated mode, imply that the key signed two different tuples at one `(height, seq)`. With pre-migration rows or a second legacy witness, G3 is not claimed (§3.9) | G1, T-A6 | **Argued** (§3.8); to be model-checked after the extensions of §7.1 |
 | G4 | **Rejection preserves state.** Every authentication rejection leaves the store unchanged and emits no signed evidence (R1.5) | §4 | **Argued** |
 | G5 | **Existing bytes unchanged.** Protocol-2 requests and protocol-2 and -3 receipts keep their exact bytes; new behaviour only under a new, versioned message type | strict-policy.md §7 items 1 and 3 (`docs/research/m3/strict-policy.md:214-225`) | **Specified** |
 | G6 | **Fail closed, no fallback.** A witness in authenticated mode never accepts an unauthenticated request; a client never falls back to protocol 2 for an endpoint pinned to authenticated mode; any registry or provider fault refuses to start | strict-policy.md §7 item 5 (`:227-233`) | **Specified** |
@@ -170,6 +178,9 @@ The finding that remains is the documented one: **authorization rests on the TLS
 - **Denial of service** by A1 (drop, delay), and by A2 through connection exhaustion: the server
   spawns one thread per connection without a bound (`server.rs:126-139`).
 - **The unanchored wipe residual** (§3.8): a replay onto a wiped, unanchored witness.
+- **Rows written before migration, `SEED` writes, and legacy witnesses**: outside G1 (§3.9).
+- **A validator whose key is derivable from public data** (T-A4 false, as in the rig, `:798-802`):
+  M3-AUTH then authenticates nothing (decision 20).
 
 ## 3. Message design
 
@@ -207,6 +218,12 @@ The **target** is the tuple `(h, seq, mr, lr, lv, d)`: exactly the watermark the
 and what the client counts (`:2411-2414`). The signature therefore authorizes the exact target
 (change 35; R3-F.4, `register.md:195`).
 
+This field list assumes the recommended options of decisions 2 (`w` per witness), 3 (no nonce), 4
+(body carried as exact bytes), 5 (canonical JSON), 6 (`"v": 4`), 14 (fine-grained codes, §4.1), 21
+(witness-ID format) and 22 (no roster epoch in the domain). A different ruling on any of them changes
+this section. Rev 3 bound the roster epoch (`run_p3_p4_rev3_suite.py:394-401`). Here `kg` and the
+registry take that role for the key, and the operation digest binds the vote's own epoch (decision 22).
+
 No freshness field is in version 1 under the recommended option (§3.8, decision 3). If the owner
 chooses a nonce, it is a field `n` (64 lower-case hex) of a new version, not an optional field of
 version 1.
@@ -243,9 +260,15 @@ the encoder are inverse on the admitted domain, each admitted body has exactly o
 - `body_hex` and `sig_hex` follow the strict text layer for new versioned hex fields
   (`strict-policy.md:93-116`; `strict/mod.rs:377-398`). The pending hex-case ruling
   (`strict-policy.md:103-115`) applies here too; it does not change any verdict on bytes.
-- Size (**Argued**, to be measured): the largest body has `lv` at 4,096 control characters, each
-  escaped as `\u00XX` (6 bytes), so under 25,000 bytes; as hex, under 50,000; the line stays below the
-  65,536-byte frame limit (`framing.rs:20`).
+- `v` is the JSON **integer** `4`. `4.0`, `40e-1`, `true` and `"4"` are refused. Today's rule for
+  `v == 2` also admits a float equal to 2 (`handler.rs:95-101`; `2.0` and `20e-1` give a receipt,
+  `kernel/woven-kernel/tests/advance.rs:174-181`). `v` is outside the signature, so the stricter rule
+  must be stated, not inherited.
+- Size: the independent review measured the largest version-4 line at **50,035 bytes** with a 2-byte
+  `witness_id`, and **66,031 bytes**, above the 65,536-byte frame limit (`framing.rs:20`), with an
+  8,000-byte one (`m3-auth-review.md` §2). Each ASCII byte of `witness_id` adds two hex characters, so
+  an ASCII `witness_id` over about **7.7 KB** pushes the request past the limit, and characters that
+  `ensure_ascii` escapes do so sooner. Hence the bound of §3.10.
 
 ### 3.5 Version signalling and wire compatibility (Specified)
 
@@ -273,7 +296,9 @@ with `{`) and typed frames, which start with `WOVEN-SIG/`. No byte string is in 
 (`boundary-correspondence.md:152-155`). Within typed frames, the type tag holds no `/`, the version
 ends at `0x00` and the domain is length-prefixed (`strict/mod.rs:434-437`), so a request cannot equal
 another typed message. R1-S.7 asks for exactly this separation (`docs/research/refinement/r1-signer.md:48`).
-Witness receipts are signed by witness keys, not by validator keys.
+Witness receipts are signed by witness keys, not by validator keys. That separation holds only if no
+key serves both roles, so the registry should refuse a validator key equal to this witness's own key
+or to any witness key of the set (decision 23).
 
 ### 3.7 The signer side (an interface for M4, Specified only as a requirement)
 
@@ -313,8 +338,59 @@ an earlier generation. **What remains is case 5 at an unanchored witness that lo
 generation change.** To use it, an attacker needs a registered TLS identity (A2) *and* a signed request
 addressed to that witness. Those requests travel only inside TLS sessions (forward secrecy, T-A3), so
 they would come from the signer's own storage or logs, or from that witness's own storage. Without
-M3-AUTH, A2 alone can write any tuple there, so the residual is strictly smaller than today's. Whether
+M3-AUTH, A2 alone can write any tuple there, so the residual is strictly smaller than today's. It is
+still larger than the model's `Restore`, which puts back "any value any witness ever held"
+(`WitnessFence.tla:19-22`, `Restore` `:271-276`). The attacker may choose **any** past request addressed to `w`,
+of any age, including one no witness ever stored, for example the request of a duplicate copy that
+halted. The forgetful witness itself must stay within `|B_eff| <= 1` (T-A6). Whether
 it is acceptable, or whether a nonce or a witness incarnation value should close it, is decision 3.
+
+### 3.9 Migration: the mode latch, rows from before migration, and mixed sets
+
+**Downgrade without a latch (Argued).** Authenticated mode, as specified in revision 0, is a start-time
+configuration flag. A restart without the flag accepts `"v": 2` again, and with it A2's full power,
+and nothing records that the witness was ever authenticated. Options are in decision 18. The
+recommended one is a durable one-way marker in the witness database, written once in its own
+transaction. At open, a present marker and a configuration that is not authenticated refuse the
+start, exit before bind, as the quarantine marker does (`store.rs:28-31`). Only an operator recovery
+clears it. A restore of an older database without the marker is a database restore, which is already
+O5's residual. Planted fault PF-16 removes the latch check.
+
+**Rows from before migration (Argued).** Rows written while the witness accepted `"v": 2` may have
+come from A2 (§1.2). They are carried into authenticated mode with no evidence of origin. Then:
+
+- a poisoned row still blocks the honest validator (`handler.rs:147`), a liveness loss;
+- a conflicting row still yields `conflicting_equal_sequence_advance` (`handler.rs:148`), so a false O6
+  halt remains possible and G3 fails on such rows.
+
+Options are in decision 19: a fresh database, carrying the rows with a legacy mark, carrying them
+unmarked with G1 and G3 scoped to exclude them, or an operator audit against the signer's recorded
+history before the latch. None is decided.
+
+**Mixed sets (Argued).** At a witness not in authenticated mode, A2 keeps full power for every key
+pinned there. Poisoning needs two witnesses against `T = 3`, and the false halt needs two conflicting
+refusals (`:2421-2429`). So G2 and G3 hold for a set only if **at most one** witness is not in
+authenticated mode. That witness must be counted against `|B_eff| <= 1` (`.claude/state.json:72`
+item 4), because for A2 it behaves as a faulty witness. A mixed set with one legacy witness therefore
+tolerates no other faulty or forgetful witness. Decision 7's recommendation is unchanged, with this
+bound stated.
+
+### 3.10 Witness IDs: unique and bounded (Specified)
+
+The `w` binding is only as strong as witness-ID uniqueness within the deployment domain. Today
+`witness_id` is any JSON string: no format, no length bound (`config.rs:272-275`). The witness never
+compares it with other witnesses' IDs. The reference client refuses a set whose identities are not
+pairwise distinct, per client and per set (`:2194-2196`).
+
+Requirements (options and recommendation in decision 21):
+
+- **Format and bound**, checked by each witness at start (refuse to start otherwise). For example, the
+  D1 key-ID rule, 1 to 64 ASCII characters (`keyid.rs:3-12`). This keeps the largest request far
+  below the frame limit (§3.4).
+- **Uniqueness within the deployment domain**: checked by the client per set (as today) and by
+  whoever installs the registry and the witness configurations. The witness itself cannot check it.
+- **Fixed for the life of the process**, with `wg` and the registry, so that A5 can run outside the
+  store's mutex (§4.1).
 
 ## 4. Witness-side verification order
 
@@ -326,14 +402,14 @@ witness in authenticated mode. Steps T1 to T5 and T7 to T8 are unchanged.
 | Step | Check | On failure | Store touched? | Signed evidence? |
 |---|---|---|---|---|
 | T1 to T5 | as today (§1.1) | as today (H1 to H7) | no | no |
-| T6' | `v`: `2` refused in authenticated mode, `4` accepted, others `unsupported_protocol` | `unsupported_protocol` | no | no |
+| T6' | `v`: only the JSON integer `4` is accepted; `2` (and anything equal to it) is refused in authenticated mode; any other value, `4.0`, `true` and `"4"` included, is `unsupported_protocol` | `unsupported_protocol` | no | no |
 | A1 | outer shape: exactly the keys `op`, `v`, `key_id`, `body_hex`, `sig_hex`; both hex fields admitted by the text layer, lengths bounded | `auth_malformed` | no | no |
 | A2 | registry entry for the pin-bound key ID (not the request's word for it): present and not revoked | `auth_unknown_key` | no | no |
 | A3 | `strict::verify(Policy::Strict1, &admitted_key, TypedMessage::<WitnessAdvanceReq>::new(configured_domain, body), sig)`; the key was admitted at configuration load (§5.2) | `auth_bad_signature` | no | no |
 | A4 | strict canonical decode of the verified body (§3.3) | `auth_malformed` | no | no |
 | A5 | context: `k == bound`; `w == witness_id`; `wg ==` own generation; `kg ==` registered generation | `auth_key_mismatch`, `auth_wrong_witness`, `auth_wrong_generation`, `auth_stale_key` | no | no |
-| A6 | build the `AuthorizedAdvance` token from the `Verified<WitnessAdvanceReq>` and the A5 results | – | no | no |
-| A7 | `witness_request_storable` on the decoded target (H9's predicate) | `bad_request` | no | no |
+| A6 | `witness_request_storable` on the decoded target (H9's predicate) | `bad_request` | no | no |
+| A7 | build the `AuthorizedAdvance` token from the `Verified<WitnessAdvanceReq>`, the A5 results and the storable target, so that the token implies a storable target | – | no | no |
 | T7 | `begin_advance` with the token: quarantine check first (`store.rs:670`), then H10 to H14 | as today | as today | as today |
 | T8 | commit, barrier, AuthorizeReceipt, Sign, Emit (`store.rs:323-342`, `:625-630`; M2 design §12.5, `:1009-1046`) | as today | as today | receipt only under a `SigningPermit` |
 
@@ -345,6 +421,9 @@ Why this order (each **Argued**):
   verifies it. A5 then requires the body's `k` to equal it.
 - **All of A1 to A7 run before the store and outside its mutex.** `begin_advance` takes the mutex at
   `store.rs:669`. Verification is CPU work on public data and must not delay other keys' requests.
+  This is sound only because `witness_id`, `wg` and the registry are fixed for the life of the process
+  (§3.10, §5). If any of them could change while running, A5 would have to be repeated under the
+  mutex.
 - **A token, not a flag.** In authenticated mode `begin_advance` accepts only `AuthorizedAdvance`,
   whose constructor is private to the verification module, as `Verified<T>` and `AdmittedKey` are
   (`strict/mod.rs:335-338`, `:509-513`; `#![forbid(unsafe_code)]`, C7 at `boundary-correspondence.md:50`).
@@ -392,7 +471,7 @@ Why this order (each **Argued**):
   anchored witness, one generation per enrolment and witness key (`advance-anchor-interface.md` at
   `e50d127`, `:79`; "a generation change is a new cell, never an advance", `:108`).
 
-### 5.2 Decided in this design (Specified)
+### 5.2 Proposed lifecycle rules (Specified: proposals pending review and the decisions of section 8)
 
 1. The witness holds a registry `key ID -> (public key bytes, kg, status)`, loaded at start, read-only
    for the life of the process.
@@ -403,9 +482,10 @@ Why this order (each **Argued**):
    other generation is refused (`auth_stale_key`), whatever its signature.
 4. The verification policy is named at every call (`Policy::Strict1`). The witness has no legacy
    verifier and no fallback.
-5. The pin layer stays. `pin_to_key` still binds a connection to a key ID (H7). The registry adds the
-   key that must have signed (decision 13).
-6. A registry change takes effect only by restarting the witness with the new registry. Rows are never
+5. Subject to decision 13 (open): if the pin layer stays, `pin_to_key` still binds a connection to a
+   key ID (H7), and the registry adds the key that must have signed.
+6. Subject to decision 23 (open): the registry refuses a validator key equal to any witness key it knows.
+7. A registry change takes effect only by restarting the witness with the new registry. Rows are never
    rewritten or deleted by a key change.
 
 ### 5.3 Left to the owner (see section 8)
@@ -415,6 +495,8 @@ Why this order (each **Argued**):
 - Rotation semantics: the same key ID with `kg + 1`, keeping the row's history, or a new key ID with a
   fresh row (decision 11).
 - Revocation semantics (decision 12).
+- The mode latch, rows from before migration, the custody gate, witness-ID rules, the roster epoch,
+  cross-role key reuse and `SEED` (decisions 18 to 24).
 - Registration of a new key: today the seq-0 ADVANCE on all four witnesses (`:2432-2470`). Under
   M3-AUTH it is a signed request like any other, but the key must be in the registry first, so the
   registry update is the registration's authorization.
@@ -426,6 +508,11 @@ Why this order (each **Argued**):
 - With **a new key ID**, the new key starts from an empty row, which is the registration case that the
   fence model's `Fresh` and `STRAY_REG` cover (`WitnessFence.tla:178-183`, `:253-261`), and the old row
   becomes inert.
+- **A request pending across a rotation.** Changes 17 and 25 repeat a journalled request "unchanged"
+  (`:263`, `:2292`). Under decision 11(a), a request journalled under `kg` must be re-signed under
+  `kg + 1` for the **same target** once the witnesses hold the new registry. The target stays
+  unchanged; the signed bytes do not. The M4 interface must allow exactly this re-signing, and nothing
+  else. **Specified.**
 - The four witnesses' registries are updated by separate restarts, so for a while they disagree. A
   request under `kg + 1` is refused by a witness still at `kg` (and the reverse). Rotating therefore
   costs availability until three witnesses agree, never safety. **Argued.**
@@ -446,7 +533,7 @@ TLS stays a separate layer. It is not routed through the strict boundary (named 
 | Survives compromise of the CA key alone | yes, through the pin (A5) | yes |
 | Freshness | per session only | none in itself; the store rule gives it (§3.8) |
 | Confidentiality of watermarks | yes | no |
-| Revocation | none today (no CRL, `tls.rs:145-147`); removing the pin needs a restart | registry status and `kg` (§5) |
+| Revocation | none today (no CRL, `tls.rs:145-147`); removing the pin needs a restart; a resumed session can outlast certificate expiry (§1.2, A3) | registry status and `kg` (§5) |
 | Availability | none | none |
 
 Neither layer replaces the other. Without TLS, anyone could send signed requests captured elsewhere,
@@ -456,29 +543,62 @@ and QUERY answers would be public. Without the signature, the TLS key alone writ
 
 ### 7.1 Model changes (witness fence)
 
-- A sibling module that extends `WitnessFence.tla` without editing it (for example
-  `WitnessFenceAuth.tla`, extended to `WitnessAnchor.tla` for generations). New constants:
-  - `CHANNEL_ADV`: an injector with a registered TLS identity and no signing key;
-  - `AUTH`: FALSE is today's behaviour (the injector delivers any value to any witness); TRUE limits it
-    to values a copy sent, kept in a new variable `sentTo[w]`, deliverable at any time, also after
-    `Wipe` and `Restore`. This removes the model's delay restriction for injected requests;
-  - `ADDR`: whether a request is bound to its witness;
-  - `WGEN`: whether it is bound to the witness generation (anchored model only).
-- New invariants:
-  - `StoredAuthorized`: every honest witness's row is `Nothing` or a value some copy sent to it;
-  - `HaltSound`: two honest `conflicting` refusals of one request imply two signed values at one
-    sequence number;
-  - plus the existing `NoConflict`, `NoConflictBacked` and `SignedBacked` (`WitnessFence.tla:294-299`).
-- Controls, failing first:
-  1. `AUTH = FALSE` with `CHANNEL_ADV`: `StoredAuthorized` and `HaltSound` must be violated (the model
-     can see O14);
-  2. `AUTH = TRUE`, `ADDR = FALSE`: replay across witnesses, expected to break the per-witness bound;
-  3. `AUTH = TRUE` with `Wipers` and a clone: expected to reproduce the stray-refill residual (§3.8
-     case 5), the input to decision 3;
-  4. `AUTH = TRUE`, `ADDR = TRUE`, `WGEN = TRUE` in the anchored model: expected to hold.
+**What the current model cannot express.** `WitnessFence.tla` keeps no record of refusals: `Deliver`
+drops a request a witness does not accept (`:143-151`, `ok` false leaves `wm`, `held`, `rcpt` and
+`acc` as they were). It has no O6 halt. Every request in `msgs` comes from a copy (§1.4). So G3 and
+the injector cannot be checked on it as it stands.
 
-  All four expectations are **Open** until run. Each run is recorded with its config and TLC result
-  through `formal/tlc/run.sh` (CLAUDE.md). A time-limited run is reported as bounded, never as safe.
+**Prerequisite extensions**, in a sibling module that extends `WitnessFence.tla` without editing it
+(for example `WitnessFenceAuth.tla`), and the same for `WitnessAnchor.tla` where generations matter:
+
+- **P1, refusals.** A variable `refusedBy[c]`: the witnesses that refused copy `c`'s pending request as
+  `conflicting` (an equal sequence number with another value), set in `Deliver`.
+- **P2, the O6 halt.** An action `Halt(c)`, enabled when `refusedBy[c]` has two members; it stops `c`
+  for good, as `DuplicateSignerDetected` does (`:2421-2429`).
+- **P3, the injector.** Constant `CHANNEL_ADV` and action `Inject(w, v)`. Under `AUTH = FALSE`, any
+  value to any witness. Under `AUTH = TRUE`, only a value in `sentTo[w]` (`ADDR = TRUE`) or in
+  `UNION sentTo` (`ADDR = FALSE`), where `sentTo[w]` collects every value a copy ever sent to `w`. It
+  may inject at any time, also after `Wipe` and `Restore`, which removes the model's delay restriction
+  (`:15-18`) for injected values.
+- **P4, addressed sends.** Copies must send to subsets of witnesses where the code does: the start-up
+  repair sends only to witnesses that are behind (`:2597-2610`). Otherwise `ADDR` cannot make a
+  difference, because every `Request` broadcasts (`:133`).
+- **P5, legacy witnesses and old rows.** Constants `Legacy` (witnesses not in authenticated mode,
+  where the injector is unrestricted) and `PRE_ROWS` (initial rows on authenticated witnesses that no
+  copy sent).
+- **P6, generations.** `WGEN`, in the anchored model only: an injected value carries the generation it
+  was sent under, and a re-enrolled witness refuses an older one.
+
+**Invariants.**
+
+- `StoredAuthorized`: every honest, authenticated witness's row is `Nothing` or a value in
+  `sentTo[w]`. Under `AUTH = TRUE` with `ADDR = TRUE` and `PRE_ROWS = FALSE` it **holds by
+  construction** of the injector, so it is only a discriminator for controls C1, C2 and C5; it is
+  never evidence on its own.
+- `HaltSound`: `Halt(c)` happened only if two different values at one sequence number are in the
+  union of what copies sent. This is G3, and it needs P1 and P2.
+- The existing `NoConflict`, `NoConflictBacked` and `SignedBacked` (`WitnessFence.tla:294-299`;
+  `WitnessAnchor.tla:297-303`), and `NeverForgets` in the anchored model (`WitnessAnchor.tla:307-309`).
+
+**Controls and claims.** Each control names the invariant it must break, and each expectation is
+**Open** until run.
+
+| # | Configuration | Expected | Invariant |
+|---|---|---|---|
+| C1 | `AUTH = FALSE`, `CHANNEL_ADV` | **violated** (the model can see O14) | `StoredAuthorized`; `HaltSound` (with P1, P2) |
+| C2 | `AUTH = TRUE`, `ADDR = FALSE`, with P4 | **violated** | `StoredAuthorized` in its per-witness form. If no reachable state separates the two forms in this model, C2 is reported as "not discriminating here", and the `ADDR` claim rests on §3.8 alone |
+| C3a | `AUTH = TRUE`, `ADDR = TRUE`, unanchored, a clone, **two** `Wipers` (outside `|B_eff| <= 1`) | **violated**, as O5's residual is without the anchor | `NoConflict` or `NoConflictBacked` |
+| C3b | the same with **one** `Wiper` (inside the budget) | holds: this is the claim behind decision 3(a) | `NoConflict`, `NoConflictBacked`, `SignedBacked`, `HaltSound` |
+| C4a | anchored, `WGEN = FALSE`, a re-enrolled witness, injector replaying old-generation values | **violated** | `NoConflict` or `NeverForgets` |
+| C4b | the same with `WGEN = TRUE` | holds | all of the above |
+| C5a | `AUTH = TRUE`, `PRE_ROWS = TRUE` | **violated** | `HaltSound` (a pre-migration conflicting row on two witnesses) |
+| C5b | `AUTH = TRUE`, `|Legacy| = 2` | **violated** | `HaltSound` |
+| C5c | `AUTH = TRUE`, `|Legacy| = 1`, that witness counted in the faulty budget (no other `Liars`, `Wipers` or `Restorers`) | holds | `HaltSound`, `NoConflict` |
+
+A control that does not fail as expected means that the extension is wrong. It is fixed before any
+claim run is recorded. Each run goes through `formal/tlc/run.sh` with its config and TLC result
+(CLAUDE.md). A time-limited run is reported as bounded, never as safe.
+
 - Refinement: R1.12 (the code's witness step to the fence's `Deliver`) gains the A-steps as guards.
   The `register.md` rows R3-F.4 and R1-S.7 (`register.md:121`, `:195`) would cite this work.
 
@@ -494,11 +614,23 @@ and QUERY answers would be public. Without the signature, the TLS key alone writ
   malformed hex; the strict corpus's signature families carried in a typed frame (torsion and
   mixed-order `R`, `S >= L`, identity key at registry load); an exact replay (replay receipt); a replay
   to another witness (`auth_wrong_witness`); `"v": 2` to an authenticated witness; `"v": 4` to the
-  pinned reference and to the current Rust witness (`unsupported_protocol`).
+  pinned reference and to the current Rust witness (`unsupported_protocol`); `v` as `4.0`, `40e-1`,
+  `true` and `"4"` (`unsupported_protocol`); the largest body with the largest admitted `witness_id`
+  (accepted below the frame limit) and a `witness_id` beyond the bound (refused at start); a truncated
+  version-4 frame (silence, state unchanged); a request signature presented as a vote and a vote
+  signature presented as a request (both refused, §3.6); authentication refusals while quarantined
+  (sent, state unchanged, decision 15); a mixed-`kg` rotation across the four witnesses (§5.4); a
+  registry with a validator key equal to a witness key (refused at start, decision 23); the mode
+  latch: a restart without authenticated mode after the latch (refused at start, decision 18); and
+  `SEED` at an anchored witness in authenticated mode (per decision 24).
 - End to end through the M2 rig (`verification/witness_m2/`): for every rejection, the outcome code
   and the store's logical state, unchanged (the logical hash the crash suite already compares).
 - Three-way where it applies: oracle, Rust witness and, for the `"v": 2` and legacy-witness rows,
   the pinned reference.
+- **What RED shows.** Against today's witness every version-4 request gets `unsupported_protocol`
+  (`handler.rs:126-128`). So only the "valid version 4 gets a receipt" rows are RED. Every rejection
+  row passes vacuously. The planted faults of §7.3 are what show that each rejection row checks
+  something.
 
 ### 7.3 Planted faults (each caught by its intended test, at its intended check)
 
@@ -519,6 +651,11 @@ and QUERY answers would be public. Without the signature, the TLS key alone writ
 | PF-13 | a cache key without the policy identifier (if a cache exists) | the cache-binding test, as M3's `strict_cache_policy` fault |
 | PF-14 | client falls back to `"v": 2` | a client test (M4) |
 | PF-15 | `begin_advance` reachable with unverified fields in authenticated mode | the type boundary plus a lexical no-bypass test |
+| PF-16 | mode latch ignored at open | the latch row (restart without authenticated mode) |
+| PF-17 | `witness_id` bound not checked at start | the over-long `witness_id` row |
+| PF-18 | `v` compared numerically (`4.0` accepted) | the `v` rows |
+| PF-19 | cross-role key reuse accepted in the registry | the registry cross-role row |
+| PF-20 | token built before the storable check | a non-storable signed target (refused, and no token type-checks without it) |
 
 Each check line carries a unique `guard:auth_*` marker, pinned by a test, as the M2.1 markers are
 (M2 design §12.5, `:1009-1036`).
@@ -531,8 +668,9 @@ kernel tests) pass unchanged on the same tree, with nothing re-pinned or re-reco
 
 ### 7.5 Failing-first order
 
-1. The owner rules on at least decisions 1 to 7.
-2. The model extension: control 1 must fail before any `AUTH = TRUE` run is recorded.
+1. The owner rules on at least decisions 1 to 7, 18, 19 and 20.
+2. The model extensions P1 to P6; controls C1, C2, C3a, C4a, C5a and C5b must fail as expected before
+   any claim run (C3b, C4b, C5c) is recorded.
 3. The oracle and corpus, with the oracle's own planted controls.
 4. **The runtime specification, separately reviewed.** This is the owner's gate: no runtime work before
    it (`.claude/state.json:71` item 2). Whether steps 2 and 3 count as design (allowed in parallel) or
@@ -590,7 +728,8 @@ None is decided here. Each recommendation is a proposal.
    - Options: (a) a per-witness authenticated-mode flag and a per-endpoint client mode, never
      negotiated, with mixed sets allowed in research; (b) a flag day.
    - Recommendation: **(a)**, with all four witnesses in authenticated mode as a requirement before
-     any production consideration.
+     any production consideration. In a mixed set, G2 and G3 hold only with at most one witness not in
+     authenticated mode, counted against `|B_eff| <= 1` (§3.9).
 8. **Receipts.**
    - Options: (a) unchanged protocol-2 and -3 receipts; (b) a new receipt version that binds the
      request digest.
@@ -635,7 +774,79 @@ None is decided here. Each recommendation is a proposal.
     - Recommendation: **(b)**. A compromise of the mesh key should not reach witness access. This is
       independent of M3-AUTH, and M3-AUTH makes it less urgent.
 
-**Count: 17 open decisions.**
+18. **One-way authenticated-mode latch.**
+    - Options:
+      - (a) none: the configuration flag alone, so a restart without it downgrades silently (§3.9);
+      - (b) a durable marker in the witness database, written once in its own transaction. A present
+        marker with a non-authenticated configuration refuses the start. Only operator recovery clears
+        it;
+      - (c) a marker file beside the database;
+      - (d) the latch in the anchor (anchored witnesses only).
+    - Recommendation: **(b)**. It lives with the rows it protects. Option (c) can be deleted on its own,
+      and option (d) does not cover the unanchored Rust witness.
+19. **Rows from before migration.**
+    - Options:
+      - (a) a fresh database at the switch. Switching more than one witness at a time is several
+        wipes at once, beyond `|B_eff| <= 1`, so it would have to go one witness at a time, with the
+        key's row rebuilt by signed requests;
+      - (b) carry the rows with a legacy mark, set in the latch transaction. A refusal caused by a
+        legacy row gets its own code, which the client never counts toward the O6 halt. A signed exact
+        replay of the stored tuple confirms the row and clears the mark. This changes the durable
+        state and R1;
+      - (c) carry the rows unmarked, and scope G1 and G3 to exclude them;
+      - (d) an operator audit before the latch: each row compared with the signer's recorded history,
+        as the start-up check compares exact holders (`:2498-2618`), and every mismatch resolved
+        first.
+    - Recommendation: **(d), then (b)**. The audit finds today's poisoning, and the mark keeps an
+      unaudited row from causing a false halt.
+20. **Gating on key custody (CAP-1).**
+    - Options:
+      - (a) witness-side runtime may proceed before CAP-1, but O14 is not reported closed for any
+        deployment where T-A4 fails, and every M3-AUTH test uses keys that cannot be derived from
+        public data;
+      - (b) M3-AUTH runtime is gated on CAP-1;
+      - (c) no gate.
+    - Recommendation: **(a)**. The witness side does not depend on how the signer keeps its key. In the
+      rig the seeds are public strings (`:798-802`), so a test there with derived keys shows nothing
+      about A2.
+21. **Witness-ID rules.**
+    - Options for the format:
+      - (a) the D1 key-ID rule, 1 to 64 ASCII characters (`keyid.rs:3-12`);
+      - (b) a byte bound only, for example 255;
+      - (c) unchanged (any string, `config.rs:272-275`).
+    - Options for uniqueness:
+      - (i) the client's per-set check (`:2194-2196`), plus a deployment-wide list installed with the
+        registry;
+      - (ii) the client's check only.
+    - Recommendation: **(a) and (i)**, with the format checked by each witness at start. A
+      `witness_id` over about 7.7 KB already breaks the frame limit (§3.4).
+22. **Roster epoch in the frame domain.**
+    - Options:
+      - (a) the domain is the deployment identifier only. `kg` and the registry replace rev 3's epoch
+        binding (`run_p3_p4_rev3_suite.py:394-401`);
+      - (b) the domain is the deployment identifier and the roster epoch, so a roster change
+        invalidates outstanding requests.
+    - Recommendation: **(a)** for now. Rows are per key across epochs, and the operation digest
+      already binds the vote's epoch. Revisit with roster transitions (M4 to M6).
+23. **Cross-role key reuse at registry admission.**
+    - Options:
+      - (a) refuse a validator key equal to this witness's own public key or to any witness key of the
+        set. The set's keys must then be configured; the anchored reference already has a peers file
+        (`:1908`);
+      - (b) refuse only the witness's own key;
+      - (c) no check.
+    - Recommendation: **(a)** where the set's keys are configured, otherwise **(b)**. Reuse across
+      roles is the only path that would put receipts and votes under one key.
+24. **`SEED` and the scope of G1** (linked to decision 16).
+    - Options:
+      - (a) G1 excludes `SEED` writes. `SEED` stays as change 36 defines it (peers' signed answers and
+        the TLS pin, `:1894-1920`) until the anchored work;
+      - (b) `SEED` also requires a validator-signed request for the seeded state;
+      - (c) `SEED` is refused in authenticated mode.
+    - Recommendation: **(a)** for the unanchored Rust witness, which answers `SEED` with `unknown_op`
+      (`server.rs:166`). **(b)** before any anchored witness runs in authenticated mode.
+
+**Count: 24 open decisions.** Decision 13 (the pin layer) stays open: §5.2 item 5 is conditional on it.
 
 ## 9. Non-goals
 
@@ -656,7 +867,9 @@ None is decided here. Each recommendation is a proposal.
 | A holder of a validator's TLS key can poison that validator's rows and trigger a false duplicate-signer halt | **Argued** (§1.2), from the store rule and the client's halt rule |
 | The fence model and R3-FENCE assume request origin authentication | **Argued** (§1.4) |
 | The message design, verification order, lifecycle rules and failure modes | **Specified** (proposals until the runtime specification is reviewed) |
-| G1 to G4 follow from the design | **Argued** |
+| G1 to G4 follow from the design, within their stated scope (ADVANCE writes in authenticated mode; at most one legacy witness, counted in `|B_eff|`) | **Argued** |
+| Rows from before migration, `SEED` writes and a second legacy witness are outside G1 to G3 | **Argued** (§3.9); their treatment is Open (decisions 18, 19, 24) |
+| rustls 0.23.46 sends no 0-RTT data and resumes sessions without re-verifying the client chain | read in the library source (§1.2) |
 | Domain separation from votes, proposals and other typed messages | **Argued** |
 | The store rule gives freshness except for an empty row | **Argued** (§3.8) |
 | The model controls of §7.1 behave as expected | **Open** |
