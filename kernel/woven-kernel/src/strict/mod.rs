@@ -413,6 +413,8 @@ pub fn parse_signature_hex(text: &str) -> Result<Vec<u8>, Reason> {
 // ------------------------------------------------------------------------------ typed messages
 
 /// A signed message type: a versioned type tag. The tag is 1 to 32 characters of `[A-Z0-9_]`.
+/// Types are separated by (`TYPE_TAG`, `VERSION`), not by the Rust type: every pair must be unique
+/// across `kernel/`, which `tests/strict_message_types.rs` enforces (review M3-07 m-3).
 pub trait MessageType {
     const TYPE_TAG: &'static str;
     const VERSION: u32;
