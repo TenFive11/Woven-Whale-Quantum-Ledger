@@ -16,7 +16,7 @@ platform assumptions of section 2 and nothing else. No claim here is proved, mod
 measured, and nothing here is called secure without the assumption it rests on.
 
 **Revision 1 (2026-12-01)**, after an independent review that returned CHANGES REQUIRED with no STOP
-(`.superpowers/sdd/2026-11-30-phase3/m3-auth-review.md`, gitignored). It narrows G1 to what the design
+(the review is a working file, not in the repository). It narrows G1 to what the design
 guarantees and states how rows written before migration are treated (§2.2, §3.9). It adds a durable
 one-way mode latch as an option and the mixed-set bound (§3.9). It requires unique, bounded witness IDs
 (§3.10). It rewrites the formal plan so that every control names the invariant it must break, with the
