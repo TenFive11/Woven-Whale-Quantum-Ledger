@@ -1,0 +1,34 @@
+# 2026-12-01T02:00:12Z cd formal/witness_fence && WORKERS=1 nice -n 19 timeout 1800 ./run.sh WitnessFenceR3.tla ../../docs/research/refinement/r3/r3f_x2_f1_liar_red.cfg
+# git HEAD 077253c
+# sha256 d5c8b15a5062063e12004915f46da74efdc5b2c6e8991a7ef3da67f8d96e4894  formal/witness_fence/WitnessFenceR3.tla
+# sha256 9c4e270a970159db9ddde939bbc284111bb84bb5c1ad5df28f087618f2b34a8f  docs/research/refinement/r3/r3f_x2_f1_liar_red.cfg
+# sha256 16fe5f95a954e4612a371a179b109ab5ac10a49078f0475ef41eec073a58ba8c  formal/witness_fence/WitnessFence.tla
+# sha256 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  formal/tlc/.tools/tla2tools.jar
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 76 and seed 5805243975979124717 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 17653] (Linux 6.18.44-fc-v1045 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.rgRCartEIB/WitnessFenceR3.tla
+Parsing file /tmp/tmp.rgRCartEIB/WitnessFence.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module TLC
+Semantic processing of module WitnessFence
+Semantic processing of module WitnessFenceR3
+Starting... (2026-12-01 02:00:13)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-01 02:00:13.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 1.1E-11
+30929 states generated, 10056 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 21.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 7 and the 95th percentile is 3).
+Finished in 03s at (2026-12-01 02:00:16)
+# exit 0, wall 4 s
