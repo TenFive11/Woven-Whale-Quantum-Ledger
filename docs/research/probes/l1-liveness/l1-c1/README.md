@@ -95,6 +95,13 @@ proposal refines S's only if D's collected set contains every undecided honest l
 undecided honest validator has entered. Fairness is not part of `Ref_S`; progress is checked on D
 directly under D's fairness (§2.5), which is the "progress preservation" step.
 
+`Ref_S` is **stricter than behaviour**: S's proposal must equal `ChooseFrom(q, gr, K)` for a `K` that
+contains every undecided honest lock, and must follow every honest entry. A D proposal with the same
+value but a different `vr` (for example `(v1, -1)` where an honest validator holds `(v1, 0)`), or one
+made before a laggard has entered, fails `Ref_S` even if it is acceptable to every lock. So a failure
+of `Ref_S` means "D left S's abstraction here", not "unsafe" and not "no progress"; the progress
+controls (`Inv_GoodRoundCommits`, `Progress`) show the behavioural failures separately.
+
 ### 2.5 Properties and fairness
 
 - Safety, every passing config: `Inv` (Core's `CoreInductiveInv`, `Inv_QuorumBarrier`,
@@ -104,7 +111,9 @@ directly under D's fairness (§2.5), which is the "progress preservation" step.
   precommits alone form a QC in it: no Byzantine vote is needed), `Inv_GoodProposalAcceptable`
   (every undecided honest lock accepts the good round's proposal).
 - D's own: `Inv_NoLockAfterStatus` (no honest value precommit in a round below a status it sent,
-  above the lock that status carried), `Inv_ClosedFloor`.
+  above the lock that status carried), `Inv_ClosedFloor` (true by construction: `closed` is a
+  ghost written at entry and read only by this invariant; with no crash in the model it adds no
+  check).
 - Progress: `Progress == GoodRoundInWindow => <>Committed` and `Termination == <>(ph = "END")`,
   under `Fair_S` / `Fair_D`: weak fairness of every honest entry, every status delivery, the clock,
   the proposal and every synchronizer step. `EarlyStatus` (the race) and every adversary choice
@@ -126,7 +135,9 @@ directly under D's fairness (§2.5), which is the "progress preservation" step.
 | `l1c1_d3_h3g1_s0` | D3, h3g1, MaxRound 2, G 2, SKEW 0, DELAY 1 | safety + T-GR + D invariants, Act_CoreStep Ref_S | 23,637 | 44 | 27 s | No error. Complete. |
 | `l1c1_d3_h3g1_s2` | D3, h3g1, MaxRound 2, G 4, SKEW 2, DELAY 1 | safety + T-GR + D invariants, Act_CoreStep Ref_S | 732,485 | 47 | 6 min 36 s | No error. Complete. |
 | `l1c1_d3_h3g1_progress` | D3, h3g1, MaxRound 2, G 3, SKEW 1, DELAY 1, fairness | Progress Termination | 193,305 | 45 | 1 min 12 s | No error. Complete. |
-| `l1c1_d1_h2g2` | D1, h2g2, MaxRound 3 | safety + T-GR + D invariants, Act_CoreStep Ref_S | 543,813 | 60 | 7 min 21 s | No error. Complete. |
+| `l1c1_d3_h3g1_s0_progress` | D3, h3g1, MaxRound 2, G 2, SKEW 0, DELAY 1, fairness | Progress Termination | 23,637 | 44 | 22 s | No error. Complete. |
+| `l1c1_d3_h3g1_s2_progress` | D3, h3g1, MaxRound 2, G 4, SKEW 2, DELAY 1, fairness | Progress Termination | 732,485 | 47 | 3 min 32 s | No error. Complete. |
+| `l1c1_d1_h2g2` | D1, h2g2, MaxRound 3 | safety + T-GR + D invariants, Act_CoreStep Ref_S | 543,813 | 60 | 7 min 22 s | No error. Complete. |
 | `l1c1_d3_h2g2` | D3, h2g2, MaxRound 3, G 3, SKEW 1, DELAY 1 | safety + T-GR + D invariants, Act_CoreStep Ref_S | 2,139,819 | 45 | 30 min 0 s | **No result** (30-min cap; 529,440 still queued, no violation found) |
 | `l1c1_d3_h3g1_probe` | D3, h3g1, MaxRound 2, G 3, SKEW 1, DELAY 1 | Probe_NoLateLock | 832 | 10 | 15 s | **Violated**: Probe_NoLateLock, 10-state trace |
 | `l1c1_ctl_baseline` | D3, h3g1, MaxRound 2, G 3, SKEW 1, DELAY 1, no CLOSE no REGOSSIP no COLLECT | Inv_GoodRoundCommits | 1,710,956 | 39 | 1 min 3 s | **Violated**: Inv_GoodRoundCommits, 39-state trace |
@@ -143,11 +154,14 @@ directly under D's fairness (§2.5), which is the "progress preservation" step.
 | `l1c1_ctl_d3_skew` | D3, h3g1, MaxRound 2, G 2, SKEW 2, DELAY 1 | Inv_GoodRoundCommits | 1,476,224 | 41 | 48 s | **Violated**: Inv_GoodRoundCommits, 41-state trace |
 | `l1c1_ctl_d3_skew_ref` | D3, h3g1, MaxRound 2, G 2, SKEW 2, DELAY 1 | Ref_S | 23,031 | 22 | 15 s | **Violated**: Ref_S, 22-state trace |
 | `l1c1_ctl_d3_boundary` | D3, h3g1, MaxRound 2, G 2, SKEW 1, DELAY 1 | Inv_GoodRoundCommits | 296,621 | 41 | 23 s | **Violated**: Inv_GoodRoundCommits, 41-state trace |
+| `l1c1_ctl_d3_boundary_ref` | D3, h3g1, MaxRound 2, G 2, SKEW 1, DELAY 1 | Ref_S | 93,470 | 25 | 24 s | **Violated**: Ref_S, 25-state trace |
+| `l1c1_ctl_d1_unsafe_unlock` | D1, h2g2, MaxRound 3, UNSAFE_UNLOCK | Inv_Agreement | 214,934 | 34 | 22 s | **Violated**: Inv_Agreement, 34-state trace |
+| `l1c1_ctl_d1_timeout_unlock` | D1, h2g2, MaxRound 3, TIMEOUT_UNLOCK | Inv_Agreement | 417,320 | 34 | 26 s | **Violated**: Inv_Agreement, 34-state trace |
 | `l1c1_ctl_unsafe_unlock` | D3, h2g2, MaxRound 3, G 3, SKEW 1, DELAY 1, UNSAFE_UNLOCK | Inv_Agreement | 214,934 | 34 | 15 s | **Violated**: Inv_Agreement, 34-state trace |
 | `l1c1_ctl_timeout_unlock` | D3, h2g2, MaxRound 3, G 3, SKEW 1, DELAY 1, TIMEOUT_UNLOCK | Inv_Agreement | 417,320 | 34 | 20 s | **Violated**: Inv_Agreement, 34-state trace |
 | `l1c1_ctl_timeout_unlock_corestep` | D3, h2g2, MaxRound 3, G 3, SKEW 1, DELAY 1, TIMEOUT_UNLOCK | Act_CoreStep | 218 | 14 | 12 s | **Violated**: Act_CoreStep, 14-state trace |
 
-`safety + T-GR` = `Inv J3 NoConflict Inv_GoodRoundCommits Inv_GoodRoundHonestQC Inv_GoodProposalAcceptable`; `+ D invariants` = `Inv_NoLockAfterStatus Inv_ClosedFloor`. For a violated run, Depth is the BFS depth when TLC stopped. Every config runs with `CHECK_DEADLOCK TRUE` (END stutters), so a complete pass also shows that no phase blocks.
+`safety + T-GR` = `Inv J3 NoConflict Inv_GoodRoundCommits Inv_GoodRoundHonestQC Inv_GoodProposalAcceptable`; `+ D invariants` = `Inv_NoLockAfterStatus Inv_ClosedFloor`. For a violated run, Depth is the BFS depth when TLC stopped. Time is the `# exit … after <s> s` figure of the log, wall-clock including JVM start; TLC's own "Finished in" line is a few seconds shorter. A "(lasso)" for a temporal violation is TLC's counterexample that ends stuttering at END. Every config runs with `CHECK_DEADLOCK TRUE` (END stutters), so a complete pass also shows that no phase blocks.
 
 Every complete run's fingerprint-collision estimate is at most 1.4E-7 (based on the actual fingerprints; each in its log).
 
@@ -171,9 +185,18 @@ miss `(v2, 0)` (the state at its proposal, read from each log):
 
 `l1c1_ctl_d3_nocollect_progress` is the same failure as a fair lasso: under `Fair_D` the behaviour
 stutters at END with nobody decided, so weak fairness of every honest and synchronizer step does not
-give a commit without the collection wait. The `_ref` controls fail `Ref_S` at the proposal step
-(S's proposal requires the lock of every undecided honest validator in `K`), and `_d1_noclose_status`
-fails `Inv_NoLockAfterStatus` at `w2`'s round-0 precommit, 10 states in.
+give a commit without the collection wait (in that trace the late lock `(v2, 0)` is `w3`'s, and
+`w3` enters after the proposal). `_d1_noclose_status` fails `Inv_NoLockAfterStatus` at `w1`'s
+round-0 precommit `v1`, right after `w1`'s early status (states 9 and 10).
+
+The `_ref` controls fail `Ref_S` at the proposal step, for two different reasons (§2.4):
+`_d3_nocollect_ref` and `_d3_skew_ref` because `e1` proposes before `w1`, `w2` and `w3` have entered
+(S's proposal needs every undecided honest validator in the round; no lock exists yet in these short
+traces); `_d1_noclose_ref` and `_d2_noregossip_ref` on the `K` clause, with a proposal of the same
+value: `e1` proposes `(v1, -1)` while `w2` holds `(v1, 0)`, a mismatch in `vr` only. That is a
+refinement failure, not an unsafe step. `_d3_boundary_ref` fails `Ref_S` with every validator
+entered (clk 2, entries at 0 and 1): `w2`'s `(v1, 0)` is not in `inbox` at the proposal, and
+`e1`'s `(v1, -1)` differs from it in `vr` only (the `K` clause, as the review found).
 
 The two unlock controls (h2g2) end in a fork: `w1` decides `v2`, `w2` decides `v1`. Pre-GST, a value
 is decided by one validator with the Byzantine precommit shown only to it, the commit relay is
@@ -181,8 +204,14 @@ withheld, and in the next pre-GST round validators locked on the other value vot
 proposal: through Core's `UNSAFE_UNLOCK` disjuncts in `_unsafe_unlock`, and after their locks were
 dropped at the end of a round without a local commit in `_timeout_unlock`. The timeout unlock is
 also not a `WovenP2_Core` step: `_timeout_unlock_corestep` fails `Act_CoreStep` at the first unlock
-(14 states). With both switches off the same window is safe: `l1c1_s_h2g2` (complete) and
-`l1c1_d1_h2g2` (see the table); `l1c1_d3_h2g2` is No result.
+(14 states). The same two forks are found at D level 1 (`l1c1_ctl_d1_unsafe_unlock`,
+`l1c1_ctl_d1_timeout_unlock`), whose complete must-pass partner with both switches off is
+`l1c1_d1_h2g2`, and S's `l1c1_s_h2g2` is complete too. At D level 3 the partner `l1c1_d3_h2g2` is
+**No result**, so the D3 controls have no complete partner at their own level. The pairing argument
+for them (Argued): both forks happen in rounds 0 and 1, which are pre-GST at h2g2, and before GST level
+3 has no clock and behaves as level 1 (the timed collection applies only to post-GST rounds). The
+level-1 and level-3 controls stop after the same numbers of distinct states (214,934 and 417,320),
+which is consistent with that argument; it is not a check of it.
 
 ## 4. Classification (the owner's ladder)
 
@@ -191,15 +220,16 @@ also not a `WovenP2_Core` step: `_timeout_unlock_corestep` fails `Act_CoreStep` 
 | The original late-lock failure | **Model-checked: violated** (reported earlier, `../README.md` §4, §8.1), and reproduced in this abstraction by `l1c1_ctl_baseline` | `l1c1_ctl_baseline.log` |
 | Abstract closure and collection (S): a good round commits, by honest votes alone, and every step is a Core step | **Model-checked within completed configurations** (h3g1, h2g2) | `l1c1_s_h3g1`, `l1c1_s_h2g2` |
 | Progress in S under `Fair_S` | **Model-checked within completed configurations** (h3g1, h2g2) | `l1c1_s_*_progress` |
-| Durable round closure (D1): status recorded with the entry, D1 ⊑ S, T-GR, no lock after status | **Model-checked within completed configurations** (h3g1, h2g2), for closure as an atomic entry step. **Durability across a crash: Argued** (no crash in the model, §6) | `l1c1_d1_h3g1`, `l1c1_d1_h2g2`; control `l1c1_ctl_d1_noclose*` |
-| Lock-QC re-gossip (D2): a lost pre-GST certificate is recovered from the status, D2 ⊑ S | **Model-checked within completed configurations** (h3g1), given that a post-GST status arrives (Assumed) | `l1c1_d2_h3g1`; control `l1c1_ctl_d2_noregossip*` |
-| Collection interval G > S + D (D3): D3 ⊑ S, T-GR, progress under `Fair_D` | **Model-checked within completed configurations** for the integer constants run (G, SKEW, DELAY) = (3, 1, 1), (2, 0, 1), (4, 2, 1) at h3g1; h2g2 see the table | `l1c1_d3_*`; controls `l1c1_ctl_d3_*` |
+| Status sent atomically with round entry and no early status (the closure step of D1): D1 ⊑ S, T-GR, `Inv_NoLockAfterStatus` | **Model-checked within completed configurations** (h3g1, h2g2) | `l1c1_d1_h3g1`, `l1c1_d1_h2g2`; controls `l1c1_ctl_d1_noclose*` |
+| **Durable** round closure (the floor survives a crash and restart) | **Argued**, per the owner's ladder: `closed` is a ghost read only by `Inv_ClosedFloor`, which holds by construction, and the model has no crash (§6) | — |
+| Lock-QC re-gossip (D2): a lost pre-GST certificate is recovered from the status | **Argued**: follows from the construction (with `REGOSSIP`, `Avail` is TRUE, so D2 equals D1: 12,028 states each) plus the **Assumed** post-GST delivery of a status. The runs show D2 ⊑ S and T-GR at h3g1; only the controls carry information about re-gossip | `l1c1_d2_h3g1`; controls `l1c1_ctl_d2_noregossip*`, `l1c1_ctl_d3_noregossip` |
+| Collection interval G > S + D (D3): D3 ⊑ S, T-GR, progress under `Fair_D` | **Model-checked within completed configurations** for the integer constants run (G, SKEW, DELAY) = (3, 1, 1), (2, 0, 1), (4, 2, 1) at h3g1: safety, T-GR, `Act_CoreStep` and `Ref_S` (`l1c1_d3_h3g1`, `_s0`, `_s2`) and progress under `Fair_D` (`_progress`, `_s0_progress`, `_s2_progress`). At h2g2: **No result** (`l1c1_d3_h2g2`) | `l1c1_d3_*`; controls `l1c1_ctl_d3_*` |
 | That `G > S + D` is needed (strict) | **Model-checked: violated** at `SKEW > G - D` and at `G = S + D` | `l1c1_ctl_d3_skew*`, `l1c1_ctl_d3_boundary` |
 | Round-entry skew bound S and dissemination bound D after GST | **Assumed** (constants of the model; no synchronizer realises them here) | — |
 | Timers (real time, clock drift ρ, `T(r)`, the phase-overlap inequalities T1, T2) | **Not verified** (the clock is an integer tick; overlap is built into the phase order) | — |
 | The phase decisions equal P5's post-GST decisions | **Argued** (honest guards are monotone; `l1-spec.md` §2.6) | — |
 | Eventual existence of a good round (a synchronizer theorem) | **Open** (here a good round is placed in the window by `HEIGHT` and `GSR`) | — |
-| Unsafe unlock and timeout-based unlock | **Model-checked: violated** (`Inv_Agreement`); the timeout unlock is also **excluded** by `Act_CoreStep` (it is not a Core step) | `l1c1_ctl_unsafe_unlock`, `l1c1_ctl_timeout_unlock*` |
+| Unsafe unlock and timeout-based unlock | **Model-checked: violated** (`Inv_Agreement`) at D levels 1 and 3; the timeout unlock is also **excluded** by `Act_CoreStep` (it is not a Core step). Complete partner at level 1 (`l1c1_d1_h2g2`); none at level 3 (§3.1) | `l1c1_ctl_*unsafe_unlock`, `l1c1_ctl_*timeout_unlock*` |
 
 ## 5. What is Assumed and what is Open
 
@@ -262,12 +292,20 @@ sha256 `0e21f58e…d4f8d`) is data, not canonical. Its mechanisms against this m
 | §2.4 the proposer waits G from its entry, a newer QC before the proposal replaces the candidate, no amendment after it | Level 3: the proposal is made at entry + `G` from what has arrived; one proposal per round. |
 | §2.5 proposal and prevote windows cover skew, collection, delivery | Assumed (phase overlap, built into the phase order). |
 | §3 conditional good-round theorem: with `G_real > S + D` the proposal's QC round is at least every honest lock round, every honest node prevotes it, an honest PV and PC QC form, no Byzantine vote is needed | `Inv_GoodProposalAcceptable`, `Inv_GoodRoundHonestQC`, `Inv_GoodRoundCommits`: Model-checked within completed configurations for the constants run. The strictness of `G > S + D` is matched by `l1c1_ctl_d3_boundary`. |
-| §3 "without closure the collection theorem is unsound" | `l1c1_ctl_d1_noclose_status`: `Inv_NoLockAfterStatus` violated (10 states); `_noclose`: no commit. |
-| §3 "a quorum of entry reports alone does not imply every honest lock is represented" | Not run as a separate control here (the scout's count-based variant). The timed collection of every status is the modelled alternative. Next step candidate. |
+| §3 (last paragraph, line 29) "without closure the collection theorem is unsound" | `l1c1_ctl_d1_noclose_status`: `Inv_NoLockAfterStatus` violated (10 states); `_noclose`: no commit. |
+| §3 (last paragraph, line 29) "a quorum of entry reports alone does not imply every honest lock is represented" | Not run as a separate control here (the scout's count-based variant). The timed collection of every status is the modelled alternative. Next step candidate. |
 | §4 clock-rate error ρ, `T_good`, phase deadlines | Not verified (integer ticks, no drift). |
 | §4 eventuality needs a synchronizer theorem; fairness of aggregate `Next` is insufficient | Agreed: fairness here is per action; good-round existence is Open. |
 | §5 the added steps map to stuttering or existing round-advance actions, so S1 safety transfers | `Act_CoreStep` holds in every passing config; `Inv`, `J3`, `NoConflict` hold there. |
 | §6 campaigns: original schedule; remove closure; remove collection; drop the QC relay once; unsafe control (unlock on timeout or relax stage 2) | `l1c1_ctl_baseline`; `_d1_noclose*`, `_d3_noclose`; `_d3_nocollect*`; `_d2_noregossip*`, `_d3_noregossip`; `_unsafe_unlock`, `_timeout_unlock*`. Not run: crash after a durable lock, future-QC injection, conflicting same-round QCs, witness delay and quarantine, skip scheduling, 4 + 4. |
+
+**Bounded rounds.** `04_L1` §4 ("with bounded finite rounds the checker cannot establish unbounded
+progress by forcing a commit or removing timeouts at the final round") and §6 ("finite prefix
+reachability alone is insufficient") apply here in full. `Progress` is a commit **within the window**:
+`MaxRound` is a sentinel, every behaviour ends by stuttering at END, and a good round is placed in the
+window by the constants. No timeout is removed and no commit is forced at the last round (the phase
+guards never read `decided` or a commit QC), but the checks say nothing about unbounded rounds or
+heights, which stay Open (§5), and nothing about a good round's existence.
 
 **Fault bound.** `04_L1` §3 assumes at most `f` Byzantine validators on **each** axis (conjunctive)
 and cites S1's same-round uniqueness, which S1 states under the **disjunctive** bound (at most `f`
@@ -283,6 +321,12 @@ closure, re-gossip and a timed collection, each with a control. D is not checked
 dissemination bounds.
 
 ## 8. Next mechanism to add
+
+**First, make re-gossip carry information (review I3).** With `REGOSSIP` on, `Avail` is TRUE and
+D2 equals D1, so re-gossip is Argued, not checked. A D2 variant should let a status itself be lost
+before GST (statuses of pre-GST round entries, e.g. round 1 at h2g2) and re-send the retained QC at
+each later entry and periodically, so that recovery is a model behaviour rather than a definition.
+It was not run in this wave: at h2g2, D3 already exceeds the 30-minute cap, and D1/D2 take 7 minutes.
 
 **A synchronizer for round entry** (`04_L1` §2.3), so that the skew bound `SKEW` becomes a
 consequence rather than a constant: per-validator round entry on authenticated round-advance
