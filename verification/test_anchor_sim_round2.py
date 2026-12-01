@@ -46,7 +46,8 @@ def run(**kw) -> "sim.Result":
 class ListTest(unittest.TestCase):
     def test_round2_controls(self) -> None:
         self.assertEqual({k: v[2] for k, v in sim.ROUND2_CONTROLS.items()},
-                         {"k1": "S2'", "k2": "S2'", "k3": "S2'", "k4": "S2'", "l": "S6"})
+                         {"k1": "S2'", "k2": "S2'", "k3": "S2'", "k4": "S2'", "k5": "S3",
+                          "l": "S6"})
 
 
 class MonitoredReconciliationTest(unittest.TestCase):
@@ -74,6 +75,16 @@ class MonitoredReconciliationTest(unittest.TestCase):
         # Fix round 3 (re-review a-if-fix2-rereview.md, R-1): only the monitor may set a grant, so a
         # grant the client writes on a call that got no Committed must not let its signature pass S2'.
         _desc, overrides, prop = sim.ROUND2_CONTROLS["k4"]
+        for h, k in ROUND2:
+            with self.subTest(handles=h, attempts=k):
+                res = run(handles=h, attempts=k, **overrides)
+                self.assertGreater(res.violations.get(prop, 0), 0, res.violations)
+                self.assertTrue(res.examples.get(prop))
+
+    def test_k5_a_client_that_ignores_uncertain_is_caught_at_s3(self) -> None:
+        # Fix round 4: S3 must not rest on the client's own `uncertain` flag. k5 receives Uncertain,
+        # sets neither that flag nor quarantine, re-reads and later signs in the same process.
+        _desc, overrides, prop = sim.ROUND2_CONTROLS["k5"]
         for h, k in ROUND2:
             with self.subTest(handles=h, attempts=k):
                 res = run(handles=h, attempts=k, **overrides)
