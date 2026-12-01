@@ -462,7 +462,11 @@ pub trait MessageType: sealed::Sealed {
 
 mod sealed {
     /// Implemented only by `message_types!` in this module, so no type elsewhere can be a
-    /// `MessageType` (the trait is public, this module is not).
+    /// `MessageType` (the trait is public, this module is not). Outside `strict/` the compiler
+    /// enforces this (E0603, E0277). Inside `strict/`, where `sealed` can be named,
+    /// `tests/strict_no_bypass.rs` allows the identifier `Sealed` exactly three times, all in this
+    /// file (this definition, the supertrait bound, the registry's one `impl`), so a hand-written
+    /// implementation, an alias or a macro argument naming it is a finding (lexical).
     pub trait Sealed {}
 }
 

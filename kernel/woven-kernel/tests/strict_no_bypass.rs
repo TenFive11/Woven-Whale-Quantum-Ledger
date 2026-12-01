@@ -230,6 +230,39 @@ fn punct(t: Option<&Tok>, ch: char) -> bool {
     matches!(t, Some(Tok::Punct(p)) if *p == ch)
 }
 
+/// The file that defines the sealed message-type trait and its registry.
+const REGISTRY_FILE: &str = "woven-kernel/src/strict/mod.rs";
+
+/// Re-review m-3 residual: inside `strict/` (the only place the private `sealed` module can be
+/// named), a `MessageType` implemented by hand needs its supertrait `Sealed`, so it has to write
+/// `Sealed`, directly, through an alias or as a macro argument. The identifier is allowed exactly
+/// three times, all in `mod.rs`: the trait's definition, the supertrait bound, and the registry
+/// macro's one implementation, `impl sealed::Sealed for $name`.
+fn sealed_findings(rel: &str, toks: &[Tok]) -> Vec<String> {
+    let count = toks.iter().filter(|t| matches!(t, Tok::Ident(s) if s == "Sealed")).count();
+    let mut found = Vec::new();
+    let allowed = if rel == REGISTRY_FILE { 3 } else { 0 };
+    if count != allowed {
+        found.push(format!("{rel}: `Sealed` named {count} times, {allowed} allowed (message types are implemented only by the registry macro)"));
+    }
+    if rel == REGISTRY_FILE {
+        let registry_impl = [
+            Tok::Ident("impl".into()),
+            Tok::Ident("sealed".into()),
+            Tok::Punct(':'),
+            Tok::Punct(':'),
+            Tok::Ident("Sealed".into()),
+            Tok::Ident("for".into()),
+            Tok::Punct('$'),
+            Tok::Ident("name".into()),
+        ];
+        if !toks.windows(registry_impl.len()).any(|w| w == registry_impl) {
+            found.push(format!("{rel}: the registry macro's `impl sealed::Sealed for $name` is missing"));
+        }
+    }
+    found
+}
+
 /// The bypass findings of one file, `rel` being its path relative to `kernel/`.
 fn scan_source(rel: &str, src: &str) -> Vec<String> {
     let toks = tokens(src);
@@ -240,6 +273,7 @@ fn scan_source(rel: &str, src: &str) -> Vec<String> {
         found.push(format!("{rel}: `unsafe`"));
     }
     if rel.starts_with(BOUNDARY_DIR) {
+        found.extend(sealed_findings(rel, &toks));
         return found;
     }
     for (i, t) in toks.iter().enumerate() {
@@ -470,8 +504,8 @@ fn negative_controls_allowances_are_per_file() {
     assert!(scan_source("woven-witness/src/buildinfo.rs", lock).is_empty());
     assert!(!scan_source("woven-witness/src/server.rs", lock).is_empty());
     assert!(!scan_source("woven-witness/src/buildinfo.rs", "include!(\"x.inc\");").is_empty());
-    // Inside the boundary module everything is allowed.
-    assert!(scan_source("woven-kernel/src/strict/mod.rs", "use curve25519_dalek::scalar::Scalar; k.verify_strict(m, s);").is_empty());
+    // Inside the boundary module the identifier rules do not apply (the `unsafe` and `Sealed` rules do).
+    assert!(scan_source("woven-kernel/src/strict/clauses.rs", "use curve25519_dalek::scalar::Scalar; k.verify_strict(m, s);").is_empty());
 }
 
 fn copy_sources(from: &Path, to: &Path) {
@@ -943,4 +977,29 @@ fn forbid_must_be_a_leading_crate_attribute() {
     ] {
         assert!(!forbids_unsafe(src), "accepted: {what}");
     }
+}
+
+// ------------------------------------------------------------------------------ registry (m-3)
+
+/// The fix-2 re-review's residual: code inside `strict/` implementing the sealed trait by hand,
+/// outside the `message_types!` registry, sharing `VOTE/v1` with the registry's `TestVote`.
+const HAND_DUP: &str = "pub struct HandDup;\nimpl super::sealed::Sealed for HandDup {}\nimpl MessageType for HandDup {\n    const TYPE_TAG: &'static str = \"VOTE\";\n    const VERSION: u32 = 1;\n}\n";
+
+#[test]
+fn negative_controls_hand_written_message_types_inside_the_boundary() {
+    for (rel, src) in [
+        ("woven-kernel/src/strict/tests.rs", HAND_DUP.to_string()),
+        ("woven-kernel/src/strict/tests.rs", "use super::sealed::Sealed as S;\nstruct X;\nimpl S for X {}\n".to_string()),
+        ("woven-kernel/src/strict/extra.rs", "macro_rules! seal { ($t:path, $x:ident) => { impl $t for $x {} } }\nseal!(super::sealed::Sealed, X);\n".to_string()),
+    ] {
+        let found = scan_source(rel, &src);
+        assert!(found.iter().any(|f| f.contains("Sealed")), "hand-written implementation not caught in {rel}: {found:?}");
+    }
+    // In mod.rs, one more mention than the registry's three is a finding.
+    let k = kernel_dir();
+    let boundary = fs::read_to_string(k.join(BOUNDARY_DIR).join("mod.rs")).unwrap();
+    assert!(scan_source("woven-kernel/src/strict/mod.rs", &boundary).is_empty());
+    let planted = format!("{boundary}\n{}", HAND_DUP.replace("super::sealed", "sealed"));
+    let found = scan_source("woven-kernel/src/strict/mod.rs", &planted);
+    assert!(found.iter().any(|f| f.contains("Sealed")), "hand-written implementation in mod.rs not caught: {found:?}");
 }
