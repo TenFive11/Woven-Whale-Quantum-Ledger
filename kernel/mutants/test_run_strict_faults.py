@@ -17,13 +17,15 @@ BOUNDARY = REPO / "kernel" / "woven-kernel" / "src" / "strict" / "mod.rs"
 TESTS = REPO / "kernel" / "woven-kernel" / "src" / "strict" / "tests.rs"
 CORPUS_TEST = REPO / "kernel" / "woven-kernel" / "tests" / "strict_corpus.rs"
 
-# The brief's ten clauses, in its order, then the review's additions.
-NAMES = ["length", "canonicality", "negative_zero", "scalar_bound", "a_subgroup", "r_subgroup",
-         "a_identity", "r_identity", "equation", "cache_policy_binding", "key_policy_binding"]
+# The brief's ten clauses, split and completed by the review (m-1, m-2), in the runner's order.
+NAMES = ["key_length", "sig_length", "canonicality", "y_range", "on_curve", "negative_zero", "reencoding",
+         "scalar_bound", "a_subgroup", "r_subgroup", "a_identity", "r_identity", "equation",
+         "cache_policy_binding", "key_policy_binding"]
 
 # Reason code -> the Rust variant a direct test must name.
 VARIANT = {
-    "KEY_LENGTH": "KeyLength", "A_Y_OUT_OF_RANGE": "AYOutOfRange", "A_NEGATIVE_ZERO": "ANegativeZero",
+    "KEY_LENGTH": "KeyLength", "SIG_LENGTH": "SigLength", "A_NOT_ON_CURVE": "ANotOnCurve",
+    "A_REENCODING_MISMATCH": "AReencodingMismatch", "A_Y_OUT_OF_RANGE": "AYOutOfRange", "A_NEGATIVE_ZERO": "ANegativeZero",
     "S_OUT_OF_RANGE": "SOutOfRange", "A_NOT_PRIME_ORDER": "ANotPrimeOrder", "R_NOT_PRIME_ORDER": "RNotPrimeOrder",
     "A_IDENTITY": "AIdentity", "R_IDENTITY": "RIdentity", "EQUATION": "Equation",
     "POLICY_MISMATCH": "PolicyMismatch",
@@ -44,14 +46,14 @@ def _test_body(name):
 
 
 class Table(unittest.TestCase):
-    def test_ten_faults_one_per_clause(self):
+    def test_the_fault_table(self):
         self.assertEqual([f.name for f in sf.FAULTS], NAMES)
         self.assertEqual(sf.summary(len(NAMES)), f"{len(NAMES)} of {len(NAMES)} strict faults caught at their intended reason")
 
     def test_every_strict_marker_is_planted(self):
         markers = set(re.findall(r"// guard:(strict_[a-z_]+)\s*$", BOUNDARY.read_text(encoding="utf-8"), re.M))
         planted = {m for f in sf.FAULTS for m, _ in f.edits}
-        self.assertEqual(len(markers), 13)
+        self.assertEqual(len(markers), 14)
         self.assertEqual(planted, markers)
 
     def test_each_marker_is_located_exactly_once_in_the_boundary(self):
@@ -70,6 +72,7 @@ class Table(unittest.TestCase):
             self.assertEqual(len(before), len(after))
             changed = [i for i, (a, b) in enumerate(zip(before, after)) if a != b]
             self.assertEqual(len(changed), len(f.edits), f.name)
+            self.assertEqual(len({m for m, _ in f.edits}), len(f.edits), f.name)
             for i in changed:
                 self.assertRegex(after[i], r"// guard:strict_[a-z_]+$")
 
@@ -81,9 +84,7 @@ class Table(unittest.TestCase):
                 body = _test_body(t.removeprefix(sf.T))
                 if f.tag.startswith("VIOLATION:strict:"):
                     code = f.tag.split(":", 2)[2]
-                    # The length fault plants both length clauses; its signature test names SIG_LENGTH.
-                    variants = {VARIANT[code]} | ({"SigLength"} if f.name == "length" else set())
-                    self.assertTrue(any("Reason::" + v in body for v in variants), (f.name, t))
+                    self.assertIn("Reason::" + VARIANT[code], body, (f.name, t))
                 else:
                     self.assertIn(f.tag, body, (f.name, t))
 

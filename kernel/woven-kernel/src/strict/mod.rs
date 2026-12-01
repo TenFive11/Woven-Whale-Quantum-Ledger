@@ -229,15 +229,35 @@ fn negative_zero(enc: &[u8; 32]) -> bool {
     sign_bit(enc) && (y == Y_ONE || y == Y_P_MINUS_ONE)
 }
 
+/// Clause 3 (A) or 7 (R): y < p.
+fn y_range_clause(enc: &[u8; 32], side: Side) -> Result<(), Reason> {
+    if y_out_of_range(enc) { Err(side.reasons().0) } else { Ok(()) } // guard:strict_y_range
+}
+
+/// Clause 4 (A) or 8 (R): the encoding decodes (an x exists for its y).
+fn on_curve_clause(enc: &[u8; 32], side: Side) -> Result<EdwardsPoint, Reason> {
+    let decoded = CompressedEdwardsY(*enc).decompress();
+    decoded.ok_or(side.reasons().1) // guard:strict_on_curve
+}
+
+/// Clause 5 (A) or 9 (R): not x = 0 with the sign bit set.
+fn negative_zero_clause(enc: &[u8; 32], side: Side) -> Result<(), Reason> {
+    if negative_zero(enc) { Err(side.reasons().2) } else { Ok(()) } // guard:strict_negative_zero
+}
+
+/// Clause 6 (A) or 10 (R): the library's canonical re-encoding of the decoded point is the input.
+/// Never fires first: with clauses 3 and 5 passed it always holds (Argued; strict-policy.md
+/// section 3), so its direct test calls this function on a point and an encoding that differ.
+fn reencoding_clause(point: &EdwardsPoint, enc: &[u8; 32], side: Side) -> Result<(), Reason> {
+    if point.compress().to_bytes() != *enc { Err(side.reasons().3) } else { Ok(()) } // guard:strict_reencoding
+}
+
 /// Clauses 3 to 6 (A) or 7 to 10 (R): the policy's point decoder, in the model's order.
 fn decode_point(enc: &[u8; 32], side: Side) -> Result<EdwardsPoint, Reason> {
-    let (y_range, on_curve, neg_zero, reencoding) = side.reasons();
-    if y_out_of_range(enc) { return Err(y_range); } // guard:strict_y_range
-    let Some(point) = CompressedEdwardsY(*enc).decompress() else {
-        return Err(on_curve);
-    };
-    if negative_zero(enc) { return Err(neg_zero); } // guard:strict_negative_zero
-    if point.compress().to_bytes() != *enc { return Err(reencoding); } // guard:strict_reencoding
+    y_range_clause(enc, side)?;
+    let point = on_curve_clause(enc, side)?;
+    negative_zero_clause(enc, side)?;
+    reencoding_clause(&point, enc, side)?;
     Ok(point)
 }
 

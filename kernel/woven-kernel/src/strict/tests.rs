@@ -217,6 +217,47 @@ fn not_on_curve_clause() {
 }
 
 #[test]
+fn on_curve_clause_alone() {
+    // Clause 4/8 on the clause itself: an encoding with no x is rejected, a decodable one is not.
+    let mut found = 0;
+    for y0 in 2..200u8 {
+        let mut e = [0u8; 32];
+        e[0] = y0;
+        if CompressedEdwardsY(e).decompress().is_none() {
+            found += 1;
+            expect_reason(on_curve_clause(&e, Side::A), Reason::ANotOnCurve, "on_curve clause, A");
+            expect_reason(on_curve_clause(&e, Side::R), Reason::RNotOnCurve, "on_curve clause, R");
+        }
+    }
+    assert!(found > 10);
+    let (key, _) = honest(21, MSG);
+    expect_pass(on_curve_clause(&key, Side::A), Reason::ANotOnCurve, "decodable key");
+}
+
+#[test]
+fn reencoding_clause_alone() {
+    // Clause 6/10 on the clause itself (review M3-07 m-1). Through the decoder it never fires
+    // first; here it gets a decoded point and an encoding that is not its canonical one: y >= p
+    // reduced by the library, and a negative-zero encoding.
+    let mut checked = 0;
+    for d in 0..=18u8 {
+        let e = p_plus(d);
+        if let Some(p) = CompressedEdwardsY(e).decompress() {
+            checked += 1;
+            expect_reason(reencoding_clause(&p, &e, Side::A), Reason::AReencodingMismatch, "re-encoding, A y >= p");
+            expect_reason(reencoding_clause(&p, &e, Side::R), Reason::RReencodingMismatch, "re-encoding, R y >= p");
+        }
+    }
+    assert!(checked > 0);
+    let neg = with_sign(Y_ONE, true);
+    let p = CompressedEdwardsY(neg).decompress().unwrap();
+    expect_reason(reencoding_clause(&p, &neg, Side::A), Reason::AReencodingMismatch, "re-encoding, negative zero");
+    let (key, _) = honest(22, MSG);
+    let p = CompressedEdwardsY(key).decompress().unwrap();
+    expect_pass(reencoding_clause(&p, &key, Side::A), Reason::AReencodingMismatch, "canonical key");
+}
+
+#[test]
 fn negative_zero_clause_for_a_and_r() {
     let (key, sig) = honest(6, MSG);
     let (_, s_enc) = split_signature(&sig);

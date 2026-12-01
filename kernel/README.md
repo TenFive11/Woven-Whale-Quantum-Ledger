@@ -269,12 +269,19 @@ its own. The runner's self-tests also check server.rs lexically: no socket write
 `SigningPermit` is live (`test_no_send_while_a_permit_is_live`). Record:
 `docs/research/probes/witness-m2/m21f_witness_faults.out` (17 of 17, commit `703d771`).
 
-M3-07's ten planted faults in the strict boundary, one per clause (length, canonicality, negative
-zero, scalar bound, A and R subgroup, A and R identity, equation, policy-id cache binding), reuse the
-same helpers. Each replaces `// guard:strict_*` lines in a copy, runs its direct per-clause unit tests
-(`cargo test --locked --offline --release -p woven-kernel --lib -- --exact ...`), which must fail
-with the clause's `VIOLATION:strict:<REASON>` tag and pass on the unpatched copy, and reports the
-corpus run (`VIOLATION:corpus:<REASON>`):
+M3-07's fifteen planted faults in the strict boundary reuse the same helpers: one per byte-level
+clause (key length, signature length, y range, on the curve, negative zero, re-encoding, scalar
+bound, A and R subgroup, A and R identity, equation), the whole canonicality guard (y range and
+re-encoding together), the policy-id cache binding and the policy binding of an admitted key. The
+encoding clauses are one decoder shared by A and R (as in the model's `decode_strict`), so each
+encoding fault removes that clause for both points; every other fault removes exactly one clause.
+Re-encoding alone cannot change a verdict or a reason through the decoder once the y-range and
+negative-zero clauses hold (Argued: decompress returns the x of the requested sign whenever x != 0,
+and compress reproduces y < p and that sign); it is caught only by its direct test, which calls the
+clause itself, and its corpus run passes. Each fault replaces `// guard:strict_*` lines in a copy,
+runs its direct per-clause unit tests (`cargo test --locked --offline --release -p woven-kernel
+--lib -- --exact ...`), which must fail with the clause's `VIOLATION:strict:<REASON>` tag and pass
+on the unpatched copy, and reports the corpus run (`VIOLATION:corpus:<REASON>`):
 
 ```sh
 python3 -I kernel/mutants/test_run_strict_faults.py              # the runner's own tests

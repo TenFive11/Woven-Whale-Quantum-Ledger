@@ -1,5 +1,17 @@
-"""Ten planted faults in the WOVEN-ED25519-STRICT-1 boundary (M3-07), one per clause, each of which
-must be caught at its intended reason.
+"""Planted faults in the WOVEN-ED25519-STRICT-1 boundary (M3-07), each of which must be caught at
+its intended reason: one per byte-level clause (key length, signature length, y range, on the
+curve, negative zero, re-encoding, scalar bound, A and R subgroup, A and R identity, equation), the
+whole canonicality guard (y range and re-encoding together), the policy-id cache binding and the
+policy binding of an admitted key. 15 in all.
+
+What each fault removes. The encoding clauses (y range, on the curve, negative zero, re-encoding)
+are one decoder shared by A and R, as in the model's `decode_strict`, so each encoding fault removes
+that clause for both points (3 and 7, 4 and 8, 5 and 9, 6 and 10); the direct tests check both
+sides. Every other fault removes exactly one clause. Re-encoding alone (6 and 10) cannot change
+any verdict or reason through the decoder once the y-range and negative-zero clauses hold
+(Argued: decompress returns the x of the requested sign whenever x != 0, and compress reproduces
+y < p and that sign), so it is caught only by its direct test, which calls the clause itself; its
+corpus run is expected to pass.
 
     python3 -I kernel/mutants/run_strict_faults.py <repo> <workdir>
 
@@ -46,22 +58,47 @@ Fault = namedtuple("Fault", "name edits tests tag corpus_tag")
 T = "strict::tests::"
 
 FAULTS = [
+    # The brief's ten clauses, then the review's additions (M3-07 review m-1, m-2). The encoding
+    # clauses live in one decoder shared by A and R, as in the model (`decode_strict`), so each
+    # encoding fault removes the clause for both points; the direct tests check both.
+    #
     # Lengths: a key or signature longer than 32 or 64 bytes is truncated (a length-less verifier).
-    Fault("length",
-          [("strict_key_length", "    if key.len() < 32 { return Err(Reason::KeyLength); } // guard:strict_key_length"),
-           ("strict_sig_length", "    if sig.len() < 64 { return Err(Reason::SigLength); } // guard:strict_sig_length")],
-          (T + "key_length_clause", T + "sig_length_clause"),
+    Fault("key_length",
+          [("strict_key_length", "    if key.len() < 32 { return Err(Reason::KeyLength); } // guard:strict_key_length")],
+          (T + "key_length_clause",),
           "VIOLATION:strict:KEY_LENGTH", "VIOLATION:corpus:KEY_LENGTH"),
-    # Canonicality: no y < p check and no re-encoding comparison (the permissive decoder).
+    Fault("sig_length",
+          [("strict_sig_length", "    if sig.len() < 64 { return Err(Reason::SigLength); } // guard:strict_sig_length")],
+          (T + "sig_length_clause",),
+          "VIOLATION:strict:SIG_LENGTH", "VIOLATION:corpus:SIG_LENGTH"),
+    # Canonicality, whole: no y < p check and no re-encoding comparison (the permissive decoder).
     Fault("canonicality",
-          [("strict_y_range", "    let _ = y_range; // guard:strict_y_range"),
-           ("strict_reencoding", "    let _ = reencoding; // guard:strict_reencoding")],
+          [("strict_y_range", "    let _ = (enc, side); Ok(()) // guard:strict_y_range"),
+           ("strict_reencoding", "    let _ = (point, enc, side); Ok(()) // guard:strict_reencoding")],
           (T + "y_range_clause_for_a_and_r", T + "y_range_is_decided_before_decoding"),
           "VIOLATION:strict:A_Y_OUT_OF_RANGE", "VIOLATION:corpus:A_Y_OUT_OF_RANGE"),
+    # The y-range clause alone (re-encoding still rejects, at another reason).
+    Fault("y_range",
+          [("strict_y_range", "    let _ = (enc, side); Ok(()) // guard:strict_y_range")],
+          (T + "y_range_clause_for_a_and_r", T + "y_range_is_decided_before_decoding"),
+          "VIOLATION:strict:A_Y_OUT_OF_RANGE", "VIOLATION:corpus:A_Y_OUT_OF_RANGE"),
+    # On the curve: a decoder that never fails (an undecodable encoding becomes the identity).
+    Fault("on_curve",
+          [("strict_on_curve", "    decoded.or(Some(EdwardsPoint::default())).ok_or(side.reasons().1) // guard:strict_on_curve")],
+          (T + "not_on_curve_clause", T + "on_curve_clause_alone"),
+          "VIOLATION:strict:A_NOT_ON_CURVE", "VIOLATION:corpus:A_NOT_ON_CURVE"),
     Fault("negative_zero",
-          [("strict_negative_zero", "    let _ = neg_zero; // guard:strict_negative_zero")],
+          [("strict_negative_zero", "    let _ = (enc, side); Ok(()) // guard:strict_negative_zero")],
           (T + "negative_zero_clause_for_a_and_r",),
           "VIOLATION:strict:A_NEGATIVE_ZERO", "VIOLATION:corpus:A_NEGATIVE_ZERO"),
+    # Re-encoding alone. Unreachable through the decoder once clauses 3 and 5 hold (Argued:
+    # dalek's decompress returns the x of the requested sign whenever x != 0, and compress then
+    # reproduces y < p and the sign), so no corpus vector can see it: the direct test calls the
+    # clause itself. The corpus run is expected to pass (no row).
+    Fault("reencoding",
+          [("strict_reencoding", "    let _ = (point, enc, side); Ok(()) // guard:strict_reencoding")],
+          (T + "reencoding_clause_alone",),
+          "VIOLATION:strict:A_REENCODING_MISMATCH", None),
     Fault("scalar_bound",
           [("strict_s_range", "    let _ = canonical; // guard:strict_s_range")],
           (T + "s_range_clause",),
