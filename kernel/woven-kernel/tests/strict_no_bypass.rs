@@ -2,9 +2,10 @@
 //! an Ed25519 verification API, so every application-level signature check goes through
 //! `woven_kernel::strict` (whose only token of success, `Verified<T>`, has private fields).
 //!
-//! The scan is lexical, over every `.rs` file under `kernel/` (`target/` and hidden directories
-//! excluded), with comments and string, byte-string, raw-string and char literals removed and raw
-//! identifiers (`r#verify`) read as identifiers. It flags, outside the boundary module:
+//! The scan is lexical, over every `.rs` file under `kernel/` (`target/` excluded, hidden
+//! directories included), with comments and string, byte-string, raw-string and char literals
+//! removed and raw identifiers (`r#verify`) read as identifiers. Any other file in a crate's `src/`,
+//! `tests/`, `benches/` or `examples/` is a finding. It flags, outside the boundary module:
 //! - an identifier of a verification API: `verify` (unless written `strict::verify`, the boundary's
 //!   own entry point), `verify_strict`, the prehashed, batch and stream variants, `Verifier`,
 //!   `DigestVerifier`, `StreamVerifier`, `VerifyingKey`, ring's `UnparsedPublicKey` and
@@ -14,13 +15,24 @@
 //! - `ring::signature` (ring's Ed25519 verifier);
 //! - `conformance` (the byte-level test entry points) anywhere but the conformance binary and the
 //!   `tests/strict_*.rs` files;
-//! - a `#[path = ...]` attribute (it could compile the boundary's file as another module).
+//! - a `#[path = ...]` attribute (it could compile the boundary's file as another module);
+//! - `include!`, `include_str!` and `include_bytes!` (code or data from a file the scan does not
+//!   read as Rust, including generated code in `OUT_DIR`), except `include_str!` of the lock file
+//!   in `woven-witness/src/buildinfo.rs`;
+//! - outside `woven-witness/src/tls.rs`: raw signature verification through rustls and its
+//!   webpki/ring algorithms (`verify_signature`, `SignatureVerificationAlgorithm`,
+//!   `signature_verification_algorithms`, `WebPkiSupportedAlgorithms`, `verify_tls12_signature`,
+//!   `verify_tls13_signature`, `ED25519`, `alg_id`, `webpki`) and certificate verifiers
+//!   (`WebPki{Client,Server}Verifier`, `{Client,Server}CertVerifier`, `danger`).
 //!
-//! Named exclusion: TLS certificate verification (rustls, webpki and ring inside `woven-witness`,
-//! `tls.rs`) is separate from application-level verification by the owner's ruling and is not
-//! routed through the boundary; its identifiers (`WebPkiClientVerifier`, ...) are not in the list.
+//! Named exclusion: TLS certificate verification, in `woven-witness/src/tls.rs` only, is separate
+//! from application-level verification by the owner's ruling and is not routed through the
+//! boundary. `ring_and_webpki_are_reached_only_through_rustls` checks that no first-party crate
+//! depends on ring or rustls-webpki directly.
 //!
-//! A lexical scan does not see through macros that build identifiers; no first-party macro does.
+//! Blind spots (not seen by a lexical scan of first-party files): identifiers built by macros
+//! (no first-party macro builds any), procedural and declarative macros of dependencies, code that
+//! a dependency's build script generates inside that dependency, and anything not under `kernel/`.
 //! The negative controls plant each bypass form, in memory and in a copy of the source tree.
 
 use std::fs;
@@ -169,9 +181,33 @@ const VERIFY_IDENTS: &[&str] = &[
     "VerificationAlgorithm",
 ];
 
+/// Raw signature verification through rustls and its webpki/ring algorithms, and custom
+/// certificate verifiers: allowed in the TLS file only (the named TLS exclusion).
+const TLS_IDENTS: &[&str] = &[
+    "verify_signature",
+    "SignatureVerificationAlgorithm",
+    "signature_verification_algorithms",
+    "WebPkiSupportedAlgorithms",
+    "verify_tls12_signature",
+    "verify_tls13_signature",
+    "ED25519",
+    "alg_id",
+    "webpki",
+    "WebPkiClientVerifier",
+    "WebPkiServerVerifier",
+    "ClientCertVerifier",
+    "ServerCertVerifier",
+    "danger",
+];
+
+/// Macros that pull another file into a source. Allowed only as listed: (file, macro).
+const INCLUDE_MACROS: &[&str] = &["include", "include_str", "include_bytes"];
+const INCLUDE_ALLOWED: &[(&str, &str)] = &[("woven-witness/src/buildinfo.rs", "include_str")];
+
 const BOUNDARY_DIR: &str = "woven-kernel/src/strict/";
 const SIGNING_FILE: &str = "woven-kernel/src/crypto.rs";
 const CONFORMANCE_BIN: &str = "woven-kernel/src/bin/woven-strict-diff.rs";
+const TLS_FILE: &str = "woven-witness/src/tls.rs";
 
 fn conformance_allowed(rel: &str) -> bool {
     rel == CONFORMANCE_BIN
@@ -205,6 +241,15 @@ fn scan_source(rel: &str, src: &str) -> Vec<String> {
         if VERIFY_IDENTS.contains(&name.as_str()) && !(name == "verify" && qualified_strict) {
             found.push(format!("{rel}: verification API `{name}`"));
         }
+        if TLS_IDENTS.contains(&name.as_str()) && rel != TLS_FILE {
+            found.push(format!("{rel}: TLS or raw signature-verification API `{name}` outside {TLS_FILE}"));
+        }
+        if INCLUDE_MACROS.contains(&name.as_str())
+            && punct(toks.get(i + 1), '!')
+            && !INCLUDE_ALLOWED.contains(&(rel, name.as_str()))
+        {
+            found.push(format!("{rel}: `{name}!` (code or data from another file)"));
+        }
         if name == "curve25519_dalek" {
             found.push(format!("{rel}: `curve25519_dalek` outside the boundary"));
         }
@@ -221,32 +266,53 @@ fn scan_source(rel: &str, src: &str) -> Vec<String> {
     found
 }
 
-fn rs_files(dir: &Path, found: &mut Vec<PathBuf>) {
+/// Every file under `dir`, hidden directories included, `target/` excluded.
+fn all_files(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).unwrap_or_else(|e| panic!("read_dir {}: {e}", dir.display())) {
         let path = entry.expect("dir entry").path();
         let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
         if path.is_dir() {
-            if name != "target" && !name.starts_with('.') {
-                rs_files(&path, found);
+            if name != "target" {
+                all_files(&path, found);
             }
-        } else if name.ends_with(".rs") {
+        } else {
             found.push(path);
         }
     }
 }
 
-/// Every finding under a kernel tree, and the number of files scanned.
+fn rs_files(dir: &Path, found: &mut Vec<PathBuf>) {
+    let mut all = Vec::new();
+    all_files(dir, &mut all);
+    found.extend(all.into_iter().filter(|p| p.extension().is_some_and(|e| e == "rs")));
+}
+
+/// A file a crate could compile from: under a crate's `src/`, `tests/`, `benches/` or `examples/`.
+fn in_source_dir(rel: &str) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    parts.len() >= 3 && ["src", "tests", "benches", "examples"].contains(&parts[1])
+}
+
+/// Every finding under a kernel tree, and the number of Rust files scanned. Every `.rs` file is
+/// scanned, hidden directories included; any other file in a crate source directory is a finding
+/// (it could be `include!`d, and the scan does not read it as Rust).
 fn scan_tree(root: &Path) -> (Vec<String>, usize) {
     let mut files = Vec::new();
-    rs_files(root, &mut files);
+    all_files(root, &mut files);
     files.sort();
     let mut found = Vec::new();
+    let mut n = 0;
     for f in &files {
         let rel = f.strip_prefix(root).expect("under root").to_string_lossy().replace('\\', "/");
-        let src = fs::read_to_string(f).unwrap_or_else(|e| panic!("read {}: {e}", f.display()));
-        found.extend(scan_source(&rel, &src));
+        if rel.ends_with(".rs") {
+            n += 1;
+            let src = fs::read_to_string(f).unwrap_or_else(|e| panic!("read {}: {e}", f.display()));
+            found.extend(scan_source(&rel, &src));
+        } else if in_source_dir(&rel) {
+            found.push(format!("{rel}: a file that is not .rs in a crate source directory"));
+        }
     }
-    (found, files.len())
+    (found, n)
 }
 
 #[test]
@@ -314,6 +380,13 @@ fn direct_dependents(package: &str) -> Vec<String> {
 }
 
 #[test]
+fn ring_and_webpki_are_reached_only_through_rustls() {
+    // Review M3-07 I-2: no first-party crate depends on ring or rustls-webpki directly.
+    assert_eq!(direct_dependents("ring"), vec!["rustls".to_string(), "rustls-webpki".to_string()]);
+    assert_eq!(direct_dependents("rustls-webpki"), vec!["rustls".to_string()]);
+}
+
+#[test]
 fn only_the_boundary_crate_depends_on_the_verification_libraries() {
     assert_eq!(direct_dependents("ed25519-dalek"), vec!["woven-kernel".to_string()]);
     assert_eq!(direct_dependents("curve25519-dalek"), vec!["ed25519-dalek".to_string(), "woven-kernel".to_string()]);
@@ -335,6 +408,22 @@ const PLANTED: &[(&str, &str)] = &[
     ("ring::signature spaced", "fn f() { ring :: signature :: ED25519; }"),
     ("conformance misuse", "use woven_kernel::strict::conformance; fn f() { conformance::evaluate_bytes(k, m, s); }"),
     ("path attribute", "#[path = \"../../woven-kernel/src/strict/mod.rs\"] mod copy;"),
+    // Review M3-07 I-1: code pulled in from a file the .rs scan does not read.
+    ("include of a non-.rs file", "include!(\"sigcheck.inc\");"),
+    ("include of generated code", "include!(concat!(env!(\"OUT_DIR\"), \"/gen.rs\"));"),
+    ("include_str", "const X: &str = include_str!(\"x.txt\");"),
+    ("include_bytes", "const X: &[u8] = include_bytes!(\"x.bin\");"),
+    ("include, spaced", "include ! (\"sigcheck.inc\");"),
+    // Review M3-07 I-2: raw Ed25519 through rustls's re-exported webpki/ring algorithms.
+    ("rustls algorithm table", "fn f(pk: &[u8], m: &[u8], s: &[u8]) -> bool { let p = rustls::crypto::ring::default_provider(); \
+      p.signature_verification_algorithms.all.iter().filter(|a| a.public_key_alg_id() == rustls::pki_types::alg_id::ED25519) \
+      .any(|a| a.verify_signature(pk, m, s).is_ok()) }"),
+    ("verify_signature alone", "fn f(a: &A) -> bool { a.verify_signature(pk, m, s).is_ok() }"),
+    ("ED25519 algorithm constant", "fn f() { let _ = webpki::ring::ED25519; }"),
+    ("SignatureVerificationAlgorithm", "fn f(_: &dyn rustls::pki_types::SignatureVerificationAlgorithm) {}"),
+    ("TLS 1.3 signature check", "fn f() { let _ = rustls::crypto::verify_tls13_signature(m, c, d, s); }"),
+    ("custom certificate verifier", "use rustls::client::danger::ServerCertVerifier;"),
+    ("WebPki verifier outside tls.rs", "let v = WebPkiClientVerifier::builder_with_provider(roots, p);"),
 ];
 
 const BENIGN: &[(&str, &str)] = &[
@@ -347,7 +436,6 @@ const BENIGN: &[(&str, &str)] = &[
     ("the boundary's entry point", "fn f() { let _ = strict::verify(p, &k, m, &s); }"),
     ("cached entry point", "fn f() { let _ = strict::verify_cached(p, &mut c, &k, m, &s); }"),
     ("signing key derivation", "fn f(s: &SigningKey) -> [u8; 32] { s.verifying_key().to_bytes() }"),
-    ("TLS verifier", "let v = WebPkiClientVerifier::builder_with_provider(roots, p); cfg.with_client_cert_verifier(v);"),
     ("ring hash for the pin", "use rustls::crypto::ring::default_provider;"),
 ];
 
@@ -379,6 +467,15 @@ fn negative_controls_allowances_are_per_file() {
     assert!(!scan_source("woven-kernel/tests/strict_x/inner.rs", conf).is_empty());
     // The conformance binary may name the conformance entry points, not a verification API.
     assert!(!scan_source(CONFORMANCE_BIN, "fn f(k: &K) { k.verify_strict(m, s); }").is_empty());
+    // TLS identifiers are allowed in the TLS file only.
+    let tls = "let v = WebPkiClientVerifier::builder_with_provider(roots, p); cfg.with_client_cert_verifier(v);";
+    assert!(scan_source(TLS_FILE, tls).is_empty());
+    assert!(!scan_source("woven-witness/src/server.rs", tls).is_empty());
+    // The witness's one include_str! (the lock file, for --build-info) is allowed there only.
+    let lock = "const CARGO_LOCK: &str = include_str!(\"../../Cargo.lock\");";
+    assert!(scan_source("woven-witness/src/buildinfo.rs", lock).is_empty());
+    assert!(!scan_source("woven-witness/src/server.rs", lock).is_empty());
+    assert!(!scan_source("woven-witness/src/buildinfo.rs", "include!(\"x.inc\");").is_empty());
     // Inside the boundary module everything is allowed.
     assert!(scan_source("woven-kernel/src/strict/mod.rs", "use curve25519_dalek::scalar::Scalar; k.verify_strict(m, s);").is_empty());
 }
@@ -406,6 +503,8 @@ fn negative_controls_planted_in_a_copy_of_the_tree() {
         ("woven-kernel/src/witness/handler.rs", "\nuse ed25519_dalek::Verifier;\n"),
         ("woven-kernel/src/bin/woven-strict-diff.rs", "\nfn planted() { curve25519_dalek::scalar::Scalar::ZERO; }\n"),
         ("woven-diff/src/main.rs", "\nfn planted() { woven_kernel::strict::conformance::evaluate_bytes(b\"\", b\"\", b\"\"); }\n"),
+        // Review M3-07 I-2, the reviewer's probe in server.rs.
+        ("woven-witness/src/server.rs", "\npub fn probe_tls_lib_ed25519(pk: &[u8], m: &[u8], s: &[u8]) -> bool {\n    let p = rustls::crypto::ring::default_provider();\n    p.signature_verification_algorithms\n        .all\n        .iter()\n        .filter(|a| a.public_key_alg_id() == rustls::pki_types::alg_id::ED25519)\n        .any(|a| a.verify_signature(pk, m, s).is_ok())\n}\n"),
     ];
     for (rel, plant) in cases {
         let path = tmp.join(rel);
@@ -415,6 +514,24 @@ fn negative_controls_planted_in_a_copy_of_the_tree() {
         assert!(found.iter().any(|f| f.starts_with(rel)), "planted bypass in {rel} not caught: {found:?}");
         fs::write(&path, original).unwrap();
     }
+    // Review M3-07 I-1, the reviewer's probe: handler.rs includes a non-.rs file holding a direct
+    // dalek verification. Both the include! and the file are findings; so is a hidden directory.
+    let handler = tmp.join("woven-kernel/src/witness/handler.rs");
+    let original = fs::read_to_string(&handler).unwrap();
+    fs::write(&handler, format!("{original}\ninclude!(\"sigcheck.inc\");\n")).unwrap();
+    let inc = tmp.join("woven-kernel/src/witness/sigcheck.inc");
+    fs::write(&inc, "pub fn probe_include_verify(pk: &[u8; 32], m: &[u8], s: &[u8; 64]) -> bool {\n    match ed25519_dalek::VerifyingKey::from_bytes(pk) {\n        Ok(k) => k.verify_strict(m, &ed25519_dalek::Signature::from_bytes(s)).is_ok(),\n        Err(_) => false,\n    }\n}\n").unwrap();
+    let (found, _) = scan_tree(&tmp);
+    assert!(found.iter().any(|f| f.starts_with("woven-kernel/src/witness/handler.rs") && f.contains("include")), "include! not caught: {found:?}");
+    assert!(found.iter().any(|f| f.starts_with("woven-kernel/src/witness/sigcheck.inc")), "sigcheck.inc not caught: {found:?}");
+    fs::write(&handler, original).unwrap();
+    fs::remove_file(&inc).unwrap();
+    let hidden = tmp.join("woven-witness/src/.hidden/planted.rs");
+    fs::create_dir_all(hidden.parent().unwrap()).unwrap();
+    fs::write(&hidden, "fn planted(k: &K) { k.verify_strict(m, s); }\n").unwrap();
+    let (found, _) = scan_tree(&tmp);
+    assert!(found.iter().any(|f| f.starts_with("woven-witness/src/.hidden/planted.rs")), "hidden directory not scanned: {found:?}");
+    fs::remove_dir_all(hidden.parent().unwrap()).unwrap();
     let (after, _) = scan_tree(&tmp);
     assert!(after.is_empty());
     let _ = fs::remove_dir_all(&tmp);
