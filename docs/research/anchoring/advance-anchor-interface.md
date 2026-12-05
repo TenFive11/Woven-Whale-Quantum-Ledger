@@ -394,6 +394,10 @@ advance(change):
   on `(2, 3)`. S2 alone accepts a signature made before the acknowledgement over an anchor that
   happened to be applied. S2' does not (review I1).
 - **S3 (quarantine is absorbing).** A process that has seen `Uncertain` never signs again.
+  **What enforces it (fix round 4):** the monitor's own ghost `mx`, never the client's `uncertain`
+  flag. `mx` is set from the device's answer itself, at the point where the grant is reset and before
+  the client reacts. It is cleared only when a new process starts. Control (k5), a client that
+  receives `Uncertain` and sets neither flag nor quarantine, is caught at S3.
 - **S4 (never backwards).** Every durable change of the cell keeps `g` and raises `c`. A change that
   keeps `c` is a sideways move and is also a violation.
 - **S5 (no effect without success).** These leave the cell unchanged, and no signature answers them:
@@ -576,7 +580,8 @@ number of violating transitions, then the distinct states:
 | (k1) | the reconciler signs over an external advance | S2' | 282; 5,120 | 1,982; 43,372 | none |
 | (k2) | the reconciler treats "not landed" as landed | S2' | 272; 5,166 | 2,176; 39,798 | none |
 | (k3) | every read grants a signature | S2' | 982; 1,740 | 2,834; 4,354 | none |
-| (k4) (fix round 3) | the client writes the grant on `Uncertain` and signs later | S2' | 1,062; 5,892 | 6,508; 48,178 | S2 (644; 3,776), where the write did not land |
+| (k4) (fix round 3) | the client writes the grant on `Uncertain` and signs later | S2' | 1,062; 5,892 | 6,508; 48,178 | S2 (644; 3,776), where the write did not land; since fix round 4 also S3 (1,062; 6,508), because k4 never sets its own `uncertain` flag either |
+| (k5) (fix round 4) | the client receives `Uncertain`, sets neither its `uncertain` flag nor quarantine, re-reads and signs later in the same process | S3 | 522; 7,333 | 6,000; 64,053 | none (it keeps P0, so S5 holds) |
 | (l) | the `cas` cell's own successor rule weakened to accept jumps | S6 | 5,868; 5,868 | 48,142; 48,142 | none |
 
 The re-reviewer's mutants were re-run on this code (its `mutants.py`):

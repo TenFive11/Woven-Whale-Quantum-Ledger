@@ -129,6 +129,7 @@ class Proc(NamedTuple):
     marker: bool                # client's durable quarantine marker of the handle
     mu: int                     # monitor ghost: the handle's last A_next that got no answer (crash, Uncertain)
     mq: bool                    # monitor ghost: the handle quarantined and no operator-authorized restart since
+    mx: bool                    # monitor ghost (S3): this process received Uncertain from the device's answer
 
 
 class State(NamedTuple):
@@ -309,7 +310,7 @@ class _World:
             info.violate("S2'")
             if not s2:
                 info.s2p_only += 1
-        if p.uncertain:
+        if p.mx:                        # the monitor's ghost, never the client's own `uncertain` flag
             info.violate("S3")
         return p._replace(grant=NONE)
 
@@ -424,7 +425,7 @@ class _World:
                         info.violate("S7")
                     info.operator = operator
                     q = Proc("ready", NONE, p.attempt, p.restarts + 1, False, NONE, NONE, p.jexp, p.jnxt,
-                             p.marker and not operator, p.mu, p.mq and not operator)
+                             p.marker and not operator, p.mu, p.mq and not operator, False)
                     kind = "operator-authorized" if operator else "automatic"
                     decision, q2 = self.reconcile(s, i, q, info, operator)
                     q2 = self.monitor_read(s, q2._replace(grant=NONE), info)
@@ -558,6 +559,10 @@ class _World:
                     if why == APPLIED:
                         info.antecedent("S2'")
                 signs_before = info.signs
+                if outcome == UNCERTAIN:
+                    # S3 ghost, from the device's answer itself and before the client reacts to it
+                    # (a client may sign inside its reaction, control (b)); fix round 4.
+                    q0 = q0._replace(mx=True)
                 t, q = self.react(t, q0, nxt, outcome, info, reason)
                 if outcome in (REJECTED, UNAVAILABLE):
                     if reason == MISMATCH:
@@ -574,7 +579,7 @@ class _World:
             elif outcome in (REJECTED, UNAVAILABLE):
                 q = q._replace(grant=NONE, mu=NONE)
             else:
-                q = q._replace(grant=NONE, mu=nxt)
+                q = q._replace(grant=NONE, mu=nxt, mx=q.mx or outcome == UNCERTAIN)
             if q.status == "quarantined":
                 q = q._replace(mq=True)
             out.append((("advance", i, exp, nxt, fault, mode, outcome), self.put(t, i, q), info))
@@ -600,7 +605,7 @@ def _trace(world: _World, path) -> List[str]:
 def initial_state(cfg: Config, world: Optional[_World] = None) -> State:
     world = world or _World(cfg)
     a0 = world.genesis
-    procs = tuple(Proc("ready", a0, 0, 0, False, NONE, NONE, NONE, NONE, False, NONE, False)
+    procs = tuple(Proc("ready", a0, 0, 0, False, NONE, NONE, NONE, NONE, False, NONE, False, False)
                   for _ in range(cfg.handles))
     return State(a0, (a0,), (), (), procs, 0, 0, ())
 
