@@ -1,0 +1,28 @@
+test_substituting_the_legacy_verdict_fails_the_strict_assertion (__main__.BypassControl.test_substituting_the_legacy_verdict_fails_the_strict_assertion)
+A path that verifies outside the boundary (here: each legacy arm's own verdict) is caught by ... ok
+test_both_arms_were_measured (__main__.Context.test_both_arms_were_measured) ... ok
+test_every_path_and_case_was_built_with_the_same_bytes_on_every_arm (__main__.Context.test_every_path_and_case_was_built_with_the_same_bytes_on_every_arm) ... ok
+test_every_path_verifies_through_the_selected_arm (__main__.Context.test_every_path_verifies_through_the_selected_arm)
+The arm selection is live on every path, and the target is the check that decides: with a ... ok
+test_forged_identity_r_satisfies_the_cofactorless_equation (__main__.Context.test_forged_identity_r_satisfies_the_cofactorless_equation)
+The R_identity case is a real signature for the legacy check, not an artefact: [S]B = R + [k]A ... ok
+test_runner_is_the_pinned_runner (__main__.Context.test_runner_is_the_pinned_runner) ... ok
+test_an_incidental_rejection_is_not_attributed_to_the_signature (__main__.ContextMutants.test_an_incidental_rejection_is_not_attributed_to_the_signature)
+Control for test_every_outcome_is_decided_at_the_target_signature: with one context break per ... ok
+test_a_quorum_needing_the_byzantine_vote_is_accepted_by_legacy_paths (__main__.LegacyPaths.test_a_quorum_needing_the_byzantine_vote_is_accepted_by_legacy_paths)
+Consequence on the certificate paths: the certificates hold exactly a product quorum, so the ... ok
+test_divergence_is_exactly_the_recorded_class (__main__.LegacyPaths.test_divergence_is_exactly_the_recorded_class)
+The paths' divergences from the boundary are R = identity only, which divergences.json ... ok
+test_every_outcome_is_decided_at_the_target_signature (__main__.LegacyPaths.test_every_outcome_is_decided_at_the_target_signature)
+Per path, case and arm, the arm's verdict on the target signature decided the outcome: the ... ok
+test_measured_legacy_verdicts (__main__.LegacyPaths.test_measured_legacy_verdicts)
+Per path and arm, the legacy verdict is the measured one: only R_identity diverges from the ... ok
+test_every_path_accepts_the_positive_control_on_every_arm (__main__.PositiveControls.test_every_path_accepts_the_positive_control_on_every_arm) ... ok
+test_the_boundary_accepts_every_positive_control (__main__.PositiveControls.test_the_boundary_accepts_every_positive_control) ... ok
+test_every_case_has_its_reason_on_every_path (__main__.StrictBoundary.test_every_case_has_its_reason_on_every_path) ... ok
+test_strict_policy_holds_on_every_path (__main__.StrictBoundary.test_strict_policy_holds_on_every_path) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 2.042s
+
+OK

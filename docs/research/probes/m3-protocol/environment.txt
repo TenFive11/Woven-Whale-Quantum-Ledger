@@ -1,0 +1,10 @@
+date: 2026-12-05T23:09Z
+git HEAD (the suite file uncommitted at the run): 173bf934b16bb532a987a6b2c3737a2bb0fd75db
+python: 3.13.18
+ssl module: OpenSSL 3.5.9 29 Sep 2026
+openssl CLI: OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+rustc: rustc 1.97.0 (2d8144b78 2026-07-07)
+cargo: cargo 1.97.0 (c980f4866 2026-06-30)
+runner sha256: 7fa457b61f74c506d4c4205faafd070e2342d7bffcb451240681a4aab376eb9d
+repository binary (kernel/target/release/woven-strict-diff) sha256: 518b28fb24bfa9640d644629094aefc70baa32a2b39729ee3e5974eb87a75f54
+nproc: 4

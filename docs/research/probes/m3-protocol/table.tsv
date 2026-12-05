@@ -1,0 +1,49 @@
+path	case	runner_libcrypto	runner_python	strict
+proposal	positive	accept	accept	accept OK
+proposal	R_identity	accept	accept	reject R_IDENTITY
+proposal	R_negzero	reject (Invalid proposer Ed25519 signature)	reject (Invalid proposer Ed25519 signature)	reject R_NEGATIVE_ZERO
+proposal	R_y_plus_p	reject (Invalid proposer Ed25519 signature)	reject (Invalid proposer Ed25519 signature)	reject R_Y_OUT_OF_RANGE
+proposal	S_plus_L	reject (Invalid proposer Ed25519 signature)	reject (Invalid proposer Ed25519 signature)	reject S_OUT_OF_RANGE
+proposal	other_member	reject (Invalid proposer Ed25519 signature)	reject (Invalid proposer Ed25519 signature)	reject EQUATION
+proof_certificate	positive	accept	accept	accept OK
+proof_certificate	R_identity	accept	accept	reject R_IDENTITY
+proof_certificate	R_negzero	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject R_NEGATIVE_ZERO
+proof_certificate	R_y_plus_p	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject R_Y_OUT_OF_RANGE
+proof_certificate	S_plus_L	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject S_OUT_OF_RANGE
+proof_certificate	other_member	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject EQUATION
+lock_certificate	positive	accept	accept	accept OK
+lock_certificate	R_identity	accept	accept	reject R_IDENTITY
+lock_certificate	R_negzero	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject R_NEGATIVE_ZERO
+lock_certificate	R_y_plus_p	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject R_Y_OUT_OF_RANGE
+lock_certificate	S_plus_L	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject S_OUT_OF_RANGE
+lock_certificate	other_member	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject EQUATION
+commit_certificate	positive	accept	accept	accept OK
+commit_certificate	R_identity	accept	accept	reject R_IDENTITY
+commit_certificate	R_negzero	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject R_NEGATIVE_ZERO
+commit_certificate	R_y_plus_p	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject R_Y_OUT_OF_RANGE
+commit_certificate	S_plus_L	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject S_OUT_OF_RANGE
+commit_certificate	other_member	reject (Invalid vote in QC)	reject (Invalid vote in QC)	reject EQUATION
+vote_intake	positive	accept	accept	accept OK
+vote_intake	R_identity	accept	accept	reject R_IDENTITY
+vote_intake	R_negzero	reject (verify_hex False)	reject (verify_hex False)	reject R_NEGATIVE_ZERO
+vote_intake	R_y_plus_p	reject (verify_hex False)	reject (verify_hex False)	reject R_Y_OUT_OF_RANGE
+vote_intake	S_plus_L	reject (verify_hex False)	reject (verify_hex False)	reject S_OUT_OF_RANGE
+vote_intake	other_member	reject (verify_hex False)	reject (verify_hex False)	reject EQUATION
+receipt_p2	positive	accept	accept	accept OK
+receipt_p2	R_identity	accept	accept	reject R_IDENTITY
+receipt_p2	R_negzero	reject (parse_witness_reply None)	reject (parse_witness_reply None)	reject R_NEGATIVE_ZERO
+receipt_p2	R_y_plus_p	reject (parse_witness_reply None)	reject (parse_witness_reply None)	reject R_Y_OUT_OF_RANGE
+receipt_p2	S_plus_L	reject (parse_witness_reply None)	reject (parse_witness_reply None)	reject S_OUT_OF_RANGE
+receipt_p2	other_member	reject (parse_witness_reply None)	reject (parse_witness_reply None)	reject EQUATION
+receipt_p3	positive	accept	accept	accept OK
+receipt_p3	R_identity	accept	accept	reject R_IDENTITY
+receipt_p3	R_negzero	reject (parse_witness_reply None)	reject (parse_witness_reply None)	reject R_NEGATIVE_ZERO
+receipt_p3	R_y_plus_p	reject (parse_witness_reply None)	reject (parse_witness_reply None)	reject R_Y_OUT_OF_RANGE
+receipt_p3	S_plus_L	reject (parse_witness_reply None)	reject (parse_witness_reply None)	reject S_OUT_OF_RANGE
+receipt_p3	other_member	reject (parse_witness_reply None)	reject (parse_witness_reply None)	reject EQUATION
+seed_answers	positive	accept	accept	accept OK
+seed_answers	R_identity	accept	accept	reject R_IDENTITY
+seed_answers	R_negzero	reject (seed_bad_signature)	reject (seed_bad_signature)	reject R_NEGATIVE_ZERO
+seed_answers	R_y_plus_p	reject (seed_bad_signature)	reject (seed_bad_signature)	reject R_Y_OUT_OF_RANGE
+seed_answers	S_plus_L	reject (seed_bad_signature)	reject (seed_bad_signature)	reject S_OUT_OF_RANGE
+seed_answers	other_member	reject (seed_bad_signature)	reject (seed_bad_signature)	reject EQUATION

@@ -2,7 +2,7 @@ name: crypto
 
 # Phase 3 suites (contract done_when M3-10, A-IF, O13-F): the WOVEN-ED25519-STRICT-1 specification
 # model, corpus and legacy divergence record; the Rust strict boundary's differential against the
-# corpus and its planted-fault runner self-test; the curve25519-dalek backend check
+# corpus and its planted-fault runner self-test; the protocol-level adversarial tests (M3-PROTO); the curve25519-dalek backend check
 # (SEC-EX-2026-001, serial backend only); the AdvanceAnchor simulator; the O13 availability CTMC.
 # Python suites run from a temp directory with -I and never with -O (the checks are asserts).
 # Hosted CI has been blocked by the account's billing (claim c128): a job that never starts is an
@@ -53,6 +53,10 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           python3 -I "$GITHUB_WORKSPACE/verification/test_ed25519_strict_rust.py"
+      - name: Protocol-level adversarial tests (every pinned-runner verification path, both legacy arms, against the boundary)
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 -I "$GITHUB_WORKSPACE/verification/test_ed25519_strict_protocol.py"
       - name: Strict planted-fault runner self-tests
         run: python3 -I kernel/mutants/test_run_strict_faults.py
 

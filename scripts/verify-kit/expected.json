@@ -730,6 +730,29 @@
       ]
     },
     {
+      "id": "strict_protocol",
+      "title": "verification/test_ed25519_strict_protocol.py (M3-PROTO, every pinned-runner verification path against the boundary)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 15 tests",
+          "source": {
+            "path": "docs/research/probes/m3-protocol/suite.out",
+            "line": 26
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/m3-protocol/suite.out",
+            "line": 28
+          }
+        }
+      ]
+    },
+    {
       "id": "strict_faults_selftest",
       "title": "kernel/mutants/test_run_strict_faults.py",
       "mode": "all",
