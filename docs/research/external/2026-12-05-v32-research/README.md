@@ -67,3 +67,26 @@ This container has rustc and cargo 1.97.0. The run, its fix and every check are 
   - reviewed commit and independent run.
 - Receipt-2 FROZEN; O1-32C NOT AUTHORIZED; O5.1 and L1 runtime HOLD.
 - L1-C1 and authority expansion are frozen by the owner.
+
+## 6. Addendum: the external environment's blocked-execution evidence (third batch)
+
+| File (as uploaded) | Bytes | sha256 | Note |
+|---|---|---|---|
+| `m3-dec05-blocked-execution-evidence.tar.gz` | 1,263,445 | `d1eb15610bb8431319bf1da395d33ebf138e4a022d8eb1375240edfead727beb` | Matches the stated hash. 57 entries, all regular files or directories, no unsafe paths; its `SHA256SUMS` verifies 52 of 52 |
+| `woven_dec05_v32_research_2.zip` | 7,412,705 | `ec1007a5…cd3a6` | Byte-identical to `woven_dec05_v32_research.zip` above |
+
+Checks made here (Measured):
+
+- Its 30 model files (`model_normal/` and `model_opt/`) are byte-identical to this container's
+  `semantic.py` output.
+- Its blocked runner report (`BLOCKED`, `cargo: null`, `rustc: null`, no campaigns) carries the
+  same Rust source fingerprints (`8e5b6439…`, `ea012cdb…`) and lock fingerprint (`8b7ad37d…`) as the
+  compiled run in `docs/research/probes/m3-dec05-runner/`.
+
+The external report's "Compatible Rust environment: BLOCKED" and "Compiled differential and
+mutation campaigns: BLOCKED" describe that environment only. The compiled campaign has been run
+here (c133), after the runner fix (c134). "Canonical 5a5e89c workspace: NOT SUPPLIED" also applies
+only there: this repository's branch holds it, and the canonical boundary agrees on the same 921
+vectors. The report's further point stands and is recorded: qualifying curve25519-dalek 5.1.0 needs
+a separately reviewed runner configuration and a renewed equivalence analysis, not a silent
+substitution of the dependency.
