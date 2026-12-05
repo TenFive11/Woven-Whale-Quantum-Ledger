@@ -822,7 +822,7 @@
       "per_interpreter": false,
       "expect": [
         {
-          "re": "Ran 7 tests",
+          "re": "(Ran 7 tests|test_anchor_sim_round2\\.py 7 OK)",
           "source": {
             "commit": "c85f3fd",
             "quote": "test_anchor_sim_round2.py 7 OK"
