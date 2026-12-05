@@ -822,17 +822,17 @@
       "per_interpreter": false,
       "expect": [
         {
-          "re": "Ran 6 tests",
+          "re": "Ran 7 tests",
           "source": {
-            "commit": "7554c16",
-            "quote": "test_anchor_sim_round2.py: Ran 6 tests, FAILED (failures=2)"
+            "commit": "c85f3fd",
+            "quote": "test_anchor_sim_round2.py 7 OK"
           }
         },
         {
           "line": "OK",
           "source": {
-            "commit": "d8cfabd",
-            "quote": "test_anchor_sim_round2.py 5 OK (7 s)"
+            "commit": "c85f3fd",
+            "quote": "test_anchor_sim_round2.py 7 OK, test_anchor_sim_fixwave.py 17 OK,"
           }
         }
       ]

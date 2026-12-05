@@ -229,6 +229,14 @@ if [ $IS_ROOT -eq 1 ]; then
   else
     echo "uid 65534 traverses $REPO/kernel: NO (a 0700 directory above it; the root branch of three store tests fails)" >>"$PRE"
   fi
+  # Each step's TMPDIR is under $WORK, and the same store tests create their directories there as
+  # uid 65534. A 0700 directory above --out makes them fail with EACCES, which looks like a store
+  # defect; stop here instead (observed 2026-12-05 with --out under a 0700 scratch directory).
+  if setpriv --reuid=65534 --regid=65534 --clear-groups test -x "$WORK" 2>/dev/null; then
+    echo "uid 65534 traverses $WORK: yes" >>"$PRE"
+  else
+    die "uid 65534 cannot traverse $WORK (a 0700 directory above --out); choose --out under a world-traversable directory such as /tmp"
+  fi
 fi
 
 # Checksums: the pinned runner and the frozen M1 files against expected.json.
