@@ -1,0 +1,11 @@
+date: 2026-12-05T23:36Z
+git HEAD (strict_node.py and the suite uncommitted at the runs): 670c90384af23903dc25fdcc9b005151f53efc69
+python: 3.13.18
+ssl module: OpenSSL 3.5.9 29 Sep 2026
+rustc: rustc 1.97.0 (2d8144b78 2026-07-07)
+runner sha256: 7fa457b61f74c506d4c4205faafd070e2342d7bffcb451240681a4aab376eb9d
+repository binary (kernel/target/release/woven-strict-diff) sha256: 518b28fb24bfa9640d644629094aefc70baa32a2b39729ee3e5974eb87a75f54
+strict_node.py sha256: 620ee80d1248741fa67fb006bf35af4de984ebeea92c34ed3ea74844e831f332
+test_ed25519_strict_mixed.py sha256: 44eb131cc1af4b0888f1e7b8745f929706e1ca1a1b720c5b1887d10da8429733
+nproc: 4
+runs: nice -n 19, python3 -I -W error::ResourceWarning, from a temp directory

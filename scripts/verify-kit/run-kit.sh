@@ -65,7 +65,7 @@ STEPS=(
   m1_frozen m1_parity m1_mutants_selftest m1_mutants m1_extended
   m2_history m2_acceptance m2_wire m2_crash m2_interop
   refinement_s_a availability_ctmc witness_faults_selftest witness_faults
-  strict_corpus strict_legacy strict_rust strict_protocol strict_faults_selftest strict_faults
+  strict_corpus strict_legacy strict_rust strict_protocol strict_mixed strict_faults_selftest strict_faults
   o13_full o13_scenarios
   anchor_sim_round2 anchor_sim_fixwave anchor_sim_full
   s1_controls
@@ -308,6 +308,7 @@ run_cmd() {   # run_cmd <id> <interpreter>: the step's commands; output to stdou
     strict_legacy) py "$p" "$V/test_ed25519_strict_legacy.py" ;;
     strict_rust) py "$p" "$V/test_ed25519_strict_rust.py" -v ;;
     strict_protocol) py "$p" "$V/test_ed25519_strict_protocol.py" ;;
+    strict_mixed) py "$p" "$V/test_ed25519_strict_mixed.py" ;;
     strict_faults_selftest) py "$p" "$K/mutants/test_run_strict_faults.py" ;;
     strict_faults) py "$p" "$K/mutants/run_strict_faults.py" "$REPO" "$(mktemp -d -p "$WORK")" ;;
     o13_full) py "$p" "$V/test_availability_full.py" ;;

@@ -753,6 +753,29 @@
       ]
     },
     {
+      "id": "strict_mixed",
+      "title": "verification/test_ed25519_strict_mixed.py (M3-MIXED, P5 clusters with per-node verification policies)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 11 tests",
+          "source": {
+            "path": "docs/research/probes/m3-mixed/suite.out",
+            "line": 19
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/m3-mixed/suite.out",
+            "line": 21
+          }
+        }
+      ]
+    },
+    {
       "id": "strict_faults_selftest",
       "title": "kernel/mutants/test_run_strict_faults.py",
       "mode": "all",
