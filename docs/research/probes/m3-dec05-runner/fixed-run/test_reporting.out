@@ -1,0 +1,21 @@
+test_all_exact_variants (__main__.Reporting.test_all_exact_variants) ... ok
+test_compiler_check_cfg_not_active (__main__.Reporting.test_compiler_check_cfg_not_active) ... ok
+test_digest (__main__.Reporting.test_digest) ... ok
+test_duplicate (__main__.Reporting.test_duplicate) ... ok
+test_duplicate_json_member (__main__.Reporting.test_duplicate_json_member) ... ok
+test_expected (__main__.Reporting.test_expected) ... ok
+test_feature_graph (__main__.Reporting.test_feature_graph) ... ok
+test_matched (__main__.Reporting.test_matched) ... ok
+test_missing (__main__.Reporting.test_missing) ... ok
+test_missing_compiler (__main__.Reporting.test_missing_compiler) ... ok
+test_non_test_failure (__main__.Reporting.test_non_test_failure) ... ok
+test_structured_failure_binding (__main__.Reporting.test_structured_failure_binding) ... ok
+test_structured_missing (__main__.Reporting.test_structured_missing) ... ok
+test_summary (__main__.Reporting.test_summary) ... ok
+test_unexpected_survivor (__main__.Reporting.test_unexpected_survivor) ... ok
+test_wrong_panic_rows (__main__.Reporting.test_wrong_panic_rows) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.214s
+
+OK

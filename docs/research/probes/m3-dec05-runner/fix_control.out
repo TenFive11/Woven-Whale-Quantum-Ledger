@@ -1,0 +1,4 @@
+ORIGINAL raises: ValueError No closing quotation
+FIXED returns: ['curve25519_dalek', 'ed25519_dalek']
+FIXED on legacy feature raises: active forbidden compiler feature
+FIXED without ed25519_dalek raises: missing fresh compiler evidence for both dalek crates

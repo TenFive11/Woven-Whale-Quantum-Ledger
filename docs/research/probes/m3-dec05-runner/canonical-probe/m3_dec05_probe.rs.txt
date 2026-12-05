@@ -1,0 +1,36 @@
+//! Scratch probe (not committed): the owner's 921 M3 vectors through the canonical boundary.
+use woven_kernel::strict::{self, conformance};
+fn unhex(s: &str) -> Vec<u8> {
+    assert!(s.len() % 2 == 0);
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+#[test]
+fn owner_corpus_through_canonical_boundary() {
+    let dir = std::env::var("M3_DEC05_DIR").expect("M3_DEC05_DIR");
+    let (mut n, mut bad_conf, mut bad_prod, mut panics) = (0, 0, 0, 0);
+    for (suite, file, count) in [("original173", "original_173.tsv", 173), ("unique173", "unique_173.tsv", 173), ("unique575", "unique_575.tsv", 575)] {
+        let data = std::fs::read_to_string(format!("{dir}/{file}")).unwrap();
+        assert_eq!(data.lines().count(), count);
+        for (i, line) in data.lines().enumerate() {
+            let f: Vec<&str> = line.split('\t').collect();
+            assert_eq!(f.len(), 5);
+            let (a, m, s, want) = (unhex(f[1]), unhex(f[2]), unhex(f[3]), f[4] == "1");
+            n += 1;
+            let r = std::panic::catch_unwind(|| {
+                let c = conformance::evaluate_bytes(&a, &m, &s);
+                let p = strict::admit_public_key(&a).and_then(|k| conformance::verify_admitted_bytes(&k, &m, &s));
+                (c, p)
+            });
+            match r {
+                Err(_) => { panics += 1; println!("PANIC {suite} {i} {}", f[0]); }
+                Ok((c, p)) => {
+                    if c.is_ok() != want { bad_conf += 1; println!("CONF_MISMATCH {suite} {i} {} want={want} got={c:?}", f[0]); }
+                    if p.is_ok() != want { bad_prod += 1; println!("PROD_MISMATCH {suite} {i} {} want={want} got={p:?}", f[0]); }
+                    println!("ROW {suite}\t{i}\t{}\t{want}\t{}", f[0], c.map(|_| "OK".to_string()).unwrap_or_else(|e| e.code().to_string()));
+                }
+            }
+        }
+    }
+    println!("PROBE vectors={n} conformance_mismatches={bad_conf} production_mismatches={bad_prod} panics={panics}");
+    assert_eq!((n, bad_conf, bad_prod, panics), (921, 0, 0, 0));
+}

@@ -1,0 +1,36 @@
+{
+  "campaigns": {
+    "exact": {
+      "baseline": {
+        "classification": "INFRASTRUCTURE_OR_EVIDENCE_BLOCKED",
+        "detail": "No closing quotation",
+        "rc": 0,
+        "serial_invocations": 1,
+        "source_sha256": "8e5b6439627d25d618996d1eae52709cf297450f1ca57a600277a6c8c67456ff"
+      }
+    }
+  },
+  "compiled": false,
+  "exact_mutations_validated": 13,
+  "lock_sha256": "8b7ad37d4263f316175cd0bcb64b3fa760f9f1bbac09510168cb014d49ab9d02",
+  "scope": "standalone research only",
+  "source_sha256": {
+    "exact": "8e5b6439627d25d618996d1eae52709cf297450f1ca57a600277a6c8c67456ff",
+    "structured": "ea012cdb8a5f52eceadf7cf45083fbb5363d38699bdd98d1da76bfba6edf4334"
+  },
+  "status": "BLOCKED",
+  "structured_mutations_validated": 12,
+  "suites": {
+    "original173": "17e9d0d42718c38bce9db99e60930b8d6bc7e09b0d4dc4f425f4d8a109230613",
+    "unique173": "4eb5091e7e615c6f1c42738103a5970843daebe25c8ff63b6f486114c80474df",
+    "unique575": "1d6f85a432677de7c896902301a75a10b9d81e091cf47b28fe60a6f71f4d18c6"
+  },
+  "tools": {
+    "cargo": "/root/.cargo/bin/cargo",
+    "rustc": "/root/.cargo/bin/rustc"
+  },
+  "vendor": {
+    "files": 1092,
+    "packages": 24
+  }
+}

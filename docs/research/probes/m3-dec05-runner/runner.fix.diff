@@ -1,0 +1,13 @@
+--- /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/dec05b/v32/woven_full_pass/hunt/m3_dec05_next/runner.py	2026-12-05 22:46:08.510310234 +0000
++++ /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/dec05b/v32fix/woven_full_pass/hunt/m3_dec05_next/runner.py	2026-12-05 22:49:10.883512266 +0000
+@@ -63,6 +63,10 @@
+     seen=set()
+     for line in log.splitlines():
+         if 'Running `' not in line: continue
++        # FIX (controller, 2026-12-05): select the two dalek lib invocations before shlex, so a
++        # multi-line `Running` line of another crate (cargo -vv prints CARGO_PKG_DESCRIPTION
++        # verbatim, newlines included) cannot raise 'No closing quotation'.
++        if not re.search(r'--crate-name (curve25519_dalek|ed25519_dalek) ', line): continue
+         cmd=shlex.split(line.split('Running `',1)[1].rsplit('`',1)[0]); cfg=[]
+         if '--crate-name' not in cmd or '--crate-type' not in cmd: continue
+         name=cmd[cmd.index('--crate-name')+1]

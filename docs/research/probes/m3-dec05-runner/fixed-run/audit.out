@@ -1,0 +1,30 @@
+status STANDALONE_CAMPAIGN_PASS_REVIEW_REQUIRED compiled True vendor {'files': 1092, 'packages': 24}
+baseline {'classification': 'PASS', 'decisions': 921, 'mismatches': 0, 'panics': 0, 'smoke_rc': 0, 'smoke_passed': ['rejects_wrong_length', 'rejects_s_ge_l', 'rejects_identity_public_key', 'positive_roundtrip', 'rfc8032_test1_accepted'], 'serial_invocations': 1, 'compiler_crates': ['curve25519_dalek', 'ed25519_dalek']}
+A_canonical        EQUIVALENT_UNDER_REVIEWED_PREMISES   rc=0 dec=921 mm=0 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 237, 'Reject': 684}
+A_early_identity   EQUIVALENT_UNDER_REVIEWED_PREMISES   rc=0 dec=921 mm=0 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 237, 'Reject': 684}
+A_identity         EQUIVALENT_UNDER_REVIEWED_PREMISES   rc=0 dec=921 mm=0 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 237, 'Reject': 684}
+A_subgroup         DECISION_KILL                        rc=101 dec=921 mm=3 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 240, 'Reject': 681}
+R_canonical        EQUIVALENT_UNDER_REVIEWED_PREMISES   rc=0 dec=921 mm=0 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 237, 'Reject': 684}
+R_early_identity   EQUIVALENT_UNDER_REVIEWED_PREMISES   rc=0 dec=921 mm=0 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 237, 'Reject': 684}
+R_identity         EQUIVALENT_UNDER_REVIEWED_PREMISES   rc=0 dec=921 mm=0 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 237, 'Reject': 684}
+R_subgroup         EQUIVALENT_UNDER_REVIEWED_PREMISES   rc=0 dec=921 mm=0 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 237, 'Reject': 684}
+accept_all_sized   DECISION_KILL                        rc=101 dec=921 mm=644 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 881, 'Reject': 40}
+baseline           PASS                                 rc=0 dec=921 mm=0 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 237, 'Reject': 684}
+equation           DECISION_KILL                        rc=101 dec=921 mm=262 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 499, 'Reject': 422}
+length_guard       PANIC_REGRESSION                     rc=101 dec=881 mm=0 pan=40 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 237, 'Reject': 644, 'Panic': 40}
+reject_all         DECISION_KILL                        rc=101 dec=921 mm=237 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Reject': 921}
+scalar_guard       EQUIVALENT_UNDER_REVIEWED_PREMISES   rc=0 dec=921 mm=0 pan=0 serial=1 rows=921 model_identical=True diffs=0 {'Accept': 237, 'Reject': 684}
+structured accept_all           TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'FAILED', 'point_admission': 'ok', 'scalar_boundaries': 'ok'} serial=1
+structured baseline             PASS                 rc=0 tests={'admission_wiring': 'ok', 'differential': 'ok', 'point_admission': 'ok', 'scalar_boundaries': 'ok'} serial=1
+structured oversize_A           TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'FAILED', 'point_admission': 'ok', 'scalar_boundaries': 'ok'} serial=1
+structured oversize_signature   TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'FAILED', 'point_admission': 'ok', 'scalar_boundaries': 'ok'} serial=1
+structured reject_all           TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'FAILED', 'point_admission': 'ok', 'scalar_boundaries': 'ok'} serial=1
+structured remove_A_admission   TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'FAILED', 'point_admission': 'ok', 'scalar_boundaries': 'ok'} serial=1
+structured remove_R_admission   TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'ok', 'point_admission': 'ok', 'scalar_boundaries': 'ok'} serial=1
+structured remove_equation      TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'ok', 'differential': 'FAILED', 'point_admission': 'ok', 'scalar_boundaries': 'ok'} serial=1
+structured remove_field_range   TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'ok', 'point_admission': 'FAILED', 'scalar_boundaries': 'ok'} serial=1
+structured remove_identity      TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'ok', 'point_admission': 'FAILED', 'scalar_boundaries': 'ok'} serial=1
+structured remove_reencoding    TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'ok', 'point_admission': 'FAILED', 'scalar_boundaries': 'ok'} serial=1
+structured remove_scalar        TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'ok', 'point_admission': 'ok', 'scalar_boundaries': 'FAILED'} serial=1
+structured remove_subgroup      TARGET_TEST_FAILURE  rc=101 tests={'admission_wiring': 'FAILED', 'differential': 'FAILED', 'point_admission': 'FAILED', 'scalar_boundaries': 'ok'} serial=1
+UNEXPLAINED/UNCLASSIFIED/BLOCKED: []

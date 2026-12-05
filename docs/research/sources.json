@@ -183,5 +183,10 @@
     "title": "Owner upload of 2026-12-05 (four archives, README_26.md, FORMULAS.md, an unrelated script) and a pasted external report ('12.5.26 - weave m3 continued'); hashes, archive extraction and checks against this repository; nothing from the uploads committed",
     "url": "docs/research/external/2026-12-05-dec05-drop/README.md",
     "kind": "repo"
+  },
+  "owner:v32-research-2026-12-05": {
+    "title": "Owner upload of 2026-12-05, second batch: woven_dec05_v32_research.zip (sha256 ec1007a5...cd3a6), an L1C1_V2_Review model uploaded as m3-input-bundle.tla, three repeated files, and the request to run the M3 runner on a Rust host; hashes and results only, nothing from the uploads committed",
+    "url": "docs/research/external/2026-12-05-v32-research/README.md",
+    "kind": "repo"
   }
 }
