@@ -1,0 +1,55 @@
+# scripts/verify-kit/run-kit.sh (full mode) on commit 53bb560 (clean tree), 2026-12-05, run by the controller; evidence directory /tmp/woven-vkit-53bb5608b3c8-20261205T195931Z
+# verify-kit summary
+# commit 53bb5608b3c8f2008720ce893346a8bcfb50d913
+# git status --porcelain: clean (after the run: clean)
+# mode: full; machine: 4 CPUs, 6.18.44-fc-v1252, uid 0
+# finished 2026-12-05T21:35:46Z
+# checksums: 20 of 20 files match expected.json
+# interpreters (recorded environments): /usr/local/bin/python3 /usr/bin/python3.12
+# hosted CI: not observed by this kit; see scripts/verify-kit/README.md
+step                     interp   exit  expected                                           found    secs  result
+kernel_build             -        0     0                                                  yes         0  PASS
+kernel_build_barriers    -        0     0                                                  yes         0  PASS
+kernel_clippy            -        0     0                                                  yes         0  PASS
+kernel_clippy_barriers   -        0     0                                                  yes         0  PASS
+kernel_test              -        0     ^test result: ok\. (+2)                            yes        25  PASS
+kernel_test_barriers     -        0     ^test result: ok\. (+2)                            yes        15  PASS
+check_backend            -        0     clean: backend serial for 1 of 1 resolved cu       yes         1  PASS
+check_backend_tests      -        0     ^Ran 39 tests (+1)                                 yes        12  PASS
+check_offline_build      -        0     vendored 53 crates (+1)                            yes        48  PASS
+check_lock_age           -        0     ^checked 53 registry packages at                   yes        60  PASS
+m1_frozen                3.13.18  0     ^Ran 5 tests (+1)                                  yes         0  PASS
+m1_frozen                3.12.3   0     ^Ran 5 tests (+1)                                  yes         0  PASS
+m1_parity                3.13.18  0     compared=22120 .*disagreements=0 signatures_ (+2)  yes        65  PASS
+m1_parity                3.12.3   0     compared=22120 .*disagreements=0 signatures_ (+2)  yes        70  PASS
+m1_mutants_selftest      -        0     ^Ran 15 tests (+1)                                 yes         0  PASS
+m1_mutants               -        0     7 of 7 mutants caught at their intended comp       yes        62  PASS
+m1_extended              -        0     docs/research/probes/kernel-m1/extended.out  (+1)  yes       508  PASS
+m2_history               3.13.18  0     ^Ran 24 tests (+1)                                 yes         0  PASS
+m2_history               3.12.3   0     ^Ran 24 tests (+1)                                 yes         1  PASS
+m2_acceptance            3.13.18  0     ^Ran 10 tests (+1)                                 yes        86  PASS
+m2_acceptance            3.12.3   0     ^Ran 10 tests (+1)                                 yes       101  PASS
+m2_wire                  3.13.18  0     N_total=88 N_exact=44 N_accepted=44 N_unexpe (+2)  yes        54  PASS
+m2_wire                  3.12.3   0     N_total=88 N_exact=39 N_accepted=49 N_unexpe (+2)  yes        54  PASS
+m2_crash                 3.13.18  0     T9 parity: N_total=75 N_exact=68 N_accepted= (+2)  yes        73  PASS
+m2_crash                 3.12.3   0     T9 parity: N_total=75 N_exact=68 N_accepted= (+2)  yes        74  PASS
+m2_interop               3.13.18  0     T10 interop: N_total=55 N_exact=53 N_accepte (+8)  yes        78  PASS
+m2_interop               3.12.3   0     T10 interop: N_total=55 N_exact=53 N_accepte (+8)  yes        82  PASS
+refinement_s_a           -        0     ^Ran 38 tests (+1)                                 yes       115  PASS
+availability_ctmc        -        0     ^Ran 51 tests (+1)                                 yes        30  PASS
+witness_faults_selftest  -        0     ^Ran 44 tests (+1)                                 yes         1  PASS
+witness_faults           -        0     17 of 17 caught                                    yes      1981  PASS
+strict_corpus            -        0     Ran 27 tests (+1)                                  yes        64  PASS
+strict_legacy            -        0     (Ran 17 tests|legacy suite 17 OK) (+1)             yes         9  PASS
+strict_rust              -        0     ^Ran 12 tests (+1)                                 yes         8  PASS
+strict_faults_selftest   -        0     ^Ran 11 tests (+1)                                 yes         0  PASS
+strict_faults            -        0     15 of 15 strict faults caught at their inten       yes        50  PASS
+o13_full                 -        0     ^Ran 54 tests (+1)                                 yes        76  PASS
+o13_scenarios            -        0     ^Ran 14 tests (+1)                                 yes       145  PASS
+anchor_sim_round2        -        0     (Ran 7 tests|test_anchor_sim_round2\.py 7 OK (+1)  yes         9  PASS
+anchor_sim_fixwave       -        0     (Ran 17 tests|test_anchor_sim_fixwave\.py 17 (+1)  yes        35  PASS
+anchor_sim_full          -        0     (Ran 26 tests|test_anchor_sim\.py 26 OK) (+1)      yes      1007  PASS
+s1_controls              -        0     25 of 25 controls as expected                      yes       747  PASS
+npm_check                -        0     ^PASS [0-9]+  FAIL 0  SKIP 0  (+1)                 yes        26  PASS
+# totals: PASS 43  FAIL 0  SKIPPED 0
+# result: REPRODUCED (every step PASS on this machine; Measured, not a proof)
