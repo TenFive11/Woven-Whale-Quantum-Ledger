@@ -1,0 +1,6 @@
+31 any-backend ValueError an Ed25519 seed is 32 bytes
+31 pure sign 18a5ac0726e065ed
+33 any-backend ValueError an Ed25519 seed is 32 bytes
+33 pure sign ac50132ae2f1cc00
+0 any-backend ValueError an Ed25519 seed is 32 bytes
+0 pure sign 674c4ca8f26b7322

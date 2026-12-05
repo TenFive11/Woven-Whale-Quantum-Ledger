@@ -1,0 +1,12 @@
+test_both_reject_the_same_tampered_signatures (__main__.AgainstCryptography.test_both_reject_the_same_tampered_signatures) ... ok
+test_same_keys_and_signatures_and_mutual_acceptance (__main__.AgainstCryptography.test_same_keys_and_signatures_and_mutual_acceptance) ... ok
+test_any_changed_bit_is_rejected (__main__.Rfc8032Vectors.test_any_changed_bit_is_rejected) ... ok
+test_malformed_signatures_and_keys_are_rejected (__main__.Rfc8032Vectors.test_malformed_signatures_and_keys_are_rejected) ... ok
+test_public_key_signature_and_verification (__main__.Rfc8032Vectors.test_public_key_signature_and_verification) ... ok
+test_unreduced_scalar_is_rejected (__main__.Rfc8032Vectors.test_unreduced_scalar_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 3.032s
+
+OK
+rc=0

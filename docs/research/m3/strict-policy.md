@@ -2,7 +2,10 @@
 
 Status: **normative policy text for research use; not implemented in production.** Production is
 NO-GO. The specification model, the adversarial corpus and the legacy measurement exist and pass on
-main's tree plus the commits that add them. The production boundary (M3-07, Rust) does not exist yet.
+main's tree plus the commits that add them. Since 2026-12-01 the Rust boundary (M3-07,
+`kernel/woven-kernel/src/strict/`) implements this policy; its correspondence to the model and its
+evidence are in `boundary-correspondence.md` and `docs/research/probes/m3-boundary/`. This document
+was written before the boundary and is otherwise unchanged.
 
 Sources: the owner's ruling (`.claude/state.json`, decision "Phase 3 binding decisions", item 2,
 2026-11-30); the owner-supplied normative text
@@ -364,7 +367,7 @@ Nothing in the runner changes. These differences are what the divergence record 
 | R-subgroup redundancy at the verdict, under the cofactorless equation only | **Argued**; under a cofactored equation it is not redundant (**Measured**, 21 vectors) |
 | No valid signature with S = 0 or S = L - 1 can be built for an admitted A and R | **Assumed** (SHA-512) |
 | Legacy divergences and D_strict within D_legacy | **Measured**, one environment, one finite corpus; not universal |
-| Any production backend (Rust boundary, dalek `verify_strict` plus admission) conforms to STRICT-1 | **Open**, pending M3-07 and M3-10 |
+| Any production backend (Rust boundary, dalek `verify_strict` plus admission) conforms to STRICT-1 | The M3-07 Rust boundary agrees with the model on all 3028 corpus vectors on both paths and catches 15 of 15 planted faults (**Measured**, one environment, finite corpus; `docs/research/probes/m3-boundary/`); conformance beyond the corpus is **Argued** (`boundary-correspondence.md`) |
 | Unforgeability of Ed25519, collision resistance of SHA-512 | **Assumed** |
 | Constant-time behaviour of anything here | not claimed (the model is variable-time by design) |
 

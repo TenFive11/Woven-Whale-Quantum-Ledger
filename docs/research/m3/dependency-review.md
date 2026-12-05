@@ -57,8 +57,9 @@ does not make the system memory-safe: the native components above are outside th
 
 ## 4. Open
 
-- Hosted CI has not run any of these checks (billing block, claim c128); the strict suites are not
-  yet wired into a workflow.
+- Hosted CI has not run any of these checks: the last observation (2026-11-30, claim c128) was a
+  billing block. The strict suites are wired into `.github/workflows/crypto.yml` (faa287c), which
+  has not been observed running.
 - Constant-time behaviour and side channels of the verification path are not assessed.
 - The 5.1.0 decision (SEC-EX-2026-001) is the owner's.
 - **Owner item: the lock-age check does not see non-registry packages.** `kernel/check_lock_age.py`

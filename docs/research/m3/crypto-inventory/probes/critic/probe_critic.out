@@ -1,0 +1,12 @@
+backend openssl True
+cache0 0
+verify_hex True cache 0
+pure True cache 1
+canon pure True lib True
+A y=p+1 pure False lib True
+A negzero pure False lib True
+R y=p+1 pure False lib False
+order2 accepted pure 6 lib 6
+5 TypeError
+None TypeError
+['ab'] TypeError

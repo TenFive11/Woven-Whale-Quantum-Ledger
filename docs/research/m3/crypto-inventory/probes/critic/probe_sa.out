@@ -1,0 +1,5 @@
+canon S_A True
+A y=p+1 S_A False
+A negzero S_A False
+R y=p+1 S_A False
+order2 S_A 6
