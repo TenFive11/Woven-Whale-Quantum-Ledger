@@ -50,7 +50,7 @@ context:
 
 ## 2. Result (Measured; `suite.out`, `table.tsv`, `environment.txt`)
 
-15 tests, OK. This was run on Python 3.13.18 with both arms measured; the ssl module reports
+16 tests, OK. This was run on Python 3.13.18 with both arms measured; the ssl module reports
 OpenSSL 3.5.9.
 
 - **Positive controls.** Every path and both arms accept the member's ordinary signature, and the
@@ -110,7 +110,7 @@ The exact rejection text is not enough. The receipt paths return `None`, and the
 
 | Fault | Suite | What the boundary did |
 |---|---|---|
-| none | OK, 15 tests | |
+| none | OK, 16 tests | |
 | `r_identity` | FAILED, 8 | `R_identity` is still rejected, but at `EQUATION` instead of `R_IDENTITY`: caught at the reason only |
 | `equation` | FAILED, 10 | `other_member` is accepted (`OK`) on all 8 paths: the strict assertion and the divergence check fail |
 | `r_identity` + `equation` | FAILED, 24 | `R_identity` and `other_member` are accepted on all 8 paths, and the certificate-consequence test fails |
@@ -124,8 +124,12 @@ The exact rejection text is not enough. The receipt paths return `None`, and the
 ## 5. What this does and does not establish
 
 - **Measured:**
-  - Every signature-verifying path of the pinned runner accepts the R = identity signature of a
-    Byzantine key holder, on both arms.
+  - The 8 verification entry points above accept the R = identity signature of a Byzantine key
+    holder, on both arms.
+  - Not driven, but Argued to give the same verdicts because they call the same functions: the
+    start-up recovery re-checks (runner 2908, 2945, 3058 and 3068 via `verify_qc_for_roster`,
+    and 2933 via `verify_hex` on the node's own key) and the in-protocol calls at 3136, 3200 and
+    3223.
   - On the same bytes, the canonical boundary rejects it at `R_IDENTITY`, rejects the other
     strict-policy cases at their reasons, and accepts the positive controls.
   - Every legacy rejection here is decided at the target signature.

@@ -737,17 +737,17 @@
       "per_interpreter": false,
       "expect": [
         {
-          "re": "^Ran 15 tests",
+          "re": "^Ran 16 tests",
           "source": {
             "path": "docs/research/probes/m3-protocol/suite.out",
-            "line": 26
+            "line": 28
           }
         },
         {
           "line": "OK",
           "source": {
             "path": "docs/research/probes/m3-protocol/suite.out",
-            "line": 28
+            "line": 30
           }
         }
       ]

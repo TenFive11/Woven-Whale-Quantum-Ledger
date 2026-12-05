@@ -9,6 +9,8 @@ The R_identity case is a real signature for the legacy check, not an artefact: [
 test_runner_is_the_pinned_runner (__main__.Context.test_runner_is_the_pinned_runner) ... ok
 test_an_incidental_rejection_is_not_attributed_to_the_signature (__main__.ContextMutants.test_an_incidental_rejection_is_not_attributed_to_the_signature)
 Control for test_every_outcome_is_decided_at_the_target_signature: with one context break per ... ok
+test_attribution_names_every_other_cause (__main__.ContextMutants.test_attribution_names_every_other_cause)
+Each branch of attribution() on a synthetic call log (the runs below reach only the ... ok
 test_a_quorum_needing_the_byzantine_vote_is_accepted_by_legacy_paths (__main__.LegacyPaths.test_a_quorum_needing_the_byzantine_vote_is_accepted_by_legacy_paths)
 Consequence on the certificate paths: the certificates hold exactly a product quorum, so the ... ok
 test_divergence_is_exactly_the_recorded_class (__main__.LegacyPaths.test_divergence_is_exactly_the_recorded_class)
@@ -159,6 +161,6 @@ First differing element 1:
 + (False, 'R_IDENTITY')
 
 ----------------------------------------------------------------------
-Ran 15 tests in 1.988s
+Ran 16 tests in 2.048s
 
 FAILED (failures=8)

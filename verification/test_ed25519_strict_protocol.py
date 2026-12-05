@@ -46,7 +46,7 @@ seed_bad_signature for a context failure too. ContextMutants is the control: one
 path, and the attribution must name a cause other than the target.
 
 Paths (runner line numbers at the pin):
-  proposal          MultiHeightDurableSigner.verify_proposal 2854-2875, proposer signature 2868
+  proposal          MultiHeightDurableSigner.verify_proposal 2854-2873, proposer signature 2868
   proof_certificate verify_proposal with valid_round >= 0: the proof certificate's votes, via
                     verify_qc_for_roster 2835-2852 (2873)
   lock_certificate  verify_lock_cert 3181-3187 (relayed prevote certificate)
@@ -55,9 +55,9 @@ Paths (runner line numbers at the pin):
   vote_intake       the two calls of the VOTE intake (run_validator_node 3860-3871):
                     vote_fits_certificate, then Ed25519Keyring.verify_hex; the loop itself needs a
                     network, so the calls are made directly with the intake's arguments
-  receipt_p2        parse_witness_reply 2046-2070 on a protocol-2 receipt (unanchored witness)
+  receipt_p2        parse_witness_reply 2046-2067 on a protocol-2 receipt (unanchored witness)
   receipt_p3        parse_witness_reply on a protocol-3 receipt (anchored witness, generation 1)
-  seed_answers      verify_seed_answers 1804-1840 (re-enrolment evidence)
+  seed_answers      verify_seed_answers 1804-1837 (re-enrolment evidence)
 
 Arms: the runner's backend is chosen at import (WOVEN_ED25519_BACKEND); each path is run under both
 its pure-Python verifier and its libcrypto verifier by setting the loaded module's `_LIBCRYPTO`
@@ -609,6 +609,18 @@ def context_mutant(path: str, h: "Harness", m):
 
 
 class ContextMutants(unittest.TestCase):
+    def test_attribution_names_every_other_cause(self):
+        """Each branch of attribution() on a synthetic call log (the runs below reach only the
+        'target not verified' branch)."""
+        t, o = (b"k", b"m", b"s"), (b"k2", b"m2", b"s2")
+        self.assertEqual(attribution("reject", t, [(*t, False)]), "target")
+        self.assertEqual(attribution("accept", t, [(*o, True), (*t, True)]), "target")
+        self.assertEqual(attribution("reject", t, [(*o, True)]), "target not verified")
+        self.assertEqual(attribution("reject", t, [(*t, True), (*t, False)]), "target verified with different results")
+        self.assertEqual(attribution("reject", t, [(*o, False), (*t, False)]), "another signature was rejected")
+        self.assertEqual(attribution("reject", t, [(*t, True)]), "outcome differs from the target's verdict")
+        self.assertEqual(attribution("accept", t, [(*t, False)]), "outcome differs from the target's verdict")
+
     def test_an_incidental_rejection_is_not_attributed_to_the_signature(self):
         """Control for test_every_outcome_is_decided_at_the_target_signature: with one context break per
         path, the positive control is rejected on every path and arm, and the attribution names a
