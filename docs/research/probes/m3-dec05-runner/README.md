@@ -144,6 +144,11 @@ test.
 ## 7. Files
 
 - `environment.txt`, `runner.fix.diff`, `fix_control.out`.
+- `provenance.out`: the section 1 and 3 checks, recomputed:
+  - the archive hash, size and entries;
+  - the 17 manifests;
+  - the 15 `semantic.py` outputs against `model_normal/`;
+  - the 24 vendored crates against the registry cache.
 - `first-run/`: console and report of the run as supplied.
 - `fixed-run/`: console, report, `audit.out` (the row comparison), `test_reporting.out`.
 - `canonical-probe/`: the probe's source, its output, its negative control and per-row reasons.

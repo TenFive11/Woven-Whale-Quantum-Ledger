@@ -1,0 +1,64 @@
+# provenance checks, recomputed 2026-12-05T22:55:21Z by the controller
+## archive
+ec1007a5643391ff1aee074546a53fcc5d0d675a2f545d4e57e0cc1f85acd3a6
+7412705 bytes
+entries 1953 unique 1953 bad [] symlinks [] testzip None
+## internal manifests (failures per manifest; lines)
+DEC04_V2_SHA256SUMS failures=0 lines=1522
+FOLLOWUP_SHA256SUMS failures=0 lines=513
+HUNT_SHA256SUMS failures=0 lines=153
+M3_DEC02_SHA256SUMS failures=0 lines=1361
+M3_DEC05_NEXT_SHA256SUMS failures=0 lines=1823
+MULTIWITNESS_SHA256SUMS failures=0 lines=311
+O14_AUTHORITY_SHA256SUMS failures=0 lines=1307
+O14_COMPOSED_SHA256SUMS failures=0 lines=918
+O14_HANDOFF_SHA256SUMS failures=0 lines=1265
+O14_LIVE_SHA256SUMS failures=0 lines=800
+O14_MULTI_SEQ_SHA256SUMS failures=0 lines=1069
+O14_SHA256SUMS failures=0 lines=544
+O14_V2_BINDING_SHA256SUMS failures=0 lines=1255
+SHA256SUMS failures=0 lines=115
+STAGE23_DEC04_SHA256SUMS failures=0 lines=1481
+V31_AUTHORITY_SHA256SUMS failures=0 lines=1773
+V32_RESEARCH_SHA256SUMS failures=0 lines=1952
+## semantic.py output vs archive model_normal/
+identical A_canonical.model.jsonl
+identical A_early_identity.model.jsonl
+identical A_identity.model.jsonl
+identical A_subgroup.model.jsonl
+identical R_canonical.model.jsonl
+identical R_early_identity.model.jsonl
+identical R_identity.model.jsonl
+identical R_subgroup.model.jsonl
+identical accept_all_sized.model.jsonl
+identical baseline.model.jsonl
+identical equation.model.jsonl
+identical length_guard.model.jsonl
+identical reject_all.model.jsonl
+identical scalar_guard.model.jsonl
+identical semantic.json
+## vendored crates vs crates.io registry cache (ignoring VCS dotfiles cargo vendor drops)
+block-buffer-0.12.1 differences=0
+cfg-if-1.0.5 differences=0
+const-oid-0.10.3 differences=0
+cpufeatures-0.3.1 differences=0
+crypto-common-0.2.2 differences=0
+curve25519-dalek-5.0.0 differences=0
+curve25519-dalek-derive-0.1.1 differences=0
+digest-0.11.3 differences=0
+ed25519-3.0.0 differences=0
+ed25519-dalek-3.0.0 differences=0
+fiat-crypto-0.3.0 differences=0
+hybrid-array-0.4.15 differences=0
+libc-0.2.191 differences=0
+proc-macro2-1.0.107 differences=0
+quote-1.0.47 differences=0
+rustc_version-0.4.1 differences=0
+semver-1.0.28 differences=0
+sha2-0.11.1 differences=0
+signature-3.0.0 differences=0
+subtle-2.6.1 differences=0
+syn-2.0.119 differences=0
+typenum-1.20.1 differences=0
+unicode-ident-1.0.27 differences=0
+zeroize-1.9.1 differences=0
