@@ -69,7 +69,12 @@ steps** (38 distinct states, exit 12). After w1 prevotes Nil in round 0 and cras
 modelling defect of the pasted model, not a protocol failure: the crashed validator cannot vote in
 phase D and resumes at `Lower(n) > rMaxSigned[n]`. A controller-written wrapper,
 `formal/formal_p2_corrected/L1_V32_Diag.tla`, checks every other conjunct unchanged plus round
-discipline for active validators only; its runs are recorded in the same directory as they finish.
+discipline for active validators only. Summary (full table in
+`docs/research/probes/l1-liveness/l1-v32/README.md`): V3-T02 and V3-T03 as pasted fail the same way;
+under the wrapper, 1 × 1 honest and 2 × 1 with one Byzantine Warp validator complete with no error
+at two rounds (199,700 states each; the Byzantine run adds no behaviour, because the dumped ballots
+make w2 non-decisive and the model has no Byzantine step), while the three-round 1 × 1 run and the
+two-round 2 × 1 honest run give no result at the 30-minute cap.
 
 ## 5. `multi_model_orchestrator_3.py`
 

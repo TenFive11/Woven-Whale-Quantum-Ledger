@@ -1,0 +1,40 @@
+# 2026-12-05T18:57:43Z nice -n 19 env WORKERS=1 timeout 1800 formal/tlc/run_core.sh L1_V32_Diag.tla ../../docs/research/probes/l1-liveness/l1-v32/v3_t03_r2_diag.cfg
+# git HEAD 1cd500b (modules and configs uncommitted at run time; hashes below)
+# sha256 e5579b80d757a2957cbd962cb6337e30157049f625b680c26e279bcc4045a2f2  formal/formal_p2_corrected/L1_V32_Composed.tla
+# sha256 578df63901ffe706ec0490b917b9c6a02b498196a4cd516e84c4345d4130c3a2  formal/formal_p2_corrected/L1_V32_Diag.tla
+# sha256 59b47c27ffb1040596470b295125581843e6aa8b19f11092a643c45dd10a4f35  formal/formal_p2_corrected/WovenP2_Core.tla
+# sha256 db7a585e2cf2114fab45072a486a0e9d5001475e77add9db460577e3d8512272  docs/research/probes/l1-liveness/l1-v32/v3_t03_r2_diag.cfg
+Picked up JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/etc/ssl/certs/java/cacerts -Djavax.net.ssl.trustStoreType=JKS -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=33719 -Dhttp.nonProxyHosts=localhost|127.0.0.1|::1|127.*|0.*|::|169.254.*|api.anthropic.com|api-staging.anthropic.com|api-pr-preview.anthropic.com|mcp-proxy.anthropic.com|mcp-proxy-staging.anthropic.com|registry.npmjs.org|jsr.io|npm.jsr.io|pypi.org|files.pythonhosted.org|index.crates.io|proxy.golang.org|host.docker.internal|10.*|172.16.*|172.17.*|172.18.*|172.19.*|172.20.*|172.21.*|172.22.*|172.23.*|172.24.*|172.25.*|172.26.*|172.27.*|172.28.*|172.29.*|172.30.*|172.31.*|192.168.*|100.64.0.0/10|*.svc.cluster.local|*.svc.cluster.local -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=
+Picked up _JAVA_OPTIONS: -XX:+UnlockDiagnosticVMOptions -XX:DisableIntrinsic=_base64_encodeBlock,_base64_decodeBlock
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Running breadth-first search Model-Checking with fp 82 and seed 4480111456353291768 with 1 worker on 4 cores with 3040MB heap and 64MB offheap memory [pid: 16400] (Linux 6.18.44-fc-v1252 amd64, Ubuntu 21.0.13.0.3 x86_64, MSBDiskFPSet, DiskStateQueue).
+Parsing file /tmp/tmp.QkPqhlzWEN/L1_V32_Diag.tla
+Parsing file /tmp/tmp.QkPqhlzWEN/L1_V32_Composed.tla
+Parsing file /tmp/tmp.QkPqhlzWEN/WovenP2_Core.tla
+Parsing file /tmp/TLC.tla
+Parsing file /tmp/Integers.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Integers
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module WovenP2_Core
+Semantic processing of module TLC
+Semantic processing of module L1_V32_Composed
+Semantic processing of module L1_V32_Diag
+Starting... (2026-12-05 18:57:44)
+Computing initial states...
+Finished computing initial states: 1 distinct state generated at 2026-12-05 18:57:44.
+Progress(11) at 2026-12-05 18:57:47: 81,530 states generated (81,530 s/min), 38,851 distinct states found (38,851 ds/min), 14,086 states left on queue.
+Model checking completed. No error has been found.
+  Estimates of the probability that TLC did not check all reachable states
+  because two distinct states had the same fingerprint:
+  calculated (optimistic):  val = 2.6E-9
+  based on the actual fingerprints:  val = 7.2E-9
+435425 states generated, 199700 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 23.
+The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 10 and the 95th percentile is 3).
+Finished in 16s at (2026-12-05 18:58:00)
+# exit 0
