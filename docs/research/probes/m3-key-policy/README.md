@@ -140,7 +140,14 @@ follows from raising an exception. They are:
 - a non-numeric generation (it is compared);
 - a key list that is not a list;
 - missing fields (they are read);
-- a retired key that is not a string.
+- a retired-key list that is not a list;
+- a retired key that is not a string;
+- the type, length and hex parts of the key-spelling check (`_key_bytes`), which under the mutation
+  still refuses anything that is not 64 hex digits.
+
+The contract re-review of d5c6520 checked every raise site for ungated conditions, named the last
+two of this list, and removed each guard alone in a scratch copy: no entry was accepted (48 inputs
+for the first five; TypeError or KEY_UNDECODABLE for the last two).
 
 Removing a guard on its own never lets an entry through:
 - either a gated check refuses the same input (the generation, the identifiers and the key list are
