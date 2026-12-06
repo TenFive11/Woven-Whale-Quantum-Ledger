@@ -24,6 +24,7 @@ Fixture level: entries are signed by the research configuration authority (NOT A
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import subprocess
@@ -50,6 +51,7 @@ VERIFY = pnt.ref_verify
 # A point of order 8 (the torsion generator used by the corpus).
 T8 = spec.decode_permissive(bytes.fromhex("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a"))
 _TMP = tempfile.TemporaryDirectory(prefix="woven-key-registry-")
+atexit.register(_TMP.cleanup)
 
 
 def state_path() -> str:
@@ -254,6 +256,14 @@ class NodeAdmission(unittest.TestCase):
         self.assertEqual(reg.policy_of(bytes.fromhex(kpub("wit1-g0"))), C.STRICT)
         stored = json.loads(Path(path).read_text(encoding="utf-8"))
         self.assertEqual((stored["seq"], stored["digest"]), reg.head)
+
+    def test_an_entry_that_names_the_digest_but_describes_another_configuration_is_refused(self):
+        # The authority signed an entry carrying this manifest's digest, but with other keys.
+        cfg = manifest("v1", 0, C.STRICT)
+        other = {w: kpub(f"{w}-mismatch") for w in WITS}
+        env = forced_admit([], manifest("v1", 0, C.STRICT, other), config_digest=cfg.digest())
+        self.assertEqual(code(lambda: admission(cfg, env)), "REGISTRY_MISMATCH")
+        self.assertEqual(code(lambda: admission(cfg, writer(cfg).envelopes)), "OK")
 
     def test_an_unregistered_or_superseded_configuration_is_refused(self):
         cfg0, cfg1 = manifest("v1", 0, C.LEGACY), manifest("v1", 1, C.STRICT)
@@ -466,6 +476,18 @@ def breach(mutation: Optional[str], name: str) -> bool:
         w = writer(manifest("v1", 0, C.LEGACY, keys), manifest("v1", 1, C.LEGACY, keys))
         reg = R.KeyPolicyRegistry.replay(w.envelopes, AUTH, VERIFY, mutation=mutation)
         return code(lambda: reg.protocol2_generation("v1", bytes.fromhex(keys["wit1"]))) == "OK"
+    if name == "policy_defaulted":
+        # A signed admission with no policy, and one with a policy no node knows: both refused.
+        base = writer(legacy0).envelopes
+        cfg = manifest("v1", 1, C.STRICT, {x: kpub(f"{x}-nopol") for x in WITS})
+        bad = [forced_admit(base, cfg, sig_policy=None), forced_admit(base, cfg, sig_policy="WOVEN-ED25519-FUTURE-9")]
+        return all(code(lambda e=e: R.KeyPolicyRegistry.replay(e, AUTH, VERIFY, mutation=mutation)) == "OK" for e in bad)
+    if name == "skip_fork_check":
+        # Two registries of the same length that differ at entry 1: the pin names the other one.
+        cfg = manifest("v1", 0, C.STRICT)
+        pinned = writer(cfg, manifest("v2", 0, C.STRICT, {x: kpub(f"{x}-forka") for x in WITS}))
+        shown = writer(cfg, manifest("v2", 0, C.STRICT, {x: kpub(f"{x}-forkb") for x in WITS}))
+        return code(lambda: admission(cfg, shown.envelopes, R.head_pin(pinned.envelopes), mutation=mutation)) == "OK"
     raise AssertionError(name)
 
 

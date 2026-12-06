@@ -77,6 +77,7 @@ These runs used the unedited runner's TestnetRig: four witness daemons, 8 challe
 | wit4 signs R = identity | **no** | wit1 to wit3 8/8; wit4 0/8, every reason R_IDENTITY | 24/32 (wit4 refused). The control: the runner's legacy verifier accepts all 8 of wit4's replies |
 | Four honest anchored witnesses (protocol-3 QUERY with nonce) | **yes** | 8/8 each | 32/32 |
 | After restarting all four witnesses, with new challenges and a new probe node | **yes** | 8/8 each | every verdict STRICT-1 |
+| Once admitted: a restart from the signed registry and the high-water file alone | STRICT-1 recovered for all 4 keys; a registry rolled back to before the admission is refused (REGISTRY_ROLLBACK) | — | — |
 | Replies from the first run against the restarted run's challenges | **no** | 0/8 each (NOT_BOUND) | — |
 | A strict boundary that always fails | **no** | 0/8 each (VERIFIER_FAILED; no fallback) | — |
 
@@ -101,7 +102,7 @@ scenario set equals the mutation set:
 | Valid canonical signatures over actual protocol messages | checks 5 and 6: ADVANCE and QUERY receipts of the unedited witness daemons |
 | Strict verification of protocol-2 receipts and applicable RPC responses | protocol-2 ADVANCE receipts, and protocol-3 QUERY receipts, at the strict boundary |
 | Correct authenticated policy and configuration binding | checks 1 and 3; challenges bound to the manifest digest |
-| Restart and recovery persistence of the configured policy | the restart run; the registry's high-water mark (`../m3-key-policy/README.md` §2) |
+| Restart and recovery persistence of the configured policy | `test_the_admitted_policy_survives_a_restart_from_disk`: the policy is recovered from the signed registry and the high-water file, and rollback is refused (`../m3-key-policy/README.md` §2). The restart run shows something different: the witnesses still conform after a restart. Its manifest is held in memory, so it does not show persistence |
 | Rejection of stale configurations, wrong policies and unauthorized fallback | STALE_GENERATION, NOT_STRICT, REPIN, the failing-boundary run, and the `legacy_fallback` mutation |
 
 ## 5. Not shown

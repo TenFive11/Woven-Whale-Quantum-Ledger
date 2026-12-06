@@ -31,20 +31,38 @@ The research key is a single key held by the test harness. It is not a productio
 
 With n = 5 and t = 3, two quorums Q1 and Q2 satisfy |Q1 ∩ Q2| ≥ 2t − n = 1. So two conflicting
 artefacts, for example two different registry entries at one sequence number, can each carry a valid
-quorum, provided **one** custodian signs both. A threshold alone therefore does not give
-non-equivocation unless every custodian is honest. Two ways out, both left to the owner:
+quorum, provided **one** custodian signs both. Take Q1 = {A, B, M} and Q2 = {C, D, M}. If M is
+Byzantine, it signs both entries and the registry forks, even though A, B, C and D each signed only
+once.
 
-1. **Non-equivocation and continuity at each custodian.** Each custodian signs at most one entry
-   per (registry, seq), and only on top of the previous head it has signed (a monotone counter in
-   the HSM, or an append-only log it cannot rewrite). Then one honest custodian in the intersection
-   prevents a fork. The assumption becomes: at most t − 1 = 2 custodians misbehave, *and* each
-   honest custodian's counter survives restoration (the same rollback question as Assumption A).
-2. **A higher threshold.** 2t − n ≥ f + 1 makes every pair of quorums share at least f + 1
-   custodians, so at least one honest one. For n = 5 and f = 1, t = 4 is needed; it costs
-   availability (any two unavailable custodians block every change).
+Fork-freedom against f Byzantine custodians therefore needs **both** of these:
 
-Option 1 or 2 must be chosen before any production use. Until then, authority non-equivocation is
-**Open** (`../probes/m3-key-policy/README.md` §2, last row).
+1. **Non-equivocation and continuity at every honest custodian.** Each signs at most one entry per
+   (registry, seq), and only on top of the previous head it signed (a monotone counter in the HSM,
+   or an append-only log it cannot rewrite). This counter must survive restoration, which is the
+   same rollback question as Assumption A. Without it, even honest custodians can fork the registry
+   through concurrent issuance or a restored backup.
+2. **A threshold large enough that every pair of quorums shares an honest custodian:**
+   2t − n ≥ f + 1.
+
+Condition 1 alone does **not** stop a Byzantine custodian in the intersection. At n = 5:
+
+| t | Byzantine custodians tolerated without a fork (f ≤ 2t − n − 1) | Unavailable custodians that block every change (n − t + 1) |
+|---|---|---|
+| 3 | 0 | 3 |
+| 4 | 2 | 2 |
+| 5 | 4 | 1 |
+
+So the proposed 3 of 5 is fork-free only if no custodian is Byzantine. 4 of 5 stays fork-free with
+up to 2 Byzantine custodians, at the cost of availability: two unavailable or refusing custodians
+block every change. These are safety counts only. Making progress also needs t custodians that are
+willing and available.
+
+An alternative is to detect a fork rather than prevent it: a transparency log or gossip of signed
+heads between nodes. It is not designed here.
+
+The threshold, f and the non-equivocation mechanism must be chosen before any production use. Until
+then, authority non-equivocation is **Open** (`../probes/m3-key-policy/README.md` §2, last row).
 
 ## 4. Production obligations (Open; none started)
 

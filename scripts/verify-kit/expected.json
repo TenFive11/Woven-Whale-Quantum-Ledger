@@ -852,17 +852,17 @@
       "per_interpreter": false,
       "expect": [
         {
-          "re": "^Ran 27 tests",
+          "re": "^Ran 28 tests",
           "source": {
             "path": "docs/research/probes/m3-key-policy/suite.out",
-            "line": 30
+            "line": 31
           }
         },
         {
           "line": "OK",
           "source": {
             "path": "docs/research/probes/m3-key-policy/suite.out",
-            "line": 32
+            "line": 33
           }
         }
       ]
@@ -875,17 +875,17 @@
       "per_interpreter": false,
       "expect": [
         {
-          "re": "^Ran 12 tests",
+          "re": "^Ran 13 tests",
           "source": {
             "path": "docs/research/probes/m3-readiness/suite.out",
-            "line": 15
+            "line": 17
           }
         },
         {
           "line": "OK",
           "source": {
             "path": "docs/research/probes/m3-readiness/suite.out",
-            "line": 17
+            "line": 19
           }
         }
       ]

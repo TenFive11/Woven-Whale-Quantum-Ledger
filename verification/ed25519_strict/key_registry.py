@@ -116,7 +116,7 @@ ENVELOPE_FIELDS = ("body", "authority_key", "sig")
 MUTATIONS = ("repin_allowed", "raw_key_binding", "retired_reuse_allowed", "stale_generation_allowed",
              "downgrade_allowed", "duplicate_key_allowed", "skip_entry_signature", "skip_chain_link",
              "skip_registration", "stale_config_allowed", "retired_config_allowed", "skip_head_pin",
-             "skip_high_water", "ambiguous_generation_resolved")
+             "skip_high_water", "ambiguous_generation_resolved", "policy_defaulted", "skip_fork_check")
 
 Config = Union[C.WitnessClusterManifest, C.SeedServiceConfig]
 
@@ -203,7 +203,9 @@ def _is_int(x: object) -> bool:
     return isinstance(x, int) and not isinstance(x, bool)
 
 
-def _policy(value: object) -> str:
+def _policy(value: object, mutation: Optional[str] = None) -> str:
+    if mutation == "policy_defaulted" and (not isinstance(value, str) or value not in RANK):
+        return C.LEGACY                                     # planted: default instead of refusing
     if value is None or value == "":
         raise RegistryError("MISSING_POLICY", repr(value))
     if not isinstance(value, str) or value not in RANK:
@@ -303,7 +305,7 @@ class KeyPolicyRegistry:
         self._digests.append(entry_digest(body))
 
     def _admit(self, i: int, b: Mapping[str, Any]) -> None:
-        policy = _policy(b["sig_policy"])
+        policy = _policy(b["sig_policy"], self.mutation)
         kind, subject, gen = b["config_kind"], b["subject"], b["generation"]
         if kind not in CONFIG_KINDS or not isinstance(subject, str) or not subject \
                 or not _is_int(gen) or gen < 0 or C._lower_hex(b["config_digest"], 32) is None:
@@ -436,7 +438,7 @@ class KeyPolicyRegistry:
         """This registry is at least (seq, digest) and agrees with it."""
         if seq > self.head[0]:
             raise RegistryError("REGISTRY_ROLLBACK", f"{what} is entry {seq}; the registry ends at {self.head[0]}")
-        if seq >= 0 and self.digest_at(seq) != digest:
+        if seq >= 0 and self.digest_at(seq) != digest and self.mutation != "skip_fork_check":
             raise RegistryError("REGISTRY_FORK", f"{what}: entry {seq} differs")
 
 

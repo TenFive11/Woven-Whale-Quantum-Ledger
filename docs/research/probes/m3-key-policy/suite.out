@@ -16,6 +16,7 @@ test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a
 test_the_scenarios_cover_exactly_the_mutations (__main__.Mutations.test_the_scenarios_cover_exactly_the_mutations) ... ok
 test_a_configuration_with_a_key_retired_since_is_refused (__main__.NodeAdmission.test_a_configuration_with_a_key_retired_since_is_refused) ... ok
 test_a_corrupt_state_file_fails_closed (__main__.NodeAdmission.test_a_corrupt_state_file_fails_closed) ... ok
+test_an_entry_that_names_the_digest_but_describes_another_configuration_is_refused (__main__.NodeAdmission.test_an_entry_that_names_the_digest_but_describes_another_configuration_is_refused) ... ok
 test_an_unregistered_or_superseded_configuration_is_refused (__main__.NodeAdmission.test_an_unregistered_or_superseded_configuration_is_refused) ... ok
 test_losing_every_cache_keeps_the_binding_and_the_pin_floor (__main__.NodeAdmission.test_losing_every_cache_keeps_the_binding_and_the_pin_floor) ... ok
 test_the_current_admission_starts_and_raises_the_high_water_mark (__main__.NodeAdmission.test_the_current_admission_starts_and_raises_the_high_water_mark) ... ok
@@ -27,6 +28,6 @@ test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3 (__main__.Polic
 test_the_registry_is_mandatory (__main__.PolicyNodeIntegration.test_the_registry_is_mandatory) ... ok
 
 ----------------------------------------------------------------------
-Ran 27 tests in 4.346s
+Ran 28 tests in 4.716s
 
 OK

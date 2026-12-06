@@ -84,8 +84,9 @@ Only then is the high-water mark raised, by an atomic write.
 
 ### Mutations
 
-Each of the 14 checks has a planted mutation (`key_registry.MUTATIONS`). Each is detected
-(`Mutations.test_every_mutation_has_a_scenario`), and the scenario set equals the mutation set:
+16 checks have a planted mutation (`key_registry.MUTATIONS`). Each mutation is detected: its
+scenario holds without it and is breached with it (`Mutations.test_every_mutation_has_a_scenario`).
+The scenario set equals the mutation set:
 
 - repin_allowed
 - raw_key_binding
@@ -101,14 +102,27 @@ Each of the 14 checks has a planted mutation (`key_registry.MUTATIONS`). Each is
 - skip_head_pin
 - skip_high_water
 - ambiguous_generation_resolved
+- policy_defaulted: a missing or unknown policy is defaulted to LEGACY-0 instead of refused
+- skip_fork_check: the floor compares sequence numbers only, not the digest at the pinned entry
+
+`policy_defaulted` and `skip_fork_check` were added after the contract review of a56afe2. Before
+that, `skip_head_pin` and `skip_high_water` skipped the whole floor check, and their scenarios
+tested rollback only, so the fork comparison had no mutation of its own.
+
+These refusals have direct negative tests but no planted mutation:
+- KEY_NOT_ADMITTED, ENTRY_AUTHORITY, ENTRY_SEQ, ENTRY_MALFORMED, KEY_UNDECODABLE;
+- REGISTRY_MISMATCH, UNKNOWN_KEY, ALREADY_RETIRED, PIN_MALFORMED, REGISTRY_STATE.
+
+The policy node's call to `startup_admission` is tested by `PolicyNodeIntegration` (a node without
+a registry, or without a state path, does not start) and has no planted mutation.
 
 ### The policy node
 
 - Sidecar format v2 adds `registry` and `trust.registry_head`.
 - A validator or anchored witness with no registry, or no state path, does not start. The CLI
   exits with status 3.
-- The 36 tests of the policy-node suite run with v2 sidecars. Every cluster run shares one
-  registry per run, admitting each node's configuration.
+- The 36 tests of the policy-node suite run with v2 sidecars (`policy_node_suite.out`: 36 tests,
+  OK). Every cluster run shares one registry per run, admitting each node's configuration.
 
 Tests:
 - `PolicyNodeIntegration` (4 tests);
@@ -165,6 +179,11 @@ Closures, none of them authorized now:
 - the policy-versioned and domain-bound receipt preimages the ruling defers to M4.
 
 Both items are submitted for a separate ruling, as decision 2 directs. No signed byte was changed.
+
+What is refused in code differs between the two:
+- Item 1 is refused: AMBIGUOUS_GENERATION.
+- Item 2 is **not** refused by any code. It is excluded only by the configuration rule that a
+  witness key serves one deployment, and nothing here enforces that rule.
 
 ## 5. Not shown
 

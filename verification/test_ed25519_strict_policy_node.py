@@ -83,6 +83,7 @@ the independent Python reference (spec.py), not the node's verifier.
 """
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import subprocess
@@ -198,6 +199,7 @@ def registry_with(*configs: Any) -> RG.RegistryWriter:
 
 
 _STATE_DIR = tempfile.TemporaryDirectory(prefix="woven-policy-node-state-")
+atexit.register(_STATE_DIR.cleanup)
 
 
 def state_path() -> str:

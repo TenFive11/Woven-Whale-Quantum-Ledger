@@ -99,7 +99,8 @@ The 13 campaigns are the structured baseline plus 12 mutations:
 - remove_scalar, remove_equation.
 
 Results: the baseline passes (rc 0), and all 12 mutations are TARGET_TEST_FAILURE (rc 101). The
-raw lines are in `structured_records.excerpt`, for example `v510/structured_remove_scalar.stderr:
+raw lines, including each campaign's cargo-metadata resolved version (13 of 13 resolve 5.1.0 under
+v510 and 5.0.0 under v500), are in `structured_records.excerpt`, for example `v510/structured_remove_scalar.stderr:
 Compiling curve25519-dalek v5.1.0`, its failing `strict::tests::scalar_boundaries` and panic site
 `src/strict.rs:57:13`.
 
@@ -141,7 +142,7 @@ raw record file of both profiles. The raw files (19 MB) are not committed.
   repository, removed afterwards:
   - `logs/test_registry.out`: **221 passed, 1 failed, 2 ignored**. The failure is
     `features_match_record`, the expected record mismatch above, the same as INT-07.
-  - `logs/test_vendored.out` (vendored and offline): 220 passed, 2 failed. The extra failure is
+  - `logs/test_vendored.out` (vendored and offline): 220 passed, 2 failed, 2 ignored. The extra failure is
     `strict_no_bypass::negative_controls_non_registry_sources_patch_and_replace`. That negative
     control builds a `file://` git fixture, which an offline cargo home cannot check out
     ("you are in the offline mode"). It is an artefact of the offline harness, not of 5.1.0.

@@ -22,8 +22,9 @@ What is tested (verification/ed25519_strict/readiness.py):
   of 4; readiness is a migration acceptance condition, not a quorum rule.
 - Controls: a witness that signs R = identity fails readiness (the runner's legacy verifier would
   accept the same replies); replies from an earlier run do not answer new challenges; a strict
-  boundary that fails gives no fallback; a restart of the witnesses and of the probe node keeps
-  the policy and passes again.
+  boundary that fails gives no fallback; after a restart of the witnesses and of the probe node,
+  fresh challenges pass again; and once admitted, the manifest's STRICT-1 binding is recovered
+  from the signed registry and high-water file alone after a restart, with rollback refused.
 - Every check has a planted mutation (readiness.MUTATIONS) that breaches it, detected here.
 
 Fixture level: the probe identity, keys and configuration authority are research fixtures. This
@@ -32,6 +33,7 @@ and M3-CUT-08 stays on HOLD.
 """
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import stat
@@ -141,6 +143,7 @@ def code(fn) -> str:
 
 _RUNS: Dict[str, Dict[str, Any]] = {}
 _TMP = tempfile.TemporaryDirectory(prefix="woven-readiness-")
+atexit.register(_TMP.cleanup)
 
 
 def measured(name: str) -> Dict[str, Any]:
@@ -281,6 +284,30 @@ class Live(unittest.TestCase):
         self.assertTrue(rep.ready, rep.summary())
         rows = [x for x in r["rows2"] if "event" not in x]
         self.assertEqual({(x["policy"], x["ok"]) for x in rows}, {(C.STRICT, True)})
+
+    def test_the_admitted_policy_survives_a_restart_from_disk(self):
+        """After acceptance, the manifest is admitted. A restarted node that keeps only the signed
+        registry and its high-water file recovers STRICT-1 for every witness key; a registry rolled
+        back to before the admission is refused. (The restart run above shows that the witnesses still
+        conform after a restart; this test shows that the configured policy persists.)"""
+        r = measured("honest")
+        man = r["man"]
+        # An earlier entry: the same keys, same policy, for another validator (allowed), so that a
+        # rollback to before the admission is a well-formed registry.
+        w = pnt.registry_with(manifest_of(man.runner_endpoints(), C.STRICT, man.generation, vid="w9"), man)
+        pin = R.head_pin(w.envelopes)
+        state = str(Path(tempfile.mkdtemp(dir=_TMP.name)) / "high-water.json")
+        auth = C.research_authority_key()
+        R.startup_admission(man, list(w.envelopes), pin, auth, pnt.ref_verify, state)
+        # The restart: fresh objects, the envelopes as stored, the same state file.
+        stored = json.loads(json.dumps(w.envelopes))
+        again = R.startup_admission(man, stored, pin, auth, pnt.ref_verify, state)
+        for rec in man.endpoints:
+            self.assertEqual(again.policy_of(bytes.fromhex(rec.ed25519_pub_hex)), C.STRICT)
+        # Rollback after a start: the prefix without the admission, with a pin that names that prefix.
+        with self.assertRaises(R.RegistryError) as cm:
+            R.startup_admission(man, stored[:1], R.head_pin(stored[:1]), auth, pnt.ref_verify, state)
+        self.assertEqual(cm.exception.code, "REGISTRY_ROLLBACK")
 
     def test_a_failing_strict_boundary_gives_no_fallback(self):
         r = measured("honest")
