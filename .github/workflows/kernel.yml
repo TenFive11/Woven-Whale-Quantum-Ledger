@@ -34,6 +34,13 @@ jobs:
         run: |
           rustup toolchain install
           rustup show
+      - name: Fetch every locked crate, all targets (the offline cargo reads in strict_no_bypass need them)
+        # cargo build fills the cache for this host and the serial backend only; the no-bypass
+        # scan's `cargo tree --target all --offline` and its planted copies' `cargo metadata`
+        # (proxies at a closed port) read the rest from the cache. Without this step they fail on
+        # a fresh runner (observed 2026-12-05, run 47584119433), not on the code.
+        working-directory: kernel
+        run: cargo fetch --locked
       - name: Build (locked, release)
         working-directory: kernel
         run: cargo build --locked --release

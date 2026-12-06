@@ -35,6 +35,12 @@ jobs:
         run: |
           rustup toolchain install
           rustup show
+      - name: Fetch every locked crate, all targets (the backend check's offline negative controls need them)
+        # Its AVX-512 control builds curve25519-dalek --offline with the simd backend, which needs
+        # curve25519-dalek-derive; the serial configuration never downloads it (observed
+        # 2026-12-05, run 47584119439).
+        working-directory: kernel
+        run: cargo fetch --locked
       - name: Backend check (serial only; fails on simd, AVX-512 or native-CPU flags)
         run: |
           python3 -I kernel/check_backend.py
