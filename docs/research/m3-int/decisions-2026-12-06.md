@@ -65,7 +65,8 @@ Labels: **Measured**, **Argued**, **Open**, **Held**.
 | Decision 3 / INT-06: manifests and seed config | **Done** (research). The distinguishability analysis: sufficient within scope; protocol-2 keys across a policy change are **Open** and stopped before any wire change | `../probes/m3-int-06/README.md` |
 | Decision 4 / INT-04: policy node | **Done** (research): 36 tests, 7 measured scenarios, 13 bypass mutations; invariant violations 0 (6224 in the control). Strengthened after the contract review (c149) | `../probes/m3-int-04/README.md` |
 | Finding: STRICT-1 and witness start-up | **Measured.** An R = identity witness under a STRICT-1 manifest stalls a fresh start, exactly as a stopped witness does with the unwrapped runner (runner changes 23 and 30) | `../probes/m3-int-04/README.md` §3 |
-| INT-08/09/10: full kit, records, review, hosted CI | Recorded in `.claude/state.json` and the kit record when done | `../probes/verify-kit/` |
+| INT-08/09/10: full kit | **Measured.** Full mode on c6370bd from a clean clone (tree clean before and after): PASS 48, FAIL 0, SKIPPED 0, REPRODUCED; 108 of 108 expected lines found; SHA256SUMS verified | `../probes/verify-kit/full-run-c6370bd.out` |
+| INT-08/09/10: hosted CI | **Blocked, not passed.** Every job since f354b63 was refused before start (runner_id 0) with GitHub's billing message ("recent account payments have failed or your spending limit needs to be increased"). Account-level; the owner must resolve it | `.claude/state.json` |
 
 ## 3. Owner decisions this leaves open
 
