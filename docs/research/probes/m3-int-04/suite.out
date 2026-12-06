@@ -1,0 +1,46 @@
+test_every_mutation_has_a_scenario (__main__.BypassMutations.test_every_mutation_has_a_scenario) ... ok
+test_a_rejected_witness_stalls_a_fresh_start_like_a_silent_one (__main__.Clusters.test_a_rejected_witness_stalls_a_fresh_start_like_a_silent_one)
+Measured, and a liveness cost of STRICT-1, not a gate defect: the runner's fresh start needs ... ok
+test_every_runner_verification_path_is_routed (__main__.Clusters.test_every_runner_verification_path_is_routed)
+Measured: each consensus path of the runner reached the gate with a certified context. ... ok
+test_legacy_manifests_accept_r_identity_receipts (__main__.Clusters.test_legacy_manifests_accept_r_identity_receipts) ... ok
+test_legacy_seed_config_accepts_it (__main__.Clusters.test_legacy_seed_config_accepts_it) ... ok
+test_live_and_safe (__main__.Clusters.test_live_and_safe) ... ok
+test_no_call_reaches_the_verifier_without_a_context (__main__.Clusters.test_no_call_reaches_the_verifier_without_a_context) ... ok
+test_no_node_ran_without_starting_its_policy_node (__main__.Clusters.test_no_node_ran_without_starting_its_policy_node) ... ok
+test_strict_manifests_reject_r_identity_receipts (__main__.Clusters.test_strict_manifests_reject_r_identity_receipts) ... ok
+test_strict_rejects_the_byzantine_members_on_both_axes (__main__.Clusters.test_strict_rejects_the_byzantine_members_on_both_axes) ... ok
+test_strict_seed_config_refuses_an_r_identity_seed_answer (__main__.Clusters.test_strict_seed_config_refuses_an_r_identity_seed_answer) ... ok
+test_the_cutover_applies_legacy_to_epoch_1_and_strict_to_epoch_2 (__main__.Clusters.test_the_cutover_applies_legacy_to_epoch_1_and_strict_to_epoch_2) ... ok
+test_the_invariant_audit_detects_the_consensus_bypass (__main__.Clusters.test_the_invariant_audit_detects_the_consensus_bypass) ... ok
+test_the_invariant_holds_on_every_accepted_input (__main__.Clusters.test_the_invariant_holds_on_every_accepted_input) ... ok
+test_context_failures_are_refusals_never_fallbacks (__main__.ConsensusRouting.test_context_failures_are_refusals_never_fallbacks) ... ok
+test_votes_and_proposals_take_the_policy_of_their_signed_epoch (__main__.ConsensusRouting.test_votes_and_proposals_take_the_policy_of_their_signed_epoch) ... ok
+test_a_call_outside_a_context_is_refused (__main__.GateTests.test_a_call_outside_a_context_is_refused) ... ok
+test_a_key_outside_the_context_is_refused (__main__.GateTests.test_a_key_outside_the_context_is_refused) ... ok
+test_a_verifier_failure_is_a_rejection_and_is_not_cached (__main__.GateTests.test_a_verifier_failure_is_a_rejection_and_is_not_cached) ... ok
+test_the_memo_is_keyed_by_policy (__main__.GateTests.test_the_memo_is_keyed_by_policy) ... ok
+test_a_peer_set_that_is_not_the_configs_quarantines (__main__.SeedRouting.test_a_peer_set_that_is_not_the_configs_quarantines) ... ok
+test_a_witness_without_a_seed_config_never_seeds (__main__.SeedRouting.test_a_witness_without_a_seed_config_never_seeds) ... ok
+test_seed_answers_take_the_seed_config_policy (__main__.SeedRouting.test_seed_answers_take_the_seed_config_policy) ... ok
+test_a_consistent_validator_starts (__main__.Startup.test_a_consistent_validator_starts) ... ok
+test_mixed_clusters_and_mixed_order_witness_keys_are_refused (__main__.Startup.test_mixed_clusters_and_mixed_order_witness_keys_are_refused) ... ok
+test_the_cfg_must_match_the_certified_chain (__main__.Startup.test_the_cfg_must_match_the_certified_chain) ... ok
+test_the_cli_refuses_to_start_with_exit_status_3 (__main__.Startup.test_the_cli_refuses_to_start_with_exit_status_3) ... ok
+test_the_manifest_must_be_the_pinned_one_for_these_endpoints (__main__.Startup.test_the_manifest_must_be_the_pinned_one_for_these_endpoints) ... ok
+test_witness_startup_checks_its_seed_config (__main__.Startup.test_witness_startup_checks_its_seed_config) ... ok
+test_a_reply_cannot_choose_its_policy (__main__.WitnessRouting.test_a_reply_cannot_choose_its_policy) ... ok
+test_an_endpoint_that_is_not_the_manifests_quarantines (__main__.WitnessRouting.test_an_endpoint_that_is_not_the_manifests_quarantines) ... ok
+test_receipts_take_the_manifest_policy (__main__.WitnessRouting.test_receipts_take_the_manifest_policy) ... ok
+test_unsigned_exchanges_never_reach_the_gate (__main__.WitnessRouting.test_unsigned_exchanges_never_reach_the_gate) ... ok
+----------------------------------------------------------------------
+Ran 33 tests in 9.054s
+OK
+scenario	finished	seconds	heights	conflicts	invariant_violations	consensus(policy,ok)	witness(policy,ok)	paths
+strict_genesis	True	3.2	{"e1": 4, "e2": 4, "e3": 4, "w1": 4, "w2": 4, "w3": 4}	[]	0	{"1:STRICT-1:False": 200, "1:STRICT-1:True": 8762}	{"witness:STRICT-1:True": 412}	{"commit_certificate": 7590, "lock_certificate": 144, "proposal": 116, "quorum_certificate": 288, "recovery": 34, "vote_intake": 790}
+strict_witness_startup	False	15.3	{"e1": null, "e2": null, "e3": null, "e4": null, "w1": null, "w2": null, "w3": null, "w4": null}	[]	0	{}	{"witness:STRICT-1:False": 385, "witness:STRICT-1:True": 1155}	{}
+silent_witness_control	False	15.2	{"e1": null, "e2": null, "e3": null, "e4": null, "w1": null, "w2": null, "w3": null, "w4": null}	[]	0	{}	{}	{}
+legacy_cutover	True	2.3	{"e1": 4, "e2": 4, "e3": 4, "e4": 4, "e5": 4, "w1": 4, "w3": 4, "w4": 4, "w5": 4}	[]	0	{"1:LEGACY-0:True": 4623, "2:STRICT-1:False": 45, "2:STRICT-1:True": 7049}	{"witness:LEGACY-0:True": 468}	{"commit_certificate": 10011, "lock_certificate": 252, "proposal": 115, "quorum_certificate": 435, "vote_intake": 904}
+mutant_consensus_legacy	True	2.2	{"e1": 4, "e2": 4, "e3": 4, "w1": 4, "w2": 4, "w3": 4}	[]	6080	{"1:LEGACY-0:True": 5342}	{"witness:STRICT-1:True": 360}	{"commit_certificate": 4146, "lock_certificate": 179, "proposal": 95, "quorum_certificate": 359, "vote_intake": 563}
+seed_strict	True	5.5	{"wit1": null, "wit2": null, "wit3": null, "wit4": null}	[]	0	{}	{"seed:STRICT-1:False": 1}	{} seed=[]/seed_bad_signature
+seed_legacy	True	5.5	{"wit1": null, "wit2": null, "wit3": null, "wit4": null}	[]	0	{}	{"seed:LEGACY-0:True": 3}	{} seed=['wit3']/None

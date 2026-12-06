@@ -1,0 +1,3 @@
+    from ed25519_strict import policy_node as PN  # noqa: E402
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ImportError: cannot import name 'policy_node' from 'ed25519_strict' (/home/user/Woven-Whale-Quantum-Ledger/verification/ed25519_strict/__init__.py)
