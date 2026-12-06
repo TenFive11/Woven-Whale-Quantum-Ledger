@@ -39,6 +39,6 @@ test_receipts_take_the_manifest_policy (__main__.WitnessRouting.test_receipts_ta
 test_unsigned_exchanges_never_reach_the_gate (__main__.WitnessRouting.test_unsigned_exchanges_never_reach_the_gate) ... ok
 
 ----------------------------------------------------------------------
-Ran 36 tests in 94.608s
+Ran 36 tests in 96.947s
 
 OK

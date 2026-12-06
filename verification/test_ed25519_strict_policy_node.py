@@ -340,6 +340,36 @@ def breach(mutation: Optional[str], name: str) -> bool:
         except PN.StartupError:
             return False
         return True
+    if name == "skip_registry_admission":
+        # A validator and an anchored witness whose registries do not admit their pinned configurations.
+        started = []
+        other = registry_with(manifest_for("w9", [dict(e, ed25519_pub_hex=spec_pub(hashlib.sha256(e["witness_id"].encode()).digest()).hex())
+                                                  for e in endpoints()], C.STRICT))
+        man = manifest_for("w1", endpoints(), C.STRICT)
+        cfg = validator_cfg("w1", TEN, {1: R_E1.to_dict(), 2: R_E2.to_dict()}, endpoints())
+        sc = validator_sidecar(cutover_chain(), man)
+        sc = dict(sc, registry=list(other.envelopes), trust=dict(sc["trust"], registry_head=RG.head_pin(other.envelopes)))
+        try:
+            PN.startup_validator(M, cfg, sc, binary=binary(), log=rows.append, mutation=mutation, registry_state=state_path())
+            started.append(True)
+        except (PN.StartupError, RG.RegistryError) as e:
+            assert mutation is not None or e.code == "NOT_REGISTERED", e
+            started.append(False)
+        with tempfile.TemporaryDirectory() as td:
+            peers = {w: {"pub": wpub(w), "g": 0} for w in WITS}
+            pp = Path(td) / "peers.json"
+            pp.write_text(json.dumps(peers), encoding="utf-8")
+            wcfg = {"witness_id": "wit3", "seed_hex": wseed("wit3").hex(), "anchor_path": str(Path(td) / "a"),
+                    "anchor_generation": 0, "peers_path": str(pp)}
+            side = witness_sidecar(seed_config_for("wit3", 0, peers, C.STRICT))
+            side = dict(side, registry=list(other.envelopes), trust=dict(side["trust"], registry_head=RG.head_pin(other.envelopes)))
+            try:
+                PN.startup_witness(M, wcfg, side, binary=binary(), log=rows.append, mutation=mutation, registry_state=state_path())
+                started.append(True)
+            except (PN.StartupError, RG.RegistryError) as e:
+                assert mutation is not None or e.code == "NOT_REGISTERED", e
+                started.append(False)
+        return all(started) if mutation is not None else any(started)
     if name == "skip_key_authorization":
         node = make_node(rows, chain=strict_chain(), mutation=mutation)
         body, sig = vote(1, "w2")

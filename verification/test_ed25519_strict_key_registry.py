@@ -18,7 +18,9 @@ What is tested (verification/ed25519_strict/key_registry.py, and its use by poli
 - Historical context: a key's policy is always unique; a protocol-2 receipt's generation is
   recovered only when the key served one generation, and is refused (AMBIGUOUS_GENERATION) when
   it served more.
-- Every check has a planted mutation (key_registry.MUTATIONS) that breaches it, detected here.
+- Every refusal code has a planted mutation (key_registry.MUTATIONS) that disables it at every site
+  that raises it, detected here. A code raised at several sites has one case per site: each case is
+  refused with that code without the mutation and accepted with it (`sites`).
 
 Fixture level: entries are signed by the research configuration authority (NOT A TRUST ROOT).
 """
@@ -243,6 +245,24 @@ class Binding(unittest.TestCase):
         extra = [dict(env[0], body=dict(env[0]["body"], note="x"))]
         self.assertEqual(code(lambda: R.KeyPolicyRegistry.replay(extra, AUTH, VERIFY)), "ENTRY_MALFORMED")
         self.assertEqual(R.KeyPolicyRegistry.replay(env, AUTH, VERIFY).head, (2, R.entry_digest(env[2]["body"])))
+
+    def test_values_of_the_wrong_type_are_refused_with_a_stable_code(self):
+        # Signed entries whose values have the wrong JSON type: refused, never an uncaught exception.
+        env = writer(manifest("v1", 0, C.LEGACY)).envelopes
+        prev = R.entry_digest(env[0]["body"])
+        cfg = manifest("v2", 0, C.LEGACY, {w: kpub(f"{w}-type") for w in WITS})
+        for change in ({"config_kind": []}, {"config_kind": {}}, {"subject": 7}, {"generation": "0"}, {"keys": {}},
+                       {"keys": [[], [], [], []]}, {"config_digest": None}):
+            with self.subTest(change=change):
+                self.assertEqual(code(lambda: replay(forced_admit(env, cfg, **change))), "ENTRY_MALFORMED")
+        for keys in ([{}], [["a"]], [None], "ab"):
+            with self.subTest(retire=keys):
+                bad = env + [R.sign_entry(dict(R.retire_body(1, prev, []), keys=keys), SEED)]
+                self.assertEqual(code(lambda: replay(bad)), "ENTRY_MALFORMED")
+        # And an empty retirement, which is well typed but names no key.
+        empty = env + [R.sign_entry(R.retire_body(1, prev, []), SEED)]
+        self.assertEqual(code(lambda: replay(empty)), "ENTRY_MALFORMED")
+        self.assertEqual(code(lambda: replay(empty, "shape_unchecked")), "OK")
 
 
 # ----------------------------------------------------------------------------- the node
@@ -477,18 +497,147 @@ def breach(mutation: Optional[str], name: str) -> bool:
         reg = R.KeyPolicyRegistry.replay(w.envelopes, AUTH, VERIFY, mutation=mutation)
         return code(lambda: reg.protocol2_generation("v1", bytes.fromhex(keys["wit1"]))) == "OK"
     if name == "policy_defaulted":
-        # A signed admission with no policy, and one with a policy no node knows: both refused.
+        # Signed admissions with a null policy, a policy no node knows, and no policy field at all.
         base = writer(legacy0).envelopes
         cfg = manifest("v1", 1, C.STRICT, {x: kpub(f"{x}-nopol") for x in WITS})
-        bad = [forced_admit(base, cfg, sig_policy=None), forced_admit(base, cfg, sig_policy="WOVEN-ED25519-FUTURE-9")]
-        return all(code(lambda e=e: R.KeyPolicyRegistry.replay(e, AUTH, VERIFY, mutation=mutation)) == "OK" for e in bad)
+        absent = {k: v for k, v in R.admit_body(*R.next_link(base), cfg).items() if k != "sig_policy"}
+        return sites(mutation, ["MISSING_POLICY", "UNKNOWN_POLICY", "MISSING_POLICY"], [
+            lambda: replay(forced_admit(base, cfg, sig_policy=None), mutation),               # _policy: null
+            lambda: replay(forced_admit(base, cfg, sig_policy="WOVEN-ED25519-FUTURE-9"), mutation),  # _policy: unknown
+            lambda: replay(base + [R.sign_entry(absent, SEED)], mutation),                    # _exact: absent
+        ], ["None", "FUTURE-9", "sig_policy absent"])
     if name == "skip_fork_check":
         # Two registries of the same length that differ at entry 1: the pin names the other one.
         cfg = manifest("v1", 0, C.STRICT)
         pinned = writer(cfg, manifest("v2", 0, C.STRICT, {x: kpub(f"{x}-forka") for x in WITS}))
         shown = writer(cfg, manifest("v2", 0, C.STRICT, {x: kpub(f"{x}-forkb") for x in WITS}))
         return code(lambda: admission(cfg, shown.envelopes, R.head_pin(pinned.envelopes), mutation=mutation)) == "OK"
+    if name == "strict_key_admission_skipped":
+        keys = {w: kpub(f"{w}-ska") for w in WITS}
+        keys["wit1"] = torsion_variant(keys["wit1"])                       # mixed order: STRICT-1 refuses it
+        cfg = manifest("v1", 0, C.LEGACY, keys)
+        return sites(mutation, "KEY_NOT_ADMITTED", [lambda: replay(forced_admit([], cfg, sig_policy=C.STRICT), mutation)])
+    if name == "foreign_authority_accepted":
+        # A registry signed by a key that is not the pinned configuration authority.
+        cfg = manifest("v1", 0, C.STRICT)
+        env = [R.sign_entry(R.admit_body(0, R.GENESIS_PREV, cfg), kseed("rogue authority"))]
+        return sites(mutation, "ENTRY_AUTHORITY", [lambda: admission(cfg, env, mutation=mutation)])
+    if name == "seq_unchecked":
+        env = writer(legacy0).envelopes
+        bad = env + [R.sign_entry(R.admit_body(5, R.entry_digest(env[0]["body"]), manifest("v1", 1, C.STRICT)), SEED)]
+        return sites(mutation, "ENTRY_SEQ", [lambda: replay(bad, mutation)])
+    if name == "shape_unchecked":
+        env = writer(legacy0).envelopes
+        prev = R.entry_digest(env[0]["body"])
+        bound = sorted(kpub(f"{w}-g0") for w in ("wit1", "wit2"))
+        pairs = [{"witness_id": w, "key": kpub(f"{w}-shape")} for w in WITS]
+        upper = [dict(pairs[0], key=pairs[0]["key"].upper())] + pairs[1:]
+        assert upper[0]["key"] != pairs[0]["key"]
+
+        def admit1(**change: Any) -> List[Dict[str, Any]]:          # a signed admission at seq 1, changed as given
+            return forced_admit(env, manifest("v2", 0, C.LEGACY, {p["witness_id"]: p["key"] for p in pairs}), **change)
+
+        def signed1(body: Dict[str, Any]) -> List[Dict[str, Any]]:
+            return env + [R.sign_entry(body, SEED)]
+
+        return sites(mutation, "ENTRY_MALFORMED", [
+            lambda: replay(tuple(env), mutation),                                          # the registry is not a list
+            lambda: replay([list(env[0].items())], mutation),                              # an entry is not an object
+            lambda: replay([R.sign_entry(dict(env[0]["body"], note="x"), SEED)], mutation),  # an unknown field
+            lambda: replay(signed1(dict(R.retire_body(1, prev, bound[:1]), op="rotate")), mutation),  # an unknown op
+            lambda: replay(admit1(format_version=2), mutation),                            # format or kind
+            lambda: replay(admit1(generation=-1), mutation),                               # kind, subject, generation, digest
+            lambda: replay(admit1(keys=pairs[:3]), mutation),                              # the number of keys
+            lambda: replay(admit1(keys=[dict(pairs[0], witness_id="")] + pairs[1:]), mutation),   # a witness id
+            lambda: replay(admit1(keys=upper), mutation),                                  # a key's spelling
+            lambda: replay(admit1(keys=[pairs[0], dict(pairs[1], witness_id="wit1")] + pairs[2:]), mutation),  # a repeated id
+            lambda: replay(signed1(dict(R.retire_body(1, prev, bound), keys=bound[::-1])), mutation),  # an unsorted retirement
+        ], ["the registry is not a list", "not an object", "unknown ['note']", "op 'rotate'", "format or kind",
+            "kind, subject, generation or digest", "keys expected", "witness id", "a key is not 64 lowercase hex",
+            "a witness id repeats", "retired keys must be"])
+    if name == "undecodable_key_bound":
+        pairs = [{"witness_id": w, "key": kpub(f"{w}-undec")} for w in WITS]
+        pairs[0] = dict(pairs[0], key=undecodable_key().hex())
+        return sites(mutation, "KEY_UNDECODABLE", [
+            lambda: R.fingerprint(bytes(31), mutation),                                    # not 32 bytes
+            lambda: replay(forced_admit([], legacy0, keys=pairs), mutation),               # not a curve point
+        ], ["not 32 bytes", undecodable_key().hex()[:16]])
+    if name == "mismatch_unchecked":
+        cfg = manifest("v1", 0, C.STRICT)
+        env = forced_admit([], manifest("v1", 0, C.STRICT, {w: kpub(f"{w}-mismatch") for w in WITS}), config_digest=cfg.digest())
+        return sites(mutation, "REGISTRY_MISMATCH", [lambda: admission(cfg, env, mutation=mutation)])
+    if name == "unknown_retire_allowed":
+        env = writer(legacy0).envelopes
+        bad = env + [R.sign_entry(R.retire_body(1, R.entry_digest(env[0]["body"]), [kpub("never")]), SEED)]
+        return sites(mutation, "UNKNOWN_KEY", [lambda: replay(bad, mutation)])
+    if name == "double_retire_allowed":
+        w = writer(legacy0)
+        w.retire([kpub("wit4-g0")])
+        bad = w.envelopes + [R.sign_entry(R.retire_body(*R.next_link(w.envelopes), [kpub("wit4-g0")]), SEED)]
+        return sites(mutation, "ALREADY_RETIRED", [lambda: replay(bad, mutation)])
+    if name == "pin_ignored":
+        cfg = manifest("v1", 0, C.STRICT)
+        env = writer(cfg).envelopes
+        return sites(mutation, "PIN_MALFORMED", [
+            lambda: admission(cfg, env, {"seq": 0, "digest": "AB" * 32}, mutation=mutation),
+            lambda: R.startup_admission(cfg, env, None, AUTH, VERIFY, state_path(), mutation=mutation),
+        ], ["registry_head must be", "registry_head must be"])
+    if name == "state_failure_ignored":
+        cfg = manifest("v1", 0, C.STRICT)
+        env = writer(cfg).envelopes
+        d = Path(tempfile.mkdtemp(dir=_TMP.name))
+        (d / "corrupt.json").write_text("{not json", encoding="utf-8")
+        (d / "odd.json").write_text(json.dumps({"format": "other", "seq": 0, "digest": "ab" * 32}), encoding="utf-8")
+        return sites(mutation, "REGISTRY_STATE", [
+            lambda: R.startup_admission(cfg, env, R.head_pin(env), AUTH, VERIFY, None, mutation=mutation),  # no path
+            lambda: admission(cfg, env, path=str(d), mutation=mutation),                     # unreadable (a directory)
+            lambda: admission(cfg, env, path=str(d / "corrupt.json"), mutation=mutation),    # not JSON
+            lambda: admission(cfg, env, path=str(d / "odd.json"), mutation=mutation),        # malformed
+            lambda: admission(cfg, env, path=str(d / "missing" / "hw.json"), mutation=mutation),  # cannot write
+        ], ["no registry state path", "unreadable", "not JSON", "malformed", "cannot write"])
+    if name == "unbound_key_defaulted":
+        keys = {w: kpub(f"{w}-ub") for w in WITS}
+        reg = replay(writer(manifest("v1", 0, C.LEGACY, keys)).envelopes, mutation)
+        return sites(mutation, "UNBOUND_KEY", [
+            lambda: reg.policy_of(bytes.fromhex(kpub("never"))),                          # no binding
+            lambda: reg.protocol2_generation("v1", undecodable_key()),                    # not a key at all
+            lambda: reg.protocol2_generation("v2", bytes.fromhex(keys["wit1"])),          # no manifest of v2
+        ], [kpub("never")[:16], "v1: " + undecodable_key().hex()[:16], "served no manifest"])
     raise AssertionError(name)
+
+
+def replay(envelopes: Any, mutation: Optional[str] = None) -> R.KeyPolicyRegistry:
+    return R.KeyPolicyRegistry.replay(envelopes, AUTH, VERIFY, mutation=mutation)
+
+
+def undecodable_key() -> bytes:
+    """32 bytes that decode to no curve point."""
+    return next(bytes([i]) + bytes(31) for i in range(2, 256) if spec.decode_permissive(bytes([i]) + bytes(31)) is None)
+
+
+def refusal(fn: Callable[[], Any]) -> str:
+    """The refusal message (code and detail) of `fn`, or "OK"."""
+    try:
+        fn()
+    except R.RegistryError as e:
+        return str(e)
+    return "OK"
+
+
+def sites(mutation: Optional[str], expected: Any, cases: Sequence[Callable[[], Any]],
+          details: Optional[Sequence[str]] = None) -> bool:
+    """One case per site that raises `expected` (a code, or one code per case). Without the mutation
+    every case must be refused with its code, and with its site's detail fragment when `details` is
+    given (else AssertionError); the property is breached only if every case is accepted with it."""
+    if mutation is None:
+        codes = [expected] * len(cases) if isinstance(expected, str) else list(expected)
+        frags = list(details) if details is not None else [""] * len(cases)
+        assert len(codes) == len(frags) == len(cases)
+        got = [refusal(c) for c in cases]
+        assert all(g.startswith(f"{c}:") or g == c for g, c in zip(got, codes)), got
+        assert all(f in g for g, f in zip(got, frags)), got
+        return False
+    return [code(c) for c in cases] == ["OK"] * len(cases)
 
 
 class Mutations(unittest.TestCase):
@@ -503,6 +652,60 @@ class Mutations(unittest.TestCase):
         src = inspect.getsource(breach)
         named = {line.split('"')[1] for line in src.splitlines() if line.strip().startswith(("if name ==", "if name=="))}
         self.assertEqual(named, set(R.MUTATIONS))
+
+    def test_every_refusal_code_has_a_mutation_with_one_case_per_raising_site(self):
+        import inspect
+        import re
+        src = inspect.getsource(R)
+        raised: Dict[str, int] = {}
+        for c in re.findall(r'raise RegistryError\("([A-Z_]+)"', src):
+            raised[c] = raised.get(c, 0) + 1
+        self.assertEqual(set(raised), set(R.RegistryError.CODES), "every code is raised somewhere")
+        scen = inspect.getsource(breach)
+        for c, n in sorted(raised.items()):
+            with self.subTest(code=c):
+                mutations = CODE_MUTATIONS[c]
+                self.assertTrue(set(mutations) <= set(R.MUTATIONS))
+                # Each site is gated: the number of `!= "<mutation>"` / `== "<mutation>"` gates on the
+                # mutations of this code, in the module, is at least the number of sites that raise it.
+                gates = sum(len(re.findall(rf'mutation\s*[!=]=\s*"{m}"', src)) for m in mutations)
+                self.assertGreaterEqual(gates, n if c not in SHARED_GATES else 1, (c, mutations, n, gates))
+                self.assertTrue(any(f'name == "{m}"' in scen for m in mutations))
+
+
+# The mutations that disable each refusal code (several where the code is raised at sites with
+# different meanings). RETIRED_KEY: an admission reusing a retired key, and a configuration whose
+# key was retired since. REGISTRY_ROLLBACK and REGISTRY_FORK: the pin floor and the high-water
+# floor share `check_floor`; each caller has its own mutation, and the fork comparison its own.
+CODE_MUTATIONS: Dict[str, Tuple[str, ...]] = {
+    "ENTRY_MALFORMED": ("shape_unchecked",),
+    "ENTRY_AUTHORITY": ("foreign_authority_accepted",),
+    "ENTRY_SIGNATURE": ("skip_entry_signature",),
+    "ENTRY_SEQ": ("seq_unchecked",),
+    "ENTRY_PREV": ("skip_chain_link",),
+    "MISSING_POLICY": ("policy_defaulted",),
+    "UNKNOWN_POLICY": ("policy_defaulted",),
+    "KEY_UNDECODABLE": ("undecodable_key_bound",),
+    "KEY_NOT_ADMITTED": ("strict_key_admission_skipped",),
+    "REPIN": ("repin_allowed",),
+    "RETIRED_KEY": ("retired_reuse_allowed", "retired_config_allowed"),
+    "DUPLICATE_KEY": ("duplicate_key_allowed",),
+    "STALE_GENERATION": ("stale_generation_allowed",),
+    "DOWNGRADE": ("downgrade_allowed",),
+    "UNKNOWN_KEY": ("unknown_retire_allowed",),
+    "ALREADY_RETIRED": ("double_retire_allowed",),
+    "NOT_REGISTERED": ("skip_registration",),
+    "REGISTRY_MISMATCH": ("mismatch_unchecked",),
+    "STALE_CONFIG": ("stale_config_allowed",),
+    "REGISTRY_ROLLBACK": ("skip_head_pin", "skip_high_water"),
+    "REGISTRY_FORK": ("skip_fork_check",),
+    "REGISTRY_STATE": ("state_failure_ignored",),
+    "PIN_MALFORMED": ("pin_ignored",),
+    "UNBOUND_KEY": ("unbound_key_defaulted",),
+    "AMBIGUOUS_GENERATION": ("ambiguous_generation_resolved",),
+}
+# Codes whose one raising site is reached from several gated callers (counted once).
+SHARED_GATES = frozenset({"REGISTRY_ROLLBACK"})
 
 
 if __name__ == "__main__":

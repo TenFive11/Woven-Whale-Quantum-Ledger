@@ -14,12 +14,12 @@ test_challenges_must_be_complete (__main__.StaticChecks.test_challenges_must_be_
 test_only_a_strict_registrable_manifest_with_admitted_keys_is_assessed (__main__.StaticChecks.test_only_a_strict_registrable_manifest_with_admitted_keys_is_assessed) ... ok
 
 ----------------------------------------------------------------------
-Ran 13 tests in 1.310s
+Ran 13 tests in 1.603s
 
 OK
 honest: ready=True wit1=8/8 wit2=8/8 wit3=8/8 wit4=8/8 node_path_accepts=32/32 seconds=1.6
-byzantine: ready=False wit1=8/8 wit2=8/8 wit3=8/8 wit4=0/8(R_IDENTITY) node_path_accepts=24/32 seconds=0.7
-anchored: ready=True wit1=8/8 wit2=8/8 wit3=8/8 wit4=8/8 node_path_accepts=32/32 seconds=0.6
+byzantine: ready=False wit1=8/8 wit2=8/8 wit3=8/8 wit4=0/8(R_IDENTITY) node_path_accepts=24/32 seconds=0.8
+anchored: ready=True wit1=8/8 wit2=8/8 wit3=8/8 wit4=8/8 node_path_accepts=32/32 seconds=0.8
 honest after restart: ready=True
 earlier replies, new challenges: ready=False
 failing strict boundary: ready=False

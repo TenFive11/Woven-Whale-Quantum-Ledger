@@ -84,37 +84,65 @@ Only then is the high-water mark raised, by an atomic write.
 
 ### Mutations
 
-16 checks have a planted mutation (`key_registry.MUTATIONS`). Each mutation is detected: its
-scenario holds without it and is breached with it (`Mutations.test_every_mutation_has_a_scenario`).
-The scenario set equals the mutation set:
+Every refusal code of the registry has a planted mutation (`key_registry.MUTATIONS`, 27 in all)
+that disables it **at every site that raises it**. Each mutation is detected: its scenario holds
+without it and is breached with it (`Mutations.test_every_mutation_has_a_scenario`). The scenario
+set equals the mutation set (`test_the_scenarios_cover_exactly_the_mutations`).
 
-- repin_allowed
-- raw_key_binding
-- retired_reuse_allowed
-- stale_generation_allowed
-- downgrade_allowed
-- duplicate_key_allowed
-- skip_entry_signature
-- skip_chain_link
-- skip_registration
-- stale_config_allowed
-- retired_config_allowed
-- skip_head_pin
-- skip_high_water
-- ambiguous_generation_resolved
-- policy_defaulted: a missing or unknown policy is defaulted to LEGACY-0 instead of refused
-- skip_fork_check: the floor compares sequence numbers only, not the digest at the pinned entry
+A code raised at several sites has one case per site. Without the mutation each case must be
+refused with that code and with its site's own detail message; with it, every case must be
+accepted (`sites` in the test file). `test_every_refusal_code_has_a_mutation_with_one_case_per_raising_site`
+checks that every code in `RegistryError.CODES` is raised, mapped to its mutations, and gated at
+least as many times as it is raised.
 
-`policy_defaulted` and `skip_fork_check` were added after the contract review of a56afe2. Before
-that, `skip_head_pin` and `skip_high_water` skipped the whole floor check, and their scenarios
-tested rollback only, so the fork comparison had no mutation of its own.
+| Code | Mutation | Sites (cases) |
+|---|---|---|
+| REPIN | repin_allowed | 1 |
+| (fingerprint) | raw_key_binding: bind the raw bytes, not the cofactor-cleared point | 1 |
+| RETIRED_KEY | retired_reuse_allowed (an admission); retired_config_allowed (the node's configuration) | 2 |
+| STALE_GENERATION | stale_generation_allowed | 1 |
+| DOWNGRADE | downgrade_allowed | 1 |
+| DUPLICATE_KEY | duplicate_key_allowed | 1 |
+| ENTRY_SIGNATURE | skip_entry_signature | 1 |
+| ENTRY_PREV | skip_chain_link | 1 |
+| NOT_REGISTERED | skip_registration | 1 |
+| STALE_CONFIG | stale_config_allowed | 1 |
+| REGISTRY_ROLLBACK | skip_head_pin (the pin floor); skip_high_water (the high-water floor) | 1, from 2 callers |
+| REGISTRY_FORK | skip_fork_check | 1 |
+| AMBIGUOUS_GENERATION | ambiguous_generation_resolved | 1 |
+| MISSING_POLICY, UNKNOWN_POLICY | policy_defaulted: default to LEGACY-0 | 3 (null, unknown, field absent) |
+| KEY_NOT_ADMITTED | strict_key_admission_skipped | 1 |
+| ENTRY_AUTHORITY | foreign_authority_accepted: verify under the envelope's own key | 1 |
+| ENTRY_SEQ | seq_unchecked | 1 |
+| ENTRY_MALFORMED | shape_unchecked | 11 (registry not a list; entry not an object; unknown field; unknown op; format or kind; kind, subject, generation or digest; number of keys; witness id; key spelling; repeated witness id; unsorted retirement) |
+| KEY_UNDECODABLE | undecodable_key_bound | 2 (not 32 bytes; not a curve point) |
+| REGISTRY_MISMATCH | mismatch_unchecked | 1 |
+| UNKNOWN_KEY | unknown_retire_allowed | 1 |
+| ALREADY_RETIRED | double_retire_allowed | 1 |
+| PIN_MALFORMED | pin_ignored | 1 (2 cases: a malformed pin, no pin) |
+| REGISTRY_STATE | state_failure_ignored | 5 (no path; unreadable; not JSON; malformed; cannot write) |
+| UNBOUND_KEY | unbound_key_defaulted | 3 (no binding; not a key; no manifest of the validator) |
 
-These refusals have direct negative tests but no planted mutation:
-- KEY_NOT_ADMITTED, ENTRY_AUTHORITY, ENTRY_SEQ, ENTRY_MALFORMED, KEY_UNDECODABLE;
-- REGISTRY_MISMATCH, UNKNOWN_KEY, ALREADY_RETIRED, PIN_MALFORMED, REGISTRY_STATE.
+History, after the contract reviews:
+- of a56afe2: `policy_defaulted` and `skip_fork_check` were added. Before that, `skip_head_pin` and
+  `skip_high_water` skipped the whole floor check, and their scenarios tested rollback only.
+- of 6d41547: the last 11 mutations were added, the absent-policy site of `policy_defaulted` was
+  gated (it had none), and the per-site cases were introduced. A failing-first run showed 13
+  failures. Writing them also found a defect: signed entries with an unhashable `config_kind` or
+  unhashable retired keys raised an uncaught TypeError instead of a refusal. They are now refused
+  with ENTRY_MALFORMED (`test_values_of_the_wrong_type_are_refused_with_a_stable_code`, which
+  failed first with 4 errors).
 
-The policy node's call to `startup_admission` is tested by `PolicyNodeIntegration` (a node without
-a registry, or without a state path, does not start) and has no planted mutation.
+Some checks remain type guards that no mutation disables, because without them the input fails
+with an exception rather than being accepted: a key pair that is not an object, a value of the
+wrong JSON type, missing fields, and a retired key that is not a string. Each is refused with
+ENTRY_MALFORMED and has a direct test.
+
+The policy node's call to `startup_admission` has the policy-node mutation
+`skip_registry_admission`. Its scenario in the policy-node suite is a validator and an anchored
+witness whose registries do not admit their configurations. Without the mutation both refuse to
+start (NOT_REGISTERED); with it, both start. `policy_node.MUTATIONS` now has 14 entries; the
+INT-04 record (`../m3-int-04/README.md`) lists the 13 of its time.
 
 ### The policy node
 
@@ -150,7 +178,7 @@ With option (i), a receipt's policy is recovered from its key, and a cross-polic
 impossible. The receipt verifies only under the key that signed it, and that key has exactly one
 policy.
 
-## 4. The remaining incompatibility (Argued; the refusal is kept)
+## 4. The remaining incompatibility (Argued; item 1 refused, item 2 not refused)
 
 ### 1. Protocol-2 generation
 

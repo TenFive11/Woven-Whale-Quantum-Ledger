@@ -852,17 +852,17 @@
       "per_interpreter": false,
       "expect": [
         {
-          "re": "^Ran 28 tests",
+          "re": "^Ran 30 tests",
           "source": {
             "path": "docs/research/probes/m3-key-policy/suite.out",
-            "line": 31
+            "line": 33
           }
         },
         {
           "line": "OK",
           "source": {
             "path": "docs/research/probes/m3-key-policy/suite.out",
-            "line": 33
+            "line": 35
           }
         }
       ]

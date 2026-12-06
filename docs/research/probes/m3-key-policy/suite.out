@@ -9,10 +9,12 @@ test_the_migration_path_is_fresh_keys_at_a_new_generation (__main__.Binding.test
 test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted) ... ok
 test_the_same_key_under_the_same_policy_may_serve_many_subjects (__main__.Binding.test_the_same_key_under_the_same_policy_may_serve_many_subjects) ... ok
 test_two_witnesses_of_one_configuration_cannot_share_a_key (__main__.Binding.test_two_witnesses_of_one_configuration_cannot_share_a_key) ... ok
+test_values_of_the_wrong_type_are_refused_with_a_stable_code (__main__.Binding.test_values_of_the_wrong_type_are_refused_with_a_stable_code) ... ok
 test_a_key_is_identified_up_to_encoding_and_torsion (__main__.Fingerprint.test_a_key_is_identified_up_to_encoding_and_torsion) ... ok
 test_an_undecodable_key_cannot_be_bound (__main__.Fingerprint.test_an_undecodable_key_cannot_be_bound) ... ok
 test_a_protocol_2_generation_is_recovered_only_when_unambiguous (__main__.Historical.test_a_protocol_2_generation_is_recovered_only_when_unambiguous) ... ok
 test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) ... ok
+test_every_refusal_code_has_a_mutation_with_one_case_per_raising_site (__main__.Mutations.test_every_refusal_code_has_a_mutation_with_one_case_per_raising_site) ... ok
 test_the_scenarios_cover_exactly_the_mutations (__main__.Mutations.test_the_scenarios_cover_exactly_the_mutations) ... ok
 test_a_configuration_with_a_key_retired_since_is_refused (__main__.NodeAdmission.test_a_configuration_with_a_key_retired_since_is_refused) ... ok
 test_a_corrupt_state_file_fails_closed (__main__.NodeAdmission.test_a_corrupt_state_file_fails_closed) ... ok
@@ -28,6 +30,6 @@ test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3 (__main__.Polic
 test_the_registry_is_mandatory (__main__.PolicyNodeIntegration.test_the_registry_is_mandatory) ... ok
 
 ----------------------------------------------------------------------
-Ran 28 tests in 4.716s
+Ran 30 tests in 6.217s
 
 OK

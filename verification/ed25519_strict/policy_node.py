@@ -101,7 +101,8 @@ SIDECAR_FORMAT = "woven-m3/policy-node-sidecar/v2"     # v2: the key-policy regi
 EXIT_REFUSED = 3
 MUTATIONS = ("consensus_legacy", "consensus_genesis_epoch", "witness_legacy", "seed_legacy", "gate_open",
              "skip_manifest_check", "claimed_policy", "cache_without_policy", "skip_startup_checks",
-             "skip_key_authorization", "skip_body_binding", "keyring_key", "trust_presented_peers")
+             "skip_key_authorization", "skip_body_binding", "keyring_key", "trust_presented_peers",
+             "skip_registry_admission")
 SEED_QUARANTINE = "seed_policy_quarantine"
 ENDPOINT_FIELDS = ("witness_id", "host", "port", "ed25519_pub_hex", "tls_cert_sha256", "anchor_generation")
 
@@ -434,8 +435,10 @@ def startup_validator(m: Any, cfg: Mapping[str, Any], sidecar: object, *, binary
     manifest = C.verify_config(C.WitnessClusterManifest, sc["manifest"], authority, verify, pin)
     if mutation != "skip_startup_checks":
         check_validator_cfg(m, cfg, chain, manifest)
-    registry = R.startup_admission(manifest, sc["registry"], sc["trust"]["registry_head"], authority, verify,
-                                   registry_state, registry_mutation)
+    registry = None
+    if mutation != "skip_registry_admission":               # planted: start without the registry's admission
+        registry = R.startup_admission(manifest, sc["registry"], sc["trust"]["registry_head"], authority, verify,
+                                       registry_state, registry_mutation)
     node = PolicyNode(m, binary=binary, log=log, chain=chain, manifest=manifest, mutation=mutation)
     node.registry = registry
     return node
@@ -466,8 +469,10 @@ def startup_witness(m: Any, cfg: Mapping[str, Any], sidecar: object, *, binary: 
                 raise StartupError("SEED_CONFIG_MISMATCH", f"peers file: {e}") from None
             if on_disk != seed_config.runner_peers():
                 raise StartupError("SEED_CONFIG_MISMATCH", "the peers file differs from the certified peers")
-        registry = R.startup_admission(seed_config, sc_["registry"], sc_["trust"]["registry_head"], authority, verify,
-                                       registry_state, registry_mutation)
+        registry = None
+        if mutation != "skip_registry_admission":           # planted: start without the registry's admission
+            registry = R.startup_admission(seed_config, sc_["registry"], sc_["trust"]["registry_head"], authority,
+                                           verify, registry_state, registry_mutation)
     elif sc_["seed_config"] is not None or pin is not None or sc_["registry"] is not None \
             or sc_["trust"]["registry_head"] is not None:
         raise StartupError("SIDECAR_MALFORMED", "a seed-service config or registry for a witness without an anchor")

@@ -112,11 +112,15 @@ RETIRE_FIELDS = ("format_version", "kind", "seq", "prev", "op", "keys")
 ENVELOPE_FIELDS = ("body", "authority_key", "sig")
 
 # Planted bypasses, for the negative controls only. Each is detected by
-# verification/test_ed25519_strict_key_registry.py.
+# verification/test_ed25519_strict_key_registry.py. Every refusal code is disabled by one of them at
+# every site that raises it.
 MUTATIONS = ("repin_allowed", "raw_key_binding", "retired_reuse_allowed", "stale_generation_allowed",
              "downgrade_allowed", "duplicate_key_allowed", "skip_entry_signature", "skip_chain_link",
              "skip_registration", "stale_config_allowed", "retired_config_allowed", "skip_head_pin",
-             "skip_high_water", "ambiguous_generation_resolved", "policy_defaulted", "skip_fork_check")
+             "skip_high_water", "ambiguous_generation_resolved", "policy_defaulted", "skip_fork_check",
+             "strict_key_admission_skipped", "foreign_authority_accepted", "seq_unchecked", "shape_unchecked",
+             "undecodable_key_bound", "mismatch_unchecked", "unknown_retire_allowed", "double_retire_allowed",
+             "pin_ignored", "state_failure_ignored", "unbound_key_defaulted")
 
 Config = Union[C.WitnessClusterManifest, C.SeedServiceConfig]
 
@@ -143,9 +147,13 @@ def fingerprint(key: bytes, mutation: Optional[str] = None) -> str:
     if mutation == "raw_key_binding":                      # planted: bind the raw bytes
         return hashlib.sha256(TAG_FINGERPRINT + bytes(key)).hexdigest()
     if not isinstance(key, (bytes, bytearray)) or len(key) != 32:
+        if mutation == "undecodable_key_bound" and isinstance(key, (bytes, bytearray)):   # planted: bind any bytes
+            return hashlib.sha256(TAG_FINGERPRINT + bytes(key)).hexdigest()
         raise RegistryError("KEY_UNDECODABLE", "not 32 bytes")
     point = spec.decode_permissive(bytes(key))
     if point is None:
+        if mutation == "undecodable_key_bound":                                           # planted: bind a non-point
+            return hashlib.sha256(TAG_FINGERPRINT + bytes(key)).hexdigest()
         raise RegistryError("KEY_UNDECODABLE", bytes(key).hex()[:16])
     return hashlib.sha256(TAG_FINGERPRINT + spec.encode_point(spec.scalar_mult(8, point))).hexdigest()
 
@@ -213,20 +221,29 @@ def _policy(value: object, mutation: Optional[str] = None) -> str:
     return value
 
 
-def _exact(d: object, fields: Sequence[str], what: str) -> Mapping[str, Any]:
+def _exact(d: object, fields: Sequence[str], what: str, mutation: Optional[str] = None) -> Mapping[str, Any]:
     if not isinstance(d, dict):
-        raise RegistryError("ENTRY_MALFORMED", f"{what}: not an object")
+        if mutation != "shape_unchecked":
+            raise RegistryError("ENTRY_MALFORMED", f"{what}: not an object")
+        d = dict(d)                                         # planted: coerce a list of pairs
     if "sig_policy" in fields and "sig_policy" not in d:
-        raise RegistryError("MISSING_POLICY", f"{what}: sig_policy absent")
+        if mutation != "policy_defaulted":
+            raise RegistryError("MISSING_POLICY", f"{what}: sig_policy absent")
+        fields = [f for f in fields if f != "sig_policy"]   # planted: the absent policy is defaulted later
     missing, extra = set(fields) - set(d), set(d) - set(fields)
-    if missing or extra:
+    if missing or (extra and mutation != "shape_unchecked"):      # planted: unknown fields ignored
         raise RegistryError("ENTRY_MALFORMED", f"{what}: missing {sorted(missing)}, unknown {sorted(extra)}")
     return d
 
 
-def _key_bytes(x: object, what: str) -> bytes:
+def _key_bytes(x: object, what: str, mutation: Optional[str] = None) -> bytes:
     k = C._lower_hex(x, 32)
     if k is None:
+        if mutation == "shape_unchecked" and isinstance(x, str) and len(x) == 64:   # planted: any hex spelling
+            try:
+                return bytes.fromhex(x)
+            except ValueError:
+                pass
         raise RegistryError("ENTRY_MALFORMED", f"{what}: a key is not 64 lowercase hex digits")
     return k
 
@@ -267,7 +284,7 @@ class KeyPolicyRegistry:
                mutation: Optional[str] = None) -> "KeyPolicyRegistry":
         if mutation is not None:
             assert mutation in MUTATIONS, mutation
-        if not isinstance(envelopes, list):
+        if not isinstance(envelopes, list) and mutation != "shape_unchecked":
             raise RegistryError("ENTRY_MALFORMED", "the registry is not a list")
         reg = cls(mutation)
         for i, env in enumerate(envelopes):
@@ -275,15 +292,19 @@ class KeyPolicyRegistry:
         return reg
 
     def _append(self, i: int, env: object, authority_key: bytes, verify: C.Verify) -> None:
-        env = _exact(env, ENVELOPE_FIELDS, f"entry {i}")
-        if C._lower_hex(env["authority_key"], 32) != authority_key:
-            raise RegistryError("ENTRY_AUTHORITY", f"entry {i}: not the pinned configuration authority")
+        env = _exact(env, ENVELOPE_FIELDS, f"entry {i}", self.mutation)
+        declared = C._lower_hex(env["authority_key"], 32)
+        if declared != authority_key:
+            if self.mutation != "foreign_authority_accepted" or declared is None:
+                raise RegistryError("ENTRY_AUTHORITY", f"entry {i}: not the pinned configuration authority")
+            authority_key = declared                        # planted: trust the envelope's own key
         body = env["body"]
         op = body.get("op") if isinstance(body, dict) else None
-        if op not in ("admit", "retire"):
+        if op not in ("admit", "retire") and self.mutation != "shape_unchecked":
             raise RegistryError("ENTRY_MALFORMED", f"entry {i}: op {op!r}")
-        body = _exact(body, ADMIT_FIELDS if op == "admit" else RETIRE_FIELDS, f"entry {i}")
-        if not _is_int(body["format_version"]) or body["format_version"] != FORMAT_VERSION or body["kind"] != ENTRY_KIND:
+        body = _exact(body, ADMIT_FIELDS if op == "admit" else RETIRE_FIELDS, f"entry {i}", self.mutation)
+        if (not _is_int(body["format_version"]) or body["format_version"] != FORMAT_VERSION or body["kind"] != ENTRY_KIND) \
+                and self.mutation != "shape_unchecked":
             raise RegistryError("ENTRY_MALFORMED", f"entry {i}: format or kind")
         sig = C._lower_hex(env["sig"], 64)
         try:
@@ -292,7 +313,7 @@ class KeyPolicyRegistry:
             ok = False
         if not ok and self.mutation != "skip_entry_signature":
             raise RegistryError("ENTRY_SIGNATURE", f"entry {i}")
-        if not _is_int(body["seq"]) or body["seq"] != i:
+        if (not _is_int(body["seq"]) or body["seq"] != i) and self.mutation != "seq_unchecked":
             raise RegistryError("ENTRY_SEQ", f"entry {i} names seq {body['seq']!r}")
         prev = self._digests[-1] if self._digests else GENESIS_PREV
         if body["prev"] != prev and self.mutation != "skip_chain_link":
@@ -305,26 +326,28 @@ class KeyPolicyRegistry:
         self._digests.append(entry_digest(body))
 
     def _admit(self, i: int, b: Mapping[str, Any]) -> None:
-        policy = _policy(b["sig_policy"], self.mutation)
+        # .get: only the policy_defaulted mutation lets an entry without sig_policy reach here
+        policy = _policy(b.get("sig_policy"), self.mutation)
         kind, subject, gen = b["config_kind"], b["subject"], b["generation"]
-        if kind not in CONFIG_KINDS or not isinstance(subject, str) or not subject \
-                or not _is_int(gen) or gen < 0 or C._lower_hex(b["config_digest"], 32) is None:
+        well_typed = isinstance(kind, str) and isinstance(subject, str) and _is_int(gen) \
+            and C._lower_hex(b["config_digest"], 32) is not None
+        if not well_typed or ((kind not in CONFIG_KINDS or not subject or gen < 0) and self.mutation != "shape_unchecked"):
             raise RegistryError("ENTRY_MALFORMED", f"entry {i}: kind, subject, generation or digest")
         pairs = b["keys"]
-        if not isinstance(pairs, list) or len(pairs) != C.WITNESS_COUNT:
+        if not isinstance(pairs, list) or (len(pairs) != C.WITNESS_COUNT and self.mutation != "shape_unchecked"):
             raise RegistryError("ENTRY_MALFORMED", f"entry {i}: {C.WITNESS_COUNT} keys expected")
         fps: List[Tuple[str, str]] = []
         for p in pairs:
             p = _exact(p, ("witness_id", "key"), f"entry {i} key")
-            if not isinstance(p["witness_id"], str) or not p["witness_id"]:
+            if not isinstance(p["witness_id"], str) or (not p["witness_id"] and self.mutation != "shape_unchecked"):
                 raise RegistryError("ENTRY_MALFORMED", f"entry {i}: witness id")
-            key = _key_bytes(p["key"], f"entry {i}")
-            if policy == STRICT:
+            key = _key_bytes(p["key"], f"entry {i}", self.mutation)
+            if policy == STRICT and self.mutation != "strict_key_admission_skipped":
                 reason = strict_key_reason(key)
                 if reason is not None:
                     raise RegistryError("KEY_NOT_ADMITTED", f"entry {i}, {p['witness_id']}: {reason}")
             fps.append((p["witness_id"], fingerprint(key, self.mutation)))
-        if len({w for w, _ in fps}) != len(fps):
+        if len({w for w, _ in fps}) != len(fps) and self.mutation != "shape_unchecked":
             raise RegistryError("ENTRY_MALFORMED", f"entry {i}: a witness id repeats")
         if len({f for _, f in fps}) != len(fps) and self.mutation != "duplicate_key_allowed":
             raise RegistryError("DUPLICATE_KEY", f"entry {i}: two witnesses share a key")
@@ -353,17 +376,21 @@ class KeyPolicyRegistry:
 
     def _retire(self, i: int, b: Mapping[str, Any]) -> None:
         keys = b["keys"]
-        if not isinstance(keys, list) or not keys or keys != sorted(set(keys)):
+        if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys) \
+                or ((not keys or keys != sorted(set(keys))) and self.mutation != "shape_unchecked"):
             raise RegistryError("ENTRY_MALFORMED", f"entry {i}: retired keys must be a sorted, non-empty set")
-        fps = [fingerprint(_key_bytes(k, f"entry {i}"), self.mutation) for k in keys]
+        fps = [fingerprint(_key_bytes(k, f"entry {i}", self.mutation), self.mutation) for k in keys]
         for k, f in zip(keys, fps):
             bound = self._bind.get(f)
             if bound is None:
+                if self.mutation == "unknown_retire_allowed":        # planted: ignore a key never bound
+                    continue
                 raise RegistryError("UNKNOWN_KEY", f"entry {i}: {k[:16]}")
-            if bound.retired_seq is not None:
+            if bound.retired_seq is not None and self.mutation != "double_retire_allowed":
                 raise RegistryError("ALREADY_RETIRED", f"entry {i}: {k[:16]} at entry {bound.retired_seq}")
         for f in fps:
-            self._bind[f].retired_seq = i
+            if f in self._bind:                             # always, unless unknown_retire_allowed is planted
+                self._bind[f].retired_seq = i
 
     # -- queries
 
@@ -381,6 +408,8 @@ class KeyPolicyRegistry:
     def _bound(self, key: bytes) -> _Binding:
         b = self._bind.get(fingerprint(key, self.mutation))
         if b is None:
+            if self.mutation == "unbound_key_defaulted":    # planted: an unknown key is taken as LEGACY-0
+                return _Binding(C.LEGACY, -1)
             raise RegistryError("UNBOUND_KEY", bytes(key).hex()[:16])
         return b
 
@@ -395,10 +424,14 @@ class KeyPolicyRegistry:
         try:
             b = self._bound(key)
         except RegistryError:
+            if self.mutation == "unbound_key_defaulted":    # planted: generation 0 for anything
+                return 0
             raise RegistryError("UNBOUND_KEY", f"{validator_id}: {bytes(key).hex()[:16]}") from None
         gens = sorted({g for kind, subject, g, _w, _i in b.uses
                        if kind == C.WitnessClusterManifest.KIND and subject == validator_id})
         if not gens:
+            if self.mutation == "unbound_key_defaulted":
+                return 0
             raise RegistryError("UNBOUND_KEY", f"{validator_id}: the key served no manifest of this validator")
         if len(gens) > 1:
             if self.mutation == "ambiguous_generation_resolved":     # planted: guess the latest
@@ -415,8 +448,9 @@ class KeyPolicyRegistry:
                 return -1
             raise RegistryError("NOT_REGISTERED", f"{cfg.KIND} of {config_subject(cfg)}, {cfg.digest()[:16]}")
         b = self._bodies[seq]
-        if (b["subject"], b["generation"], b["sig_policy"], b["keys"]) != \
-                (config_subject(cfg), cfg.generation, cfg.sig_policy, config_keys(cfg)):
+        if (b["subject"], b["generation"], b.get("sig_policy"), b["keys"]) != \
+                (config_subject(cfg), cfg.generation, cfg.sig_policy, config_keys(cfg)) \
+                and self.mutation != "mismatch_unchecked":
             raise RegistryError("REGISTRY_MISMATCH", f"entry {seq} does not describe the pinned configuration")
         if self._subjects[(cfg.KIND, b["subject"])].seq != seq and self.mutation != "stale_config_allowed":
             raise RegistryError("STALE_CONFIG", f"{b['subject']}: generation {b['generation']} is superseded")
@@ -474,28 +508,42 @@ class RegistryWriter:
 class HighWater:
     """The node's durable record of the newest registry head it has accepted."""
 
-    def __init__(self, path: Optional[str]) -> None:
+    def __init__(self, path: Optional[str], mutation: Optional[str] = None) -> None:
+        self.mutation = mutation
+        self.path: Optional[Path] = None
         if not isinstance(path, str) or not path:
-            raise RegistryError("REGISTRY_STATE", "no registry state path")
+            if mutation != "state_failure_ignored":             # planted: run without a high-water mark
+                raise RegistryError("REGISTRY_STATE", "no registry state path")
+            return
         self.path = Path(path)
 
     def load(self) -> Optional[Tuple[int, str]]:
+        if self.path is None:
+            return None
         try:
             text = self.path.read_text(encoding="utf-8")
         except FileNotFoundError:
             return None
         except OSError as e:
+            if self.mutation == "state_failure_ignored":        # planted: an unreadable mark is no mark
+                return None
             raise RegistryError("REGISTRY_STATE", f"unreadable: {e}") from None
         try:
             d = json.loads(text)
         except ValueError:
+            if self.mutation == "state_failure_ignored":
+                return None
             raise RegistryError("REGISTRY_STATE", "not JSON") from None
         if not isinstance(d, dict) or set(d) != {"format", "seq", "digest"} or d["format"] != HIGH_WATER_FORMAT \
                 or not _is_int(d["seq"]) or d["seq"] < 0 or C._lower_hex(d["digest"], 32) is None:
+            if self.mutation == "state_failure_ignored":
+                return None
             raise RegistryError("REGISTRY_STATE", "malformed")
         return d["seq"], d["digest"]
 
     def store(self, seq: int, digest: str) -> None:
+        if self.path is None:
+            return
         tmp = self.path.with_name(self.path.name + ".tmp")
         data = json.dumps({"format": HIGH_WATER_FORMAT, "seq": seq, "digest": digest}, sort_keys=True)
         try:
@@ -510,12 +558,16 @@ class HighWater:
             finally:
                 os.close(dfd)
         except OSError as e:
+            if self.mutation == "state_failure_ignored":        # planted: start although the mark is not kept
+                return
             raise RegistryError("REGISTRY_STATE", f"cannot write: {e}") from None
 
 
-def _pin(pin: object) -> Tuple[int, str]:
+def _pin(pin: object, mutation: Optional[str] = None) -> Tuple[int, str]:
     if not isinstance(pin, dict) or set(pin) != {"seq", "digest"} or not _is_int(pin["seq"]) or pin["seq"] < 0 \
             or C._lower_hex(pin["digest"], 32) is None:
+        if mutation == "pin_ignored":                           # planted: a malformed pin bounds nothing
+            return -1, GENESIS_PREV
         raise RegistryError("PIN_MALFORMED", "registry_head must be {seq, digest} with a lowercase sha256")
     return pin["seq"], pin["digest"]
 
@@ -524,8 +576,8 @@ def startup_admission(cfg: Config, envelopes: object, pin: object, authority_key
                       state_path: Optional[str], mutation: Optional[str] = None) -> KeyPolicyRegistry:
     """Everything a node checks about its pinned configuration and the registry before it starts.
     On success the high-water mark is raised to the registry's head."""
-    pin_seq, pin_digest = _pin(pin)
-    hw = HighWater(state_path)
+    pin_seq, pin_digest = _pin(pin, mutation)
+    hw = HighWater(state_path, mutation)
     stored = hw.load()
     reg = KeyPolicyRegistry.replay(envelopes, authority_key, verify, mutation)
     if mutation != "skip_head_pin":
