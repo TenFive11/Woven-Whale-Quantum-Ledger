@@ -1,0 +1,12 @@
+no_downgrade_check	caught	rc=1	'FAILED (failures=1)'
+no_strict_admission	caught	rc=1	'FAILED (failures=5)'
+cert_under_successor_policy	caught	rc=1	'FAILED (errors=2)'
+fallback_on_failure	caught	rc=1	'FAILED (failures=1)'
+stale_epoch_uses_active	caught	rc=1	'FAILED (failures=1)'
+claimed_epoch_ignored_mismatch	caught	rc=1	'FAILED (failures=1)'
+historical_signing_allowed	caught	rc=1	'FAILED (failures=1)'
+digest_without_policy	caught	rc=1	'FAILED (failures=2)'
+quorum_one	caught	rc=1	'FAILED (failures=2)'
+no_successor_check	caught	rc=1	'FAILED (failures=1)'
+unknown_policy_accepted	caught	rc=1	'FAILED (failures=2)'
+11 of 11 planted faults caught

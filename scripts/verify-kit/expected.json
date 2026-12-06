@@ -776,6 +776,29 @@
       ]
     },
     {
+      "id": "strict_policy_context",
+      "title": "verification/test_ed25519_strict_policy_context.py (M3-INT-03/05, certified-context policy dispatch, research model)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 25 tests",
+          "source": {
+            "path": "docs/research/probes/m3-int-03/suite.out",
+            "line": 32
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/m3-int-03/suite.out",
+            "line": 34
+          }
+        }
+      ]
+    },
+    {
       "id": "strict_faults_selftest",
       "title": "kernel/mutants/test_run_strict_faults.py",
       "mode": "all",

@@ -1,0 +1,34 @@
+test_dispatching_strict_epochs_to_legacy_is_detected (__main__.BoundaryRemoval.test_dispatching_strict_epochs_to_legacy_is_detected) ... ok
+test_replacing_the_strict_verifier_with_legacy_is_detected (__main__.BoundaryRemoval.test_replacing_the_strict_verifier_with_legacy_is_detected) ... ok
+test_a_strict_roster_refuses_keys_outside_the_prime_order_subgroup (__main__.CertifiedRosters.test_a_strict_roster_refuses_keys_outside_the_prime_order_subgroup) ... ok
+test_honest_rosters_validate_under_both_policies (__main__.CertifiedRosters.test_honest_rosters_validate_under_both_policies) ... ok
+test_the_digest_commits_to_the_policy (__main__.CertifiedRosters.test_the_digest_commits_to_the_policy) ... ok
+test_unknown_policy_and_malformed_rosters_fail_closed (__main__.CertifiedRosters.test_unknown_policy_and_malformed_rosters_fail_closed) ... ok
+test_a_failing_strict_verifier_is_a_rejection_not_a_legacy_fallback (__main__.Dispatch.test_a_failing_strict_verifier_is_a_rejection_not_a_legacy_fallback) ... ok
+test_a_policy_blind_cache_is_detected (__main__.Dispatch.test_a_policy_blind_cache_is_detected)
+Planted fault: a cache key without the policy. The legacy verdict then answers the strict ... ok
+test_a_stale_roster_cache_rejects_and_never_falls_back (__main__.Dispatch.test_a_stale_roster_cache_rejects_and_never_falls_back) ... ok
+test_an_unauthenticated_epoch_selector_is_detected (__main__.Dispatch.test_an_unauthenticated_epoch_selector_is_detected)
+Planted fault: the claimed epoch selects the context. The R = identity epoch-2 vote then ... ok
+test_before_the_cut_over_the_signer_is_accepted_everywhere (__main__.Dispatch.test_before_the_cut_over_the_signer_is_accepted_everywhere) ... ok
+test_cache_isolation_between_policies (__main__.Dispatch.test_cache_isolation_between_policies) ... ok
+test_historical_context_survives_the_cut_over (__main__.Dispatch.test_historical_context_survives_the_cut_over) ... ok
+test_non_members_and_non_consensus_bodies_are_rejected (__main__.Dispatch.test_non_members_and_non_consensus_bodies_are_rejected) ... ok
+test_the_api_has_no_caller_chosen_policy_for_consensus (__main__.Dispatch.test_the_api_has_no_caller_chosen_policy_for_consensus) ... ok
+test_the_signed_epoch_selects_the_policy_not_a_claimed_one (__main__.Dispatch.test_the_signed_epoch_selects_the_policy_not_a_claimed_one) ... ok
+test_a_certificate_needs_a_quorum_on_each_axis (__main__.EpochChange.test_a_certificate_needs_a_quorum_on_each_axis) ... ok
+test_legacy_to_strict_to_strict_is_accepted (__main__.EpochChange.test_legacy_to_strict_to_strict_is_accepted) ... ok
+test_policy_substitution_breaks_the_certificate (__main__.EpochChange.test_policy_substitution_breaks_the_certificate)
+The predecessor certified a strict successor; the same signatures presented with a legacy ... ok
+test_strict_to_legacy_is_refused_even_with_a_valid_certificate (__main__.EpochChange.test_strict_to_legacy_is_refused_even_with_a_valid_certificate) ... ok
+test_successor_rules (__main__.EpochChange.test_successor_rules) ... ok
+test_the_predecessor_policy_verifies_the_transition (__main__.EpochChange.test_the_predecessor_policy_verifies_the_transition)
+The certificate of epoch E-1 to E is verified under E-1's policy: a legacy predecessor ... ok
+test_identity_r_signature_splits_the_verifiers (__main__.Fixtures.test_identity_r_signature_splits_the_verifiers) ... ok
+test_vote_bodies_are_the_runners_and_name_their_epoch (__main__.Fixtures.test_vote_bodies_are_the_runners_and_name_their_epoch) ... ok
+test_a_historical_context_authorizes_no_new_signing (__main__.Signing.test_a_historical_context_authorizes_no_new_signing) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 1.920s
+
+OK

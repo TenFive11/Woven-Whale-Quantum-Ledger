@@ -188,5 +188,10 @@
     "title": "Owner upload of 2026-12-05, second batch: woven_dec05_v32_research.zip (sha256 ec1007a5...cd3a6), an L1C1_V2_Review model uploaded as m3-input-bundle.tla, three repeated files, and the request to run the M3 runner on a Rust host; hashes and results only, nothing from the uploads committed",
     "url": "docs/research/external/2026-12-05-v32-research/README.md",
     "kind": "repo"
+  },
+  "owner:v32-research-2026-12-06": {
+    "title": "Owner ruling of 2026-12-06 on M3 migration and integration (pasted in the session) with an accompanying assessment and cut-over schema specification; assessed against the repository, with corrections and conflicts listed",
+    "url": "docs/research/m3-int/ruling-2026-12-06.md",
+    "kind": "repo"
   }
 }
