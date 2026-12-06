@@ -1,0 +1,21 @@
+# python3 -I <wt>/kernel/mutants/test_run_strict_faults.py 
+# cwd <scratch>
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:00:31Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 2.67 2.12 1.19
+test_caught (__main__.Caught.test_caught) ... ok
+test_corpus_result (__main__.Caught.test_corpus_result) ... ok
+test_not_caught_when_a_test_still_passes_or_the_count_differs (__main__.Caught.test_not_caught_when_a_test_still_passes_or_the_count_differs) ... ok
+test_not_caught_when_the_baseline_fails_or_the_build_fails (__main__.Caught.test_not_caught_when_the_baseline_fails_or_the_build_fails) ... ok
+test_not_caught_without_the_tag_or_with_a_longer_one (__main__.Caught.test_not_caught_without_the_tag_or_with_a_longer_one) ... ok
+test_each_marker_is_located_exactly_once_in_the_boundary (__main__.Table.test_each_marker_is_located_exactly_once_in_the_boundary) ... ok
+test_each_patch_changes_exactly_its_marker_lines (__main__.Table.test_each_patch_changes_exactly_its_marker_lines) ... ok
+test_each_selector_names_existing_tests_that_name_the_reason (__main__.Table.test_each_selector_names_existing_tests_that_name_the_reason) ... ok
+test_every_strict_marker_is_planted (__main__.Table.test_every_strict_marker_is_planted) ... ok
+test_tags_are_printed_by_the_tests (__main__.Table.test_tags_are_printed_by_the_tests) ... ok
+test_the_fault_table (__main__.Table.test_the_fault_table) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.092s
+
+OK
+# exit status 0 after 0 s

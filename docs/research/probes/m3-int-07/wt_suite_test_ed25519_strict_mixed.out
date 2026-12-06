@@ -1,0 +1,26 @@
+# env WOVEN_STRICT_DIFF_BIN=<wt>/kernel/target/release/woven-strict-diff nice -n 19 python3 -I -W error::ResourceWarning <wt>/verification/test_ed25519_strict_mixed.py -v 
+# cwd <scratch>/run.j9GeIR
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:03:21Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 1.39 1.86 1.25
+test_a_strict_node_among_legacy_nodes_cannot_follow_the_chain (__main__.Clusters.test_a_strict_node_among_legacy_nodes_cannot_follow_the_chain)
+The migration hazard, measured: the legacy nodes commit every height with certificates that ... ok
+test_every_rejection_is_the_byzantine_r_identity (__main__.Clusters.test_every_rejection_is_the_byzantine_r_identity)
+No honest node rejects anything but the R = identity signatures: the legacy policy rejects ... ok
+test_legacy_quorum_needs_the_byzantine_vote_with_w3_down (__main__.Clusters.test_legacy_quorum_needs_the_byzantine_vote_with_w3_down)
+With w3 crashed, a Warp quorum is {w1, w2, w4}: every legacy commit certificate holds w4. ... ok
+test_live_scenarios_finish (__main__.Clusters.test_live_scenarios_finish) ... ok
+test_mixed_policies_disagree_on_the_byzantine_signatures (__main__.Clusters.test_mixed_policies_disagree_on_the_byzantine_signatures)
+Control for the metric: mixing strict and legacy nodes with an R = identity signer gives ... ok
+test_no_scenario_commits_conflicting_values (__main__.Clusters.test_no_scenario_commits_conflicting_values) ... ok
+test_strict_nodes_cannot_use_it_and_stop_uniformly (__main__.Clusters.test_strict_nodes_cannot_use_it_and_stop_uniformly)
+All strict: w4's votes are invalid to every node, so with w3 down no Warp quorum exists ... ok
+test_the_strict_policy_never_commits_a_byzantine_vote (__main__.Clusters.test_the_strict_policy_never_commits_a_byzantine_vote) ... ok
+test_uniform_policies_never_disagree (__main__.Clusters.test_uniform_policies_never_disagree) ... ok
+test_epoch_policy_applies_strict_to_consensus_bodies_from_its_epoch (__main__.NodePolicy.test_epoch_policy_applies_strict_to_consensus_bodies_from_its_epoch) ... ok
+test_identity_r_signature_is_rejected_only_by_the_boundary (__main__.NodePolicy.test_identity_r_signature_is_rejected_only_by_the_boundary) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 87.142s
+
+OK
+# exit status 0 after 87 s

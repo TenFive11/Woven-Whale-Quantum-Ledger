@@ -1,0 +1,7 @@
+# grep the host CPU's model name and SIMD flags from /proc/cpuinfo
+# cwd <scratch>
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:07:09Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 0.58 1.54 1.29
+model name	: Intel(R) Xeon(R) Processor @ 2.10GHz
+sse4_2 avx avx2 bmi2 avx512f avx512dq adx avx512ifma avx512cd avx512bw avx512vl avx512_bf16 avx512vbmi avx512_vbmi2 avx512_vnni avx512_bitalg avx512_vpopcntdq avx512_fp16 
+# exit status 0 after 0 s

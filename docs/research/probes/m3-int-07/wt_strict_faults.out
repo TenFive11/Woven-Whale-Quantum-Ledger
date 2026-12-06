@@ -1,0 +1,115 @@
+# nice -n 19 python3 -I <wt>/kernel/mutants/run_strict_faults.py <wt> <scratch>/strict-faults/work 
+# cwd <wt>
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:00:39Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 2.26 2.05 1.18
+unpatched copy: direct selectors 14 of 14 pass; corpus passes
+
+fault key_length
+  guard:strict_key_length -> if key.len() < 32 { return Err(Reason::KeyLength); } // guard:strict_key_length
+  intended: key_length_clause  tag VIOLATION:strict:KEY_LENGTH
+  direct tests: failed (1); tag present: yes
+  corpus: failed at KEY_LENGTH, production; caught at KEY_LENGTH
+  => CAUGHT
+
+fault sig_length
+  guard:strict_sig_length -> if sig.len() < 64 { return Err(Reason::SigLength); } // guard:strict_sig_length
+  intended: sig_length_clause  tag VIOLATION:strict:SIG_LENGTH
+  direct tests: failed (1); tag present: yes
+  corpus: failed at SIG_LENGTH, production; caught at SIG_LENGTH
+  => CAUGHT
+
+fault canonicality
+  guard:strict_y_range -> let _ = (enc, side); Ok(()) // guard:strict_y_range
+  guard:strict_reencoding -> let _ = (point, enc, side); Ok(()) // guard:strict_reencoding
+  intended: y_range_clause_for_a_and_r, y_range_is_decided_before_decoding  tag VIOLATION:strict:A_Y_OUT_OF_RANGE
+  direct tests: failed (2); tag present: yes
+  corpus: failed at A_Y_OUT_OF_RANGE, R_Y_OUT_OF_RANGE; caught at A_Y_OUT_OF_RANGE
+  => CAUGHT
+
+fault y_range
+  guard:strict_y_range -> let _ = (enc, side); Ok(()) // guard:strict_y_range
+  intended: y_range_clause_for_a_and_r, y_range_is_decided_before_decoding  tag VIOLATION:strict:A_Y_OUT_OF_RANGE
+  direct tests: failed (2); tag present: yes
+  corpus: failed at A_Y_OUT_OF_RANGE, R_Y_OUT_OF_RANGE; caught at A_Y_OUT_OF_RANGE
+  => CAUGHT
+
+fault on_curve
+  guard:strict_on_curve -> decoded.or(Some(EdwardsPoint::default())).ok_or(side.reasons().1) // guard:strict_on_curve
+  intended: not_on_curve_clause, on_curve_clause_alone  tag VIOLATION:strict:A_NOT_ON_CURVE
+  direct tests: failed (2); tag present: yes
+  corpus: failed at A_NOT_ON_CURVE, R_NOT_ON_CURVE; caught at A_NOT_ON_CURVE
+  => CAUGHT
+
+fault negative_zero
+  guard:strict_negative_zero -> let _ = (enc, side); Ok(()) // guard:strict_negative_zero
+  intended: negative_zero_clause_for_a_and_r  tag VIOLATION:strict:A_NEGATIVE_ZERO
+  direct tests: failed (1); tag present: yes
+  corpus: failed at A_NEGATIVE_ZERO, R_NEGATIVE_ZERO; caught at A_NEGATIVE_ZERO
+  => CAUGHT
+
+fault reencoding
+  guard:strict_reencoding -> let _ = (point, enc, side); Ok(()) // guard:strict_reencoding
+  intended: reencoding_clause_alone  tag VIOLATION:strict:A_REENCODING_MISMATCH
+  direct tests: failed (1); tag present: yes
+  corpus: passed (no vector disagrees)
+  => CAUGHT
+
+fault scalar_bound
+  guard:strict_s_range -> let _ = canonical; // guard:strict_s_range
+  intended: s_range_clause  tag VIOLATION:strict:S_OUT_OF_RANGE
+  direct tests: failed (1); tag present: yes
+  corpus: failed at S_OUT_OF_RANGE, production; caught at S_OUT_OF_RANGE
+  => CAUGHT
+
+fault a_subgroup
+  guard:strict_a_prime_order -> let _ = a; // guard:strict_a_prime_order
+  intended: a_subgroup_clause, a_subgroup_clause_rejects_a_mixed_order_key_that_verify_strict_accepts  tag VIOLATION:strict:A_NOT_PRIME_ORDER
+  direct tests: failed (2); tag present: yes
+  corpus: failed at A_NOT_PRIME_ORDER, production; caught at A_NOT_PRIME_ORDER
+  => CAUGHT
+
+fault r_subgroup
+  guard:strict_r_prime_order -> let _ = r; // guard:strict_r_prime_order
+  intended: r_subgroup_clause, r_subgroup_clause_is_reported_before_the_equation, r_subgroup_clause_sees_what_verify_strict_does_not  tag VIOLATION:strict:R_NOT_PRIME_ORDER
+  direct tests: failed (3); tag present: yes
+  corpus: failed at R_NOT_PRIME_ORDER; caught at R_NOT_PRIME_ORDER
+  => CAUGHT
+
+fault a_identity
+  guard:strict_a_identity -> let _ = a; // guard:strict_a_identity
+  intended: a_identity_clause  tag VIOLATION:strict:A_IDENTITY
+  direct tests: failed (1); tag present: yes
+  corpus: failed at A_IDENTITY, production; caught at A_IDENTITY
+  => CAUGHT
+
+fault r_identity
+  guard:strict_r_identity -> let _ = r; // guard:strict_r_identity
+  intended: r_identity_clause  tag VIOLATION:strict:R_IDENTITY
+  direct tests: failed (1); tag present: yes
+  corpus: failed at R_IDENTITY, production; caught at R_IDENTITY
+  => CAUGHT
+
+fault equation
+  guard:strict_equation -> let _ = key.verify_strict(msg, &signature); // guard:strict_equation
+  intended: equation_clause  tag VIOLATION:strict:EQUATION
+  direct tests: failed (1); tag present: yes
+  corpus: failed at EQUATION, production; caught at EQUATION
+  => CAUGHT
+
+fault cache_policy_binding
+  guard:strict_cache_policy -> let _ = policy_id; // guard:strict_cache_policy
+  intended: cache_key_binds_the_policy_identifier, cache_serves_nothing_recorded_under_another_policy  tag VIOLATION:strict_cache:policy_unbound
+  direct tests: failed (2); tag present: yes
+  corpus: passed (no vector disagrees)
+  => CAUGHT
+
+fault key_policy_binding
+  guard:strict_key_policy -> let _ = (policy, key); // guard:strict_key_policy
+  intended: verify_rejects_a_key_admitted_under_another_policy  tag VIOLATION:strict:POLICY_MISMATCH
+  direct tests: failed (1); tag present: yes
+  corpus: passed (no vector disagrees)
+  => CAUGHT
+
+15 of 15 strict faults caught at their intended reason
+runtime: 54s
+# exit status 0 after 54 s

@@ -1,0 +1,426 @@
+# cargo test --locked --no-fail-fast  (main checkout <repo>/kernel, control)
+# cwd <repo>/kernel
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# control: the canonical main checkout (curve25519-dalek 5.0.0; kernel/ identical to 6f5a3c7)
+# started 2026-12-06T15:19:27Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 0.87 1.04 1.13
+   Compiling typenum v1.20.1
+   Compiling cfg-if v1.0.5
+   Compiling semver v1.0.28
+   Compiling const-oid v0.10.3
+   Compiling subtle v2.6.1
+   Compiling cpufeatures v0.3.1
+   Compiling signature v3.0.0
+   Compiling getrandom v0.2.17
+   Compiling rustc_version v0.4.1
+   Compiling ed25519 v3.0.0
+   Compiling ring v0.17.14
+   Compiling curve25519-dalek v5.0.0
+   Compiling hybrid-array v0.4.15
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling rustls-webpki v0.103.17
+   Compiling digest v0.11.3
+   Compiling sha2 v0.11.1
+   Compiling rustls v0.23.46
+   Compiling ed25519-dalek v3.0.0
+   Compiling woven-kernel v0.1.0 (<repo>/kernel/woven-kernel)
+   Compiling woven-witness v0.1.0 (<repo>/kernel/woven-witness)
+   Compiling woven-diff v0.1.0 (<repo>/kernel/woven-diff)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.95s
+     Running unittests src/main.rs (target/debug/deps/woven_diff-f41735ae17d75d44)
+
+running 3 tests
+test b64::tests::known_pairs ... ok
+test b64::tests::rejects_bad_input ... ok
+test b64::tests::round_trips_all_bytes ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli.rs (target/debug/deps/cli-52c4c6112550787c)
+
+running 6 tests
+test silence_has_null_fields ... ok
+test state_carries_and_initial_is_used ... ok
+test two_step_golden ... ok
+test upper_case_seed_accepted_and_usage ... ok
+test rejects_bad_bound_key_ids ... ok
+test rejects_bad_vectors ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/deps/woven_kernel-611c18ef63a253ee)
+
+running 30 tests
+test strict::tests::a_identity_clause ... ok
+test strict::tests::cache_key_binds_every_field_unambiguously ... ok
+test strict::tests::cache_key_binds_the_policy_identifier ... ok
+test strict::tests::cache_serves_nothing_recorded_under_another_policy ... ok
+test strict::tests::cache_holds_only_full_successes_and_is_bounded ... ok
+test strict::tests::equation_clause ... ok
+test strict::tests::hex_fields ... ok
+test strict::tests::key_length_clause ... ok
+test strict::tests::negative_zero_clause_for_a_and_r ... ok
+test strict::tests::negative_zero_encodings_are_exactly_the_x_zero_points ... ok
+test strict::tests::a_subgroup_clause_rejects_a_mixed_order_key_that_verify_strict_accepts ... ok
+test strict::tests::on_curve_clause_alone ... ok
+test strict::tests::a_subgroup_clause ... ok
+test strict::tests::r_identity_clause ... ok
+test strict::tests::not_on_curve_clause ... ok
+test strict::tests::honest_signatures_pass_both_paths ... ok
+test strict::tests::reason_codes_and_clause_order_are_the_models ... ok
+test strict::tests::r_subgroup_clause ... ok
+test strict::tests::r_subgroup_clause_sees_what_verify_strict_does_not ... ok
+test strict::tests::registry_pairs_are_unique_and_tags_valid ... ok
+test strict::tests::reencoding_clause_alone ... ok
+test strict::tests::reencoding_clause_backs_up_the_range_clause ... ok
+test strict::tests::typed_messages_bind_type_version_and_domain ... ok
+test strict::tests::sig_length_clause ... ok
+test strict::tests::verify_rejects_a_key_admitted_under_another_policy ... ok
+test strict::tests::s_range_clause ... ok
+test strict::tests::y_range_is_decided_before_decoding ... ok
+test strict::tests::r_subgroup_clause_is_reported_before_the_equation ... ok
+test strict::tests::y_range_clause_for_a_and_r ... ok
+test strict::tests::verify_returns_the_typed_message_and_rejects_cross_type_replay ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running unittests src/bin/woven-strict-diff.rs (target/debug/deps/woven_strict_diff-151d5f3fffc78bac)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/advance.rs (target/debug/deps/advance-18292f11b3b1d732)
+
+running 18 tests
+test config_rejects_bad_key_id ... ok
+test astral_del_solidus ... ok
+test dup_keys ... ok
+test equal_seq_conflict ... ok
+test bad_request ... ok
+test int_digits ... ok
+test no_normalisation ... ok
+test depth ... ok
+test ops ... ok
+test exact_replay ... ok
+test regressions ... ok
+test seq_up_round_down ... ok
+test silence_cases ... ok
+test read_loop ... ok
+test protocol ... ok
+test spoof ... ok
+test valid_from_nothing ... ok
+test bounds_ok ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/canonical.rs (target/debug/deps/canonical-a2dc8618adca693f)
+
+running 7 tests
+test default_refusal_line_and_full_response ... ok
+test escaping_golden_value ... ok
+test golden_signed_body_sorted ... ok
+test guard_markers_exactly_once_each ... ok
+test lone_surrogate_and_short_escapes ... ok
+test matches_python_ensure_ascii_cross_check ... ok
+test null_raw_and_empty ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/crypto.rs (target/debug/deps/crypto-8c0c117d9160192f)
+
+running 2 tests
+test rfc8032_test1 ... ok
+test golden_over_signed_body ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/handler.rs (target/debug/deps/handler-ed59a0bcdf2590b2)
+
+running 8 tests
+test ping_line_bytes ... ok
+test classify_order ... ok
+test query_receipt_nothing ... ok
+test refusal_and_pin_lines ... ok
+test seed_ops_and_query_nonce ... ok
+test query_receipt_row ... ok
+test advance_equals_composition_on_m1_vectors ... ok
+test advance_equals_composition_on_mutations ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.75s
+
+     Running tests/keyid.rs (target/debug/deps/keyid-5bd1f8cb8e2a4bcc)
+
+running 2 tests
+test conforming ... ok
+test non_conforming ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/pyjson.rs (target/debug/deps/pyjson-39735d36d8777ab6)
+
+running 15 tests
+test constants ... ok
+test dup_keys_keep_first_position ... ok
+test dup_keys_last_wins ... ok
+test floats ... ok
+test get_on_non_object ... ok
+test int_digit_limit ... ok
+test ints ... ok
+test pystr_helpers ... ok
+test scalars_at_top ... ok
+test strings ... ok
+test surrogates ... ok
+test syntax_errors ... ok
+test whitespace ... ok
+test depth ... ok
+test deep_input_does_not_overflow_the_stack ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/strict_corpus.rs (target/debug/deps/strict_corpus-96fd9e021a9c97ef)
+
+running 2 tests
+test every_corpus_vector_matches_the_model ... ok
+test production_path_has_the_models_verdict ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.03s
+
+     Running tests/strict_message_types.rs (target/debug/deps/strict_message_types-7b36483b576dc0e4)
+
+running 2 tests
+test the_production_registry_is_valid ... ok
+test negative_controls ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/strict_no_bypass.rs (target/debug/deps/strict_no_bypass-d8d8b05ea6227074)
+
+running 13 tests
+test forbid_must_be_a_leading_crate_attribute ... ok
+test negative_controls_allowances_are_per_file ... ok
+test negative_controls_benign_text_is_not_flagged ... ok
+test negative_controls_each_planted_bypass_is_caught ... ok
+test negative_controls_hand_written_message_types_inside_the_boundary ... ok
+test no_verification_api_outside_the_boundary ... ok
+test only_the_boundary_crate_depends_on_the_verification_libraries ... ok
+test negative_controls_planted_in_a_copy_of_the_tree ... ok
+test the_boundary_is_where_the_scan_expects_it ... ok
+test ring_and_webpki_are_reached_only_through_rustls ... ok
+test workspace_is_pinned_and_every_target_root_is_scanned_safe_rust ... ok
+test negative_controls_new_workspace_members_and_target_roots ... ok
+test negative_controls_non_registry_sources_patch_and_replace ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+
+     Running unittests src/lib.rs (target/debug/deps/woven_witness-b0d086766d73247c)
+
+running 52 tests
+test buildinfo::tests::keys_in_order ... ok
+test buildinfo::tests::sqlite_is_described ... ok
+test config::tests::accepts_empty_pin_map ... ok
+test buildinfo::tests::locked_versions ... ok
+test config::tests::accepts_many_pins_one_key ... ok
+test config::tests::anchor_path_must_be_null_or_absent ... ok
+test config::tests::duplicate_pin_is_seen_through_escapes_and_nesting ... ok
+test config::tests::coerces_port_like_python ... ok
+test config::tests::duplicate_is_reported_before_the_value_is_judged ... ok
+test config::tests::json_goes_through_pyjson ... ok
+test config::tests::py_fromhex_matches_python ... ok
+test config::tests::py_int_accepts_python_forms ... ok
+test config::tests::py_int_refuses_the_rest ... ok
+test config::tests::loads_a_good_config_and_ignores_unknown_keys ... ok
+test config::tests::refuses_duplicate_pin ... ok
+test config::tests::refuses_bad_pin_values ... ok
+test config::tests::refuses_bad_seed ... ok
+test config::tests::refuses_missing_and_bad_paths ... ok
+test config::tests::refuses_malformed_pin ... ok
+test config::tests::refuses_non_string_witness_id ... ok
+test config::tests::scan_that_disagrees_with_pyjson_fails_closed ... ok
+test config::tests::unfinished_scan_fails_closed ... ok
+test config::tests::refuses_port_out_of_range ... ok
+woven-witness: quarantined: commit
+test store::tests::commit_error_quarantines ... ok
+test store::tests::authorize_refuses_a_quarantined_guard ... ok
+woven-witness: quarantined: barrier
+test store::tests::dropped_pending_commit_rolls_back ... ok
+test store::tests::barrier_failure_quarantines_for_life ... ok
+test store::tests::empty_marker_refuses_start ... ok
+woven-witness: quarantined: rollback
+woven-witness: quarantined: rollback
+test store::tests::failed_rollback_quarantines_advance_and_query ... ok
+test store::tests::file_prefix_is_made_relative ... ok
+test store::tests::marker_time_is_rfc3339_utc ... ok
+test store::tests::dropped_tx_with_failed_rollback_quarantines ... ok
+woven-witness: quarantined: barrier
+woven-witness: quarantine marker not persisted: No such file or directory (os error 2)
+test store::tests::marker_write_failure_keeps_quarantine ... ok
+test store::tests::failing_stderr_cannot_prevent_the_marker ... ok
+woven-witness: quarantined: barrier
+test store::tests::marker_written_on_quarantine ... ok
+test store::tests::open_with_marker_refuses ... ok
+woven-witness: quarantined: barrier
+test store::tests::other_key_after_fault_is_silent ... ok
+test store::tests::quarantine_lines_are_exact_and_printed_once ... ok
+test store::tests::quarantine_stderr_child ... ok
+woven-witness: quarantined: barrier
+test store::tests::quarantined_advance_writes_nothing ... ok
+woven-witness: quarantined: barrier
+test store::tests::quarantined_query_touches_no_database ... ok
+test buildinfo::tests::locked_version_needs_exactly_one_entry ... ok
+woven-witness: quarantined: poisoned
+test store::tests::poisoned_lock_quarantines ... ok
+woven-witness: quarantined: query_in_transaction
+woven-witness: quarantined: readback
+test store::tests::query_refuses_inside_an_open_transaction ... ok
+test store::tests::reasons_are_snake_case ... ok
+woven-witness: quarantined: readback
+test store::tests::readback_failure_quarantines ... ok
+test store::tests::schema_is_built_from_the_parts ... ok
+woven-witness: quarantined: startup_barrier
+test store::tests::startup_barrier_failure_refuses ... ok
+test store::tests::surrogates_are_not_text ... ok
+woven-witness: quarantined: barrier
+test store::tests::replay_after_fault_is_silent ... ok
+woven-witness: quarantined: barrier
+test store::tests::permit_holds_mutex_while_signing ... ok
+test store::tests::query_after_concurrent_fault_is_silent ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+     Running unittests src/main.rs (target/debug/deps/woven_witness-3f1fabb4081a94a5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/backend_policy.rs (target/debug/deps/backend_policy-c0eb257b26d04a56)
+
+running 3 tests
+test compiled_with_serial_backend_and_no_avx512 ... ok
+test recorded_backends_parses_both_syntaxes ... ok
+test build_outputs_never_selected_avx512 ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/durability_latency.rs (target/debug/deps/durability_latency-ed1b5d4bd55eb40c)
+
+running 1 test
+test durability_latency ... ignored, a measurement: run with --ignored in release (see the module doc)
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/policy.rs (target/debug/deps/policy-0d510664040f58aa)
+
+running 6 tests
+test every_crate_forbids_unsafe ... ok
+test readme_has_tcb ... ok
+test no_install_default ... ok
+test features_match_record ... ok
+test toolchain_is_1_97_0 ... ok
+test one_ring_no_aws_lc ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests/server.rs (target/debug/deps/server-484f5cb817db7b20)
+
+running 11 tests
+test clean_eof_without_newline_is_answered ... ok
+test bind_conflict_exits_nonzero ... ok
+test quarantine_marker_exits_3_before_bind ... ok
+    Finished `release` profile [optimized] target(s) in 0.04s
+test quarantine_marker_exits_3_with_stderr_unwritable ... ok
+test ping_query_advance_bytes ... ok
+test ragged_eof_commits_without_reply ... ok
+test untrusted_cert_silent ... ok
+test unknown_pin_line_when_client_reads_first ... ok
+test startup_failures_exit_1_with_one_line ... ok
+test release_has_no_barriers ... ok
+test witness_refuses_malformed_pin_before_bind ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+     Running tests/server_threads.rs (target/debug/deps/server_threads-e8eb2c5937c26b0e)
+
+running 1 test
+test idle_clients_release_threads ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.13s
+
+     Running tests/store.rs (target/debug/deps/store-52fb9417b40d47a4)
+
+running 18 tests
+test begin_advance_holds_the_write_until_commit ... ok
+test durability_barrier_child ... ok
+test advance_rules ... ok
+woven-witness: quarantined: barrier
+woven-witness: quarantine marker not persisted: Permission denied (os error 13)
+woven-witness: quarantined: startup_barrier
+woven-witness: quarantine marker not persisted: Permission denied (os error 13)
+test durability_barrier_fails_closed ... ok
+test durability_barrier_path_child ... ok
+woven-witness: quarantined: barrier
+woven-witness: quarantined: barrier
+woven-witness: quarantine marker not persisted: Permission denied (os error 13)
+woven-witness: quarantined: barrier
+woven-witness: quarantine marker not persisted: Permission denied (os error 13)
+test durability_barrier_follows_sqlite_path ... ok
+test file_prefixed_names_are_paths_not_uris ... ok
+test foreign_row_fails_closed ... ok
+test open_is_idempotent_and_keeps_rows ... ok
+test open_refuses_bad_locations ... ok
+test open_refuses_db_without_op_digest ... ok
+test durability_markers_are_unique_and_pinned ... ok
+test pragmas_read_back ... ok
+test readonly_dir_child ... ok
+test schema_text_equals_reference ... ok
+test write_failure_is_storage_error ... ok
+woven-witness: quarantined: commit
+test begin_busy_is_silence ... ok
+test commit_busy_is_storage_error ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.05s
+
+     Running tests/tls_stream.rs (target/debug/deps/tls_stream-520e6ec93d01c7d4)
+
+running 22 tests
+test clean_eof ... ok
+test big_record_chunks ... ok
+test bad_version_first_record_sends_nothing ... ok
+test chunks_are_record_granular ... ok
+test first_record_empty_handshake_is_refused ... ok
+test frame_cap ... ok
+test hello_retry_request_still_completes ... ok
+test newline_at_chunk_boundary ... ok
+test encrypted_record_limit_is_16640 ... ok
+test non_tls_header_fails_at_once ... ok
+test no_read_past_finished ... ok
+test plaintext_handshake_record_after_the_server_flight_is_refused ... ok
+test post_handshake_records_leave_in_separate_writes ... ok
+test first_record_type_other_than_handshake_gets_unexpected_message ... ok
+test ragged_eof ... ok
+test split_records_cuts_at_record_boundaries ... ok
+test sslv2_shaped_first_record_is_refused_by_the_header_rule ... ok
+test strace_child_server ... ignored, run by post_handshake_records_leave_in_separate_writes
+test oversize_plaintext_first_record_gets_record_overflow ... ok
+test handshake_deadline_total ... ok
+test recv_deadline_spans_raw_reads ... ok
+test whole_records_every_1_5_s ... ok
+
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.09s
+
+   Doc-tests woven_kernel
+
+running 2 tests
+test woven-kernel/src/strict/mod.rs - strict::MessageType (line 440) - compile fail ... ok
+test woven-kernel/src/strict/mod.rs - strict::MessageType (line 449) - compile fail ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+   Doc-tests woven_witness
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+# exit status 0 after 55 s

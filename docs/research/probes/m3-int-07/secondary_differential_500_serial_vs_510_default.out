@@ -1,0 +1,26 @@
+# python3 -I differential.py <repo>/verification/ed25519_strict/corpus.json <scratch>/diff-default-vs-500 v500_serial=<repo>/kernel/target/release/woven-strict-diff v510_default=<scratch>/default-target/release/woven-strict-diff
+# cwd <scratch>
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# SECONDARY, OUTSIDE THE CONFIGURED POLICY: v510_default is the RUSTFLAGS= build (backend simd, secondary_default_backend_build.out); measurement only
+# started 2026-12-06T15:07:33Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 0.38 1.42 1.25
+corpus corpus.json sha256 02d89ae28c46be6ed8648f72670eb693741e2de23d61a37c44be9bd004a68005: 3028 vectors (23 text layer)
+stdin lines 3028, sha256 5ba4ed603a78454293c5e1e836b4d0e8f1eb6363fef330b671000f1e29de983e
+binary v500_serial: <repo>/kernel/target/release/woven-strict-diff sha256 09b99fb2552f930c140358832ca5e1b9ce41524b01ec89c10926fc9145d3caed
+binary v510_default: <scratch>/default-target/release/woven-strict-diff sha256 8bc20aae5a4574885e06512441a7e84d13b20c4ee1a0b31897882c40617526c4
+  conformance v500_serial: exit 0, stdout sha256 3999b73cf7a2e95276e24002ebf0e7dda9b474ea7776620262c6caa98aefce9e, 3028 lines, 2206 accepted, stderr 0 bytes
+  conformance v510_default: exit 0, stdout sha256 3999b73cf7a2e95276e24002ebf0e7dda9b474ea7776620262c6caa98aefce9e, 3028 lines, 2206 accepted, stderr 0 bytes
+  conformance v500_serial vs v510_default: IDENTICAL (stdout, stderr, exit)
+  production  v500_serial: exit 0, stdout sha256 3999b73cf7a2e95276e24002ebf0e7dda9b474ea7776620262c6caa98aefce9e, 3028 lines, 2206 accepted, stderr 0 bytes
+  production  v510_default: exit 0, stdout sha256 3999b73cf7a2e95276e24002ebf0e7dda9b474ea7776620262c6caa98aefce9e, 3028 lines, 2206 accepted, stderr 0 bytes
+  production  v500_serial vs v510_default: IDENTICAL (stdout, stderr, exit)
+  policy      v500_serial: exit 0, stdout sha256 29ee7e96c9e5791bcf34ae640a8ad2e02c3226aace0fc2b60f224ea5965bdd31, stderr 0 bytes
+  policy      v510_default: exit 0, stdout sha256 29ee7e96c9e5791bcf34ae640a8ad2e02c3226aace0fc2b60f224ea5965bdd31, stderr 0 bytes
+  policy      v500_serial vs v510_default: IDENTICAL (stdout, stderr, exit)
+  reasons     v500_serial: exit 0, stdout sha256 4a6ccea56caf229837c8e5039cd6b6b33d7792658a51c6f81eb6b4a0c5eba27f, stderr 0 bytes
+  reasons     v510_default: exit 0, stdout sha256 4a6ccea56caf229837c8e5039cd6b6b33d7792658a51c6f81eb6b4a0c5eba27f, stderr 0 bytes
+  reasons     v500_serial vs v510_default: IDENTICAL (stdout, stderr, exit)
+  clauses     v500_serial: exit 0, stdout sha256 b399c1c4506b00cc4f8dad61d73e32831707016f82fab99b7557d3069a7339d4, stderr 0 bytes
+  clauses     v510_default: exit 0, stdout sha256 b399c1c4506b00cc4f8dad61d73e32831707016f82fab99b7557d3069a7339d4, stderr 0 bytes
+  clauses     v500_serial vs v510_default: IDENTICAL (stdout, stderr, exit)
+RESULT: IDENTICAL on every mode
+# exit status 0 after 1 s

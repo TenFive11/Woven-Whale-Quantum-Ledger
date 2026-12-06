@@ -1,0 +1,18 @@
+# git diff -- kernel/Cargo.toml 
+# cwd <wt>
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.toml 
+# started 2026-12-06T14:52:28Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 0.27 0.54 0.35
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+index 859ff9d..99d0431 100644
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -7,7 +7,7 @@ ed25519-dalek = "=3.0.0"
+ # M3-07: the strict boundary's admission predicates (decompress, is_torsion_free, IsIdentity,
+ # Scalar::from_canonical_bytes). Already locked through ed25519-dalek; no default features, so this
+ # edge adds no package and no feature (docs/research/m3/dependency-review.md).
+-curve25519-dalek = { version = "=5.0.0", default-features = false }
++curve25519-dalek = { version = "=5.1.0", default-features = false }
+ sha2 = "=0.11.1"
+ rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
+ rusqlite = { version = "=0.41.1", default-features = false, features = ["bundled"] }
+# exit status 0 after 0 s

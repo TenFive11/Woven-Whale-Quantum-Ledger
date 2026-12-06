@@ -1,0 +1,112 @@
+# env WOVEN_ED25519_BACKEND=openssl KERNEL_DIFF_BIN=<wt>/kernel/target/release/woven-diff nice -n 19 python3 -I -W error::ResourceWarning <wt>/verification/test_kernel_parity.py -v 
+# cwd <scratch>/run.IiODQx
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:04:52Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 2.22 2.10 1.40
+test_steps_follow_start_time_and_an_overlap_marks_the_pair_unordered (__main__.CaptureOrderingTest.test_steps_follow_start_time_and_an_overlap_marks_the_pair_unordered) ... ok
+test_every_vector_is_a_captured_exchange_under_the_rigs_test_seed (__main__.CapturedFileTest.test_every_vector_is_a_captured_exchange_under_the_rigs_test_seed) ... ok
+test_the_gzip_header_has_no_timestamp_and_the_readme_matches_the_file (__main__.CapturedFileTest.test_the_gzip_header_has_no_timestamp_and_the_readme_matches_the_file) ... ok
+test_the_adapter_reproduces_the_real_daemons_replies (__main__.CapturedReplayTest.test_the_adapter_reproduces_the_real_daemons_replies)
+For every ordered vector, each step's adapter reply equals the real daemon's reply, byte for ... captured replay python-3.13.18: ordered vectors=135 of 136, steps checked in scope=1353 ping=16 query=274
+ok
+test_lone_surrogates_in_initial_are_refused (__main__.CarryInHardeningTest.test_lone_surrogates_in_initial_are_refused) ... ok
+test_reference_is_tied_to_the_pin (__main__.CarryInHardeningTest.test_reference_is_tied_to_the_pin) ... ok
+test_stubs_record_and_raise_on_protocol_use (__main__.CarryInHardeningTest.test_stubs_record_and_raise_on_protocol_use) ... ok
+test_the_adapter_does_not_swallow_base_exceptions (__main__.CarryInHardeningTest.test_the_adapter_does_not_swallow_base_exceptions) ... ok
+test_20000_single_step_vectors_compare_fast (__main__.ComparatorSelfTest.test_20000_single_step_vectors_compare_fast) ... compare 20000 single-step vectors: 0.34s
+ok
+test_a_field_absent_on_both_sides_is_reported (__main__.ComparatorSelfTest.test_a_field_absent_on_both_sides_is_reported) ... ok
+test_a_missing_step_is_reported (__main__.ComparatorSelfTest.test_a_missing_step_is_reported) ... ok
+test_a_refusal_never_equals_silence (__main__.ComparatorSelfTest.test_a_refusal_never_equals_silence) ... ok
+test_depth_only_in_an_unread_tail_is_a_bad_exclusion (__main__.ComparatorSelfTest.test_depth_only_in_an_unread_tail_is_a_bad_exclusion) ... ok
+test_duplicate_observations_are_rejected (__main__.ComparatorSelfTest.test_duplicate_observations_are_rejected) ... ok
+test_each_field_change_is_reported (__main__.ComparatorSelfTest.test_each_field_change_is_reported) ... ok
+test_empty_input_and_vacuous_paths_fail (__main__.ComparatorSelfTest.test_empty_input_and_vacuous_paths_fail) ... ok
+test_equal_sides_agree (__main__.ComparatorSelfTest.test_equal_sides_agree) ... ok
+test_excluded_needs_depth_over_1000 (__main__.ComparatorSelfTest.test_excluded_needs_depth_over_1000) ... ok
+test_exclusion_needs_the_depth_cap_error (__main__.ComparatorSelfTest.test_exclusion_needs_the_depth_cap_error) ... ok
+test_format_failure_carries_provenance_and_the_vector (__main__.ComparatorSelfTest.test_format_failure_carries_provenance_and_the_vector) ... ok
+test_one_sided_out_of_scope_is_reported (__main__.ComparatorSelfTest.test_one_sided_out_of_scope_is_reported) ... ok
+test_read_rule (__main__.ComparatorSelfTest.test_read_rule) ... ok
+test_watermarks_are_compared_as_canonical_bytes (__main__.ComparatorSelfTest.test_watermarks_are_compared_as_canonical_bytes)
+1 == True == 1.0 in Python; a watermark of height true is not a watermark of height 1. ... ok
+test_no_resource_warning_when_handle_raises (__main__.ConnectionCleanupTest.test_no_resource_warning_when_handle_raises) ... ok
+test_every_outcome_and_error_is_reached (__main__.CoverageTest.test_every_outcome_and_error_is_reached) ... coverage python outcomes=['out_of_scope', 'receipt', 'refusal', 'silence'] errors=['bad_request', 'conflicting_equal_sequence_advance', 'cross_validator_spoof_refused', 'monotonic_regression', 'unknown_op', 'unsupported_protocol']
+ok
+test_999_1000_1001 (__main__.DepthTest.test_999_1000_1001) ... ok
+test_a_changed_handler_line_changes_the_observation (__main__.HandlerExecTest.test_a_changed_handler_line_changes_the_observation) ... ok
+test_branches_and_outcomes (__main__.HandlerExecTest.test_branches_and_outcomes) ... ok
+test_escaped_exception_is_silence_and_recorded (__main__.HandlerExecTest.test_escaped_exception_is_silence_and_recorded) ... ok
+test_stubs_are_never_called (__main__.HandlerExecTest.test_stubs_are_never_called) ... ok
+test_the_handler_is_extracted_whole (__main__.HandlerSourceTest.test_the_handler_is_extracted_whole) ... ok
+test_every_vector_follows_the_authoring_rules (__main__.HandwrittenFileTest.test_every_vector_follows_the_authoring_rules) ... ok
+test_the_committed_file_is_the_generators_output (__main__.HandwrittenFileTest.test_the_committed_file_is_the_generators_output) ... ok
+test_depths (__main__.JsonDepthTest.test_depths) ... ok
+test_a_batch_with_nothing_compared_stops (__main__.MutatedFailurePathTest.test_a_batch_with_nothing_compared_stops) ... ok
+test_a_clean_empty_batch_stops (__main__.MutatedFailurePathTest.test_a_clean_empty_batch_stops) ... ok
+test_a_corrupted_field_is_reported_minimised_within_budget (__main__.MutatedFailurePathTest.test_a_corrupted_field_is_reported_minimised_within_budget) ... ok
+test_a_rust_crash_names_the_seed_and_the_vector (__main__.MutatedFailurePathTest.test_a_rust_crash_names_the_seed_and_the_vector) ... ok
+test_a_rust_receipt_without_sig_hex_is_a_signature_error (__main__.MutatedFailurePathTest.test_a_rust_receipt_without_sig_hex_is_a_signature_error) ... ok
+test_an_unexpected_observation_is_reported_not_a_keyerror (__main__.MutatedFailurePathTest.test_an_unexpected_observation_is_reported_not_a_keyerror) ... ok
+test_malformed_rust_output_with_exit_zero_is_reported_like_a_crash (__main__.MutatedFailurePathTest.test_malformed_rust_output_with_exit_zero_is_reported_like_a_crash) ... ok
+test_minimise_obeys_its_budget_and_returns_best_so_far (__main__.MutatedFailurePathTest.test_minimise_obeys_its_budget_and_returns_best_so_far) ... ok
+test_minimise_returns_within_its_budget_on_a_large_vector (__main__.MutatedFailurePathTest.test_minimise_returns_within_its_budget_on_a_large_vector) ... ok
+test_run_rust_names_the_bad_line (__main__.MutatedFailurePathTest.test_run_rust_names_the_bad_line) ... ok
+test_the_raw_vector_line_is_printed_before_minimising_starts (__main__.MutatedFailurePathTest.test_the_raw_vector_line_is_printed_before_minimising_starts) ... ok
+test_a_parent_longer_than_max_steps_is_mutated_as_a_prefix (__main__.MutationGeneratorTest.test_a_parent_longer_than_max_steps_is_mutated_as_a_prefix) ... ok
+test_depth_bound (__main__.MutationGeneratorTest.test_depth_bound) ... ok
+test_deterministic (__main__.MutationGeneratorTest.test_deterministic) ... ok
+test_every_operator_is_used (__main__.MutationGeneratorTest.test_every_operator_is_used) ... ok
+test_minimise_keeps_a_case_that_cannot_shrink (__main__.MutationGeneratorTest.test_minimise_keeps_a_case_that_cannot_shrink) ... ok
+test_minimise_shrinks_while_the_predicate_holds (__main__.MutationGeneratorTest.test_minimise_shrinks_while_the_predicate_holds) ... ok
+test_sequence_operators_survive_huge_integers (__main__.MutationGeneratorTest.test_sequence_operators_survive_huge_integers) ... ok
+test_vector_shape (__main__.MutationGeneratorTest.test_vector_shape) ... ok
+test_every_captured_receipt_is_signed_identically_by_both_backends_and_rust (__main__.ParityCapturedTest.test_every_captured_receipt_is_signed_identically_by_both_backends_and_rust)
+Spec 5.7 item 5: on every captured receipt, pure == libcrypto (when present) == sig_hex == Rust's. ... captured signatures python-3.13.18: receipts=1368 libcrypto_checked=1368
+ok
+test_python_and_rust_agree_on_captured_requests (__main__.ParityCapturedTest.test_python_and_rust_agree_on_captured_requests) ... captured parity python-3.13.18: vectors=136 steps=1660 compared=1368 out_of_scope=292 excluded=0 bad_exclusions=0 disagreements=0 unordered_vectors=1
+ok
+test_the_signature_check_bites (__main__.ParityCapturedTest.test_the_signature_check_bites) ... ok
+test_each_vector_has_both_sides_and_stubs_are_untouched (__main__.ParityHandwrittenTest.test_each_vector_has_both_sides_and_stubs_are_untouched) ... ok
+test_python_and_rust_agree (__main__.ParityHandwrittenTest.test_python_and_rust_agree) ... parity python-3.13.18: compared=72 out_of_scope=2 excluded=2 bad_exclusions=0 disagreements=0
+ok
+test_20000_seeded_steps_agree (__main__.ParityMutatedTest.test_20000_seeded_steps_agree) ... seed=20261128
+batch 1 (mutator_seed=20261128): compared so far 5539 of 20000
+batch 2 (mutator_seed=20261129): compared so far 11202 of 20000
+batch 3 (mutator_seed=20261130): compared so far 16652 of 20000
+batch 4 (mutator_seed=20261131): compared so far 22120 of 20000
+mutated python-3.13.18: seed=20261128 vectors=8000 compared=22120 out_of_scope=8498 excluded=0 bad_exclusions=0 disagreements=0 signatures_checked=12966 libcrypto_checked=12966 seconds=67.6
+  outcomes={"receipt": 12966, "refusal": 6278, "silence": 2876}
+  operators={"add_field": 779, "delete_byte": 822, "drop_field": 768, "dup_key": 766, "duplicate_span": 825, "escape_string": 805, "flip_bit": 801, "insert_byte": 833, "key_change": 841, "op_change": 785, "respell_number": 819, "retype_field": 752, "seq_conflict": 773, "seq_regression": 709, "seq_replay": 639, "truncate": 771, "whitespace": 785}
+ok
+test_a_runner_with_another_hash_is_refused (__main__.PinTest.test_a_runner_with_another_hash_is_refused) ... ok
+test_the_pinned_runner_loads (__main__.PinTest.test_the_pinned_runner_loads) ... ok
+test_a_planted_pyc_cannot_change_what_executes (__main__.PinnedBytesTest.test_a_planted_pyc_cannot_change_what_executes) ... ok
+test_the_file_changing_between_hashing_and_execution_is_not_executed (__main__.PinnedBytesTest.test_the_file_changing_between_hashing_and_execution_is_not_executed) ... ok
+test_a_wrong_upstream_pin_or_an_unknown_client_forwards_nothing (__main__.RecordingProxyTest.test_a_wrong_upstream_pin_or_an_unknown_client_forwards_nothing) ... ok
+test_close_stops_the_listener_and_its_threads (__main__.RecordingProxyTest.test_close_stops_the_listener_and_its_threads) ... ok
+test_each_client_is_forwarded_under_its_own_identity (__main__.RecordingProxyTest.test_each_client_is_forwarded_under_its_own_identity) ... ok
+test_raw_bytes_and_each_end_of_stream_reach_the_daemon_unchanged (__main__.RecordingProxyTest.test_raw_bytes_and_each_end_of_stream_reach_the_daemon_unchanged)
+Through the proxy, the daemon answers exactly as it answers a direct connection, for raw ... ok
+test_the_golden_receipt (__main__.ReferenceGoldenTest.test_the_golden_receipt) ... ok
+test_a_failing_binary_is_a_total_failure (__main__.RustBinaryTest.test_a_failing_binary_is_a_total_failure) ... ok
+test_a_missing_binary_fails_with_the_build_hint (__main__.RustBinaryTest.test_a_missing_binary_fails_with_the_build_hint) ... ok
+test_a_changed_sign_receipt_line_changes_the_observation (__main__.SignReceiptSourceTest.test_a_changed_sign_receipt_line_changes_the_observation) ... ok
+test_the_daemon_closure_is_extracted_whole (__main__.SignReceiptSourceTest.test_the_daemon_closure_is_extracted_whole) ... ok
+test_env_libcrypto_is_the_signing_library (__main__.SigningLibraryTest.test_env_libcrypto_is_the_signing_library) ... signing library python-3.13.18: libcrypto=OpenSSL 3.0.13 30 Jan 2024 path=/lib/x86_64-linux-gnu/libcrypto.so.3 ssl_openssl=OpenSSL 3.5.9 29 Sep 2026
+ok
+test_backends_and_rust_sign_identically (__main__.SigningTest.test_backends_and_rust_sign_identically) ... hand-written signatures python-3.13.18: receipts=21 libcrypto_checked=21 libcrypto=OpenSSL 3.0.13 30 Jan 2024
+ok
+test_the_mutated_signature_check_counts_libcrypto_presence (__main__.SigningTest.test_the_mutated_signature_check_counts_libcrypto_presence) ... ok
+test_one_receipt_and_one_refusal_end_to_end (__main__.SmokeParityTest.test_one_receipt_and_one_refusal_end_to_end) ... smoke smoke-receipt: {"error": null, "outcome": "receipt", "response_line_b64": "eyJvayI6IHRydWUsICJ2IjogMiwgIndpdG5lc3NfaWQiOiAid2l0MSIsICJrZXlfaWQiOiAidzEiLCAiaGVpZ2h0IjogMSwgIm1heF9zZXEiOiAzLCAibWF4X3JvdW5kIjogMCwgImxvY2tfcm91bmQiOiAtMSwgImxvY2tfdmFsIjogIk5pbCIsICJvcF9kaWdlc3QiOiAiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsICJzaWdfaGV4IjogIjNlYzBiYzhmNzEzNDg3NDhmODUzOWU1NzY4MDEwYzYyMmQwOWYwOTVmMDU4NTZmZjNkMDJkNDk1MjE4ZDQxZDlhNzI4ZDIyYTQ4OTQzYTVlZTU1OTFmMWEwOGY2NzQ5NzJkNjIzYzM5N2FkMzVjODRjZWEyMWQ2MTFlNWE0ZDBmIn0K", "sig_hex": "3ec0bc8f71348748f8539e5768010c622d09f095f05856ff3d02d495218d41d9a728d22a48943a5ee5591f1a08f674972d623c397ad35c84cea21d611e5a4d0f", "signed_body_b64": "eyJkIjoiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYmFiYWJhYiIsImgiOjEsImsiOiJ3MSIsImxyIjotMSwibHYiOiJOaWwiLCJtciI6MCwic2VxIjozLCJ2IjoyLCJ3Ijoid2l0MSJ9", "watermark_after": {"height": 1, "lock_round": -1, "lock_val": "Nil", "max_round": 0, "max_seq": 3, "op_digest": "abababababababababababababababababababababababababababababababab"}}
+smoke smoke-regression: {"error": "monotonic_regression", "outcome": "refusal", "response_line_b64": "eyJvayI6IGZhbHNlLCAiZXJyb3IiOiAibW9ub3RvbmljX3JlZ3Jlc3Npb24ifQo=", "sig_hex": null, "signed_body_b64": null, "watermark_after": {"height": 1, "lock_round": -1, "lock_val": "Nil", "max_round": 0, "max_seq": 3, "op_digest": "abababababababababababababababababababababababababababababababab"}}
+ok
+test_a_valid_file_round_trips (__main__.VectorLoaderTest.test_a_valid_file_round_trips) ... ok
+test_gz_is_read (__main__.VectorLoaderTest.test_gz_is_read) ... ok
+test_key_id_conforms_table (__main__.VectorLoaderTest.test_key_id_conforms_table) ... ok
+test_refusals_name_the_vector (__main__.VectorLoaderTest.test_refusals_name_the_vector) ... ok
+
+----------------------------------------------------------------------
+Ran 80 tests in 82.179s
+
+OK
+# exit status 0 after 83 s

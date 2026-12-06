@@ -1,0 +1,27 @@
+# advisory text: RUSTSEC-2026-0620 front matter from <advisory-db 8cfccd2c>, and every advisory naming curve25519-dalek or ed25519-dalek
+# cwd /tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/advisory-db
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:07:46Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 0.47 1.40 1.25
+```toml
+[advisory]
+id = "RUSTSEC-2026-0620"
+package = "curve25519-dalek"
+date = "2026-11-29"
+url = "https://github.com/dalek-cryptography/curve25519-dalek/issues/934"
+categories = ["crypto-failure"]
+
+[affected]
+arch = ["x86_64"]
+
+[versions]
+patched = [">= 5.1.0"]
+unaffected = ["< 1.1.0"]
+```
+
+crates/curve25519-dalek:
+RUSTSEC-2024-0344.md
+RUSTSEC-2026-0620.md
+
+crates/ed25519-dalek:
+RUSTSEC-2022-0093.md
+# exit status 0 after 0 s

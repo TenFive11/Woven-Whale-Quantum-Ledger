@@ -1,0 +1,5 @@
+# cargo fetch --locked 
+# cwd <wt>/kernel
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T14:53:12Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 0.18 0.48 0.33
+# exit status 0 after 2 s

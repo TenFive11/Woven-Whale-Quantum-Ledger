@@ -1,0 +1,16 @@
+# bash treediff.sh  (cargo tree --locked -e features -p woven-witness --prefix none, as policy.rs runs it, vs expected_features.txt; renamed in memory only)
+# cwd <wt>/kernel
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T14:59:09Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 2.27 1.93 1.05
+lines: actual 126, expected 126
+## (a) diff expected actual
+21,22c21,22
+< curve25519-dalek v5.0.0
+< curve25519-dalek v5.0.0 (*)
+---
+> curve25519-dalek v5.1.0
+> curve25519-dalek v5.1.0 (*)
+(diff exit 1)
+## (b) expected with curve25519-dalek v5.0.0 -> v5.1.0 only
+IDENTICAL: only the version string differs
+# exit status 0 after 0 s

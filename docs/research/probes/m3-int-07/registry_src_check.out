@@ -1,0 +1,8 @@
+# bash srccheck.sh curve25519-dalek 5.1.0 94c1aa5a…516f  (fresh download, tar -x, diff -r against ~/.cargo/registry/src)
+# cwd <scratch>
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T14:53:03Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 0.22 0.50 0.34
+download sha256 94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f
+unpacked: .cargo/registry/src/index.crates.io-1949cf8c6b5b557f/curve25519-dalek-5.1.0 (79 files; .cargo-ok: {"v":1})
+IDENTICAL to the fresh extraction (78 files)
+# exit status 0 after 1 s

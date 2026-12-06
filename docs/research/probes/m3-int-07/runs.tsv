@@ -1,0 +1,55 @@
+command	exit	file
+cargo update -p curve25519-dalek --precise 5.1.0 	101	cargo_update_precise.out
+git diff -- kernel/Cargo.toml 	0	manifest_pin.diff.out
+cargo update -p curve25519-dalek --precise 5.1.0 	0	cargo_update_precise_after_pin.out
+git diff -- kernel/Cargo.lock   (canonical lock sha256 5839c2200005b0793dff102b51e17040d36169d1731a1da593e7804d72bea0c3; updated 50421bede94d4b1ea57778d6f43575aae0b0202141fed0c2e3422e22e58dbdd6)	0	lock_diff.out
+bash provenance.sh <wt>/kernel/Cargo.lock  (script: curl the sparse index and the .crate into a new scratch dir, sha256, compare)	0	provenance.out
+bash srccheck.sh curve25519-dalek 5.1.0 94c1aa5a…516f  (fresh download, tar -x, diff -r against ~/.cargo/registry/src)	0	registry_src_check.out
+cargo fetch --locked 	0	cargo_fetch.out
+cargo metadata --locked --offline --format-version 1 | python3 -I features.py  (resolved features of every curve25519-dalek and ed25519-dalek copy)	0	metadata_features.out
+cargo metadata --locked --offline --format-version 1 | python3 -I features.py  (control: the canonical main checkout, 5.0.0)	0	metadata_features_canonical500.out
+cargo build --locked --release 	0	wt_build_release.out
+cargo build --locked --release -p woven-witness --features crash-barriers --target-dir target/barriers 	0	wt_build_barriers_release.out
+cargo clippy --locked --all-targets -- -D warnings 	0	wt_clippy.out
+cargo clippy --locked -p woven-witness --features crash-barriers --all-targets --target-dir target/barriers -- -D warnings 	0	wt_clippy_barriers.out
+cargo test --locked 	101	wt_cargo_test.out
+cargo test --locked --no-fail-fast 	101	wt_cargo_test_no_fail_fast.out
+cargo test --locked --no-fail-fast -p woven-witness --features crash-barriers --target-dir target/barriers 	101	wt_cargo_test_barriers.out
+bash treediff.sh  (cargo tree --locked -e features -p woven-witness --prefix none, as policy.rs runs it, vs expected_features.txt; renamed in memory only)	0	features_tree_diff.out
+python3 -I <wt>/kernel/check_backend.py -- --release 	0	wt_check_backend_kernel.out
+python3 -I <wt>/kernel/check_backend.py -- --release -p woven-witness --features crash-barriers --target-dir target/barriers 	0	wt_check_backend_barriers.out
+python3 -I <wt>/kernel/check_backend.py 	0	wt_check_backend_debug.out
+python3 -I <wt>/kernel/check_backend.py --from-dir <wt> -- --release --target-dir <scratch>/root-target 	0	wt_check_backend_root.out
+python3 -I <wt>/kernel/check_backend.py --scan-outputs <wt>/kernel/target --scan-outputs <wt>/kernel/target/barriers -- --release 	0	wt_check_backend_scan_outputs.out
+python3 -I <wt>/kernel/test_check_backend.py 	0	wt_test_check_backend.out
+python3 -I <wt>/kernel/mutants/test_run_strict_faults.py 	0	wt_test_run_strict_faults.out
+nice -n 19 python3 -I <wt>/kernel/mutants/run_strict_faults.py <wt> <scratch>/strict-faults/work 	0	wt_strict_faults.out
+bash faultsver.sh <scratch>/strict-faults/work  (which curve25519-dalek the strict-fault copies built)	0	wt_strict_faults_dalek_version.out
+cargo build --locked --release  (main checkout <repo>/kernel, canonical lock: curve25519-dalek 5.0.0)	0	canonical_build_release.out
+python3 -I <repo>/kernel/check_backend.py -- --release 	0	canonical_check_backend.out
+env WOVEN_STRICT_DIFF_BIN=<wt>/kernel/target/release/woven-strict-diff python3 -I <wt>/verification/test_ed25519_strict_rust.py -v 	0	wt_suite_test_ed25519_strict_rust.out
+env WOVEN_STRICT_DIFF_BIN=<wt>/kernel/target/release/woven-strict-diff python3 -I <wt>/verification/test_ed25519_strict_protocol.py -v 	0	wt_suite_test_ed25519_strict_protocol.out
+env WOVEN_STRICT_DIFF_BIN=<wt>/kernel/target/release/woven-strict-diff nice -n 19 python3 -I -W error::ResourceWarning <wt>/verification/test_ed25519_strict_mixed.py -v 	0	wt_suite_test_ed25519_strict_mixed.out
+env WOVEN_ED25519_BACKEND=openssl KERNEL_DIFF_BIN=<wt>/kernel/target/release/woven-diff nice -n 19 python3 -I -W error::ResourceWarning <wt>/verification/test_kernel_parity.py -v 	0	wt_suite_test_kernel_parity.out
+python3 -I differential.py <repo>/verification/ed25519_strict/corpus.json <scratch>/diff-serial v500_serial=<repo>/kernel/target/release/woven-strict-diff v510_serial=<wt>/kernel/target/release/woven-strict-diff	0	differential_500_vs_510_serial.out
+grep the host CPU's model name and SIMD flags from /proc/cpuinfo	0	host_cpu_flags.out
+env RUSTFLAGS= cargo build --locked --release -vv -p woven-kernel --bin woven-strict-diff --target-dir <scratch>/default-target	0	secondary_default_backend_build.out
+python3 -I differential.py <repo>/verification/ed25519_strict/corpus.json <scratch>/diff-default-vs-500 v500_serial=<repo>/kernel/target/release/woven-strict-diff v510_default=<scratch>/default-target/release/woven-strict-diff	0	secondary_differential_500_serial_vs_510_default.out
+python3 -I differential.py <repo>/verification/ed25519_strict/corpus.json <scratch>/diff-default-vs-510 v510_serial=<wt>/kernel/target/release/woven-strict-diff v510_default=<scratch>/default-target/release/woven-strict-diff	0	secondary_differential_510_serial_vs_510_default.out
+python3 -I kernel/check_advisories.py <wt>/kernel/Cargo.lock <advisory-db 8cfccd2c>  # 5.1.0 lock, sha256 50421bede94d4b1ea57778d6f43575aae0b0202141fed0c2e3422e22e58dbdd6	0	advisories_510.out
+python3 -I kernel/check_advisories.py <repo>/kernel/Cargo.lock <advisory-db 8cfccd2c>  # control: canonical 5.0.0 lock, sha256 5839c2200005b0793dff102b51e17040d36169d1731a1da593e7804d72bea0c3	1	advisories_500_control.out
+advisory text: RUSTSEC-2026-0620 front matter from <advisory-db 8cfccd2c>, and every advisory naming curve25519-dalek or ed25519-dalek	0	advisory_0620_text.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_frozen.py -v 	0	wt_suite_test_witness_m2_frozen.py313.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3 -I -W error::ResourceWarning <wt>/verification/witness_m2/test_history.py -v 	0	wt_suite_test_history.py313.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3 -I -W error::ResourceWarning <wt>/verification/test_witness_m2.py -v 	0	wt_suite_test_witness_m2.py313.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_wire.py -v 	0	wt_suite_test_witness_m2_wire.py313.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_crash.py -v 	0	wt_suite_test_witness_m2_crash.py313.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_interop.py -v 	0	wt_suite_test_witness_m2_interop.py313.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3.12 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_frozen.py -v 	0	wt_suite_test_witness_m2_frozen.py312.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3.12 -I -W error::ResourceWarning <wt>/verification/witness_m2/test_history.py -v 	0	wt_suite_test_history.py312.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3.12 -I -W error::ResourceWarning <wt>/verification/test_witness_m2.py -v 	0	wt_suite_test_witness_m2.py312.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3.12 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_wire.py -v 	0	wt_suite_test_witness_m2_wire.py312.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3.12 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_crash.py -v 	0	wt_suite_test_witness_m2_crash.py312.out
+env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3.12 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_interop.py -v 	0	wt_suite_test_witness_m2_interop.py312.out
+cargo test --locked --no-fail-fast  (main checkout <repo>/kernel, control)	0	canonical_cargo_test_control.out
+git worktree remove --force <wt>; git worktree list  (--force: the worktree holds the modified Cargo.toml and Cargo.lock and untracked target/)	0	worktree_remove.out

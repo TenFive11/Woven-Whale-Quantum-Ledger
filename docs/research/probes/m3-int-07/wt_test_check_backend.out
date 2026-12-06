@@ -1,0 +1,51 @@
+# python3 -I <wt>/kernel/test_check_backend.py 
+# cwd <scratch>
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:00:15Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 2.43 2.06 1.16
+test_cargo_config_argument_rejected_before_building (__main__.EndToEnd.test_cargo_config_argument_rejected_before_building) ... ok
+test_prohibited_environment_rejected_before_building (__main__.EndToEnd.test_prohibited_environment_rejected_before_building) ... ok
+test_real_build_evidence (__main__.EndToEnd.test_real_build_evidence)
+Positive and negative control on real cargo output, curve25519-dalek alone. ... ok
+test_repo_root_release_build_evidence (__main__.EndToEnd.test_repo_root_release_build_evidence)
+As `cargo build --locked --release --manifest-path kernel/Cargo.toml` from the repo root. ... ok
+test_script_from_repo_root_rejects_prohibited_environment (__main__.EndToEnd.test_script_from_repo_root_rejects_prohibited_environment) ... ok
+test_usage_error (__main__.EndToEnd.test_usage_error) ... ok
+test_avx512_build_rejected (__main__.Evidence.test_avx512_build_rejected) ... ok
+test_build_output_files (__main__.Evidence.test_build_output_files) ... ok
+test_derive_crate_is_not_the_backend_crate (__main__.Evidence.test_derive_crate_is_not_the_backend_crate) ... ok
+test_empty_lock_rejected (__main__.Evidence.test_empty_lock_rejected) ... ok
+test_every_resolved_copy_needs_evidence (__main__.Evidence.test_every_resolved_copy_needs_evidence) ... ok
+test_lock_versions (__main__.Evidence.test_lock_versions) ... ok
+test_missing_backend_cfg_and_unlocked_copy_rejected (__main__.Evidence.test_missing_backend_cfg_and_unlocked_copy_rejected) ... ok
+test_one_bad_copy_of_two_rejected (__main__.Evidence.test_one_bad_copy_of_two_rejected) ... ok
+test_path_copy_has_its_own_key (__main__.Evidence.test_path_copy_has_its_own_key) ... ok
+test_same_version_from_two_sources_stays_distinct (__main__.Evidence.test_same_version_from_two_sources_stays_distinct) ... ok
+test_serial_copy_passes (__main__.Evidence.test_serial_copy_passes) ... ok
+test_simd_rejected_while_serial_required (__main__.Evidence.test_simd_rejected_while_serial_required) ... ok
+test_two_serial_copies_pass (__main__.Evidence.test_two_serial_copies_pass) ... ok
+test_avx512_feature_spellings_rejected (__main__.StaticCheck.test_avx512_feature_spellings_rejected) ... ok
+test_build_rustflags_env_avx512ifma_rejected (__main__.StaticCheck.test_build_rustflags_env_avx512ifma_rejected) ... ok
+test_cargo_config_argument_rejected (__main__.StaticCheck.test_cargo_config_argument_rejected) ... ok
+test_cargo_home_config_rejected (__main__.StaticCheck.test_cargo_home_config_rejected) ... ok
+test_cfg_target_table_native_and_feature_rejected (__main__.StaticCheck.test_cfg_target_table_native_and_feature_rejected) ... ok
+test_clean_tree_and_serial_config_pass (__main__.StaticCheck.test_clean_tree_and_serial_config_pass) ... ok
+test_config_toml_avx512ifma_rejected (__main__.StaticCheck.test_config_toml_avx512ifma_rejected) ... ok
+test_encoded_rustflags_avx512_backend_rejected (__main__.StaticCheck.test_encoded_rustflags_avx512_backend_rejected) ... ok
+test_encoded_rustflags_native_rejected (__main__.StaticCheck.test_encoded_rustflags_native_rejected) ... ok
+test_every_wrapper_and_compiler_config_key_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_config_key_rejected) ... ok
+test_every_wrapper_and_compiler_variable_rejected (__main__.StaticCheck.test_every_wrapper_and_compiler_variable_rejected) ... ok
+test_inherited_build_script_cfg_rejected (__main__.StaticCheck.test_inherited_build_script_cfg_rejected) ... ok
+test_legacy_config_name_and_parent_directory_rejected (__main__.StaticCheck.test_legacy_config_name_and_parent_directory_rejected) ... ok
+test_malformed_config_rejected (__main__.StaticCheck.test_malformed_config_rejected) ... ok
+test_named_cpu_with_avx512_rejected_by_rustc (__main__.StaticCheck.test_named_cpu_with_avx512_rejected_by_rustc) ... ok
+test_other_backend_rejected_while_serial_required (__main__.StaticCheck.test_other_backend_rejected_while_serial_required) ... ok
+test_rustflags_avx512_rejected (__main__.StaticCheck.test_rustflags_avx512_rejected) ... ok
+test_target_cpu_native_spellings_rejected (__main__.StaticCheck.test_target_cpu_native_spellings_rejected) ... ok
+test_target_rustflags_env_rejected (__main__.StaticCheck.test_target_rustflags_env_rejected) ... ok
+test_wrappers_and_env_table_rejected (__main__.StaticCheck.test_wrappers_and_env_table_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 39 tests in 15.091s
+
+OK
+# exit status 0 after 16 s

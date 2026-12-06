@@ -1,0 +1,31 @@
+# cargo build --locked --release  (main checkout <repo>/kernel, canonical lock: curve25519-dalek 5.0.0)
+# cwd <repo>/kernel
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:01:56Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 1.47 1.91 1.20
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling zeroize v1.9.1
+   Compiling libc v0.2.191
+   Compiling cc v1.11.2
+   Compiling curve25519-dalek v5.0.0
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling getrandom v0.2.17
+   Compiling ed25519-dalek v3.0.0
+   Compiling untrusted v0.9.0
+   Compiling woven-kernel v0.1.0 (<repo>/kernel/woven-kernel)
+   Compiling rustls-pki-types v1.16.0
+   Compiling ring v0.17.14
+   Compiling libsqlite3-sys v0.39.1
+   Compiling rustls v0.23.46
+   Compiling bitflags v2.13.2
+   Compiling fallible-iterator v0.3.0
+   Compiling once_cell v1.21.4
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling smallvec v1.16.5
+   Compiling woven-diff v0.1.0 (<repo>/kernel/woven-diff)
+   Compiling rustls-webpki v0.103.17
+   Compiling rusqlite v0.41.1
+   Compiling woven-witness v0.1.0 (<repo>/kernel/woven-witness)
+    Finished `release` profile [optimized] target(s) in 51.76s
+# exit status 0 after 52 s

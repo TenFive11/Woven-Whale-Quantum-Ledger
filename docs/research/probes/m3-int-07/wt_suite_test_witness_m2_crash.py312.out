@@ -1,0 +1,113 @@
+# env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3.12 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_crash.py -v 
+# cwd <scratch>/run.Zji4oS
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:16:24Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 0.96 1.21 1.21
+test_cut_receipts_are_checked_against_recovery_not_the_final_state (__main__.TestRControls.test_cut_receipts_are_checked_against_recovery_not_the_final_state) ... ok
+test_partial_lines_and_refusals_are_not_receipts (__main__.TestRControls.test_partial_lines_and_refusals_are_not_receipts) ... ok
+test_receipt_for_another_key_fires (__main__.TestRControls.test_receipt_for_another_key_fires) ... ok
+test_receipt_for_committed_state_passes (__main__.TestRControls.test_receipt_for_committed_state_passes) ... ok
+test_receipt_for_uncommitted_state_fires (__main__.TestRControls.test_receipt_for_uncommitted_state_fires) ... ok
+test_unverifiable_receipt_fails (__main__.TestRControls.test_unverifiable_receipt_fails) ... ok
+test_bytes_before_the_cut_fire (__main__.TestRecoveredControls.test_bytes_before_the_cut_fire) ... ok
+test_c8_needs_a_partial_line (__main__.TestRecoveredControls.test_c8_needs_a_partial_line) ... ok
+test_c9_needs_the_whole_receipt (__main__.TestRecoveredControls.test_c9_needs_the_whole_receipt) ... ok
+test_conflict_not_refused_fires (__main__.TestRecoveredControls.test_conflict_not_refused_fires) ... ok
+test_good_recoveries_pass (__main__.TestRecoveredControls.test_good_recoveries_pass) ... ok
+test_previous_not_stored_fresh_fires (__main__.TestRecoveredControls.test_previous_not_stored_fresh_fires) ... ok
+test_query_not_the_recovered_state_fires (__main__.TestRecoveredControls.test_query_not_the_recovered_state_fires) ... ok
+test_replay_not_byte_identical_fires (__main__.TestRecoveredControls.test_replay_not_byte_identical_fires) ... ok
+test_held_exit_is_verified_only_if_delayed_and_last (__main__.TestCutVerifyControls.test_held_exit_is_verified_only_if_delayed_and_last) ... ok
+test_intended_kill_is_verified (__main__.TestCutVerifyControls.test_intended_kill_is_verified) ... ok
+test_matrix_fails_c7_c8_when_no_receipt_send_follows_commit (__main__.TestCutVerifyControls.test_matrix_fails_c7_c8_when_no_receipt_send_follows_commit) ... ok
+test_no_kill_is_not (__main__.TestCutVerifyControls.test_no_kill_is_not) ... ok
+test_other_ordinal_or_file_is_not (__main__.TestCutVerifyControls.test_other_ordinal_or_file_is_not) ... ok
+test_statement_cuts_need_a_receipt_send_after_commit (__main__.TestCutVerifyControls.test_statement_cuts_need_a_receipt_send_after_commit) ... ok
+test_windows_need_every_signature (__main__.TestCutVerifyControls.test_windows_need_every_signature) ... ok
+test_barrier_removed_fires (__main__.TestSyncAuditControls.test_barrier_removed_fires) ... ok
+test_db_written_before_journal_sync_fires (__main__.TestSyncAuditControls.test_db_written_before_journal_sync_fires) ... ok
+test_directory_open_without_its_sync_fires (__main__.TestSyncAuditControls.test_directory_open_without_its_sync_fires) ... ok
+test_directory_sync_of_another_fd_fires (__main__.TestSyncAuditControls.test_directory_sync_of_another_fd_fires) ... ok
+test_directory_syncs_after_the_receipt_fire (__main__.TestSyncAuditControls.test_directory_syncs_after_the_receipt_fire) ... ok
+test_directory_syncs_are_attributed_by_the_final_unlock (__main__.TestSyncAuditControls.test_directory_syncs_are_attributed_by_the_final_unlock) ... ok
+test_each_failed_call_fires (__main__.TestSyncAuditControls.test_each_failed_call_fires) ... ok
+test_fdatasync_counts_as_a_sync (__main__.TestSyncAuditControls.test_fdatasync_counts_as_a_sync) ... ok
+test_full_downgrade_fires (__main__.TestSyncAuditControls.test_full_downgrade_fires) ... ok
+test_good_order_passes (__main__.TestSyncAuditControls.test_good_order_passes) ... ok
+test_no_commit_fires (__main__.TestSyncAuditControls.test_no_commit_fires) ... ok
+test_no_directory_sync_after_the_unlink_fires (__main__.TestSyncAuditControls.test_no_directory_sync_after_the_unlink_fires) ... ok
+test_no_send_of_the_receipt_length_fires (__main__.TestSyncAuditControls.test_no_send_of_the_receipt_length_fires) ... ok
+test_no_sync_at_all_fires (__main__.TestSyncAuditControls.test_no_sync_at_all_fires) ... ok
+test_receipt_before_the_transaction_fires (__main__.TestSyncAuditControls.test_receipt_before_the_transaction_fires) ... ok
+test_receipt_before_unlink_fires (__main__.TestSyncAuditControls.test_receipt_before_unlink_fires) ... ok
+test_receipt_must_follow_its_own_transaction (__main__.TestSyncAuditControls.test_receipt_must_follow_its_own_transaction) ... ok
+test_record_length (__main__.TestSyncAuditControls.test_record_length) ... ok
+test_unlink_before_db_fsync_fires (__main__.TestSyncAuditControls.test_unlink_before_db_fsync_fires) ... ok
+test_d2_override_is_accepted_only_for_its_keys (__main__.TestClassifyControls.test_d2_override_is_accepted_only_for_its_keys) ... ok
+test_d2_problems (__main__.TestClassifyControls.test_d2_problems) ... ok
+test_equal_is_exact (__main__.TestClassifyControls.test_equal_is_exact) ... ok
+test_other_client_reply_is_unexpected_on_the_wire (__main__.TestClassifyControls.test_other_client_reply_is_unexpected_on_the_wire) ... ok
+test_other_later_reply_is_unexpected (__main__.TestClassifyControls.test_other_later_reply_is_unexpected) ... ok
+test_other_logical_view_is_unexpected (__main__.TestClassifyControls.test_other_logical_view_is_unexpected) ... ok
+test_other_state_is_unexpected (__main__.TestClassifyControls.test_other_state_is_unexpected) ... ok
+test_storage_outcomes (__main__.TestClassifyControls.test_storage_outcomes) ... ok
+test_equal (__main__.TestDriftControls.test_equal) ... ok
+test_extra_call (__main__.TestDriftControls.test_extra_call) ... ok
+test_missing_call (__main__.TestDriftControls.test_missing_call) ... ok
+test_moved_call (__main__.TestDriftControls.test_moved_call) ... ok
+test_recorded_labels (__main__.TestDriftControls.test_recorded_labels) ... ok
+test_recorded_receipts_name_committed_states (__main__.TestRecorded.test_recorded_receipts_name_committed_states)
+R over the recording itself: every receipt the recorded client got is for a state the ... ok
+test_reference_keys_unchanged_since_f1a3329 (__main__.TestRecorded.test_reference_keys_unchanged_since_f1a3329)
+The reference keys are byte-identical to f1a3329's, and the Rust-side keys changed only ... ok
+test_rust_d2_recording_is_quarantine_only (__main__.TestRecorded.test_rust_d2_recording_is_quarantine_only)
+Every D2 override is a well-formed quarantine of an S case that Rust runs, on the ... ok
+test_this_environment_is_recorded (__main__.TestRecorded.test_this_environment_is_recorded) ... ok
+test_call_sequences_match_both_ways (__main__.TestTrace.test_call_sequences_match_both_ways)
+Review M4: a call that disappears (or appears) fails here instead of shrinking C3.n, ... ok
+test_rust_markers_confirm_the_signatures (__main__.TestTrace.test_rust_markers_confirm_the_signatures) ... ok
+test_trace_advance (__main__.TestTrace.test_trace_advance) ... ok
+test_c1 (__main__.TestCrashCuts.test_c1) ... ok
+test_c10 (__main__.TestCrashCuts.test_c10) ... ok
+test_c11 (__main__.TestCrashCuts.test_c11) ... ok
+test_c2 (__main__.TestCrashCuts.test_c2) ... ok
+test_c3 (__main__.TestCrashCuts.test_c3) ... ok
+test_c3_n (__main__.TestCrashCuts.test_c3_n) ... ok
+test_c4 (__main__.TestCrashCuts.test_c4) ... ok
+test_c5_n (__main__.TestCrashCuts.test_c5_n) ... ok
+test_c6 (__main__.TestCrashCuts.test_c6) ... ok
+test_c7 (__main__.TestCrashCuts.test_c7) ... ok
+test_c8 (__main__.TestCrashCuts.test_c8) ... ok
+test_c9 (__main__.TestCrashCuts.test_c9) ... ok
+test_s1 (__main__.TestStorage.test_s1) ... ok
+test_s2 (__main__.TestStorage.test_s2) ... ok
+test_s3 (__main__.TestStorage.test_s3) ... ok
+test_s4 (__main__.TestStorage.test_s4) ... ok
+test_s5 (__main__.TestStorage.test_s5) ... ok
+test_s6 (__main__.TestStorage.test_s6) ... ok
+test_sync_audit (__main__.TestSyncAudit.test_sync_audit)
+Spec 7: one ADVANCE under `strace -f -e trace=pwrite64,write,sendto,fsync,fdatasync, ... ok
+test_s7 (__main__.TestDurability.test_s7) ... ok
+test_barrier_syncs_the_directory_sqlite_opened (__main__.TestDurabilityPaths.test_barrier_syncs_the_directory_sqlite_opened) ... ok
+test_q1_first_failure (__main__.TestQuarantine.test_q1_first_failure) ... ok
+test_q2_later_sync_succeeds (__main__.TestQuarantine.test_q2_later_sync_succeeds) ... ok
+test_q3_replay_after_fault (__main__.TestQuarantine.test_q3_replay_after_fault) ... ok
+test_q4_other_key_after_fault (__main__.TestQuarantine.test_q4_other_key_after_fault) ... ok
+test_q5_query_after_fault (__main__.TestQuarantine.test_q5_query_after_fault) ... ok
+test_q6a_concurrent_at_authorize (__main__.TestQuarantine.test_q6a_concurrent_at_authorize) ... ok
+test_q6b_concurrent_at_sign (__main__.TestQuarantine.test_q6b_concurrent_at_sign) ... ok
+test_q6c_replay_concurrent_at_sign (__main__.TestQuarantine.test_q6c_replay_concurrent_at_sign) ... ok
+test_q6d_query_concurrent_at_sign (__main__.TestQuarantine.test_q6d_query_concurrent_at_sign) ... ok
+test_q7_repeated_failures (__main__.TestQuarantine.test_q7_repeated_failures) ... ok
+test_q8_restart_after_fault (__main__.TestQuarantine.test_q8_restart_after_fault) ... ok
+test_kill_with_open_connections (__main__.TestKill.test_kill_with_open_connections)
+Review Focus 5: SIGKILL with three connections mid-request (one inside COMMIT's first ... ok
+test_accounting (__main__.TestAccounting.test_accounting) ... 
+T9 parity: N_total=75 N_exact=68 N_accepted=7 N_unexpected=0
+ok
+test_no_leftover_processes (__main__.TestProcesses.test_no_leftover_processes) ... ok
+
+----------------------------------------------------------------------
+Ran 95 tests in 76.240s
+
+OK
+# exit status 0 after 76 s

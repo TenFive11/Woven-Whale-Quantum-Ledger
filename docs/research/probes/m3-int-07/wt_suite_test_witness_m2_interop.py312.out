@@ -1,0 +1,53 @@
+# env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3.12 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_interop.py -v 
+# cwd <scratch>/run.apOOHx
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:17:41Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 0.43 1.01 1.14
+test_alternating_five (__main__.TestInterop.test_alternating_five) ... ok
+test_durability_policy_does_not_travel (__main__.TestInterop.test_durability_policy_does_not_travel)
+Spec 5 Durability, Interop: the policy is the committing witness's, not the file's. ... ok
+test_key_isolation (__main__.TestInterop.test_key_isolation) ... ok
+test_pp (__main__.TestInterop.test_pp) ... ok
+test_pr (__main__.TestInterop.test_pr) ... ok
+test_replay_after_cross_restart (__main__.TestInterop.test_replay_after_cross_restart) ... ok
+test_rp (__main__.TestInterop.test_rp) ... ok
+test_rr (__main__.TestInterop.test_rr) ... ok
+test_interrupted_then_other (__main__.TestInterruptedThenOther.test_interrupted_then_other)
+Rust: barriers B3 (row written, before COMMIT) and B4 (at COMMIT), strace at COMMIT's ... ok
+test_max_in_flight (__main__.TestBurstControls.test_max_in_flight) ... ok
+test_real_time_violation_is_unexpected (__main__.TestBurstControls.test_real_time_violation_is_unexpected)
+Spec 12.6, the negative control in the accounting: seq 2 then seq 3, both stored, is ... ok
+test_seen_admissible_class_is_exact (__main__.TestBurstControls.test_seen_admissible_class_is_exact) ... ok
+test_serialized_bursts_fail_the_overlap_check (__main__.TestBurstControls.test_serialized_bursts_fail_the_overlap_check) ... ok
+test_three_way (__main__.TestBurstControls.test_three_way) ... ok
+test_two_receipts_at_one_seq_is_unexpected (__main__.TestBurstControls.test_two_receipts_at_one_seq_is_unexpected) ... ok
+test_unseen_admissible_class_is_accepted_under_the_row (__main__.TestBurstControls.test_unseen_admissible_class_is_accepted_under_the_row) ... ok
+test_unseen_not_admissible_class_is_unexpected (__main__.TestBurstControls.test_unseen_not_admissible_class_is_unexpected) ... ok
+test_burst_of_32_recorded (__main__.TestConcurrency.test_burst_of_32_recorded)
+Spec 4.4 backlog row: a burst of 32 identical ADVANCEs on both, recorded. Silence is ... ok
+test_competing_seq_burst (__main__.TestConcurrency.test_competing_seq_burst) ... ok
+test_conflicting_equal_seq_burst (__main__.TestConcurrency.test_conflicting_equal_seq_burst) ... ok
+test_identical_burst (__main__.TestConcurrency.test_identical_burst) ... ok
+test_queries_during_writes (__main__.TestConcurrency.test_queries_during_writes) ... ok
+test_separate_identities (__main__.TestConcurrency.test_separate_identities) ... ok
+test_interleaving_paused_at_B2 (__main__.TestInterleaving.test_interleaving_paused_at_B2) ... ok
+test_lost_serialization_control (__main__.TestInterleaving.test_lost_serialization_control)
+The check, on fabricated barrier files (connection numbers matched by suffix): quiet ... ok
+test_ci0_attest_advance (__main__.TestCI0.test_ci0_attest_advance) ... ok
+test_ci0_continuity_repair (__main__.TestCI0.test_ci0_continuity_repair) ... ok
+test_ci0_nothing_receipt_is_a_valid_receipt (__main__.TestCI0.test_ci0_nothing_receipt_is_a_valid_receipt)
+Control: the faulty witnesses' answers verify (they are signed receipts the client ... ok
+test_ci0_register_key (__main__.TestCI0.test_ci0_register_key) ... ok
+test_no_leftover_processes (__main__.TestProcesses.test_no_leftover_processes) ... ok
+T10 interop: N_total=55 N_exact=53 N_accepted=2 N_unexpected=0
+T10 concurrency burst32 (Rust against the reference): N_total=1 N_exact=1 N_accepted=0 N_unexpected=0
+T10 concurrency competing (Rust against the reference): N_total=140 N_exact=103 N_accepted=37 N_unexpected=0
+T10 concurrency conflicting (Rust against the reference): N_total=140 N_exact=140 N_accepted=0 N_unexpected=0
+T10 concurrency identical (Rust against the reference): N_total=140 N_exact=140 N_accepted=0 N_unexpected=0
+T10 concurrency queries (Rust against the reference): N_total=140 N_exact=99 N_accepted=41 N_unexpected=0
+T10 concurrency separate (Rust against the reference): N_total=140 N_exact=140 N_accepted=0 N_unexpected=0
+
+----------------------------------------------------------------------
+Ran 30 tests in 94.619s
+
+OK
+# exit status 0 after 95 s

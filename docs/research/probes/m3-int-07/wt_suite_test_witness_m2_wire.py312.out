@@ -1,0 +1,351 @@
+# env WOVEN_WITNESS_BIN=<wt>/kernel/target/release/woven-witness WOVEN_WITNESS_BARRIER_BIN=<wt>/kernel/target/barriers/release/woven-witness nice -n 19 python3.12 -I -W error::ResourceWarning <wt>/verification/test_witness_m2_wire.py -v 
+# cwd <scratch>/run.0iaKBN
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:15:28Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 2.31 1.44 1.28
+test_lookup_per_version (__main__.TestPerOpenSSL.test_lookup_per_version) ... ok
+test_rust_is_held_to_the_primary_recording (__main__.TestPerOpenSSL.test_rust_is_held_to_the_primary_recording) ... ok
+test_this_openssl_is_recorded (__main__.TestPerOpenSSL.test_this_openssl_is_recorded) ... ok
+test_unknown_version_fails_naming_it (__main__.TestPerOpenSSL.test_unknown_version_fails_naming_it) ... ok
+test_a10_unauthorized_execution_is_unexpected (__main__.TestClassificationControls.test_a10_unauthorized_execution_is_unexpected) ... ok
+test_bound_pin_and_accepted_cross_validator_are_named (__main__.TestClassificationControls.test_bound_pin_and_accepted_cross_validator_are_named) ... ok
+test_changed_state_outside_commits_is_unexpected (__main__.TestClassificationControls.test_changed_state_outside_commits_is_unexpected) ... ok
+test_completed_handshake_on_a_rejection_is_unexpected (__main__.TestClassificationControls.test_completed_handshake_on_a_rejection_is_unexpected) ... ok
+test_difference_outside_accepted_is_unexpected (__main__.TestClassificationControls.test_difference_outside_accepted_is_unexpected) ... ok
+test_documented_differences_are_accepted (__main__.TestClassificationControls.test_documented_differences_are_accepted) ... ok
+test_env_case_with_other_alert_bytes_is_unexpected (__main__.TestClassificationControls.test_env_case_with_other_alert_bytes_is_unexpected) ... ok
+test_i2_probe_a5_without_an_alert_is_unexpected (__main__.TestClassificationControls.test_i2_probe_a5_without_an_alert_is_unexpected) ... ok
+test_i3_probe_f71_application_data_is_unexpected (__main__.TestClassificationControls.test_i3_probe_f71_application_data_is_unexpected) ... ok
+test_ragged_and_segmentation_shapes (__main__.TestClassificationControls.test_ragged_and_segmentation_shapes) ... ok
+test_receipt_on_a_rejecting_side_is_unexpected (__main__.TestClassificationControls.test_receipt_on_a_rejecting_side_is_unexpected) ... ok
+test_records_view_returns_decrypted_bytes (__main__.TestClassificationControls.test_records_view_returns_decrypted_bytes) ... ok
+test_a10_executed_on_both (__main__.TestCheckControls.test_a10_executed_on_both) ... ok
+test_a10_receipts_on_both (__main__.TestCheckControls.test_a10_receipts_on_both) ... ok
+test_a10_same_line_other_than_h2_on_both (__main__.TestCheckControls.test_a10_same_line_other_than_h2_on_both) ... ok
+test_a13_rust_creates_the_database (__main__.TestCheckControls.test_a13_rust_creates_the_database) ... ok
+test_commits_case_that_commits_on_neither_side (__main__.TestCheckControls.test_commits_case_that_commits_on_neither_side) ... ok
+test_env_case_equal_alert_bytes_but_not_malformed_shape (__main__.TestCheckControls.test_env_case_equal_alert_bytes_but_not_malformed_shape) ... ok
+test_handshake_completed_on_both_rejecting_sides (__main__.TestCheckControls.test_handshake_completed_on_both_rejecting_sides) ... ok
+test_leaf_receipt_for_another_key (__main__.TestCheckControls.test_leaf_receipt_for_another_key) ... ok
+test_malformed_outcome_passes_decrypted_bytes_to_semantic (__main__.TestCheckControls.test_malformed_outcome_passes_decrypted_bytes_to_semantic) ... ok
+test_receipt_on_both_rejecting_sides (__main__.TestCheckControls.test_receipt_on_both_rejecting_sides) ... ok
+test_semantic_fields_differ_with_both_committed (__main__.TestCheckControls.test_semantic_fields_differ_with_both_committed) ... ok
+test_semantic_reads_receipts_from_decrypted_bytes (__main__.TestCheckControls.test_semantic_reads_receipts_from_decrypted_bytes) ... ok
+test_state_changed_on_both_sides_outside_commits (__main__.TestCheckControls.test_state_changed_on_both_sides_outside_commits) ... ok
+test_alerts_other_fields (__main__.TestShapeControls.test_alerts_other_fields) ... ok
+test_configs_both_sides (__main__.TestShapeControls.test_configs_both_sides) ... ok
+test_documented_shapes_are_accepted (__main__.TestShapeControls.test_documented_shapes_are_accepted) ... ok
+test_env_reference_not_the_recording (__main__.TestShapeControls.test_env_reference_not_the_recording) ... ok
+test_f4_rust_must_deliver_its_receipt_line (__main__.TestShapeControls.test_f4_rust_must_deliver_its_receipt_line) ... ok
+test_leaf_requires_the_documented_handshakes (__main__.TestShapeControls.test_leaf_requires_the_documented_handshakes) ... ok
+test_malformed_endings_and_timing (__main__.TestShapeControls.test_malformed_endings_and_timing) ... ok
+test_segmentation_per_case (__main__.TestShapeControls.test_segmentation_per_case) ... ok
+test_exact_cases_verify_receipts_too (__main__.TestReceiptControls.test_exact_cases_verify_receipts_too) ... ok
+test_f4_receipt_must_be_the_committed_row (__main__.TestReceiptControls.test_f4_receipt_must_be_the_committed_row) ... ok
+test_leaf_query_receipt_must_be_the_nothing_state (__main__.TestReceiptControls.test_leaf_query_receipt_must_be_the_nothing_state) ... ok
+test_receipt_check_names_fields_and_bytes (__main__.TestReceiptControls.test_receipt_check_names_fields_and_bytes) ... ok
+test_receipt_check_uses_the_seed_key (__main__.TestReceiptControls.test_receipt_check_uses_the_seed_key) ... ok
+test_a10_clauses (__main__.TestClauseControls.test_a10_clauses) ... ok
+test_a10_delivery_bounds (__main__.TestClauseControls.test_a10_delivery_bounds) ... ok
+test_alert_clauses (__main__.TestClauseControls.test_alert_clauses) ... ok
+test_config_clauses (__main__.TestClauseControls.test_config_clauses) ... ok
+test_f4_clauses (__main__.TestClauseControls.test_f4_clauses) ... ok
+test_leaf_clauses (__main__.TestClauseControls.test_leaf_clauses) ... ok
+test_malformed_clauses (__main__.TestClauseControls.test_malformed_clauses) ... ok
+test_ragged_rest (__main__.TestClauseControls.test_ragged_rest) ... ok
+test_leaf_policy_evidence (__main__.TestRecordedFile.test_leaf_policy_evidence) ... ok
+test_recorded_env (__main__.TestRecordedFile.test_recorded_env) ... 
+recorded env: {"python": "3.13.18", "openssl": "OpenSSL 3.5.9 29 Sep 2026", "sqlite": "3.53.1", "load_before": {"loadavg_1_5_15": [0.81, 1.02, 0.74], "cpus": 4}, "load_after": {"loadavg_1_5_15": [1.08, 1.05, 0.77], "cpus": 4}}
+this env:     {"python": "3.12.3", "openssl": "OpenSSL 3.0.13 30 Jan 2024", "sqlite": "3.45.1"}
+ok
+test_recorded_file_covers_every_case (__main__.TestRecordedFile.test_recorded_file_covers_every_case) ... ok
+test_f1 (__main__.TestFraming.test_f1)
+F1: request, then close_notify, no newline: answered ... ok
+test_f10 (__main__.TestFraming.test_f10)
+F10: a ClientHello split the same way (handshake times out at 2 s) ... ok
+test_f11 (__main__.TestFraming.test_f11)
+F11: silence for 2.5 s ... ok
+test_f12 (__main__.TestFraming.test_f12)
+F12: an empty stream ... 
+F12: ACCEPTED, not exact (Ragged EOF (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f13 (__main__.TestFraming.test_f13)
+F13: invalid UTF-8 ... ok
+test_f14 (__main__.TestFraming.test_f14)
+F14: a partial record followed by a bare FIN ... 
+F14: ACCEPTED, not exact (Ragged EOF (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f15 (__main__.TestFraming.test_f15)
+F15: a record with content type 24 (heartbeat) ... ok
+test_f16 (__main__.TestFraming.test_f16)
+F16: a first ClientHello record longer than 16,640 bytes ... ok
+test_f17 (__main__.TestFraming.test_f17)
+F17: a record header whose first version byte is not 0x03 ... 
+F17: ACCEPTED, not exact (TLS segmentation and unread-data termination (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f18 (__main__.TestFraming.test_f18)
+F18: a first ClientHello record of 16,385 bytes (over OpenSSL's plaintext limit) ... ok
+test_f19 (__main__.TestFraming.test_f19)
+F19: a first ClientHello record of 16,384 bytes (at the limit) ... ok
+test_f2 (__main__.TestFraming.test_f2)
+F2: request, then a bare FIN, no newline: committed, no reply ... 
+F2: ACCEPTED, not exact (Ragged EOF (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f20 (__main__.TestFraming.test_f20)
+F20: a first ClientHello record whose first version byte is 0x04 ... ok
+test_f21 (__main__.TestFraming.test_f21)
+F21: first record type 24 (ClientHello body, v0301) ... ok
+test_f22 (__main__.TestFraming.test_f22)
+F22: first record type 0 ... ok
+test_f23 (__main__.TestFraming.test_f23)
+F23: first record type 19 ... ok
+test_f24 (__main__.TestFraming.test_f24)
+F24: first record type 25 ... ok
+test_f25 (__main__.TestFraming.test_f25)
+F25: first record ff 03 01 (SSLv2-shaped, length 32,515) ... 
+F25: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f26 (__main__.TestFraming.test_f26)
+F26: first record type 24, length 16,385 ... 
+F26: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f27 (__main__.TestFraming.test_f27)
+F27: first record type 24, length 16,641 ... 
+F27: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f28 (__main__.TestFraming.test_f28)
+F28: first record type 24, version byte 0x04 ... ok
+test_f29 (__main__.TestFraming.test_f29)
+F29: first record type 24, length 0 ... ok
+test_f3 (__main__.TestFraming.test_f3)
+F3: 65,535 bytes, then a 4,096-byte record ... ok
+test_f30 (__main__.TestFraming.test_f30)
+F30: first record ff 03 03 ... ok
+test_f31 (__main__.TestFraming.test_f31)
+F31: SSLv2-shaped first record, length 46 ... 
+F31: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f32 (__main__.TestFraming.test_f32)
+F32: SSLv2-shaped first record, length 3 ... 
+F32: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f33 (__main__.TestFraming.test_f33)
+F33: SSLv2-shaped first record, length 16,383 ... 
+F33: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f34 (__main__.TestFraming.test_f34)
+F34: SSLv2-shaped first record, length 16,384 ... 
+F34: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f35 (__main__.TestFraming.test_f35)
+F35: SSLv2-shaped first record, length 16,385 ... 
+F35: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f36 (__main__.TestFraming.test_f36)
+F36: SSLv2-shaped first record, length 18,000 ... 
+F36: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f37 (__main__.TestFraming.test_f37)
+F37: first record 80 03 02 (not SSLv2) ... ok
+test_f38 (__main__.TestFraming.test_f38)
+F38: SSLv2 ClientHello, well-formed ... 
+F38: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f39 (__main__.TestFraming.test_f39)
+F39: SSLv2 ClientHello, session id 33 ... 
+F39: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f4 (__main__.TestFraming.test_f4)
+F4: an embedded newline at a record boundary, then a second record ... 
+F4: ACCEPTED, not exact (TLS segmentation and unread-data termination (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f40 (__main__.TestFraming.test_f40)
+F40: SSLv2 ClientHello, session id 32 ... 
+F40: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f41 (__main__.TestFraming.test_f41)
+F41: SSLv2 ClientHello, challenge 33 ... 
+F41: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f42 (__main__.TestFraming.test_f42)
+F42: SSLv2 ClientHello, challenge 15 ... 
+F42: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f43 (__main__.TestFraming.test_f43)
+F43: SSLv2 ClientHello, challenge 0 ... 
+F43: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f44 (__main__.TestFraming.test_f44)
+F44: SSLv2 ClientHello, one 2-byte suite ... 
+F44: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f45 (__main__.TestFraming.test_f45)
+F45: SSLv2 ClientHello, no suites ... 
+F45: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f46 (__main__.TestFraming.test_f46)
+F46: SSLv2 ClientHello, a trailing byte ... 
+F46: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f47 (__main__.TestFraming.test_f47)
+F47: SSLv2 ClientHello, one byte short ... 
+F47: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f48 (__main__.TestFraming.test_f48)
+F48: SSLv2 ClientHello, version 0x0002 ... 
+F48: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f49 (__main__.TestFraming.test_f49)
+F49: SSLv2 ClientHello, version 0x0304 ... 
+F49: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f5 (__main__.TestFraming.test_f5)
+F5: an embedded newline at offset 4095 inside one record ... ok
+test_f50 (__main__.TestFraming.test_f50)
+F50: SSLv2-like first record, third byte 2 ... ok
+test_f51 (__main__.TestFraming.test_f51)
+F51: SSLv2-shaped first record, length 8 ... 
+F51: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f52 (__main__.TestFraming.test_f52)
+F52: SSLv2-shaped first record, length 9 ... 
+F52: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f53 (__main__.TestFraming.test_f53)
+F53: first record ChangeCipherSpec ... ok
+test_f54 (__main__.TestFraming.test_f54)
+F54: first record alert close_notify ... ok
+test_f55 (__main__.TestFraming.test_f55)
+F55: first record fatal alert ... ok
+test_f56 (__main__.TestFraming.test_f56)
+F56: first record type 22, 100 zero bytes ... ok
+test_f57 (__main__.TestFraming.test_f57)
+F57: first record type 22, length 0 ... 
+F57: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f58 (__main__.TestFraming.test_f58)
+F58: first record type 23, length 2,000 ... ok
+test_f59 (__main__.TestFraming.test_f59)
+F59: first record type 23, length 16,384 ... ok
+test_f6 (__main__.TestFraming.test_f6)
+F6: an embedded newline elsewhere inside a record ... ok
+test_f60 (__main__.TestFraming.test_f60)
+F60: first record type 23, length 16,385 ... 
+F60: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f61 (__main__.TestFraming.test_f61)
+F61: first record type 23, length 16,641 ... 
+F61: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f62 (__main__.TestFraming.test_f62)
+F62: first record type 21, length 16,384 ... ok
+test_f63 (__main__.TestFraming.test_f63)
+F63: first record type 21, length 16,385 ... 
+F63: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f64 (__main__.TestFraming.test_f64)
+F64: second record plaintext handshake, length 1 ... 
+F64: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f65 (__main__.TestFraming.test_f65)
+F65: second record plaintext handshake, length 100 ... 
+F65: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f66 (__main__.TestFraming.test_f66)
+F66: second record plaintext handshake, length 16,384 ... 
+F66: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f67 (__main__.TestFraming.test_f67)
+F67: second record plaintext handshake, length 16,385 ... 
+F67: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f68 (__main__.TestFraming.test_f68)
+F68: second record plaintext handshake, length 16,640 ... 
+F68: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f69 (__main__.TestFraming.test_f69)
+F69: second record plaintext handshake, length 16,641 ... 
+F69: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f7 (__main__.TestFraming.test_f7)
+F7: a 10,001-byte record (chunks 4096/4096/1809) ... ok
+test_f70 (__main__.TestFraming.test_f70)
+F70: second record plaintext handshake, length 17,000 ... 
+F70: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f71 (__main__.TestFraming.test_f71)
+F71: post-handshake type 23 record, length 16,641 ... 
+F71: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f72 (__main__.TestFraming.test_f72)
+F72: post-handshake type 23 record, length 17,000 ... 
+F72: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f73 (__main__.TestFraming.test_f73)
+F73: post-handshake type 23 record, length 18,431 ... 
+F73: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f74 (__main__.TestFraming.test_f74)
+F74: post-handshake type 23 record, length 18,432 ... 
+F74: ACCEPTED, not exact (Malformed-record alerts (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_f8 (__main__.TestFraming.test_f8)
+F8: one whole record every 1.5 s for 6 s ... ok
+test_f9 (__main__.TestFraming.test_f9)
+F9: one record split into four pieces 0.9 s apart (times out at 2 s) ... ok
+test_a1 (__main__.TestAuthentication.test_a1)
+A1: no client certificate ... ok
+test_a10 (__main__.TestAuthentication.test_a10)
+A10: a trusted but unregistered certificate (H2) ... 
+A10: ACCEPTED, not exact (TLS segmentation and unread-data termination (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_a11 (__main__.TestAuthentication.test_a11)
+A11: a registered certificate naming another key (H7) ... ok
+test_a12 (__main__.TestAuthentication.test_a12)
+A12: a TLS 1.2-only client ... ok
+test_a13 (__main__.TestAuthentication.test_a13)
+A13: start-up on invalid configs (spec 3.1) ... 
+A13: ACCEPTED, not exact (Invalid configs (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_a14 (__main__.TestAuthentication.test_a14)
+A14: a leaf signed with SHA-1 (spec 4.3 table) ... 
+A14: ACCEPTED, not exact (Alert descriptions on certificate rejection (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_a2 (__main__.TestAuthentication.test_a2)
+A2: a self-signed certificate ... ok
+test_a3 (__main__.TestAuthentication.test_a3)
+A3: another CA ... ok
+test_a4 (__main__.TestAuthentication.test_a4)
+A4: expired ... ok
+test_a5 (__main__.TestAuthentication.test_a5)
+A5: not yet valid ... 
+A5: ACCEPTED, not exact (Alert descriptions on certificate rejection (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_a6 (__main__.TestAuthentication.test_a6)
+A6: EKU serverAuth only ... ok
+test_a7 (__main__.TestAuthentication.test_a7)
+A7: leaf with CA:TRUE ... 
+A7: ACCEPTED, not exact (Leaf policy (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_a8 (__main__.TestAuthentication.test_a8)
+A8: leaf keyUsage keyEncipherment only ... 
+A8: ACCEPTED, not exact (Leaf policy (spec §4.4); OpenSSL 3.0.13 30 Jan 2024)
+ok
+test_a9 (__main__.TestAuthentication.test_a9)
+A9: an RSA leaf from the CA ... ok
+test_accounting (__main__.TestAccounting.test_accounting) ... 
+environment: {"python": "3.12.3", "openssl": "OpenSSL 3.0.13 30 Jan 2024", "sqlite": "3.45.1"}
+N_total=88 N_exact=39 N_accepted=49 N_unexpected=0
+accepted: F12, F14, F17, F2, F25, F26, F27, F31, F32, F33, F34, F35, F36, F38, F39, F4, F40, F41, F42, F43, F44, F45, F46, F47, F48, F49, F51, F52, F57, F60, F61, F63, F64, F65, F66, F67, F68, F69, F70, F71, F72, F73, F74, A10, A13, A14, A5, A7, A8
+unexpected: []
+ok
+test_group_and_tickets (__main__.TestTls.test_group_and_tickets) ... 
+negotiated group and session tickets: {"python": {"group": "x25519", "hrr": false, "tickets": 2}, "rust": {"group": "x25519", "hrr": false, "tickets": 2}}
+recorded: {"python": {"group": "X25519MLKEM768", "hrr": false, "tickets": 2}, "rust": {"group": "x25519", "hrr": false, "tickets": 2}}
+ok
+test_no_leftover_processes (__main__.TestProcesses.test_no_leftover_processes) ... ok
+
+----------------------------------------------------------------------
+Ran 144 tests in 56.648s
+
+OK
+# exit status 0 after 56 s

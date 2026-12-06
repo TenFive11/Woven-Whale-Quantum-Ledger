@@ -1,0 +1,9 @@
+# cargo update -p curve25519-dalek --precise 5.1.0 
+# cwd <wt>/kernel
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.toml 
+# after the worktree-only manifest pin change (manifest_pin.diff); the first attempt is cargo_update_precise.out
+# started 2026-12-06T14:52:28Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 0.27 0.54 0.35
+    Updating crates.io index
+    Updating curve25519-dalek v5.0.0 -> v5.1.0
+note: pass `--verbose` to see 7 unchanged dependencies behind latest
+# exit status 0 after 1 s

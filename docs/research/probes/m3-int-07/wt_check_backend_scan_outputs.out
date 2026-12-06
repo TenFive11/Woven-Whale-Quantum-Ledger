@@ -1,0 +1,18 @@
+# python3 -I <wt>/kernel/check_backend.py --scan-outputs <wt>/kernel/target --scan-outputs <wt>/kernel/target/barriers -- --release 
+# cwd <wt>/kernel
+# worktree commit 6f5a3c79c414919908a8a46e0ac52c4a98e7ef7a; git status --porcelain:  M kernel/Cargo.lock  M kernel/Cargo.toml 
+# started 2026-12-06T15:00:09Z on 4 CPUs, 6.18.44-fc-v1252, uid 0, load 2.64 2.10 1.17
+flags <wt>/kernel/.cargo/config.toml build.rustflags: --cfg curve25519_dalek_backend="serial"
+flags <wt>/.cargo/config.toml build.rustflags: --cfg curve25519_dalek_backend="serial"
+output <wt>/kernel/target/barriers/debug/build/curve25519-dalek-ee3819c0eafca555/output: serial
+output <wt>/kernel/target/barriers/release/build/curve25519-dalek-36bd6adc4c12abc6/output: serial
+output <wt>/kernel/target/barriers/tmp/release-barrier-check/release/build/curve25519-dalek-36bd6adc4c12abc6/output: serial
+output <wt>/kernel/target/debug/build/curve25519-dalek-ee3819c0eafca555/output: serial
+output <wt>/kernel/target/release/build/curve25519-dalek-36bd6adc4c12abc6/output: serial
+output <wt>/kernel/target/tmp/release-barrier-check/release/build/curve25519-dalek-36bd6adc4c12abc6/output: serial
+output <wt>/kernel/target/barriers/debug/build/curve25519-dalek-ee3819c0eafca555/output: serial
+output <wt>/kernel/target/barriers/release/build/curve25519-dalek-36bd6adc4c12abc6/output: serial
+output <wt>/kernel/target/barriers/tmp/release-barrier-check/release/build/curve25519-dalek-36bd6adc4c12abc6/output: serial
+build curve25519-dalek 5.1.0: backend serial
+clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.1.0)
+# exit status 0 after 1 s
