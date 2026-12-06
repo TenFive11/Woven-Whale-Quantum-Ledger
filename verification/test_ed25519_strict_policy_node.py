@@ -20,6 +20,8 @@ The pinned runner is loaded in this process, with the node installed and removed
   - routed by the epoch inside the signed body;
   - membership, domain, signer field and keyring key are checked;
   - an unknown epoch is refused.
+- **Quorum certificates:** the runner's own verify_qc_for_roster rejects a certificate carrying an
+  R = identity vote of either axis under STRICT-1 and accepts it under LEGACY-0.
 - **Witness:**
   - routed by the pinned manifest; a mid-process endpoint mismatch quarantines;
   - a reply cannot choose its policy;
@@ -46,10 +48,11 @@ validator and witness.
   - then w1 is restarted, for recovery re-verification.
 - **strict_witness_startup:** strict_genesis with all validators honest and wit4 signing
   R = identity receipts. The STRICT-1 manifests reject them, so wit4 counts as silent and the fresh
-  start stalls (a measured liveness cost, below).
+  start stalls (a measured liveness cost). Every validator gives up after max_runtime_s, writing the
+  runner's own quarantined, witnesses_silent status, and exits 3.
 - **silent_witness_control:** the unwrapped runner, no policy node, with wit4 stopped before any
-  validator starts. It stalls the same way: the runner's fresh start needs every witness (change 23,
-  continuity_undecided; change 30, bootstrap registration).
+  validator starts. It stalls the same way, with the same status and exit: the runner's fresh start
+  needs every witness (change 23, continuity_undecided; change 30, bootstrap registration).
 - **legacy_cutover:**
   - the pinned pre-M3 LEGACY-0 genesis, then a certified epoch change to a STRICT-1 epoch 2, the
     10-validator rotation;
@@ -86,6 +89,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from collections import defaultdict
 from pathlib import Path
@@ -109,8 +113,9 @@ TEN = ("w1", "w2", "w3", "w4", "w5", "e1", "e2", "e3", "e4", "e5")
 WITS = ("wit1", "wit2", "wit3", "wit4")
 HEIGHTS = 4
 WAIT_S = 25.0
-# A stall is measured over this window; the finishing scenarios take 2 to 3 s.
-STALL_WAIT_S = 15.0
+# A stalled validator gives up after the runner's max_runtime_s (25 s times TIME_SCALE) and writes a
+# quarantined status (runner lines 3586-3593); this allows 20 s more. Finishing scenarios take 2 to 3 s.
+STALL_WAIT_S = 25.0 * M.TIME_SCALE + 20.0
 AUTH = C.research_authority_key()
 STATE = (0, 2, 0, -1, "Nil", "a" * 64)
 
@@ -309,6 +314,30 @@ def breach(mutation: Optional[str], name: str) -> bool:
         except PN.StartupError:
             return False
         return True
+    if name == "skip_key_authorization":
+        node = make_node(rows, chain=strict_chain(), mutation=mutation)
+        body, sig = vote(1, "w2")
+        with node.gate.context(PN.Context("consensus", C.STRICT, frozenset({bytes.fromhex(KR.pub_hex("w1"))}))):
+            return node.gate.verify(bytes.fromhex(KR.pub_hex("w2")), body, bytes.fromhex(sig))
+    if name == "skip_body_binding":
+        node = make_node(rows, chain=strict_chain(), mutation=mutation)
+        body, _sig = vote(1, "w2")                          # the body names w2; w1 signs it validly
+        with node.installed():
+            return KR.verify_hex("w1", body, KR.sign_hex("w1", body))
+    if name == "keyring_key":
+        node = make_node(rows, chain=strict_chain(), mutation=mutation)
+        with node.installed():                              # w5 is in the keyring, not in the epoch-1 roster
+            return KR.verify_hex("w5", *vote(1, "w5"))
+    if name == "trust_presented_peers":
+        peers = {w: {"pub": wpub(w), "g": 0} for w in WITS}
+        node = make_node(rows, seed_config=seed_config_for("wit3", 0, peers, C.STRICT), mutation=mutation)
+        rogue = hashlib.sha256(b"rogue seed peer").digest()
+        presented = dict(peers, wit1={"pub": spec_pub(rogue).hex(), "g": 0})
+        nonce = "cd" * 32
+        answers = [receipt("wit1", seed=rogue, generation=0, nonce=nonce)] + [
+            receipt(w, generation=0, nonce=nonce) for w in ("wit2", "wit4")]
+        with node.installed():
+            return M.verify_seed_answers("wit3", presented, "w1", nonce, STATE, answers) is None
     raise AssertionError(name)
 
 
@@ -399,6 +428,53 @@ class ConsensusRouting(unittest.TestCase):
                          ["UNKNOWN_EPOCH", "NOT_MEMBER", "NOT_MEMBER", "BODY_MISMATCH", "BODY_MISMATCH",
                           "NOT_CONSENSUS", "KEYRING_MISMATCH"])
         self.assertEqual([r for r in self.rows if "event" not in r], [], "the gate was never reached")
+
+
+def precommit_qc(epoch: int, bad: str, ids: Sequence[str] = EIGHT) -> Any:
+    """An epoch-`epoch` PRECOMMIT certificate signed by every member of `ids`, `bad` signing R = identity."""
+    votes = []
+    for v in ids:
+        body = M.SignedVote("woven.p5", epoch, 3, 0, "PRECOMMIT", "blk", v, "").body_bytes()
+        sig = identity_r_signature(vseed(v), body).hex() if v == bad else KR.sign_hex(v, body)
+        votes.append(M.SignedVote("woven.p5", epoch, 3, 0, "PRECOMMIT", "blk", v, sig))
+    return M.QuorumCert("woven.p5", epoch, 3, 0, "PRECOMMIT", "blk", tuple(votes))
+
+
+class QuorumCertificates(unittest.TestCase):
+    """The runner's own verify_qc_for_roster on both axes: an R = identity vote of a Warp (w4) or a
+    Weft (e4) member makes the certificate invalid under STRICT-1 and not under LEGACY-0. In the
+    clusters such votes are dropped at intake, so no certificate carrying one is ever formed there."""
+
+    def check(self, chain: Dict[str, Any], bad: str) -> Tuple[bool, Rows]:
+        rows = Rows()
+        signer = types.SimpleNamespace(keyring=KR)
+        with make_node(rows, chain=chain).installed():
+            try:
+                M.MultiHeightDurableSigner.verify_qc_for_roster(signer, R_E1, precommit_qc(1, bad), 3, 0, "PRECOMMIT", "blk")
+                return True, rows
+            except M.SignerRejection:
+                return False, rows
+
+    def test_strict_rejects_a_certificate_with_an_r_identity_vote_on_either_axis(self):
+        for bad in ("w4", "e4"):
+            with self.subTest(bad=bad):
+                ok, rows = self.check(strict_chain(), bad)
+                self.assertFalse(ok)
+                refused = [r for r in rows if "event" not in r and not r["ok"]]
+                self.assertEqual({(r["vid"], r["reason"], r["policy"]) for r in refused}, {(bad, "R_IDENTITY", C.STRICT)})
+                self.assertTrue(all(category(r["stack"]) == "quorum_certificate" for r in refused), refused)
+
+    def test_legacy_accepts_the_same_certificate(self):
+        for bad in ("w4", "e4"):
+            with self.subTest(bad=bad):
+                ok, rows = self.check(cutover_chain(), bad)
+                self.assertTrue(ok)
+                self.assertEqual({(r["ok"], r["policy"]) for r in rows if "event" not in r}, {(True, C.LEGACY)})
+
+    def test_a_certificate_of_valid_votes_passes_under_strict(self):
+        ok, rows = self.check(strict_chain(), bad="none")
+        self.assertTrue(ok)
+        self.assertEqual(len([r for r in rows if "event" not in r and r["ok"]]), len(EIGHT))
 
 
 class WitnessRouting(unittest.TestCase):
@@ -600,9 +676,9 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
     "strict_genesis": {"vids": EIGHT, "byz": ("w4", "e4"), "wit_byz": None, "chain": "strict", "manifest": C.STRICT,
                        "restart": "w1"},
     "strict_witness_startup": {"vids": EIGHT, "byz": (), "wit_byz": "wit4", "chain": "strict", "manifest": C.STRICT,
-                               "wait_s": STALL_WAIT_S},
+                               "stall": True},
     "silent_witness_control": {"vids": EIGHT, "byz": (), "wit_byz": None, "chain": "strict", "manifest": None,
-                               "plain": True, "silent": "wit4", "wait_s": STALL_WAIT_S},
+                               "plain": True, "silent": "wit4", "stall": True},
     "legacy_cutover": {"vids": TEN, "byz": ("w2",), "wit_byz": "wit4", "chain": "cutover", "manifest": C.LEGACY},
     "mutant_consensus_legacy": {"vids": EIGHT, "byz": ("w4", "e4"), "wit_byz": None, "chain": "strict",
                                 "manifest": C.STRICT, "mutation": "consensus_legacy"},
@@ -612,9 +688,11 @@ SCENARIOS: Dict[str, Dict[str, Any]] = {
 class Run:
     def __init__(self, name: str, sc: Dict[str, Any], honest: Tuple[str, ...], finished: bool, seconds: float,
                  statuses: Dict[str, Any], logs: Dict[str, Rows], chain: C.CertifiedChain,
-                 manifest_policy: Optional[str], seed: Optional[Dict[str, Any]] = None) -> None:
+                 manifest_policy: Optional[str], seed: Optional[Dict[str, Any]] = None,
+                 exits: Optional[Dict[str, Optional[int]]] = None) -> None:
         self.name, self.sc, self.honest, self.finished, self.seconds = name, sc, honest, finished, seconds
         self.statuses, self.logs, self.chain, self.manifest_policy, self.seed = statuses, logs, chain, manifest_policy, seed
+        self.exits = exits or {}
 
     def rows(self, nodes: Optional[Sequence[str]] = None) -> List[Tuple[str, dict]]:
         return [(v, r) for v in (nodes or self.honest) for r in self.logs.get(v, [])]
@@ -769,9 +847,23 @@ def run_cluster(name: str, root: Path) -> Run:
                 tr.start_validator(v, eps, rosters, h_vals, target_heights=HEIGHTS)
         finally:
             M.subprocess = real
-        finished = M._wait_for_condition(
-            lambda: all((st := tr.read_status(v)) is not None and st.get("height") == HEIGHTS for v in honest),
-            timeout_s=wait_s)
+        exits: Dict[str, Optional[int]] = {}
+        if sc.get("stall"):
+            # Positive evidence of the stall: every validator gives up and writes the runner's own
+            # quarantined status, with witnesses_silent (continuity_undecided), then exits.
+            M._wait_for_condition(
+                lambda: all((st := tr.read_status(v)) is not None and "quarantined" in st for v in honest),
+                timeout_s=STALL_WAIT_S)
+            for v in honest:
+                try:
+                    exits[v] = tr.val_procs[v].wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    exits[v] = None
+            finished = all((tr.read_status(v) or {}).get("height") == HEIGHTS for v in honest)
+        else:
+            finished = M._wait_for_condition(
+                lambda: all((st := tr.read_status(v)) is not None and st.get("height") == HEIGHTS for v in honest),
+                timeout_s=wait_s)
         seconds = time.monotonic() - t0
         statuses = {v: tr.read_status(v) for v in honest}
         restart = sc.get("restart")
@@ -800,7 +892,7 @@ def run_cluster(name: str, root: Path) -> Run:
                     f.close()
     logs = _read_logs(logs_dir, tuple(vids) + WITS)
     return Run(name, sc, honest, finished, seconds, statuses, logs, C.CertifiedChain.from_sidecar(chain, ref_verify),
-               sc["manifest"])
+               sc["manifest"], exits=exits)
 
 
 def run_seed(policy: str, root: Path) -> Run:
@@ -902,10 +994,12 @@ class Clusters(unittest.TestCase):
         self.assertTrue(all("certified context is WOVEN-ED25519-STRICT-1" in x or "StrictVerify rejects" in x for x in v), v[:5])
 
     def test_no_call_reaches_the_verifier_without_a_context(self):
-        for name in ("strict_genesis", "legacy_cutover"):
+        """Every node process of every wrapped run: honest and Byzantine validators and the witnesses."""
+        for name in [n for n, sc in SCENARIOS.items() if not sc.get("plain")] + ["seed_strict", "seed_legacy"]:
             with self.subTest(scenario=name):
                 r = measured(name)
-                self.assertEqual([x for _v, x in r.rows() if x.get("code") == "NO_CONTEXT"], [])
+                self.assertTrue(any(r.logs.values()), "the run logged nothing")
+                self.assertEqual([x for logs in r.logs.values() for x in logs if x.get("code") == "NO_CONTEXT"], [])
 
     def test_every_runner_verification_path_is_routed(self):
         """Measured: each consensus path of the runner reached the gate with a certified context."""
@@ -923,9 +1017,10 @@ class Clusters(unittest.TestCase):
         rejected = [x for _v, x in consensus_rows(r) if not x["ok"]]
         self.assertEqual({x["reason"] for x in rejected}, {"R_IDENTITY"})
         self.assertEqual({x["vid"] for x in rejected}, {"w4", "e4"})
-        qc_paths = {(x["vid"], category(x["stack"])) for x in rejected}
-        self.assertTrue({("w4", "quorum_certificate"), ("e4", "quorum_certificate")} & qc_paths or
-                        {("w4", "vote_intake"), ("e4", "vote_intake")} <= qc_paths, qc_paths)
+        paths = {(x["vid"], category(x["stack"])) for x in rejected}
+        # Each axis's Byzantine member is rejected at vote intake (Warp w4, Weft e4), so no certificate
+        # carrying its vote is ever formed here; certificate rejection is tested in QuorumCertificates.
+        self.assertLessEqual({("w4", "vote_intake"), ("e4", "vote_intake")}, paths, paths)
         for b in ("w4", "e4"):
             self.assertEqual({v: hs for v, hs in r.commits_with(b).items() if hs}, {})
 
@@ -945,7 +1040,14 @@ class Clusters(unittest.TestCase):
             r = measured(name)
             with self.subTest(scenario=name):
                 self.assertFalse(r.finished)
-                self.assertEqual({v: (st or {}).get("commits", {}) for v, st in r.statuses.items() if (st or {}).get("commits")}, {})
+                # Every validator ran, waited on its witnesses, gave up and said why (runner 3588-3593):
+                # the runner's own continuity_undecided, not a crash and not a policy-node refusal.
+                self.assertEqual({v: (st or {}).get("quarantined") for v, st in r.statuses.items()},
+                                 {v: True for v in r.honest}, r.statuses)
+                self.assertEqual({v: (st or {}).get("witnesses_silent") for v, st in r.statuses.items()},
+                                 {v: True for v in r.honest}, r.statuses)
+                self.assertEqual(r.exits, {v: 3 for v in r.honest})
+                self.assertEqual([x for logs in r.logs.values() for x in logs if x.get("event") == "startup_refused"], [])
 
     def test_the_cutover_applies_legacy_to_epoch_1_and_strict_to_epoch_2(self):
         r = measured("legacy_cutover")

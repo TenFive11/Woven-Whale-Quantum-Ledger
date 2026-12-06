@@ -829,17 +829,17 @@
       "per_interpreter": false,
       "expect": [
         {
-          "re": "^Ran 33 tests",
+          "re": "^Ran 36 tests",
           "source": {
             "path": "docs/research/probes/m3-int-04/suite.out",
-            "line": 38
+            "line": 42
           }
         },
         {
           "line": "OK",
           "source": {
             "path": "docs/research/probes/m3-int-04/suite.out",
-            "line": 40
+            "line": 44
           }
         }
       ]

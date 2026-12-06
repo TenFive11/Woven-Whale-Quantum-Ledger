@@ -92,7 +92,8 @@ from witness_m2 import rig  # noqa: E402
 SIDECAR_FORMAT = "woven-m3/policy-node-sidecar/v1"
 EXIT_REFUSED = 3
 MUTATIONS = ("consensus_legacy", "consensus_genesis_epoch", "witness_legacy", "seed_legacy", "gate_open",
-             "skip_manifest_check", "claimed_policy", "cache_without_policy", "skip_startup_checks")
+             "skip_manifest_check", "claimed_policy", "cache_without_policy", "skip_startup_checks",
+             "skip_key_authorization", "skip_body_binding", "keyring_key", "trust_presented_peers")
 SEED_QUARANTINE = "seed_policy_quarantine"
 ENDPOINT_FIELDS = ("witness_id", "host", "port", "ed25519_pub_hex", "tls_cert_sha256", "anchor_generation")
 
@@ -169,7 +170,7 @@ class Gate:
                 return ok
             self.event("NO_CONTEXT", "none", k=k)
             return False
-        if pub not in ctx.keys:
+        if pub not in ctx.keys and self.mutation != "skip_key_authorization":    # planted: any key verifies
             self.event("KEY_NOT_AUTHORIZED", ctx.boundary, k=k, epoch=ctx.epoch, vid=ctx.vid)
             return False
         ck = cache_key("" if self.mutation == "cache_without_policy" else ctx.policy, pub, msg, sig)
@@ -246,16 +247,19 @@ class PolicyNode:
             return False
         body = json.loads(msg.decode("utf-8"))
         named = body.get("signer") if body.get("type") == "VOTE" else body.get("proposer")
-        if body.get("domain") != roster.domain or named != vid:
+        if self.mutation != "skip_body_binding" and (body.get("domain") != roster.domain or named != vid):
             self.gate.event("BODY_MISMATCH", "consensus", epoch=epoch, vid=vid)
             return False
-        key = roster.key(vid)
-        if key is None:
-            self.gate.event("NOT_MEMBER", "consensus", epoch=epoch, vid=vid)
-            return False
-        if kr._pubs.get(vid) != key:
-            self.gate.event("KEYRING_MISMATCH", "consensus", epoch=epoch, vid=vid)
-            return False
+        if self.mutation == "keyring_key":                   # planted: the keyring's key, not the certified one
+            key = kr._pubs.get(vid)
+        else:
+            key = roster.key(vid)
+            if key is None:
+                self.gate.event("NOT_MEMBER", "consensus", epoch=epoch, vid=vid)
+                return False
+            if kr._pubs.get(vid) != key:
+                self.gate.event("KEYRING_MISMATCH", "consensus", epoch=epoch, vid=vid)
+                return False
         policy = C.LEGACY if self.mutation == "consensus_legacy" else roster.sig_policy
         with self.gate.context(Context("consensus", policy, frozenset({key}), epoch, vid)):
             return orig(kr, vid, msg, sig_hex)
@@ -303,11 +307,15 @@ class PolicyNode:
         if "seed" in self.quarantined:
             self.gate.event("QUARANTINED", "seed")
             return SEED_QUARANTINE
-        if witness_id != sc.witness_id or peers != sc.runner_peers():
-            self.quarantine("seed", "SEED_CONFIG_MISMATCH")
-            return SEED_QUARANTINE
+        if self.mutation == "trust_presented_peers":         # planted: the peers as presented, not the config's
+            keys = frozenset(bytes.fromhex(p["pub"]) for w, p in peers.items() if w != witness_id)
+        else:
+            if witness_id != sc.witness_id or peers != sc.runner_peers():
+                self.quarantine("seed", "SEED_CONFIG_MISMATCH")
+                return SEED_QUARANTINE
+            keys = sc.peer_keys(exclude=witness_id)
         policy = C.LEGACY if self.mutation == "seed_legacy" else sc.sig_policy
-        with self.gate.context(Context("seed", policy, sc.peer_keys(exclude=witness_id), None, witness_id)):
+        with self.gate.context(Context("seed", policy, keys, None, witness_id)):
             return orig(witness_id, peers, kid, nonce, state, answers)
 
     def install(self) -> Callable[[], None]:

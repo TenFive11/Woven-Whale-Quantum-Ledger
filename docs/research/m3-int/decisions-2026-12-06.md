@@ -63,7 +63,7 @@ Labels: **Measured**, **Argued**, **Open**, **Held**.
 | Pin adoption (=5.1.0) | **Held.** The fix-only condition is unmet (owner decision), and `kernel/check_lock_age.py` blocks until 2026-12-13T06:38Z. Changing that check would weaken it, which is not authorized | `../probes/m3-int-01/README.md` §4 |
 | Decisions 1 and 2: certified roster v1, genesis, epoch change | **Done** (research): 38 tests, with planted faults | `../probes/m3-certified/README.md` |
 | Decision 3 / INT-06: manifests and seed config | **Done** (research). The distinguishability analysis: sufficient within scope; protocol-2 keys across a policy change are **Open** and stopped before any wire change | `../probes/m3-int-06/README.md` |
-| Decision 4 / INT-04: policy node | **Done** (research): 33 tests, 7 measured scenarios, 9 bypass mutations; invariant violations 0 (6080 in the control) | `../probes/m3-int-04/README.md` |
+| Decision 4 / INT-04: policy node | **Done** (research): 36 tests, 7 measured scenarios, 13 bypass mutations; invariant violations 0 (6224 in the control). Strengthened after the contract review (c149) | `../probes/m3-int-04/README.md` |
 | Finding: STRICT-1 and witness start-up | **Measured.** An R = identity witness under a STRICT-1 manifest stalls a fresh start, exactly as a stopped witness does with the unwrapped runner (runner changes 23 and 30) | `../probes/m3-int-04/README.md` §3 |
 | INT-08/09/10: full kit, records, review, hosted CI | Recorded in `.claude/state.json` and the kit record when done | `../probes/verify-kit/` |
 
