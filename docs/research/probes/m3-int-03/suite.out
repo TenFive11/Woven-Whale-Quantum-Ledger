@@ -29,6 +29,6 @@ test_vote_bodies_are_the_runners_and_name_their_epoch (__main__.Fixtures.test_vo
 test_a_historical_context_authorizes_no_new_signing (__main__.Signing.test_a_historical_context_authorizes_no_new_signing) ... ok
 
 ----------------------------------------------------------------------
-Ran 25 tests in 1.920s
+Ran 25 tests in 1.946s
 
 OK

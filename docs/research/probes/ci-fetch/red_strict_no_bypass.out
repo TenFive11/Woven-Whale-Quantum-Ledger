@@ -1,0 +1,173 @@
+   Compiling typenum v1.20.1
+   Compiling semver v1.0.28
+   Compiling const-oid v0.10.3
+   Compiling cpufeatures v0.3.1
+   Compiling cfg-if v1.0.5
+   Compiling signature v3.0.0
+   Compiling subtle v2.6.1
+   Compiling rustc_version v0.4.1
+   Compiling zeroize v1.9.1
+   Compiling ed25519 v3.0.0
+   Compiling curve25519-dalek v5.0.0
+   Compiling hybrid-array v0.4.15
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling digest v0.11.3
+   Compiling sha2 v0.11.1
+   Compiling ed25519-dalek v3.0.0
+   Compiling woven-kernel v0.1.0 (/home/user/Woven-Whale-Quantum-Ledger/kernel/woven-kernel)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.65s
+     Running tests/strict_no_bypass.rs (/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/cifetch-work/target/debug/deps/strict_no_bypass-47a5b5f2cb44b06d)
+
+running 13 tests
+test negative_controls_allowances_are_per_file ... ok
+test forbid_must_be_a_leading_crate_attribute ... ok
+test negative_controls_benign_text_is_not_flagged ... ok
+test negative_controls_each_planted_bypass_is_caught ... ok
+test negative_controls_hand_written_message_types_inside_the_boundary ... ok
+test no_verification_api_outside_the_boundary ... ok
+test only_the_boundary_crate_depends_on_the_verification_libraries ... FAILED
+test negative_controls_planted_in_a_copy_of_the_tree ... ok
+test the_boundary_is_where_the_scan_expects_it ... ok
+test negative_controls_new_workspace_members_and_target_roots ... FAILED
+test ring_and_webpki_are_reached_only_through_rustls ... FAILED
+test workspace_is_pinned_and_every_target_root_is_scanned_safe_rust ... FAILED
+test negative_controls_non_registry_sources_patch_and_replace ... FAILED
+
+failures:
+
+---- only_the_boundary_crate_depends_on_the_verification_libraries stdout ----
+
+thread 'only_the_boundary_crate_depends_on_the_verification_libraries' (30419) panicked at woven-kernel/tests/strict_no_bypass.rs:391:5:
+cargo tree failed: error: failed to download `curve25519-dalek-derive v0.1.1`
+
+Caused by:
+  attempting to make an HTTP request, but --offline was specified
+
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: strict_no_bypass::direct_dependents
+             at ./tests/strict_no_bypass.rs:391:5
+   3: strict_no_bypass::only_the_boundary_crate_depends_on_the_verification_libraries
+             at ./tests/strict_no_bypass.rs:415:16
+   4: strict_no_bypass::only_the_boundary_crate_depends_on_the_verification_libraries::{closure#0}
+             at ./tests/strict_no_bypass.rs:414:67
+   5: <strict_no_bypass::only_the_boundary_crate_depends_on_the_verification_libraries::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- negative_controls_new_workspace_members_and_target_roots stdout ----
+
+thread 'negative_controls_new_workspace_members_and_target_roots' (30403) panicked at woven-kernel/tests/strict_no_bypass.rs:870:5:
+assertion `left == right` failed: the unplanted copy must be clean
+  left: ["cargo metadata failed:  Downloading crates ...\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nerror: failed to download from `https://static.crates.io/crates/curve25519-dalek-derive/0.1.1/download`\n\nCaused by:\n  [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\n"]
+ right: []
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:434:23
+   3: core::panicking::assert_failed::<alloc::vec::Vec<alloc::string::String>, alloc::vec::Vec<alloc::string::String>>
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:394:5
+   4: strict_no_bypass::negative_controls_new_workspace_members_and_target_roots
+             at ./tests/strict_no_bypass.rs:870:5
+   5: strict_no_bypass::negative_controls_new_workspace_members_and_target_roots::{closure#0}
+             at ./tests/strict_no_bypass.rs:863:62
+   6: <strict_no_bypass::negative_controls_new_workspace_members_and_target_roots::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- ring_and_webpki_are_reached_only_through_rustls stdout ----
+
+thread 'ring_and_webpki_are_reached_only_through_rustls' (30444) panicked at woven-kernel/tests/strict_no_bypass.rs:391:5:
+cargo tree failed:     Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+error: failed to download `curve25519-dalek-derive v0.1.1`
+
+Caused by:
+  attempting to make an HTTP request, but --offline was specified
+
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: strict_no_bypass::direct_dependents
+             at ./tests/strict_no_bypass.rs:391:5
+   3: strict_no_bypass::ring_and_webpki_are_reached_only_through_rustls
+             at ./tests/strict_no_bypass.rs:407:16
+   4: strict_no_bypass::ring_and_webpki_are_reached_only_through_rustls::{closure#0}
+             at ./tests/strict_no_bypass.rs:405:53
+   5: <strict_no_bypass::ring_and_webpki_are_reached_only_through_rustls::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   6: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- workspace_is_pinned_and_every_target_root_is_scanned_safe_rust stdout ----
+
+thread 'workspace_is_pinned_and_every_target_root_is_scanned_safe_rust' (30453) panicked at woven-kernel/tests/strict_no_bypass.rs:828:5:
+VIOLATION:strict_bypass
+cargo metadata failed:     Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+error: failed to download `curve25519-dalek-derive v0.1.1`
+
+Caused by:
+  attempting to make an HTTP request, but --offline was specified
+
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: strict_no_bypass::workspace_is_pinned_and_every_target_root_is_scanned_safe_rust
+             at ./tests/strict_no_bypass.rs:828:5
+   3: strict_no_bypass::workspace_is_pinned_and_every_target_root_is_scanned_safe_rust::{closure#0}
+             at ./tests/strict_no_bypass.rs:826:68
+   4: <strict_no_bypass::workspace_is_pinned_and_every_target_root_is_scanned_safe_rust::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+---- negative_controls_non_registry_sources_patch_and_replace stdout ----
+
+thread 'negative_controls_non_registry_sources_patch_and_replace' (30404) panicked at woven-kernel/tests/strict_no_bypass.rs:937:5:
+woven-kernel dependent not caught: ["/tmp/woven-strict-sources-30397/kernel/Cargo.toml (manifest): a [patch] section overrides a dependency's source", "cargo metadata failed:     Blocking waiting for file lock on package cache\n    Updating git repository `file:///tmp/woven-strict-sources-30397/gitforge`\n    Updating git repository `file:///tmp/woven-strict-sources-30397/wk-git`\n    Blocking waiting for file lock on package cache\n     Locking 1 package to latest Rust 1.97 compatible version\n      Adding gitforge v0.1.0 (file:///tmp/woven-strict-sources-30397/gitforge#df74c099)\n    Blocking waiting for file lock on package cache\n    Blocking waiting for file lock on package cache\n Downloading crates ...\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (3 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (2 tries remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nwarning: spurious network error (1 try remaining): [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\nerror: failed to download from `https://static.crates.io/crates/windows_i686_msvc/0.52.6/download`\n\nCaused by:\n  [7] Could not connect to server (Failed to connect to static.crates.io port 443 via 127.0.0.1 after 0 ms: Could not connect to server)\n"]
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: strict_no_bypass::negative_controls_non_registry_sources_patch_and_replace
+             at ./tests/strict_no_bypass.rs:937:5
+   3: strict_no_bypass::negative_controls_non_registry_sources_patch_and_replace::{closure#0}
+             at ./tests/strict_no_bypass.rs:916:62
+   4: <strict_no_bypass::negative_controls_non_registry_sources_patch_and_replace::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   5: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    negative_controls_new_workspace_members_and_target_roots
+    negative_controls_non_registry_sources_patch_and_replace
+    only_the_boundary_crate_depends_on_the_verification_libraries
+    ring_and_webpki_are_reached_only_through_rustls
+    workspace_is_pinned_and_every_target_root_is_scanned_safe_rust
+
+test result: FAILED. 8 passed; 5 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.19s
+
+error: test failed, to rerun pass `-p woven-kernel --test strict_no_bypass`

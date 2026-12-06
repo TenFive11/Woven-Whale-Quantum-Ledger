@@ -1,0 +1,20 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running tests/strict_no_bypass.rs (/tmp/claude-0/-home-user-Woven-Whale-Quantum-Ledger/e80a8380-de05-50fa-997b-210e5e11ede7/scratchpad/cifetch-work/target/debug/deps/strict_no_bypass-47a5b5f2cb44b06d)
+
+running 13 tests
+test forbid_must_be_a_leading_crate_attribute ... ok
+test negative_controls_benign_text_is_not_flagged ... ok
+test negative_controls_allowances_are_per_file ... ok
+test negative_controls_each_planted_bypass_is_caught ... ok
+test negative_controls_hand_written_message_types_inside_the_boundary ... ok
+test no_verification_api_outside_the_boundary ... ok
+test only_the_boundary_crate_depends_on_the_verification_libraries ... ok
+test ring_and_webpki_are_reached_only_through_rustls ... ok
+test the_boundary_is_where_the_scan_expects_it ... ok
+test negative_controls_planted_in_a_copy_of_the_tree ... ok
+test negative_controls_new_workspace_members_and_target_roots ... ok
+test workspace_is_pinned_and_every_target_root_is_scanned_safe_rust ... ok
+test negative_controls_non_registry_sources_patch_and_replace ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s
+

@@ -57,7 +57,7 @@ repository build (`518b28fb…5f54`).
 | Stale roster cache | `test_a_stale_roster_cache_rejects_and_never_falls_back` | An uncertified epoch is rejected with no verifier call |
 | Legacy fallback | `test_a_failing_strict_verifier_is_a_rejection_not_a_legacy_fallback` | A raising strict provider gives a rejection with no legacy call; a missing provider fails construction |
 | Reuse of a historical context for signing | `test_a_historical_context_authorizes_no_new_signing` | epoch 1 gives `RETIRED_CONTEXT`, epoch 3 gives `UNKNOWN_EPOCH` |
-| Removal of the boundary (non-vacuity) | `BoundaryRemoval` (2 tests), `test_a_policy_blind_cache_is_detected`, `test_an_unauthenticated_epoch_selector_is_detected` | Legacy substituted for strict, a strict epoch dispatched to legacy, a policy-blind cache key, and a trusted claimed epoch each let the R = identity vote through, and the checks report exactly that |
+| Removal of the boundary (non-vacuity) | `BoundaryRemoval` (2 tests), `test_a_policy_blind_cache_is_detected`, `test_an_unauthenticated_epoch_selector_is_detected` | Legacy substituted for strict, a strict epoch dispatched to legacy, a policy-blind cache key, and a trusted claimed epoch each let the R = identity vote through. Each test runs the same reporting check as its positive counterpart against the faulty context and asserts the exact violations: `historical_violations` (both boundary removals), `cache_isolation_violations` (policy-blind cache) and `claimed_epoch_violations` (trusted claimed epoch). The last two checks became reporting functions after the contract review of 2026-12-06. Before that, those two tests showed only the wrong verdict |
 
 **Planted faults in the model (`faults.out`): 11 of 11 caught.** Each one removes or alters one rule:
 
@@ -90,7 +90,7 @@ repository build (`518b28fb…5f54`).
   - **Proposed identifiers.** `WOVEN-ED25519-LEGACY-0` and the per-axis quorum rule for the
     certificate are proposals.
   - **Witnesses and seeds.** Not modelled (M3-INT-06; see the ruling assessment §6).
-  - **Hosted CI.** Not yet observed on this suite.
+  - **Hosted CI.** The suite passed in crypto run 47664027879 (f85b387, job `strict-ed25519`).
 
 ## 4. Reproduction
 

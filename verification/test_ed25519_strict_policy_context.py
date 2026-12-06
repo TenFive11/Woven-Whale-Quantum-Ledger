@@ -140,6 +140,46 @@ def historical_violations(ctx: pc.PolicyContext) -> List[str]:
     return out
 
 
+def cache_isolation_violations(ctx: pc.PolicyContext) -> List[str]:
+    """M3-CUT-04 as a check that reports violations: after the R = identity vote is cached as
+    accepted under legacy, a strict lookup of the same bytes must reach the strict verifier and
+    reject, and a repeated strict lookup must be a cache hit."""
+    out = []
+    body = W.vote_body(2, BYZ)
+    sig = sign(BYZ, body, identity_r=True)
+    if not ctx.verify_under(pc.LEGACY, pub(BYZ), body, sig):
+        out.append("legacy rejected the R = identity vote (fixture broken)")
+    before = dict(W.calls)
+    if ctx.verify_under(pc.STRICT, pub(BYZ), body, sig):
+        out.append("strict lookup accepted the R = identity vote")
+    if W.calls["strict"] != before["strict"] + 1:
+        out.append("a legacy cache entry served a strict lookup")
+    before = dict(W.calls)
+    if ctx.verify_under(pc.STRICT, pub(BYZ), body, sig):
+        out.append("repeated strict lookup accepted the R = identity vote")
+    if W.calls != before:
+        out.append("a repeated strict lookup was not a cache hit")
+    return out
+
+
+def claimed_epoch_violations(ctx: pc.PolicyContext) -> List[str]:
+    """The ruling's unauthenticated-selector control as a check that reports violations: the epoch
+    comes from the signed bytes, so a claimed epoch never selects the policy, and one that differs
+    from the signed epoch is refused."""
+    out = []
+    body = W.vote_body(2, BYZ)
+    sig = sign(BYZ, body, identity_r=True)
+    for claimed in (1, 2):
+        if ctx.verify_consensus(BYZ, body, sig, claimed_epoch=claimed):
+            out.append(f"epoch-2 R = identity vote accepted with claimed epoch {claimed}")
+    h = W.vote_body(2, "w1")
+    if ctx.verify_consensus("w1", h, sign("w1", h), claimed_epoch=1):
+        out.append("honest epoch-2 vote accepted with a mismatched claimed epoch 1")
+    if not ctx.verify_consensus("w1", h, sign("w1", h), claimed_epoch=2):
+        out.append("honest epoch-2 vote rejected with its own claimed epoch")
+    return out
+
+
 class Fixtures(unittest.TestCase):
     def test_identity_r_signature_splits_the_verifiers(self):
         body = W.vote_body(1, BYZ)
@@ -281,43 +321,28 @@ class Dispatch(unittest.TestCase):
         self.assertTrue(ctx.verify_consensus(BYZ, b1, sign(BYZ, b1, identity_r=True)))
 
     def test_cache_isolation_between_policies(self):
-        ctx = W.cut_over()
-        body = W.vote_body(2, BYZ)
-        sig = sign(BYZ, body, identity_r=True)
-        self.assertTrue(ctx.verify_under(pc.LEGACY, pub(BYZ), body, sig))     # cached under legacy
-        before = dict(W.calls)
-        self.assertFalse(ctx.verify_under(pc.STRICT, pub(BYZ), body, sig))
-        self.assertEqual(W.calls["strict"], before["strict"] + 1, "a legacy entry served a strict lookup")
-        before = dict(W.calls)
-        self.assertFalse(ctx.verify_under(pc.STRICT, pub(BYZ), body, sig))
-        self.assertEqual(W.calls, before, "a repeated strict lookup is a cache hit")
+        self.assertEqual(cache_isolation_violations(W.cut_over()), [])
 
     def test_a_policy_blind_cache_is_detected(self):
         """Planted fault: a cache key without the policy. The legacy verdict then answers the strict
-        lookup, and the isolation assertion fails."""
+        lookup, and the isolation check reports it."""
         ctx = W.cut_over(cache_key=lambda policy, p, msg, sig: pc.cache_key("", p, msg, sig))
-        body = W.vote_body(2, BYZ)
-        sig = sign(BYZ, body, identity_r=True)
-        self.assertTrue(ctx.verify_under(pc.LEGACY, pub(BYZ), body, sig))
-        self.assertTrue(ctx.verify_under(pc.STRICT, pub(BYZ), body, sig), "the planted fault was not reached")
+        self.assertEqual(cache_isolation_violations(ctx), [
+            "strict lookup accepted the R = identity vote",
+            "a legacy cache entry served a strict lookup",
+            "repeated strict lookup accepted the R = identity vote",
+        ])
 
     def test_the_signed_epoch_selects_the_policy_not_a_claimed_one(self):
-        ctx = W.cut_over()
-        body = W.vote_body(2, BYZ)
-        sig = sign(BYZ, body, identity_r=True)
-        self.assertFalse(ctx.verify_consensus(BYZ, body, sig, claimed_epoch=1))
-        self.assertFalse(ctx.verify_consensus(BYZ, body, sig, claimed_epoch=2))
-        h = W.vote_body(2, "w1")
-        self.assertFalse(ctx.verify_consensus("w1", h, sign("w1", h), claimed_epoch=1),
-                         "a claimed epoch that differs from the signed one must be refused")
-        self.assertTrue(ctx.verify_consensus("w1", h, sign("w1", h), claimed_epoch=2))
+        self.assertEqual(claimed_epoch_violations(W.cut_over()), [])
 
     def test_an_unauthenticated_epoch_selector_is_detected(self):
         """Planted fault: the claimed epoch selects the context. The R = identity epoch-2 vote then
-        passes as epoch 1 (legacy)."""
-        ctx = W.cut_over(trust_claimed_epoch=True)
-        body = W.vote_body(2, BYZ)
-        self.assertTrue(ctx.verify_consensus(BYZ, body, sign(BYZ, body, identity_r=True), claimed_epoch=1))
+        passes as epoch 1 (legacy), and the claimed-epoch check reports it."""
+        self.assertEqual(claimed_epoch_violations(W.cut_over(trust_claimed_epoch=True)), [
+            "epoch-2 R = identity vote accepted with claimed epoch 1",
+            "honest epoch-2 vote accepted with a mismatched claimed epoch 1",
+        ])
 
     def test_a_stale_roster_cache_rejects_and_never_falls_back(self):
         ctx = W.context(roster(1, pc.LEGACY))          # never learned epoch 2
