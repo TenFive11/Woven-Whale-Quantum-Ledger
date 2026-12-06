@@ -4,7 +4,8 @@ Every Ed25519 verification is routed by its certified context. Owner rulings of 
 decisions 3 and 4 (option b).
 
     python3 -I policy_node.py --role validator|witness --cfg <runner cfg.json> --sidecar <sidecar.json>
-                              --bin <woven-strict-diff> --log <verdicts.jsonl> [--identity-r] [--mutation NAME]
+                              --bin <woven-strict-diff> --log <verdicts.jsonl> --registry-state <high-water.json>
+                              [--identity-r] [--mutation NAME] [--registry-mutation NAME]
 
 The runner (verification/run_p5_multiheight_testnet.py) is loaded through the pinned loader
 (witness_m2/rig.py, sha256 checked) and never edited. Its wire bytes and its Roster are unchanged.
@@ -44,14 +45,20 @@ At startup, before the runner runs, the node checks:
 - the certified chain (bootstrap, genesis, epoch changes) against the cfg's `genesis_epoch` and
   `pinned_rosters`, and the keyring against the certified keys;
 - the manifest against the cfg's `witness_endpoints` (validator);
-- the seed config against the peers file and the witness's own key (anchored witness).
+- the seed config against the peers file and the witness's own key (anchored witness);
+- the key-policy registry (key_registry.py; owner's final M3 ruling, decision 2, option (i)): the
+  pinned manifest or seed config must be its subject's current admission, no key of it retired,
+  every key bound to that one policy for good, and the registry no older than the pinned head
+  (`trust.registry_head`) or the node's high-water mark (`--registry-state`), nor a fork of
+  either. A node with a configuration and no registry, or no state path, does not start.
 
 A failure exits with status 3 and the code. The runner is never started.
 
 ## Mutations
 
 `--mutation` plants one bypass, for the negative controls only (MUTATIONS). Each is detected by
-verification/test_ed25519_strict_policy_node.py.
+verification/test_ed25519_strict_policy_node.py. `--registry-mutation` plants one of
+key_registry.MUTATIONS, each detected by verification/test_ed25519_strict_key_registry.py.
 
 ## Logging
 
@@ -85,11 +92,12 @@ if str(HERE.parent) not in sys.path:
     sys.path.insert(0, str(HERE.parent))
 from ed25519_strict import certified as C  # noqa: E402
 from ed25519_strict import corpus  # noqa: E402
+from ed25519_strict import key_registry as R  # noqa: E402
 from ed25519_strict.policy_context import cache_key  # noqa: E402
 from ed25519_strict.strict_node import boundary_verdict, consensus_epoch, identity_r_signature  # noqa: E402
 from witness_m2 import rig  # noqa: E402
 
-SIDECAR_FORMAT = "woven-m3/policy-node-sidecar/v1"
+SIDECAR_FORMAT = "woven-m3/policy-node-sidecar/v2"     # v2: the key-policy registry
 EXIT_REFUSED = 3
 MUTATIONS = ("consensus_legacy", "consensus_genesis_epoch", "witness_legacy", "seed_legacy", "gate_open",
              "skip_manifest_check", "claimed_policy", "cache_without_policy", "skip_startup_checks",
@@ -221,6 +229,7 @@ class PolicyNode:
         self.binary = binary
         self.log = log
         self.quarantined: Dict[str, str] = {}             # boundary -> code
+        self.registry: Optional[R.KeyPolicyRegistry] = None   # set by the startup that admitted the config
         self.gate = Gate(m.__file__, legacy if legacy is not None else m.ed25519_verify_any,
                          lambda p, s_msg, s: boundary_verdict(binary, p, s_msg, s), log, mutation)
 
@@ -382,7 +391,7 @@ def _sidecar(d: object, role: str, fields: Tuple[str, ...]) -> Mapping[str, Any]
 
 
 def _authority(trust: object, pin_field: str) -> Tuple[bytes, Optional[str]]:
-    if not isinstance(trust, dict) or set(trust) != {"config_authority_key", pin_field}:
+    if not isinstance(trust, dict) or set(trust) != {"config_authority_key", pin_field, "registry_head"}:
         raise StartupError("SIDECAR_MALFORMED", "trust")
     key = C._lower_hex(trust["config_authority_key"], 32)
     pin = trust[pin_field]
@@ -414,8 +423,9 @@ def check_validator_cfg(m: Any, cfg: Mapping[str, Any], chain: C.CertifiedChain,
 
 
 def startup_validator(m: Any, cfg: Mapping[str, Any], sidecar: object, *, binary: str,
-                      log: Callable[[Dict[str, Any]], None], mutation: Optional[str] = None) -> PolicyNode:
-    sc = _sidecar(sidecar, "validator", ("chain", "trust", "manifest"))
+                      log: Callable[[Dict[str, Any]], None], mutation: Optional[str] = None,
+                      registry_state: Optional[str] = None, registry_mutation: Optional[str] = None) -> PolicyNode:
+    sc = _sidecar(sidecar, "validator", ("chain", "trust", "manifest", "registry"))
     verify = dispatch(m, binary)
     chain = C.CertifiedChain.from_sidecar(sc["chain"], verify)
     authority, pin = _authority(sc["trust"], "manifest_digest")
@@ -424,12 +434,17 @@ def startup_validator(m: Any, cfg: Mapping[str, Any], sidecar: object, *, binary
     manifest = C.verify_config(C.WitnessClusterManifest, sc["manifest"], authority, verify, pin)
     if mutation != "skip_startup_checks":
         check_validator_cfg(m, cfg, chain, manifest)
-    return PolicyNode(m, binary=binary, log=log, chain=chain, manifest=manifest, mutation=mutation)
+    registry = R.startup_admission(manifest, sc["registry"], sc["trust"]["registry_head"], authority, verify,
+                                   registry_state, registry_mutation)
+    node = PolicyNode(m, binary=binary, log=log, chain=chain, manifest=manifest, mutation=mutation)
+    node.registry = registry
+    return node
 
 
 def startup_witness(m: Any, cfg: Mapping[str, Any], sidecar: object, *, binary: str,
-                    log: Callable[[Dict[str, Any]], None], mutation: Optional[str] = None) -> PolicyNode:
-    sc_ = _sidecar(sidecar, "witness", ("trust", "seed_config"))
+                    log: Callable[[Dict[str, Any]], None], mutation: Optional[str] = None,
+                    registry_state: Optional[str] = None, registry_mutation: Optional[str] = None) -> PolicyNode:
+    sc_ = _sidecar(sidecar, "witness", ("trust", "seed_config", "registry"))
     verify = dispatch(m, binary)
     authority, pin = _authority(sc_["trust"], "seed_config_digest")
     anchored = cfg.get("anchor_path") is not None
@@ -451,9 +466,16 @@ def startup_witness(m: Any, cfg: Mapping[str, Any], sidecar: object, *, binary: 
                 raise StartupError("SEED_CONFIG_MISMATCH", f"peers file: {e}") from None
             if on_disk != seed_config.runner_peers():
                 raise StartupError("SEED_CONFIG_MISMATCH", "the peers file differs from the certified peers")
-    elif sc_["seed_config"] is not None or pin is not None:
-        raise StartupError("SIDECAR_MALFORMED", "a seed-service config for a witness without an anchor")
-    return PolicyNode(m, binary=binary, log=log, seed_config=seed_config, mutation=mutation)
+        registry = R.startup_admission(seed_config, sc_["registry"], sc_["trust"]["registry_head"], authority, verify,
+                                       registry_state, registry_mutation)
+    elif sc_["seed_config"] is not None or pin is not None or sc_["registry"] is not None \
+            or sc_["trust"]["registry_head"] is not None:
+        raise StartupError("SIDECAR_MALFORMED", "a seed-service config or registry for a witness without an anchor")
+    else:
+        registry = None
+    node = PolicyNode(m, binary=binary, log=log, seed_config=seed_config, mutation=mutation)
+    node.registry = registry
+    return node
 
 
 # ----------------------------------------------------------------------------- CLI
@@ -467,6 +489,8 @@ def main(argv: List[str]) -> int:
     ap.add_argument("--log", required=True)
     ap.add_argument("--identity-r", action="store_true")
     ap.add_argument("--mutation", choices=MUTATIONS)
+    ap.add_argument("--registry-state", help="the node's key-registry high-water file (required with a configuration)")
+    ap.add_argument("--registry-mutation", choices=R.MUTATIONS)
     a = ap.parse_args(argv)
     binary = str(Path(a.bin).resolve())
     assert Path(binary).is_file(), binary
@@ -485,8 +509,9 @@ def main(argv: List[str]) -> int:
 
     start = startup_validator if a.role == "validator" else startup_witness
     try:
-        node = start(m, cfg, sidecar, binary=binary, log=log, mutation=a.mutation)
-    except (C.CertError, StartupError) as e:
+        node = start(m, cfg, sidecar, binary=binary, log=log, mutation=a.mutation,
+                     registry_state=a.registry_state, registry_mutation=a.registry_mutation)
+    except (C.CertError, StartupError, R.RegistryError) as e:
         log({"event": "startup_refused", "code": e.code, "detail": str(e)})
         print(f"policy_node: refused to start: {e}", file=sys.stderr)
         logf.close()

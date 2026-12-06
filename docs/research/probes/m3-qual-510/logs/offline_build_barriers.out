@@ -1,0 +1,5 @@
+$ off cargo build --locked --offline --release -p woven-witness --features crash-barriers
+# cwd <work>/kernel  utc 2026-12-06T22:10:35Z
+   Compiling woven-witness v0.1.0 (<work>/kernel/woven-witness)
+    Finished `release` profile [optimized] target(s) in 1.39s
+# exit 0

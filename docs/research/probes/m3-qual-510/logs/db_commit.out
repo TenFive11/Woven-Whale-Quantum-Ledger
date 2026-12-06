@@ -1,0 +1,4 @@
+$ git -C <advisory-db> log -1 --format=%H %cI
+# cwd <work>/kernel  utc 2026-12-06T22:12:47Z
+7720381ba9643c278c87f0a39c94c5e129d1522d 2026-12-05T00:15:37+01:00
+# exit 0

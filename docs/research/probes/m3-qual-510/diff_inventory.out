@@ -1,0 +1,32 @@
+.cargo_vcs_info.json	+1/-1	M
+AGENTS.md	+14/-0	M
+CHANGELOG.md	+10/-0	M
+Cargo.lock	+8/-1	M
+Cargo.toml	+5/-1	M
+Cargo.toml.orig	+3/-2	M
+LICENSE	+1/-0	M
+README.md	+2/-1	M
+benches/dalek_benchmarks.rs	+67/-6	T
+docs/parallel-formulas.md	+1/-1	M
+src/backend.rs	+35/-0	N + M
+src/backend/serial/scalar_mul.rs	+3/-0	N + M
+src/backend/serial/scalar_mul/precomputed_straus.rs	+11/-21	R
+src/backend/serial/scalar_mul/straus.rs	+2/-8	R
+src/backend/serial/scalar_mul/vartime_double_base.rs	+3/-13	R
+src/backend/serial/scalar_mul/vartime_triple_base.rs	+268/-0	N + M
+src/backend/serial/u32/constants.rs	+196/-2	N
+src/backend/serial/u64/constants.rs	+282/-2	N
+src/backend/serial/u64/field.rs	+261/-113	R + T + M
+src/backend/util.rs	+59/-0	R
+src/backend/vector/ifma/edwards.rs	+1/-1	M
+src/backend/vector/ifma/field.rs	+56/-3	F + T
+src/backend/vector/scalar_mul.rs	+3/-0	N + M
+src/backend/vector/scalar_mul/precomputed_straus.rs	+3/-21	R
+src/backend/vector/scalar_mul/straus.rs	+2/-10	R
+src/backend/vector/scalar_mul/vartime_double_base.rs	+3/-21	R
+src/backend/vector/scalar_mul/vartime_triple_base.rs	+180/-0	N + M
+src/edwards.rs	+191/-1	N + M + T
+src/lib.rs	+4/-1	N
+src/scalar.rs	+292/-0	N + T
+files in the diff: 30; classified: 30; table entries naming no file of the diff: []
+rc=0

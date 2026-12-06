@@ -1,0 +1,224 @@
+# INT-02 structured campaigns: raw lines from the runner's own records (results dir <res>, file:line:text)
+# grep -n 'Compiling curve25519-dalek|^test .* FAILED|^test result:|panicked at' over structured_*.std{out,err}; plus each command's argv and rc
+== v500/structured_accept_all rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_accept_all.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_accept_all.stderr:115:thread 'admission_wiring' (7038) panicked at tests/differential.rs:20:9:
+  v500/structured_accept_all.stderr:121:thread 'differential' (7039) panicked at tests/differential.rs:11:9:
+  v500/structured_accept_all.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_accept_all.stdout:12:test admission_wiring ... FAILED
+  v500/structured_accept_all.stdout:13:test differential ... FAILED
+  v500/structured_accept_all.stdout:21:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_accept_all.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_baseline rc=0 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_baseline.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_baseline.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v500/structured_baseline.stdout:16:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+  v500/structured_baseline.stdout:21:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_oversize_A rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_oversize_A.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_oversize_A.stderr:69:thread 'admission_wiring' (7386) panicked at tests/differential.rs:20:9:
+  v500/structured_oversize_A.stderr:75:thread 'differential' (7387) panicked at tests/differential.rs:11:9:
+  v500/structured_oversize_A.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_oversize_A.stdout:12:test admission_wiring ... FAILED
+  v500/structured_oversize_A.stdout:13:test differential ... FAILED
+  v500/structured_oversize_A.stdout:21:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+  v500/structured_oversize_A.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_oversize_signature rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_oversize_signature.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_oversize_signature.stderr:69:thread 'admission_wiring' (7734) panicked at tests/differential.rs:20:9:
+  v500/structured_oversize_signature.stderr:75:thread 'differential' (7735) panicked at tests/differential.rs:11:9:
+  v500/structured_oversize_signature.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_oversize_signature.stdout:12:test admission_wiring ... FAILED
+  v500/structured_oversize_signature.stdout:13:test differential ... FAILED
+  v500/structured_oversize_signature.stdout:21:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+  v500/structured_oversize_signature.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_reject_all rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_reject_all.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_reject_all.stderr:115:thread 'admission_wiring' (6690) panicked at tests/differential.rs:20:9:
+  v500/structured_reject_all.stderr:121:thread 'differential' (6691) panicked at tests/differential.rs:11:9:
+  v500/structured_reject_all.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_reject_all.stdout:12:test differential ... FAILED
+  v500/structured_reject_all.stdout:13:test admission_wiring ... FAILED
+  v500/structured_reject_all.stdout:21:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_reject_all.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_remove_A_admission rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_remove_A_admission.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_remove_A_admission.stderr:69:thread 'admission_wiring' (9478) panicked at tests/differential.rs:20:9:
+  v500/structured_remove_A_admission.stderr:75:thread 'differential' (9479) panicked at tests/differential.rs:11:9:
+  v500/structured_remove_A_admission.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_remove_A_admission.stdout:12:test admission_wiring ... FAILED
+  v500/structured_remove_A_admission.stdout:13:test differential ... FAILED
+  v500/structured_remove_A_admission.stdout:21:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  v500/structured_remove_A_admission.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_remove_R_admission rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_remove_R_admission.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_remove_R_admission.stderr:79:thread 'admission_wiring' (9847) panicked at tests/differential.rs:20:9:
+  v500/structured_remove_R_admission.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v500/structured_remove_R_admission.stdout:12:test admission_wiring ... FAILED
+  v500/structured_remove_R_admission.stdout:21:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+  v500/structured_remove_R_admission.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_remove_equation rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_remove_equation.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_remove_equation.stderr:93:thread 'differential' (10561) panicked at tests/differential.rs:11:9:
+  v500/structured_remove_equation.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_remove_equation.stdout:12:test differential ... FAILED
+  v500/structured_remove_equation.stdout:20:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  v500/structured_remove_equation.stdout:25:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_remove_field_range rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_remove_field_range.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_remove_field_range.stderr:87:thread 'strict::tests::point_admission' (8082) panicked at src/strict.rs:48:13:
+  v500/structured_remove_field_range.stderr:95:thread 'admission_wiring' (8085) panicked at tests/differential.rs:20:9:
+  v500/structured_remove_field_range.stdout:6:test strict::tests::point_admission ... FAILED
+  v500/structured_remove_field_range.stdout:13:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v500/structured_remove_field_range.stdout:17:test admission_wiring ... FAILED
+  v500/structured_remove_field_range.stdout:26:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+  v500/structured_remove_field_range.stdout:31:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_remove_identity rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_remove_identity.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_remove_identity.stderr:78:thread 'strict::tests::point_admission' (8779) panicked at src/strict.rs:49:13:
+  v500/structured_remove_identity.stderr:86:thread 'admission_wiring' (8782) panicked at tests/differential.rs:20:9:
+  v500/structured_remove_identity.stdout:6:test strict::tests::point_admission ... FAILED
+  v500/structured_remove_identity.stdout:13:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_remove_identity.stdout:17:test admission_wiring ... FAILED
+  v500/structured_remove_identity.stdout:26:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+  v500/structured_remove_identity.stdout:31:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_remove_reencoding rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_remove_reencoding.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_remove_reencoding.stderr:68:thread 'strict::tests::point_admission' (8430) panicked at src/strict.rs:48:13:
+  v500/structured_remove_reencoding.stderr:76:thread 'admission_wiring' (8433) panicked at tests/differential.rs:20:9:
+  v500/structured_remove_reencoding.stdout:6:test strict::tests::point_admission ... FAILED
+  v500/structured_remove_reencoding.stdout:13:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v500/structured_remove_reencoding.stdout:17:test admission_wiring ... FAILED
+  v500/structured_remove_reencoding.stdout:26:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+  v500/structured_remove_reencoding.stdout:31:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_remove_scalar rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_remove_scalar.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_remove_scalar.stderr:86:thread 'strict::tests::scalar_boundaries' (10210) panicked at src/strict.rs:57:13:
+  v500/structured_remove_scalar.stderr:94:thread 'admission_wiring' (10212) panicked at tests/differential.rs:20:9:
+  v500/structured_remove_scalar.stdout:5:test strict::tests::scalar_boundaries ... FAILED
+  v500/structured_remove_scalar.stdout:13:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_remove_scalar.stdout:17:test admission_wiring ... FAILED
+  v500/structured_remove_scalar.stdout:26:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+  v500/structured_remove_scalar.stdout:31:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v500/structured_remove_subgroup rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v500/structured_remove_subgroup.stderr:40:   Compiling curve25519-dalek v5.0.0
+  v500/structured_remove_subgroup.stderr:68:thread 'strict::tests::point_admission' (9127) panicked at src/strict.rs:49:13:
+  v500/structured_remove_subgroup.stderr:76:thread 'admission_wiring' (9130) panicked at tests/differential.rs:20:9:
+  v500/structured_remove_subgroup.stderr:82:thread 'differential' (9131) panicked at tests/differential.rs:11:9:
+  v500/structured_remove_subgroup.stdout:6:test strict::tests::point_admission ... FAILED
+  v500/structured_remove_subgroup.stdout:13:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v500/structured_remove_subgroup.stdout:17:test admission_wiring ... FAILED
+  v500/structured_remove_subgroup.stdout:18:test differential ... FAILED
+  v500/structured_remove_subgroup.stdout:26:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v500/structured_remove_subgroup.stdout:31:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_accept_all rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_accept_all.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_accept_all.stderr:115:thread 'admission_wiring' (16234) panicked at tests/differential.rs:20:9:
+  v510/structured_accept_all.stderr:121:thread 'differential' (16235) panicked at tests/differential.rs:11:9:
+  v510/structured_accept_all.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_accept_all.stdout:12:test admission_wiring ... FAILED
+  v510/structured_accept_all.stdout:13:test differential ... FAILED
+  v510/structured_accept_all.stdout:21:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v510/structured_accept_all.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_baseline rc=0 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_baseline.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_baseline.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_baseline.stdout:16:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+  v510/structured_baseline.stdout:21:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_oversize_A rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_oversize_A.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_oversize_A.stderr:69:thread 'admission_wiring' (16582) panicked at tests/differential.rs:20:9:
+  v510/structured_oversize_A.stderr:75:thread 'differential' (16583) panicked at tests/differential.rs:11:9:
+  v510/structured_oversize_A.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_oversize_A.stdout:12:test admission_wiring ... FAILED
+  v510/structured_oversize_A.stdout:13:test differential ... FAILED
+  v510/structured_oversize_A.stdout:21:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+  v510/structured_oversize_A.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_oversize_signature rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_oversize_signature.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_oversize_signature.stderr:69:thread 'admission_wiring' (16930) panicked at tests/differential.rs:20:9:
+  v510/structured_oversize_signature.stderr:75:thread 'differential' (16931) panicked at tests/differential.rs:11:9:
+  v510/structured_oversize_signature.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_oversize_signature.stdout:12:test admission_wiring ... FAILED
+  v510/structured_oversize_signature.stdout:13:test differential ... FAILED
+  v510/structured_oversize_signature.stdout:21:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+  v510/structured_oversize_signature.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_reject_all rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_reject_all.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_reject_all.stderr:115:thread 'admission_wiring' (15872) panicked at tests/differential.rs:20:9:
+  v510/structured_reject_all.stderr:121:thread 'differential' (15873) panicked at tests/differential.rs:11:9:
+  v510/structured_reject_all.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_reject_all.stdout:12:test differential ... FAILED
+  v510/structured_reject_all.stdout:13:test admission_wiring ... FAILED
+  v510/structured_reject_all.stdout:21:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v510/structured_reject_all.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_remove_A_admission rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_remove_A_admission.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_remove_A_admission.stderr:69:thread 'admission_wiring' (18674) panicked at tests/differential.rs:20:9:
+  v510/structured_remove_A_admission.stderr:75:thread 'differential' (18675) panicked at tests/differential.rs:11:9:
+  v510/structured_remove_A_admission.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_remove_A_admission.stdout:12:test admission_wiring ... FAILED
+  v510/structured_remove_A_admission.stdout:13:test differential ... FAILED
+  v510/structured_remove_A_admission.stdout:21:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+  v510/structured_remove_A_admission.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_remove_R_admission rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_remove_R_admission.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_remove_R_admission.stderr:79:thread 'admission_wiring' (19022) panicked at tests/differential.rs:20:9:
+  v510/structured_remove_R_admission.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_remove_R_admission.stdout:12:test admission_wiring ... FAILED
+  v510/structured_remove_R_admission.stdout:21:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s
+  v510/structured_remove_R_admission.stdout:26:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_remove_equation rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_remove_equation.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_remove_equation.stderr:93:thread 'differential' (19719) panicked at tests/differential.rs:11:9:
+  v510/structured_remove_equation.stdout:8:test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_remove_equation.stdout:12:test differential ... FAILED
+  v510/structured_remove_equation.stdout:20:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+  v510/structured_remove_equation.stdout:25:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_remove_field_range rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_remove_field_range.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_remove_field_range.stderr:87:thread 'strict::tests::point_admission' (17278) panicked at src/strict.rs:48:13:
+  v510/structured_remove_field_range.stderr:95:thread 'admission_wiring' (17281) panicked at tests/differential.rs:20:9:
+  v510/structured_remove_field_range.stdout:6:test strict::tests::point_admission ... FAILED
+  v510/structured_remove_field_range.stdout:13:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_remove_field_range.stdout:17:test admission_wiring ... FAILED
+  v510/structured_remove_field_range.stdout:26:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+  v510/structured_remove_field_range.stdout:31:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_remove_identity rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_remove_identity.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_remove_identity.stderr:78:thread 'strict::tests::point_admission' (17974) panicked at src/strict.rs:49:13:
+  v510/structured_remove_identity.stderr:86:thread 'admission_wiring' (17977) panicked at tests/differential.rs:20:9:
+  v510/structured_remove_identity.stdout:6:test strict::tests::point_admission ... FAILED
+  v510/structured_remove_identity.stdout:13:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v510/structured_remove_identity.stdout:17:test admission_wiring ... FAILED
+  v510/structured_remove_identity.stdout:26:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+  v510/structured_remove_identity.stdout:31:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_remove_reencoding rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_remove_reencoding.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_remove_reencoding.stderr:68:thread 'strict::tests::point_admission' (17626) panicked at src/strict.rs:48:13:
+  v510/structured_remove_reencoding.stderr:76:thread 'admission_wiring' (17629) panicked at tests/differential.rs:20:9:
+  v510/structured_remove_reencoding.stdout:6:test strict::tests::point_admission ... FAILED
+  v510/structured_remove_reencoding.stdout:13:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_remove_reencoding.stdout:17:test admission_wiring ... FAILED
+  v510/structured_remove_reencoding.stdout:26:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+  v510/structured_remove_reencoding.stdout:31:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_remove_scalar rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_remove_scalar.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_remove_scalar.stderr:86:thread 'strict::tests::scalar_boundaries' (19368) panicked at src/strict.rs:57:13:
+  v510/structured_remove_scalar.stderr:94:thread 'admission_wiring' (19370) panicked at tests/differential.rs:20:9:
+  v510/structured_remove_scalar.stdout:5:test strict::tests::scalar_boundaries ... FAILED
+  v510/structured_remove_scalar.stdout:13:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_remove_scalar.stdout:17:test admission_wiring ... FAILED
+  v510/structured_remove_scalar.stdout:26:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+  v510/structured_remove_scalar.stdout:31:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+== v510/structured_remove_subgroup rc=101 test --locked --offline -vv --no-fail-fast -- --nocapture
+  v510/structured_remove_subgroup.stderr:40:   Compiling curve25519-dalek v5.1.0
+  v510/structured_remove_subgroup.stderr:68:thread 'strict::tests::point_admission' (18322) panicked at src/strict.rs:49:13:
+  v510/structured_remove_subgroup.stderr:76:thread 'admission_wiring' (18325) panicked at tests/differential.rs:20:9:
+  v510/structured_remove_subgroup.stderr:82:thread 'differential' (18326) panicked at tests/differential.rs:11:9:
+  v510/structured_remove_subgroup.stdout:6:test strict::tests::point_admission ... FAILED
+  v510/structured_remove_subgroup.stdout:13:test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  v510/structured_remove_subgroup.stdout:17:test admission_wiring ... FAILED
+  v510/structured_remove_subgroup.stdout:18:test differential ... FAILED
+  v510/structured_remove_subgroup.stdout:26:test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+  v510/structured_remove_subgroup.stdout:31:test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

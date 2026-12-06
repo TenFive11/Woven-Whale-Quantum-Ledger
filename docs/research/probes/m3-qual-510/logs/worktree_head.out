@@ -1,0 +1,4 @@
+$ git -C <wt> rev-parse HEAD
+# cwd <repo>  utc 2026-12-06T22:14:09Z
+b5314e89ddaaec450988e191d72e1434cc3c03f2
+# exit 0

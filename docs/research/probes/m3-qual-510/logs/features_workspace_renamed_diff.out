@@ -1,0 +1,3 @@
+$ diff <work>/features_500_renamed.txt <work>/features_510.txt
+# cwd <work>/kernel  utc 2026-12-06T22:09:31Z
+# exit 0

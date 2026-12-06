@@ -1,0 +1,3 @@
+$ git diff --stat -- kernel
+# cwd <repo>  utc 2026-12-06T22:16:57Z
+# exit 0

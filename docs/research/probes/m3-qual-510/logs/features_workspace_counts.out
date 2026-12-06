@@ -1,0 +1,6 @@
+$ wc -l <work>/features_500.txt <work>/features_510.txt
+# cwd <work>/kernel  utc 2026-12-06T22:09:31Z
+ 181 <work>/features_500.txt
+ 181 <work>/features_510.txt
+ 362 total
+# exit 0

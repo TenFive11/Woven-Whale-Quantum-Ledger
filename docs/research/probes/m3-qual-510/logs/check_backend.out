@@ -1,0 +1,9 @@
+$ python3 -I <work>/kernel/check_backend.py --from-dir <work>/kernel --scan-outputs <work>/target-offline -- --release
+# cwd <work>/kernel  utc 2026-12-06T22:11:56Z
+flags <work>/kernel/.cargo/config.toml build.rustflags: --cfg curve25519_dalek_backend="serial"
+output <work>/target-offline/debug/build/curve25519-dalek-0fe2ca94eaaa721e/output: serial
+output <work>/target-offline/release/build/curve25519-dalek-fb3bf4d70f228e15/output: serial
+output <work>/target-offline/tmp/release-barrier-check/release/build/curve25519-dalek-fb3bf4d70f228e15/output: serial
+build curve25519-dalek 5.1.0: backend serial
+clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.1.0)
+# exit 0

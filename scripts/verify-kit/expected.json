@@ -845,6 +845,52 @@
       ]
     },
     {
+      "id": "strict_key_registry",
+      "title": "verification/test_ed25519_strict_key_registry.py (final M3 ruling 2: immutable key-policy binding, start-up admission, replay analysis)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 27 tests",
+          "source": {
+            "path": "docs/research/probes/m3-key-policy/suite.out",
+            "line": 30
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/m3-key-policy/suite.out",
+            "line": 32
+          }
+        }
+      ]
+    },
+    {
+      "id": "strict_readiness",
+      "title": "verification/test_ed25519_strict_readiness.py (final M3 ruling 4: STRICT-1 canonical-signing readiness, 4 of 4 witnesses, fresh challenges)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 12 tests",
+          "source": {
+            "path": "docs/research/probes/m3-readiness/suite.out",
+            "line": 15
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/m3-readiness/suite.out",
+            "line": 17
+          }
+        }
+      ]
+    },
+    {
       "id": "strict_faults_selftest",
       "title": "kernel/mutants/test_run_strict_faults.py",
       "mode": "all",

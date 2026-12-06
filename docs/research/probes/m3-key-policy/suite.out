@@ -1,0 +1,32 @@
+test_a_dry_run_applies_every_rule_and_keeps_nothing (__main__.Binding.test_a_dry_run_applies_every_rule_and_keeps_nothing) ... ok
+test_a_retired_key_is_never_authorized_again_and_keeps_its_policy (__main__.Binding.test_a_retired_key_is_never_authorized_again_and_keeps_its_policy) ... ok
+test_a_torsion_variant_is_the_same_key (__main__.Binding.test_a_torsion_variant_is_the_same_key) ... ok
+test_generations_only_grow_and_policies_never_fall (__main__.Binding.test_generations_only_grow_and_policies_never_fall) ... ok
+test_one_key_one_policy_in_both_directions (__main__.Binding.test_one_key_one_policy_in_both_directions) ... ok
+test_strict_admission_applies_to_strict_entries (__main__.Binding.test_strict_admission_applies_to_strict_entries) ... ok
+test_the_chain_is_signed_ordered_and_linked (__main__.Binding.test_the_chain_is_signed_ordered_and_linked) ... ok
+test_the_migration_path_is_fresh_keys_at_a_new_generation (__main__.Binding.test_the_migration_path_is_fresh_keys_at_a_new_generation) ... ok
+test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted) ... ok
+test_the_same_key_under_the_same_policy_may_serve_many_subjects (__main__.Binding.test_the_same_key_under_the_same_policy_may_serve_many_subjects) ... ok
+test_two_witnesses_of_one_configuration_cannot_share_a_key (__main__.Binding.test_two_witnesses_of_one_configuration_cannot_share_a_key) ... ok
+test_a_key_is_identified_up_to_encoding_and_torsion (__main__.Fingerprint.test_a_key_is_identified_up_to_encoding_and_torsion) ... ok
+test_an_undecodable_key_cannot_be_bound (__main__.Fingerprint.test_an_undecodable_key_cannot_be_bound) ... ok
+test_a_protocol_2_generation_is_recovered_only_when_unambiguous (__main__.Historical.test_a_protocol_2_generation_is_recovered_only_when_unambiguous) ... ok
+test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) ... ok
+test_the_scenarios_cover_exactly_the_mutations (__main__.Mutations.test_the_scenarios_cover_exactly_the_mutations) ... ok
+test_a_configuration_with_a_key_retired_since_is_refused (__main__.NodeAdmission.test_a_configuration_with_a_key_retired_since_is_refused) ... ok
+test_a_corrupt_state_file_fails_closed (__main__.NodeAdmission.test_a_corrupt_state_file_fails_closed) ... ok
+test_an_unregistered_or_superseded_configuration_is_refused (__main__.NodeAdmission.test_an_unregistered_or_superseded_configuration_is_refused) ... ok
+test_losing_every_cache_keeps_the_binding_and_the_pin_floor (__main__.NodeAdmission.test_losing_every_cache_keeps_the_binding_and_the_pin_floor) ... ok
+test_the_current_admission_starts_and_raises_the_high_water_mark (__main__.NodeAdmission.test_the_current_admission_starts_and_raises_the_high_water_mark) ... ok
+test_the_high_water_mark_refuses_rollback_and_fork_after_a_start (__main__.NodeAdmission.test_the_high_water_mark_refuses_rollback_and_fork_after_a_start) ... ok
+test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it (__main__.NodeAdmission.test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it) ... ok
+test_a_registered_manifest_starts_and_the_node_keeps_the_registry (__main__.PolicyNodeIntegration.test_a_registered_manifest_starts_and_the_node_keeps_the_registry) ... ok
+test_a_witness_seed_config_must_be_registered_too (__main__.PolicyNodeIntegration.test_a_witness_seed_config_must_be_registered_too) ... ok
+test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3 (__main__.PolicyNodeIntegration.test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3) ... ok
+test_the_registry_is_mandatory (__main__.PolicyNodeIntegration.test_the_registry_is_mandatory) ... ok
+
+----------------------------------------------------------------------
+Ran 27 tests in 4.346s
+
+OK

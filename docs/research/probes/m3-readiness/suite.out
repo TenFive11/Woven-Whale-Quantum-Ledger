@@ -1,0 +1,24 @@
+test_challenges_are_fresh_unique_and_bound_to_the_manifest_and_witness (__main__.Challenges.test_challenges_are_fresh_unique_and_bound_to_the_manifest_and_witness) ... ok
+test_the_probe_key_is_not_a_validator (__main__.Challenges.test_the_probe_key_is_not_a_validator) ... ok
+test_a_failing_strict_boundary_gives_no_fallback (__main__.Live.test_a_failing_strict_boundary_gives_no_fallback) ... ok
+test_a_restart_keeps_the_policy_and_passes_again (__main__.Live.test_a_restart_keeps_the_policy_and_passes_again) ... ok
+test_anchored_witnesses_answer_a_read_only_nonce_challenge (__main__.Live.test_anchored_witnesses_answer_a_read_only_nonce_challenge) ... ok
+test_four_honest_witnesses_are_ready_through_the_strict_boundary (__main__.Live.test_four_honest_witnesses_are_ready_through_the_strict_boundary) ... ok
+test_one_r_identity_witness_makes_the_manifest_not_ready (__main__.Live.test_one_r_identity_witness_makes_the_manifest_not_ready) ... ok
+test_replies_from_an_earlier_run_do_not_answer_new_challenges (__main__.Live.test_replies_from_an_earlier_run_do_not_answer_new_challenges) ... ok
+test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) ... ok
+test_the_scenarios_cover_exactly_the_mutations (__main__.Mutations.test_the_scenarios_cover_exactly_the_mutations) ... ok
+test_challenges_must_be_complete (__main__.StaticChecks.test_challenges_must_be_complete) ... ok
+test_only_a_strict_registrable_manifest_with_admitted_keys_is_assessed (__main__.StaticChecks.test_only_a_strict_registrable_manifest_with_admitted_keys_is_assessed) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 1.330s
+
+OK
+honest: ready=True wit1=8/8 wit2=8/8 wit3=8/8 wit4=8/8 node_path_accepts=32/32 seconds=1.7
+byzantine: ready=False wit1=8/8 wit2=8/8 wit3=8/8 wit4=0/8(R_IDENTITY) node_path_accepts=24/32 seconds=0.8
+anchored: ready=True wit1=8/8 wit2=8/8 wit3=8/8 wit4=8/8 node_path_accepts=32/32 seconds=0.8
+honest after restart: ready=True
+earlier replies, new challenges: ready=False
+failing strict boundary: ready=False
+----------------------------------------------------------------------

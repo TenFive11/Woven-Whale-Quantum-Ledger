@@ -1,0 +1,4 @@
+$ python3 -I -c import json,sys; print(json.load(open(sys.argv[1]))["package"]) <work>/vendor/curve25519-dalek-5.1.0/.cargo-checksum.json
+# cwd <work>/kernel  utc 2026-12-06T22:09:34Z
+94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f
+# exit 0

@@ -198,5 +198,10 @@
     "title": "Owner's second ruling of 2026-12-06 (pasted in the session): decisions 1 to 5 on policy identifiers and genesis, the certified roster, M3-AUTH manifests, the policy node (option b) and conditional 5.1.0 adoption, with execution order and standing locks; recorded with status",
     "url": "docs/research/m3-int/decisions-2026-12-06.md",
     "kind": "repo"
+  },
+  "owner:m3-final-ruling-2026-12-06": {
+    "title": "Owner's final M3 integration ruling of 2026-12-06 (two pasted documents, the stricter applies): acceptance of c6370bd to b5314e8; rulings 1 to 4 on 5.1.0 adoption conditions, the immutable key-policy binding, the configuration authority (design direction) and STRICT-1 canonical-signing readiness; qualifications A and B; closure order; recorded with status",
+    "url": "docs/research/m3-int/final-ruling-2026-12-06.md",
+    "kind": "repo"
   }
 }

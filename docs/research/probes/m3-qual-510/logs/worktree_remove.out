@@ -1,0 +1,3 @@
+$ git worktree remove --force <wt>
+# cwd <repo>  utc 2026-12-06T22:16:55Z
+# exit 0

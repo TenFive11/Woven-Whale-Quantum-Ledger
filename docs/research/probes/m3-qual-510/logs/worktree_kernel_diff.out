@@ -1,0 +1,6 @@
+$ git -C <wt> diff --stat -- kernel
+# cwd <repo>  utc 2026-12-06T22:14:09Z
+ kernel/Cargo.lock | 4 ++--
+ kernel/Cargo.toml | 2 +-
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+# exit 0

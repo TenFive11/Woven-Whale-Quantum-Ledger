@@ -100,6 +100,7 @@ assert __debug__, "run without -O: the checks are asserts"
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from ed25519_strict import certified as C  # noqa: E402
+from ed25519_strict import key_registry as RG  # noqa: E402
 from ed25519_strict import policy_node as PN  # noqa: E402
 from ed25519_strict import spec  # noqa: E402
 from ed25519_strict.strict_node import consensus_epoch, identity_r_signature  # noqa: E402
@@ -188,10 +189,30 @@ def manifest_for(vid: str, eps: Sequence[Dict[str, Any]], policy: str) -> C.Witn
     return C.WitnessClusterManifest(vid, 0, policy, recs)
 
 
-def validator_sidecar(chain: Dict[str, Any], man: C.WitnessClusterManifest) -> Dict[str, Any]:
+def registry_with(*configs: Any) -> RG.RegistryWriter:
+    """The research authority's key-policy registry, admitting `configs` in order (fixture)."""
+    w = RG.RegistryWriter(C.RESEARCH_CONFIG_AUTHORITY_SEED, ref_verify)
+    for cfg in configs:
+        w.admit(cfg)
+    return w
+
+
+_STATE_DIR = tempfile.TemporaryDirectory(prefix="woven-policy-node-state-")
+
+
+def state_path() -> str:
+    """A fresh path for a node's key-registry high-water file."""
+    return str(Path(tempfile.mkdtemp(dir=_STATE_DIR.name)) / "high-water.json")
+
+
+def validator_sidecar(chain: Dict[str, Any], man: C.WitnessClusterManifest,
+                      registry: Optional[RG.RegistryWriter] = None) -> Dict[str, Any]:
+    """`registry`, when given, must already admit `man`; otherwise a registry admitting only `man`."""
+    env = list((registry or registry_with(man)).envelopes)
     return {"format": PN.SIDECAR_FORMAT, "role": "validator", "chain": chain,
-            "trust": {"config_authority_key": AUTH.hex(), "manifest_digest": man.digest()},
-            "manifest": C.sign_config(man, C.RESEARCH_CONFIG_AUTHORITY_SEED)}
+            "trust": {"config_authority_key": AUTH.hex(), "manifest_digest": man.digest(),
+                      "registry_head": RG.head_pin(env)},
+            "manifest": C.sign_config(man, C.RESEARCH_CONFIG_AUTHORITY_SEED), "registry": env}
 
 
 def seed_config_for(wid: str, generation: int, peers: Dict[str, Dict[str, Any]], policy: str) -> C.SeedServiceConfig:
@@ -199,10 +220,13 @@ def seed_config_for(wid: str, generation: int, peers: Dict[str, Dict[str, Any]],
                                                              for w, p in sorted(peers.items())))
 
 
-def witness_sidecar(sc: Optional[C.SeedServiceConfig]) -> Dict[str, Any]:
+def witness_sidecar(sc: Optional[C.SeedServiceConfig], registry: Optional[RG.RegistryWriter] = None) -> Dict[str, Any]:
+    """`registry`, when given, must already admit `sc`; otherwise a registry admitting only `sc`."""
+    env = list((registry or registry_with(sc)).envelopes) if sc else None
     return {"format": PN.SIDECAR_FORMAT, "role": "witness",
-            "trust": {"config_authority_key": AUTH.hex(), "seed_config_digest": sc.digest() if sc else None},
-            "seed_config": C.sign_config(sc, C.RESEARCH_CONFIG_AUTHORITY_SEED) if sc else None}
+            "trust": {"config_authority_key": AUTH.hex(), "seed_config_digest": sc.digest() if sc else None,
+                      "registry_head": RG.head_pin(env) if env else None},
+            "seed_config": C.sign_config(sc, C.RESEARCH_CONFIG_AUTHORITY_SEED) if sc else None, "registry": env}
 
 
 def endpoints(anchor: Optional[int] = None) -> List[Dict[str, Any]]:
@@ -310,7 +334,7 @@ def breach(mutation: Optional[str], name: str) -> bool:
         cfg["pinned_rosters"]["1"]["warp"] = ["w1", "w2", "w3", "e4"]
         try:
             PN.startup_validator(M, cfg, validator_sidecar(strict_chain(), manifest_for("w1", endpoints(), C.STRICT)),
-                                 binary=binary(), log=rows.append, mutation=mutation)
+                                 binary=binary(), log=rows.append, mutation=mutation, registry_state=state_path())
         except PN.StartupError:
             return False
         return True
@@ -555,7 +579,7 @@ class Startup(unittest.TestCase):
 
     def start(self, cfg=None, sidecar=None):
         return PN.startup_validator(M, cfg or self.cfg, sidecar or validator_sidecar(cutover_chain(), self.man),
-                                    binary=binary(), log=Rows().append)
+                                    binary=binary(), log=Rows().append, registry_state=state_path())
 
     def code(self, fn) -> str:
         try:
@@ -619,7 +643,8 @@ class Startup(unittest.TestCase):
             sc = seed_config_for("wit3", 0, peers, C.STRICT)
 
             def start(c=cfg, s=None):
-                return PN.startup_witness(M, c, s or witness_sidecar(sc), binary=binary(), log=Rows().append)
+                return PN.startup_witness(M, c, s or witness_sidecar(sc), binary=binary(), log=Rows().append,
+                                          registry_state=state_path())
             self.assertEqual(start().seed_config, sc)
             self.assertEqual(self.code(lambda: start(dict(cfg, anchor_generation=1))), "SEED_CONFIG_MISMATCH")
             self.assertEqual(self.code(lambda: start(dict(cfg, seed_hex=wseed("wit2").hex()))), "SEED_CONFIG_MISMATCH")
@@ -815,17 +840,25 @@ def run_cluster(name: str, root: Path) -> Run:
     logs_dir.mkdir(parents=True)
     side_dir.mkdir()
 
+    registry = registry_with()
+    admitted: set = set()
+
     def command_for(role: str, cfg_path: str) -> List[str]:
         cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
         me = cfg["validator_id"] if role == "validator" else cfg["witness_id"]
         if role == "validator":
-            side = validator_sidecar(chain, manifest_for(me, cfg["witness_endpoints"], sc["manifest"]))
+            man = manifest_for(me, cfg["witness_endpoints"], sc["manifest"])
+            if man.digest() not in admitted:          # a restart keeps its admission (and its high-water file)
+                registry.admit(man)
+                admitted.add(man.digest())
+            side = validator_sidecar(chain, man, registry)
         else:
             side = witness_sidecar(None)
         sp = side_dir / f"{me}.json"
         sp.write_text(json.dumps(side), encoding="utf-8")
         cmd = [sys.executable, "-I", str(NODE), "--role", role, "--cfg", cfg_path, "--sidecar", str(sp),
-               "--bin", binary(), "--log", str(logs_dir / f"{me}.jsonl")]
+               "--bin", binary(), "--log", str(logs_dir / f"{me}.jsonl"),
+               "--registry-state", str(side_dir / f"{me}.high-water.json")]
         if me in byz or me == sc.get("wit_byz"):
             cmd.append("--identity-r")
         elif sc.get("mutation") and role == "validator":
@@ -902,16 +935,24 @@ def run_seed(policy: str, root: Path) -> Run:
     logs_dir.mkdir(parents=True)
     side_dir.mkdir()
 
+    registry = registry_with()
+    admitted: set = set()
+
     def command_for(role: str, cfg_path: str) -> List[str]:
         assert role == "witness", role
         cfg = json.loads(Path(cfg_path).read_text(encoding="utf-8"))
         me = cfg["witness_id"]
         peers = json.loads(Path(cfg["peers_path"]).read_text(encoding="utf-8"))
-        side = witness_sidecar(seed_config_for(me, int(cfg["anchor_generation"]), peers, policy))
+        sconf = seed_config_for(me, int(cfg["anchor_generation"]), peers, policy)
+        if sconf.digest() not in admitted:
+            registry.admit(sconf)
+            admitted.add(sconf.digest())
+        side = witness_sidecar(sconf, registry)
         sp = side_dir / f"{me}-g{cfg['anchor_generation']}.json"
         sp.write_text(json.dumps(side), encoding="utf-8")
         cmd = [sys.executable, "-I", str(NODE), "--role", "witness", "--cfg", cfg_path, "--sidecar", str(sp),
-               "--bin", binary(), "--log", str(logs_dir / f"{me}.jsonl")]
+               "--bin", binary(), "--log", str(logs_dir / f"{me}.jsonl"),
+               "--registry-state", str(side_dir / f"{me}.high-water.json")]
         return cmd + (["--identity-r"] if me == "wit1" else [])
 
     tr = M.TestnetRig(root / "rig", EIGHT, anchored=True)

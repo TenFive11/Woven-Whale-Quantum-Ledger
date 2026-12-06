@@ -1,0 +1,5 @@
+$ python3 -I <work>/kernel/check_advisories.py <work>/kernel/Cargo.lock <advisory-db>
+# cwd <work>/kernel  utc 2026-12-06T22:12:47Z
+read 1597 advisories
+clean 53 packages, db 7720381ba9643c278c87f0a39c94c5e129d1522d
+# exit 0

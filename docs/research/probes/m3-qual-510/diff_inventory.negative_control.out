@@ -1,0 +1,5 @@
+# control: the INT-01 README as committed at b5314e8, before its section 2 cell named the two vartime_triple_base.rs paths exactly
+src/backend/serial/scalar_mul/vartime_triple_base.rs	+268/-0	UNCLASSIFIED
+src/backend/vector/scalar_mul/vartime_triple_base.rs	+180/-0	UNCLASSIFIED
+files in the diff: 30; classified: 28; table entries naming no file of the diff: ['.../vartime_triple_base.rs']
+rc=1

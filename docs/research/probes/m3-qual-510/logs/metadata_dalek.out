@@ -1,0 +1,18 @@
+$ python3 -I <repo>/docs/research/probes/m3-qual-510/tools/metadata_summary.py <work>/canonical <work>/kernel
+# cwd <work>/kernel  utc 2026-12-06T22:09:31Z
+5.0.0 copy: 56 packages
+  curve25519-dalek 5.0.0 features=['digest', 'precomputed-tables', 'zeroize']
+  curve25519-dalek-derive 0.1.1 features=[]
+  ed25519-dalek 3.0.0 features=['default', 'fast', 'zeroize']
+  packages with legacy_compatibility: []
+5.1.0 copy: 56 packages
+  curve25519-dalek 5.1.0 features=['digest', 'precomputed-tables', 'zeroize']
+  curve25519-dalek-derive 0.1.1 features=[]
+  ed25519-dalek 3.0.0 features=['default', 'fast', 'zeroize']
+  packages with legacy_compatibility: []
+differences (name: 5.0.0 copy -> 5.1.0 copy):
+  curve25519-dalek: version 5.0.0 -> 5.1.0
+  ed25519-dalek: deps ['curve25519-dalek 5.0.0', 'curve25519-dalek 5.1.0']
+  woven-kernel: deps ['curve25519-dalek 5.0.0', 'curve25519-dalek 5.1.0']
+3 package(s) differ
+# exit 0

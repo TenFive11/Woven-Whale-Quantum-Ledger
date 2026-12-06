@@ -1,0 +1,9 @@
+$ diff <work>/features_500.txt <work>/features_510.txt
+# cwd <work>/kernel  utc 2026-12-06T22:09:31Z
+21,22c21,22
+< curve25519-dalek v5.0.0
+< curve25519-dalek v5.0.0 (*)
+---
+> curve25519-dalek v5.1.0
+> curve25519-dalek v5.1.0 (*)
+# exit 1

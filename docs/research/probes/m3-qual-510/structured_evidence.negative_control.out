@@ -1,0 +1,31 @@
+other record exact_baseline_smoke: rc v500=0 v510=0 -> SAME
+other record rustc: rc v500=0 v510=0 -> SAME
+exact_A_canonical: compiled=['5.1.0'] resolved=['5.1.0'] rc=0 failed=[] panics=[] -> SAME
+exact_A_early_identity: compiled=['5.1.0'] resolved=['5.1.0'] rc=0 failed=[] panics=[] -> SAME
+exact_A_identity: compiled=['5.1.0'] resolved=['5.1.0'] rc=0 failed=[] panics=[] -> SAME
+exact_A_subgroup: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['per_vector_audited_decisions'] panics=['tests/m3_per_vector.rs:31:49'] -> SAME
+exact_R_canonical: compiled=['5.1.0'] resolved=['5.1.0'] rc=0 failed=[] panics=[] -> SAME
+exact_R_early_identity: compiled=['5.1.0'] resolved=['5.1.0'] rc=0 failed=[] panics=[] -> SAME
+exact_R_identity: compiled=['5.1.0'] resolved=['5.1.0'] rc=0 failed=[] panics=[] -> SAME
+exact_R_subgroup: compiled=['5.1.0'] resolved=['5.1.0'] rc=0 failed=[] panics=[] -> SAME
+exact_accept_all_sized: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['per_vector_audited_decisions'] panics=['tests/m3_per_vector.rs:31:49'] -> SAME
+exact_baseline: compiled=['5.1.0'] resolved=['5.1.0'] rc=0 failed=[] panics=[] -> SAME
+exact_equation: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['per_vector_audited_decisions'] panics=['tests/m3_per_vector.rs:31:49'] -> SAME
+exact_length_guard: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['per_vector_audited_decisions'] panics=['src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:58:8', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'src/strict.rs:59:9', 'tests/m3_per_vector.rs:31:5'] -> SAME
+exact_reject_all: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['per_vector_audited_decisions'] panics=['tests/m3_per_vector.rs:31:49'] -> SAME
+exact_scalar_guard: compiled=['5.1.0'] resolved=['5.1.0'] rc=0 failed=[] panics=[] -> SAME
+structured_accept_all: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring', 'differential'] panics=['tests/differential.rs:11:9', 'tests/differential.rs:20:9'] -> SAME
+structured_baseline: compiled=['5.1.0'] resolved=['5.1.0'] rc=0 failed=[] panics=[] -> SAME
+structured_oversize_A: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring', 'differential'] panics=['tests/differential.rs:11:9', 'tests/differential.rs:20:9'] -> SAME
+structured_oversize_signature: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring', 'differential'] panics=['tests/differential.rs:11:9', 'tests/differential.rs:20:9'] -> SAME
+structured_reject_all: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring', 'differential'] panics=['tests/differential.rs:11:9', 'tests/differential.rs:20:9'] -> SAME
+structured_remove_A_admission: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring', 'differential'] panics=['tests/differential.rs:11:9', 'tests/differential.rs:20:9'] -> SAME
+structured_remove_R_admission: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring'] panics=['tests/differential.rs:20:9'] -> SAME
+structured_remove_equation: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['differential'] panics=['tests/differential.rs:11:9'] -> SAME
+structured_remove_field_range: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring', 'strict::tests::point_admission'] panics=['src/strict.rs:48:13', 'tests/differential.rs:20:9'] -> SAME
+structured_remove_identity: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring'] panics=['src/strict.rs:49:13', 'tests/differential.rs:20:9'] -> PROBLEM: identity differs from v500
+structured_remove_reencoding: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring', 'strict::tests::point_admission'] panics=['src/strict.rs:48:13', 'tests/differential.rs:20:9'] -> SAME
+structured_remove_scalar: compiled=['5.0.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring', 'strict::tests::scalar_boundaries'] panics=['src/strict.rs:57:13', 'tests/differential.rs:20:9'] -> PROBLEM: v510 compiled ['5.0.0']
+structured_remove_subgroup: compiled=['5.1.0'] resolved=['5.1.0'] rc=101 failed=['admission_wiring', 'differential', 'strict::tests::point_admission'] panics=['src/strict.rs:49:13', 'tests/differential.rs:11:9', 'tests/differential.rs:20:9'] -> SAME
+exact: 14 of 14 campaigns compiled and resolved 5.1.0 with the v500 identity
+structured: 11 of 13 campaigns compiled and resolved 5.1.0 with the v500 identity

@@ -73,7 +73,7 @@ The steps, in order (`run-kit.sh --list`; expected lines and sources in `expecte
 | Build policy (SEC-EX-2026-001, M2 gate 3) | `check_backend` (kernel/ and repository-root builds), `check_backend_tests`, `check_offline_build`, `check_lock_age` (network) |
 | M1 | `m1_frozen` and `m1_parity` (per interpreter), `m1_mutants_selftest`, `m1_mutants` (7 of 7), `m1_extended` (full) |
 | M2 and M2.1 | `m2_history`, `m2_acceptance`, `m2_wire`, `m2_crash` (root, ptrace), `m2_interop` (ptrace), each per interpreter; `refinement_s_a`; `availability_ctmc`; `witness_faults_selftest`; `witness_faults` (full, root, ptrace; 17 of 17) |
-| M3 strict Ed25519 | `strict_corpus`, `strict_legacy`, `strict_rust`, `strict_protocol` (M3-PROTO), `strict_mixed` (M3-MIXED), `strict_policy_context` (M3-INT-03/05), `strict_certified` (policy-dispatch contract v1), `strict_policy_node` (M3-INT-04/06), `strict_faults_selftest`, `strict_faults` (15 of 15) |
+| M3 strict Ed25519 | `strict_corpus`, `strict_legacy`, `strict_rust`, `strict_protocol` (M3-PROTO), `strict_mixed` (M3-MIXED), `strict_policy_context` (M3-INT-03/05), `strict_certified` (policy-dispatch contract v1), `strict_policy_node` (M3-INT-04/06), `strict_key_registry` (final ruling 2), `strict_readiness` (final ruling 4), `strict_faults_selftest`, `strict_faults` (15 of 15) |
 | O13-F | `o13_full`, `o13_scenarios` |
 | A-IF (Assumption A simulator) | `anchor_sim_round2`, `anchor_sim_fixwave`, `anchor_sim_full` (full) |
 | S1 | `s1_controls` (full, Java; 25 of 25) |

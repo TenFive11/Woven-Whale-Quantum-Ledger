@@ -1,0 +1,5 @@
+$ cargo update -p curve25519-dalek --precise 5.1.0 --offline
+# cwd <work>/kernel  utc 2026-12-06T22:09:23Z
+    Updating curve25519-dalek v5.0.0 -> v5.1.0
+note: pass `--verbose` to see 4 unchanged dependencies behind latest
+# exit 0

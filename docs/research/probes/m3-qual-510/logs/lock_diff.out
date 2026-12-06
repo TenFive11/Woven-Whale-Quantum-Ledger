@@ -1,0 +1,17 @@
+$ diff -u <repo>/kernel/Cargo.lock Cargo.lock
+# cwd <work>/kernel  utc 2026-12-06T22:09:29Z
+--- <repo>/kernel/Cargo.lock	2026-11-30 20:57:07.690849439 +0000
++++ Cargo.lock	2026-12-06 22:09:29.808931297 +0000
+@@ -59,9 +59,9 @@
+ 
+ [[package]]
+ name = "curve25519-dalek"
+-version = "5.0.0"
++version = "5.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
++checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
+ dependencies = [
+  "cfg-if",
+  "cpufeatures",
+# exit 1
