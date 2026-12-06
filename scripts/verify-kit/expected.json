@@ -799,6 +799,52 @@
       ]
     },
     {
+      "id": "strict_certified",
+      "title": "verification/test_ed25519_strict_certified.py (M3 policy-dispatch contract v1: certified roster, trusted genesis, epoch change, configuration certificates)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 38 tests",
+          "source": {
+            "path": "docs/research/probes/m3-certified/suite.out",
+            "line": 42
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/m3-certified/suite.out",
+            "line": 44
+          }
+        }
+      ]
+    },
+    {
+      "id": "strict_policy_node",
+      "title": "verification/test_ed25519_strict_policy_node.py (M3-INT-04/06, policy node over the pinned runner, clusters and bypass mutations)",
+      "mode": "all",
+      "needs": [],
+      "per_interpreter": false,
+      "expect": [
+        {
+          "re": "^Ran 33 tests",
+          "source": {
+            "path": "docs/research/probes/m3-int-04/suite.out",
+            "line": 38
+          }
+        },
+        {
+          "line": "OK",
+          "source": {
+            "path": "docs/research/probes/m3-int-04/suite.out",
+            "line": 40
+          }
+        }
+      ]
+    },
+    {
       "id": "strict_faults_selftest",
       "title": "kernel/mutants/test_run_strict_faults.py",
       "mode": "all",

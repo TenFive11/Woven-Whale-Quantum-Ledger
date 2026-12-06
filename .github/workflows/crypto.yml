@@ -71,6 +71,14 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           python3 -I "$GITHUB_WORKSPACE/verification/test_ed25519_strict_policy_context.py"
+      - name: Policy-dispatch contract v1 (certified roster, trusted genesis, epoch change, configuration certificates)
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 -I "$GITHUB_WORKSPACE/verification/test_ed25519_strict_certified.py"
+      - name: Policy node over the pinned runner (M3-INT-04/06 clusters, invariant audit, bypass mutations)
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 -I -W error::ResourceWarning "$GITHUB_WORKSPACE/verification/test_ed25519_strict_policy_node.py"
       - name: Strict planted-fault runner self-tests
         run: python3 -I kernel/mutants/test_run_strict_faults.py
 

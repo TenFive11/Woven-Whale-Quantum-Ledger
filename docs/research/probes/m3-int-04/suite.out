@@ -33,8 +33,10 @@ test_a_reply_cannot_choose_its_policy (__main__.WitnessRouting.test_a_reply_cann
 test_an_endpoint_that_is_not_the_manifests_quarantines (__main__.WitnessRouting.test_an_endpoint_that_is_not_the_manifests_quarantines) ... ok
 test_receipts_take_the_manifest_policy (__main__.WitnessRouting.test_receipts_take_the_manifest_policy) ... ok
 test_unsigned_exchanges_never_reach_the_gate (__main__.WitnessRouting.test_unsigned_exchanges_never_reach_the_gate) ... ok
+
 ----------------------------------------------------------------------
 Ran 33 tests in 9.054s
+
 OK
 scenario	finished	seconds	heights	conflicts	invariant_violations	consensus(policy,ok)	witness(policy,ok)	paths
 strict_genesis	True	3.2	{"e1": 4, "e2": 4, "e3": 4, "w1": 4, "w2": 4, "w3": 4}	[]	0	{"1:STRICT-1:False": 200, "1:STRICT-1:True": 8762}	{"witness:STRICT-1:True": 412}	{"commit_certificate": 7590, "lock_certificate": 144, "proposal": 116, "quorum_certificate": 288, "recovery": 34, "vote_intake": 790}

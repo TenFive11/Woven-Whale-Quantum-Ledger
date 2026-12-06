@@ -193,5 +193,10 @@
     "title": "Owner ruling of 2026-12-06 on M3 migration and integration (pasted in the session) with an accompanying assessment and cut-over schema specification; assessed against the repository, with corrections and conflicts listed",
     "url": "docs/research/m3-int/ruling-2026-12-06.md",
     "kind": "repo"
+  },
+  "owner:m3-decisions-2026-12-06": {
+    "title": "Owner's second ruling of 2026-12-06 (pasted in the session): decisions 1 to 5 on policy identifiers and genesis, the certified roster, M3-AUTH manifests, the policy node (option b) and conditional 5.1.0 adoption, with execution order and standing locks; recorded with status",
+    "url": "docs/research/m3-int/decisions-2026-12-06.md",
+    "kind": "repo"
   }
 }
