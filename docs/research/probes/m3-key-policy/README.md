@@ -114,7 +114,7 @@ least as many times as it is raised.
 | KEY_NOT_ADMITTED | strict_key_admission_skipped | 1 |
 | ENTRY_AUTHORITY | foreign_authority_accepted: verify under the envelope's own key | 1 |
 | ENTRY_SEQ | seq_unchecked | 1 |
-| ENTRY_MALFORMED | shape_unchecked | 11 (registry not a list; entry not an object; unknown field; unknown op; format or kind; kind, subject, generation or digest; number of keys; witness id; key spelling; repeated witness id; unsorted retirement) |
+| ENTRY_MALFORMED | shape_unchecked | 11 sites, 27 cases: one per condition (registry not a list; envelope or key pair not an object; an unknown field in the envelope, the body or a key pair; unknown op; format version wrong or not an integer; entry kind; config kind unknown or not a string; subject empty or not a string; generation negative, boolean or fractional; config digest upper-case or null; number of keys; witness id empty or not a string; key spelling; repeated witness id; retirement unsorted, empty or with a repeated key) |
 | KEY_UNDECODABLE | undecodable_key_bound | 2 (not 32 bytes; not a curve point) |
 | REGISTRY_MISMATCH | mismatch_unchecked | 1 |
 | UNKNOWN_KEY | unknown_retire_allowed | 1 |
@@ -133,10 +133,29 @@ History, after the contract reviews:
   with ENTRY_MALFORMED (`test_values_of_the_wrong_type_are_refused_with_a_stable_code`, which
   failed first with 4 errors).
 
-Some checks remain type guards that no mutation disables, because without them the input fails
-with an exception rather than being accepted: a key pair that is not an object, a value of the
-wrong JSON type, missing fields, and a retired key that is not a string. Each is refused with
-ENTRY_MALFORMED and has a direct test.
+Every condition that can let an entry through is disabled by its code's mutation, and has its own
+case. A few conditions are not, because they are guards: under the mutation they keep the code that
+follows from raising an exception. They are:
+- a list or object as the config kind, subject, digest or witness id (an unhashable key);
+- a non-numeric generation (it is compared);
+- a key list that is not a list;
+- missing fields (they are read);
+- a retired key that is not a string.
+
+Removing a guard on its own never lets an entry through:
+- either a gated check refuses the same input (the generation, the identifiers and the key list are
+  checked again by the gated conditions; a non-string retired key is refused by the key-spelling
+  check);
+- or the replay raises an exception (missing fields, unhashable values).
+
+`test_values_of_the_wrong_type_are_refused_with_a_stable_code` shows that each is refused with
+ENTRY_MALFORMED.
+
+The contract re-review of 1734c2b found six of these conditions still unmutated and wrongly called
+type guards: an unknown key-pair field, the config digest's spelling, a subject of 7, a generation of
+true or 1.5, and a witness id of 7. A failing-first run against 1734c2b showed 9 cases still refused
+under `shape_unchecked`: those six, plus a config kind of 7, a key pair given as a list of pairs,
+and a null config digest. All are now accepted under the mutation and refused without it.
 
 The policy node's call to `startup_admission` has the policy-node mutation
 `skip_registry_admission`. Its scenario in the policy-node suite is a validator and an anchored

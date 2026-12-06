@@ -540,21 +540,41 @@ def breach(mutation: Optional[str], name: str) -> bool:
         def signed1(body: Dict[str, Any]) -> List[Dict[str, Any]]:
             return env + [R.sign_entry(body, SEED)]
 
-        return sites(mutation, "ENTRY_MALFORMED", [
-            lambda: replay(tuple(env), mutation),                                          # the registry is not a list
-            lambda: replay([list(env[0].items())], mutation),                              # an entry is not an object
-            lambda: replay([R.sign_entry(dict(env[0]["body"], note="x"), SEED)], mutation),  # an unknown field
-            lambda: replay(signed1(dict(R.retire_body(1, prev, bound[:1]), op="rotate")), mutation),  # an unknown op
-            lambda: replay(admit1(format_version=2), mutation),                            # format or kind
-            lambda: replay(admit1(generation=-1), mutation),                               # kind, subject, generation, digest
-            lambda: replay(admit1(keys=pairs[:3]), mutation),                              # the number of keys
-            lambda: replay(admit1(keys=[dict(pairs[0], witness_id="")] + pairs[1:]), mutation),   # a witness id
-            lambda: replay(admit1(keys=upper), mutation),                                  # a key's spelling
-            lambda: replay(admit1(keys=[pairs[0], dict(pairs[1], witness_id="wit1")] + pairs[2:]), mutation),  # a repeated id
-            lambda: replay(signed1(dict(R.retire_body(1, prev, bound), keys=bound[::-1])), mutation),  # an unsorted retirement
-        ], ["the registry is not a list", "not an object", "unknown ['note']", "op 'rotate'", "format or kind",
-            "kind, subject, generation or digest", "keys expected", "witness id", "a key is not 64 lowercase hex",
-            "a witness id repeats", "retired keys must be"])
+        # One case per condition of each site (a site that tests several conditions has several).
+        cases: List[Tuple[str, Callable[[], Any]]] = [
+            ("the registry is not a list", lambda: replay(tuple(env), mutation)),
+            ("entry 0: not an object", lambda: replay([list(env[0].items())], mutation)),
+            ("entry 1 key: not an object", lambda: replay(admit1(keys=[list(pairs[0].items())] + pairs[1:]), mutation)),
+            ("entry 0: missing [], unknown ['extra']", lambda: replay([dict(env[0], extra="x")], mutation)),   # envelope
+            ("entry 0: missing [], unknown ['note']",
+             lambda: replay([R.sign_entry(dict(env[0]["body"], note="x"), SEED)], mutation)),                 # body
+            ("entry 1 key: missing [], unknown ['comment']",
+             lambda: replay(admit1(keys=[dict(pairs[0], comment="x")] + pairs[1:]), mutation)),               # key pair
+            ("op 'rotate'", lambda: replay(signed1(dict(R.retire_body(1, prev, bound[:1]), op="rotate")), mutation)),
+            ("format or kind", lambda: replay(admit1(format_version=2), mutation)),
+            ("format or kind", lambda: replay(admit1(format_version="1"), mutation)),
+            ("format or kind", lambda: replay(admit1(kind="other-entry"), mutation)),
+            ("kind, subject, generation or digest", lambda: replay(admit1(config_kind="other-config"), mutation)),
+            ("kind, subject, generation or digest", lambda: replay(admit1(config_kind=7), mutation)),
+            ("kind, subject, generation or digest", lambda: replay(admit1(subject=""), mutation)),
+            ("kind, subject, generation or digest", lambda: replay(admit1(subject=7), mutation)),
+            ("kind, subject, generation or digest", lambda: replay(admit1(generation=-1), mutation)),
+            ("kind, subject, generation or digest", lambda: replay(admit1(generation=True), mutation)),
+            ("kind, subject, generation or digest", lambda: replay(admit1(generation=1.5), mutation)),
+            ("kind, subject, generation or digest",
+             lambda: replay(admit1(config_digest=env[0]["body"]["config_digest"].upper()), mutation)),
+            ("kind, subject, generation or digest", lambda: replay(admit1(config_digest=None), mutation)),
+            ("keys expected", lambda: replay(admit1(keys=pairs[:3]), mutation)),
+            ("witness id is not", lambda: replay(admit1(keys=[dict(pairs[0], witness_id="")] + pairs[1:]), mutation)),
+            ("witness id is not", lambda: replay(admit1(keys=[dict(pairs[0], witness_id=7)] + pairs[1:]), mutation)),
+            ("a key is not 64 lowercase hex", lambda: replay(admit1(keys=upper), mutation)),
+            ("a witness id repeats",
+             lambda: replay(admit1(keys=[pairs[0], dict(pairs[1], witness_id="wit1")] + pairs[2:]), mutation)),
+            ("retired keys must be", lambda: replay(signed1(dict(R.retire_body(1, prev, bound), keys=bound[::-1])), mutation)),
+            ("retired keys must be", lambda: replay(signed1(R.retire_body(1, prev, [])), mutation)),
+            ("retired keys must be", lambda: replay(signed1(dict(R.retire_body(1, prev, bound[:1]), keys=bound[:1] * 2)), mutation)),
+        ]
+        return sites(mutation, "ENTRY_MALFORMED", [c for _, c in cases], [f for f, _ in cases])
     if name == "undecodable_key_bound":
         pairs = [{"witness_id": w, "key": kpub(f"{w}-undec")} for w in WITS]
         pairs[0] = dict(pairs[0], key=undecodable_key().hex())

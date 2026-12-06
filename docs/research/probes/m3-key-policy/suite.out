@@ -30,6 +30,6 @@ test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3 (__main__.Polic
 test_the_registry_is_mandatory (__main__.PolicyNodeIntegration.test_the_registry_is_mandatory) ... ok
 
 ----------------------------------------------------------------------
-Ran 30 tests in 6.217s
+Ran 30 tests in 6.711s
 
 OK

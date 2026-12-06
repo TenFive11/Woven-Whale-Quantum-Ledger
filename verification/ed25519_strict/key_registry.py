@@ -328,19 +328,25 @@ class KeyPolicyRegistry:
     def _admit(self, i: int, b: Mapping[str, Any]) -> None:
         # .get: only the policy_defaulted mutation lets an entry without sig_policy reach here
         policy = _policy(b.get("sig_policy"), self.mutation)
-        kind, subject, gen = b["config_kind"], b["subject"], b["generation"]
-        well_typed = isinstance(kind, str) and isinstance(subject, str) and _is_int(gen) \
-            and C._lower_hex(b["config_digest"], 32) is not None
-        if not well_typed or ((kind not in CONFIG_KINDS or not subject or gen < 0) and self.mutation != "shape_unchecked"):
+        kind, subject, gen, digest = b["config_kind"], b["subject"], b["generation"], b["config_digest"]
+        # The guard keeps the rest of this method from raising under shape_unchecked: list or object
+        # values are unhashable keys, and a generation is compared. `valid` refuses everything the
+        # guard refuses, so the guard alone never decides an outcome.
+        guard = not any(isinstance(x, (list, dict)) for x in (kind, subject, digest)) and isinstance(gen, (int, float))
+        valid = isinstance(kind, str) and kind in CONFIG_KINDS and isinstance(subject, str) and bool(subject) \
+            and _is_int(gen) and gen >= 0 and C._lower_hex(digest, 32) is not None
+        if not guard or (not valid and self.mutation != "shape_unchecked"):
             raise RegistryError("ENTRY_MALFORMED", f"entry {i}: kind, subject, generation or digest")
         pairs = b["keys"]
         if not isinstance(pairs, list) or (len(pairs) != C.WITNESS_COUNT and self.mutation != "shape_unchecked"):
             raise RegistryError("ENTRY_MALFORMED", f"entry {i}: {C.WITNESS_COUNT} keys expected")
         fps: List[Tuple[str, str]] = []
         for p in pairs:
-            p = _exact(p, ("witness_id", "key"), f"entry {i} key")
-            if not isinstance(p["witness_id"], str) or (not p["witness_id"] and self.mutation != "shape_unchecked"):
-                raise RegistryError("ENTRY_MALFORMED", f"entry {i}: witness id")
+            p = _exact(p, ("witness_id", "key"), f"entry {i} key", self.mutation)
+            wid = p["witness_id"]
+            # Guard: an unhashable id would raise in the set below; the gated check refuses it too.
+            if isinstance(wid, (list, dict)) or ((not isinstance(wid, str) or not wid) and self.mutation != "shape_unchecked"):
+                raise RegistryError("ENTRY_MALFORMED", f"entry {i}: witness id is not a non-empty string")
             key = _key_bytes(p["key"], f"entry {i}", self.mutation)
             if policy == STRICT and self.mutation != "strict_key_admission_skipped":
                 reason = strict_key_reason(key)
