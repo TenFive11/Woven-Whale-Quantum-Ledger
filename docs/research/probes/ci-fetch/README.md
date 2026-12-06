@@ -44,6 +44,7 @@ The same tests failed in the hosted job logs of runs 47584119433 and 47584119439
 | f85b387 | crypto 47664027879 | strict-ed25519 success, anchor-and-availability success |
 | f85b387 | check 47664027903, secret-scan 47664027949 | success |
 | f85b387 | witness 47664027876 | witness-m2 success, s1-controls success, witness-faults cancelled (superseded) |
+| 167e5cd | kernel 47667662306, crypto 47667662359, check 47667662398, secret-scan 47667662458, witness 47667662466 | every job success, the first complete hosted witness run |
 
 ## Limits
 
