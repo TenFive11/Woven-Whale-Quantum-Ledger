@@ -1,0 +1,93 @@
+AI coding agents don't fail at code anymore. They fail at coordination. Especially on large projects!
+
+I have open-sourced EOS: a Git-native agentic coding OS that works with Antigravity, Claude Code, Codex & Cursor (Grok Build) - and enables them all to share one repo with zero amnesia or collisions.
+
+GitHub: github.com/novaspivack/eos
+
+Full write-up: novaspivack.com/technology/int…
+
+EOS automates everything I have learned for making agentic coding smarter, as I developed multiple large enterprise apps and scientific research projects, comprising more 10 million lines of code, using every major agentic coding tool.
+
+I hit every wall there is. And I found the solution.
+
+If you've built real, multi-week software or research with AI coding agents, you've hit the same five walls:
+
+Context rot: Chats compact or reset, and the agent forgets architectural decisions you made yesterday, misses integration points, and reinvents the wheel you already built in another module.
+
+Status drift: Plans live in one doc, status in another, ideas and summaries scattered across chats — until nobody knows what's actually done or where anything is.
+
+Phantom "done" claims: An agent checks off a task, code changes three commits later, and nobody catches that the evidence went stale.
+
+Multi-agent collisions: Two agents (or a human + an agent) edit the same tracker or reprioritize a task mid-flight and break running work, and fall out of sync.
+
+SaaS lock-in: External project trackers trap your project's state outside Git and lock agent memory inside one vendor's app.
+
+EOS is the solution.
+
+EOS (Epic Operating System) turns plain Git-versioned Markdown & YAML files inside your repo into a strict, self-verifying nervous system for both humans and agents.
+
+Zero database. Zero SaaS. Pure Python 3.10+ stdlib + PyYAML. 
+
+Core EOS never calls an LLM and costs $0 to run.
+
+What's inside:
+
+• Cross-IDE multi-agent coordination 
+
+Run Antigravity, Claude Code, Codex, and Grok Build (formerly Cursor) on the exact same repository at the same time. 
+
+Atomic epic.py claim / release (POSIX flock compare-and-swap + crash-safe atomic writes) guarantees zero double-claiming. 
+
+Each IDE auto-captures its live session ID so you can inspect redacted transcript tails and jump back into any session from one dashboard.
+
+• Claimed-card immutability locks When an agent is mid-flight on a card, it locks in cyan. 
+
+Humans can't accidentally edit running work out from under an agent—instead, you queue a follow-on card (depends_on) or drop a directive into _eos/OWNER_INBOX.md that the agent picks up on its next check.
+
+• Mechanical guardrails (validate --strict) 
+
+Catches dependency cycles, broken spec links, edited append-only decisions (diffed against Git HEAD), and hash-bound evidence that goes stale the moment an underlying file changes.
+
+• Zero-CDN local Mission Control dashboard (epic.py site serve --writable) 
+
+A single-file local HTML dashboard (127.0.0.1) with: 
+
+— Overview radar + first-class Git-native Bugs (P0–P3) 
+
+— Kanban board (by stream & by status, drag-to-prioritize unclaimed work) 
+
+— Epics & Specs reader 
+
+— Interactive Dependency Graph (critical path + All-Epics cluster atlas + minimap) 
+
+— Knowledge Graph & universal ⌘K search — Decisions & Evidence Audit ledger 
+
+— Rolling Phased Assistant Chat ($0 offline default, or plug in Ollama, LM Studio, OpenRouter, OpenAI, Anthropic, or Gemini
+
+—auto-rolls into fresh phases with handoff summaries so it never runs out of context)
+
+• Optional Theory & Reasoning module (--with-module theory) 
+
+For math, physics, computer science, or theoretical research repos: adds typed semantic links (supersedes, supports, derives_from, refutes, contradicts) with cycle/fork detection and automatic undermined / stale_premise review flags when an upstream premise gets disproved. Off by default for code-only repos.
+
+• Ready on Day 1 — even for existing repos 
+
+Ships with the required agent operating contract (EOS_AGENT_RULES.md), an optional spec-first engineering playbook (EPIC_DEVELOPMENT_DISCIPLINE.md), and a 3-phase onboarding prompt that maps an existing repo's PRDs, RFCs, and roadmaps into EOS without renaming a single file.
+
+LIVE DEMO:
+
+Try the bundled 16-epic, 152-card Meridian showcase locally in 60 seconds: 
+
+python3 framework/epic.py site serve --repo examples/showcase-demo --port 8766
+
+LICENSE:
+
+Open source under AGPL-3.0 (free for personal and commercial repos
+
+— running EOS in your repo does NOT make your app AGPL; commercial dual-licensing available).
+
+GitHub: github.com/novaspivack/eos
+
+Full write-up: novaspivack.com/technology/int…
+
+#AI #GitHub #devtools #AgenticAI #SoftwareDevelopment
