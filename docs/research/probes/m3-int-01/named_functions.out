@@ -1,0 +1,25 @@
+identical ac67aed678d3f3c3 src/edwards.rs fn decompress(&self) x1
+identical 7a61e5f2e5f42dc9 src/edwards.rs fn step_1( x1
+identical 29ed318b65a49c67 src/edwards.rs fn step_2( x1
+identical ae86c7f3e5efa23f src/edwards.rs fn is_torsion_free(&self) x2
+identical fc6604cc01d49980 src/edwards.rs fn is_small_order(&self) x1
+identical 629d109e79834dc7 src/edwards.rs fn mul_by_cofactor(&self) x1
+identical 3df66ca120833ce6 src/edwards.rs fn mul_by_pow_2(&self x1
+identical a443c1b39def8316 src/edwards.rs fn compress(&self) x1
+identical 34add4f34b8a03fe src/edwards.rs fn vartime_double_scalar_mul_basepoint( x1
+identical e2c14f42e274db33 src/scalar.rs fn from_canonical_bytes( x1
+identical 579758f0a4d7d389 src/scalar.rs fn from_bytes_mod_order_wide( x2
+identical d39646915f520043 src/scalar.rs fn is_canonical(&self) x1
+identical 54cf17efa2179411 src/field.rs fn sqrt_ratio_i( x1
+identical 7315d2c8ffb4b1f9 src/field.rs fn invert(&self) x1
+identical 2a69b67e2b0146ec src/backend/serial/scalar_mul/variable_base.rs fn mul( x1
+identical 6dc6dff39add7ff6 src/backend/serial/u64/field.rs fn mul(self x1
+identical 3f7c45c0af265656 src/backend/serial/u64/field.rs fn reduce( x1
+identical 2a516b995659be1a src/backend/serial/u64/field.rs fn from_bytes( x1
+identical bd517908757198b5 src/backend/serial/u64/field.rs fn to_bytes( x1
+identical f13e2e0acd42c676 build.rs (whole file)
+0 of 20 changed
+control CHANGED as expected: src/backend/serial/u64/field.rs fn pow2k(
+control CHANGED as expected: src/backend/serial/u64/field.rs fn square(&self)
+control CHANGED as expected: src/backend/serial/u64/field.rs fn negate(&mut self)
+control CHANGED as expected: src/backend/serial/scalar_mul/vartime_double_base.rs pub fn mul(

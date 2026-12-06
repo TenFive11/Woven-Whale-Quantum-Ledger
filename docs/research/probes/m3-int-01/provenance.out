@@ -1,0 +1,52 @@
+## crate files (cargo registry cache)
+b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23  350408 bytes  curve25519-dalek-5.0.0.crate
+94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f  366637 bytes  curve25519-dalek-5.1.0.crate
+
+## kernel/Cargo.lock checksum entries (canonical tree, 5.0.0)
+version = "5.0.0"
+checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
+
+## crates.io API (created_at, checksum, yanked)
+5.0.0 2026-07-06T16:22:48.020142Z b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23 not-yanked
+5.1.0 2026-11-29T06:38:12.593196Z 94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f not-yanked
+
+## .cargo_vcs_info.json
+-- 5.0.0
+{
+  "git": {
+    "sha1": "07bef73ff85998a206cd2cea7f2605c801d0d1c9"
+  },
+  "path_in_vcs": "curve25519-dalek"
+}
+-- 5.1.0
+{
+  "git": {
+    "sha1": "d0d2dd7863decd4db8e05d7c575c16cdca94b83b"
+  },
+  "path_in_vcs": "curve25519-dalek"
+}
+
+## upstream commit d0d2dd7863decd4db8e05d7c575c16cdca94b83b
+d0d2dd7863decd4db8e05d7c575c16cdca94b83b 2026-11-29T07:32:49+01:00 curve: Prep v5.1.0 (#935)
+
+## upstream tree curve25519-dalek/ vs the published 5.1.0 crate (diff -r, summary)
+Only in 5.1.0/curve25519-dalek-5.1.0: .cargo_vcs_info.json
+Only in 5.1.0/curve25519-dalek-5.1.0: Cargo.lock
+Files up-tree/curve25519-dalek/Cargo.toml and 5.1.0/curve25519-dalek-5.1.0/Cargo.toml differ
+Only in 5.1.0/curve25519-dalek-5.1.0: Cargo.toml.orig
+Only in up-tree/curve25519-dalek: lean
+Cargo.toml.orig is byte-identical to upstream Cargo.toml
+exclude = [
+    "**/.gitignore",
+    ".gitignore",
+    "lean/",
+]
+
+## ancestry: is d0d2dd7863decd4db8e05d7c575c16cdca94b83b on upstream main?
+main = 015e476fa92ae2b12e4f4e9879ad9942ad95f2b1
+yes: ancestor of upstream main
+
+## upstream tags naming 5.1 (ls-remote)
+ec3ed3a4ddac74bed9875a55e7f6207d1a2c8915	refs/tags/0.15.1
+151911bc47cc96f68c2a1e6e929050a42e5fb74e	refs/tags/0.15.1^{}
+561a7cf53607b464d9e8f928813b8584b97c93edcf992bf3259c297b659d14dd  dalek-5.0.0-to-5.1.0.diff

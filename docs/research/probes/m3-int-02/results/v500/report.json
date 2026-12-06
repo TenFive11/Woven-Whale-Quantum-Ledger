@@ -1,0 +1,429 @@
+{
+  "campaigns": {
+    "exact": {
+      "A_canonical": {
+        "classification": "EQUIVALENT_UNDER_REVIEWED_PREMISES",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 0,
+        "panics": 0,
+        "rc": 0,
+        "serial_invocations": 1,
+        "source_sha256": "b9d8acbe046403029dd7291e60f8c873ea4204526b61593517cd8d92bb5b8da8"
+      },
+      "A_early_identity": {
+        "classification": "EQUIVALENT_UNDER_REVIEWED_PREMISES",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 0,
+        "panics": 0,
+        "rc": 0,
+        "serial_invocations": 1,
+        "source_sha256": "bbf8069457ff604f5cb7699559dc74176669e0c88cc077707c829feb1499fdbd"
+      },
+      "A_identity": {
+        "classification": "EQUIVALENT_UNDER_REVIEWED_PREMISES",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 0,
+        "panics": 0,
+        "rc": 0,
+        "serial_invocations": 1,
+        "source_sha256": "b2368f277b5d345db123a57848c48c581b5f48f31119692252d828ddc2bc5c4e"
+      },
+      "A_subgroup": {
+        "classification": "DECISION_KILL",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 3,
+        "panics": 0,
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "31843ffa17df36bf46d0d94d7fbe0e0d7ccc04922b4774361ed34c56e2b09ff9"
+      },
+      "R_canonical": {
+        "classification": "EQUIVALENT_UNDER_REVIEWED_PREMISES",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 0,
+        "panics": 0,
+        "rc": 0,
+        "serial_invocations": 1,
+        "source_sha256": "41a938d53711fffadaac611a6d12f21cf7fe5196485bfc27bc3522f035e146fb"
+      },
+      "R_early_identity": {
+        "classification": "EQUIVALENT_UNDER_REVIEWED_PREMISES",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 0,
+        "panics": 0,
+        "rc": 0,
+        "serial_invocations": 1,
+        "source_sha256": "d468fd18d931c234ec1064bb9ee361371a911243ec1c01270cbe3063acb2c425"
+      },
+      "R_identity": {
+        "classification": "EQUIVALENT_UNDER_REVIEWED_PREMISES",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 0,
+        "panics": 0,
+        "rc": 0,
+        "serial_invocations": 1,
+        "source_sha256": "79837bf46a3e70ecf84ff7ec0015adab5acdd4038d699d7d52a30859d411ebf8"
+      },
+      "R_subgroup": {
+        "classification": "EQUIVALENT_UNDER_REVIEWED_PREMISES",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 0,
+        "panics": 0,
+        "rc": 0,
+        "serial_invocations": 1,
+        "source_sha256": "73a951c634aec55c13f521e130cf16cb86de409602d0e74bc20b9f7ec4e190bc"
+      },
+      "accept_all_sized": {
+        "classification": "DECISION_KILL",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 644,
+        "panics": 0,
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "2886dce48c7d2fa4d3f05acb143567af7f57cf1feb19173c088177828ef3c2f4"
+      },
+      "baseline": {
+        "classification": "PASS",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 0,
+        "panics": 0,
+        "rc": 0,
+        "serial_invocations": 1,
+        "smoke_passed": [
+          "rejects_wrong_length",
+          "rejects_s_ge_l",
+          "rejects_identity_public_key",
+          "positive_roundtrip",
+          "rfc8032_test1_accepted"
+        ],
+        "smoke_rc": 0,
+        "source_sha256": "8e5b6439627d25d618996d1eae52709cf297450f1ca57a600277a6c8c67456ff"
+      },
+      "equation": {
+        "classification": "DECISION_KILL",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 262,
+        "panics": 0,
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "2590ee4b99d89805cd8b3d1dbe601c97e2b31259095821f4ac213b16f8c07295"
+      },
+      "length_guard": {
+        "classification": "PANIC_REGRESSION",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 881,
+        "mismatches": 0,
+        "panics": 40,
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "37d61fb957a11098bdd47ca38a4e6621eae083b6acde4ffc345b39e863d602c6"
+      },
+      "reject_all": {
+        "classification": "DECISION_KILL",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 237,
+        "panics": 0,
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "1f148d6d16df370d894d5e4063c1643024c577fe97fe90d6938f1c32ff2b52b7"
+      },
+      "scalar_guard": {
+        "classification": "EQUIVALENT_UNDER_REVIEWED_PREMISES",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "decisions": 921,
+        "mismatches": 0,
+        "panics": 0,
+        "rc": 0,
+        "serial_invocations": 1,
+        "source_sha256": "8a470fd6d637ccd5d57ae048ea1097694caec82a57fd59b654f71a6de586ac9d"
+      }
+    },
+    "structured": {
+      "accept_all": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "adedd739412269c66425aec8fdb2648b969e84871a80cc973652802014692b20",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "FAILED",
+          "point_admission": "ok",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "baseline": {
+        "classification": "PASS",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 0,
+        "serial_invocations": 1,
+        "source_sha256": "ea012cdb8a5f52eceadf7cf45083fbb5363d38699bdd98d1da76bfba6edf4334",
+        "tests": {
+          "admission_wiring": "ok",
+          "differential": "ok",
+          "point_admission": "ok",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "oversize_A": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "d6ed0ea4cf2cd5dd7e921aac1d988b2b4e2ebbc93e4bda21c87e566a9c3ac76e",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "FAILED",
+          "point_admission": "ok",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "oversize_signature": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "917b8aedf27b2328e0cc6e1fa5b71010616662afe9d53d984abc47cf8e0d09c5",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "FAILED",
+          "point_admission": "ok",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "reject_all": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "be7d4a35d894e0a97f0d50d4d2cb6ddd0e2d8768ec938cff19aaf60f3efda241",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "FAILED",
+          "point_admission": "ok",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "remove_A_admission": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "31163477f3f85e05bbcaf440af3275db822eb6284670d935c9c85bff0166f00a",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "FAILED",
+          "point_admission": "ok",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "remove_R_admission": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "625f42cee64e3071bd04be6b008e6abb76bfc932130ae0a5380ed63e6c7ab112",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "ok",
+          "point_admission": "ok",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "remove_equation": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "c3c484cea67700b91b7d071703fefde3710d55bc57b7052bf599586a597566b8",
+        "tests": {
+          "admission_wiring": "ok",
+          "differential": "FAILED",
+          "point_admission": "ok",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "remove_field_range": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "d53426b5416acb90b80c36d3dda63d7946ed5b2052dcd911c238661beddce73b",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "ok",
+          "point_admission": "FAILED",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "remove_identity": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "9731a15968eaf270a9fe3f2d93b81d557915ee75c73163e3368aadee2a8365e7",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "ok",
+          "point_admission": "FAILED",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "remove_reencoding": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "8fc11a874d420a6335c0aedc2f863d8310747a1d00f976f2bee355cd10e7413e",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "ok",
+          "point_admission": "FAILED",
+          "scalar_boundaries": "ok"
+        }
+      },
+      "remove_scalar": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "70a945a07c64887906da285ec6202579d14d616074e2c4c2cde1ddae2c5a7384",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "ok",
+          "point_admission": "ok",
+          "scalar_boundaries": "FAILED"
+        }
+      },
+      "remove_subgroup": {
+        "classification": "TARGET_TEST_FAILURE",
+        "compiler_crates": [
+          "curve25519_dalek",
+          "ed25519_dalek"
+        ],
+        "rc": 101,
+        "serial_invocations": 1,
+        "source_sha256": "0eeb6e930091e613ab53fb8ded1bbeb7ecefaab7c2565ad57f1202f89f16555a",
+        "tests": {
+          "admission_wiring": "FAILED",
+          "differential": "FAILED",
+          "point_admission": "FAILED",
+          "scalar_boundaries": "ok"
+        }
+      }
+    }
+  },
+  "compiled": true,
+  "exact_mutations_validated": 13,
+  "lock_sha256": "8b7ad37d4263f316175cd0bcb64b3fa760f9f1bbac09510168cb014d49ab9d02",
+  "scope": "standalone research only",
+  "source_sha256": {
+    "exact": "8e5b6439627d25d618996d1eae52709cf297450f1ca57a600277a6c8c67456ff",
+    "structured": "ea012cdb8a5f52eceadf7cf45083fbb5363d38699bdd98d1da76bfba6edf4334"
+  },
+  "status": "STANDALONE_CAMPAIGN_PASS_REVIEW_REQUIRED",
+  "structured_mutations_validated": 12,
+  "suites": {
+    "original173": "17e9d0d42718c38bce9db99e60930b8d6bc7e09b0d4dc4f425f4d8a109230613",
+    "unique173": "4eb5091e7e615c6f1c42738103a5970843daebe25c8ff63b6f486114c80474df",
+    "unique575": "1d6f85a432677de7c896902301a75a10b9d81e091cf47b28fe60a6f71f4d18c6"
+  },
+  "tools": {
+    "cargo": "/root/.cargo/bin/cargo",
+    "rustc": "/root/.cargo/bin/rustc"
+  },
+  "vendor": {
+    "files": 1092,
+    "packages": 24
+  }
+}

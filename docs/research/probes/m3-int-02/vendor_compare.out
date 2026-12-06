@@ -1,0 +1,29 @@
+## vendor: archive (5.0.0) vs regenerated (5.1.0), per crate directory
+6c6
+< curve25519-dalek-5.0.0
+---
+> curve25519-dalek-5.1.0
+identical block-buffer-0.12.1
+identical cfg-if-1.0.5
+identical const-oid-0.10.3
+identical cpufeatures-0.3.1
+identical crypto-common-0.2.2
+identical curve25519-dalek-derive-0.1.1
+identical digest-0.11.3
+identical ed25519-3.0.0
+identical ed25519-dalek-3.0.0
+identical fiat-crypto-0.3.0
+identical hybrid-array-0.4.15
+identical libc-0.2.191
+identical proc-macro2-1.0.107
+identical quote-1.0.47
+identical rustc_version-0.4.1
+identical semver-1.0.28
+identical sha2-0.11.1
+identical signature-3.0.0
+identical subtle-2.6.1
+identical syn-2.0.119
+identical typenum-1.20.1
+identical unicode-ident-1.0.27
+identical zeroize-1.9.1
+curve25519-dalek-5.1.0 .cargo-checksum.json package 94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f

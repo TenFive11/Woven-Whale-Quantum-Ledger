@@ -1,0 +1,31 @@
+   Vendoring block-buffer v0.12.1 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/block-buffer-0.12.1) to /tmp/tmp.6UC2hMelFH/cargo-vendor/block-buffer-0.12.1
+   Vendoring cfg-if v1.0.5 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cfg-if-1.0.5) to /tmp/tmp.6UC2hMelFH/cargo-vendor/cfg-if-1.0.5
+   Vendoring const-oid v0.10.3 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/const-oid-0.10.3) to /tmp/tmp.6UC2hMelFH/cargo-vendor/const-oid-0.10.3
+   Vendoring cpufeatures v0.3.1 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cpufeatures-0.3.1) to /tmp/tmp.6UC2hMelFH/cargo-vendor/cpufeatures-0.3.1
+   Vendoring crypto-common v0.2.2 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/crypto-common-0.2.2) to /tmp/tmp.6UC2hMelFH/cargo-vendor/crypto-common-0.2.2
+   Vendoring curve25519-dalek v5.1.0 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/curve25519-dalek-5.1.0) to /tmp/tmp.6UC2hMelFH/cargo-vendor/curve25519-dalek-5.1.0
+   Vendoring curve25519-dalek-derive v0.1.1 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/curve25519-dalek-derive-0.1.1) to /tmp/tmp.6UC2hMelFH/cargo-vendor/curve25519-dalek-derive-0.1.1
+   Vendoring digest v0.11.3 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/digest-0.11.3) to /tmp/tmp.6UC2hMelFH/cargo-vendor/digest-0.11.3
+   Vendoring ed25519 v3.0.0 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ed25519-3.0.0) to /tmp/tmp.6UC2hMelFH/cargo-vendor/ed25519-3.0.0
+   Vendoring ed25519-dalek v3.0.0 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ed25519-dalek-3.0.0) to /tmp/tmp.6UC2hMelFH/cargo-vendor/ed25519-dalek-3.0.0
+   Vendoring fiat-crypto v0.3.0 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fiat-crypto-0.3.0) to /tmp/tmp.6UC2hMelFH/cargo-vendor/fiat-crypto-0.3.0
+   Vendoring hybrid-array v0.4.15 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hybrid-array-0.4.15) to /tmp/tmp.6UC2hMelFH/cargo-vendor/hybrid-array-0.4.15
+   Vendoring libc v0.2.191 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/libc-0.2.191) to /tmp/tmp.6UC2hMelFH/cargo-vendor/libc-0.2.191
+   Vendoring proc-macro2 v1.0.107 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/proc-macro2-1.0.107) to /tmp/tmp.6UC2hMelFH/cargo-vendor/proc-macro2-1.0.107
+   Vendoring quote v1.0.47 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/quote-1.0.47) to /tmp/tmp.6UC2hMelFH/cargo-vendor/quote-1.0.47
+   Vendoring rustc_version v0.4.1 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/rustc_version-0.4.1) to /tmp/tmp.6UC2hMelFH/cargo-vendor/rustc_version-0.4.1
+   Vendoring semver v1.0.28 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/semver-1.0.28) to /tmp/tmp.6UC2hMelFH/cargo-vendor/semver-1.0.28
+   Vendoring sha2 v0.11.1 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/sha2-0.11.1) to /tmp/tmp.6UC2hMelFH/cargo-vendor/sha2-0.11.1
+   Vendoring signature v3.0.0 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/signature-3.0.0) to /tmp/tmp.6UC2hMelFH/cargo-vendor/signature-3.0.0
+   Vendoring subtle v2.6.1 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/subtle-2.6.1) to /tmp/tmp.6UC2hMelFH/cargo-vendor/subtle-2.6.1
+   Vendoring syn v2.0.119 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/syn-2.0.119) to /tmp/tmp.6UC2hMelFH/cargo-vendor/syn-2.0.119
+   Vendoring typenum v1.20.1 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/typenum-1.20.1) to /tmp/tmp.6UC2hMelFH/cargo-vendor/typenum-1.20.1
+   Vendoring unicode-ident v1.0.27 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/unicode-ident-1.0.27) to /tmp/tmp.6UC2hMelFH/cargo-vendor/unicode-ident-1.0.27
+   Vendoring zeroize v1.9.1 (/root/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/zeroize-1.9.1) to /tmp/tmp.6UC2hMelFH/cargo-vendor/zeroize-1.9.1
+To use vendored sources, add this to your .cargo/config.toml for this project:
+
+[source.crates-io]
+replace-with = "vendored-sources"
+
+[source.vendored-sources]
+directory = "/tmp/tmp.6UC2hMelFH/cargo-vendor"

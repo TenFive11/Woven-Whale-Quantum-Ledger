@@ -1,0 +1,24 @@
+campaign           model rows v500=model v510=model v500==v510 bytes  outcomes
+A_canonical               921       True       True             True  {'Accept': 237, 'Reject': 684}
+A_early_identity          921       True       True             True  {'Accept': 237, 'Reject': 684}
+A_identity                921       True       True             True  {'Accept': 237, 'Reject': 684}
+A_subgroup                921       True       True             True  {'Accept': 240, 'Reject': 681}
+R_canonical               921       True       True             True  {'Accept': 237, 'Reject': 684}
+R_early_identity          921       True       True             True  {'Accept': 237, 'Reject': 684}
+R_identity                921       True       True             True  {'Accept': 237, 'Reject': 684}
+R_subgroup                921       True       True             True  {'Accept': 237, 'Reject': 684}
+accept_all_sized          921       True       True             True  {'Accept': 881, 'Reject': 40}
+baseline                  921       True       True             True  {'Accept': 237, 'Reject': 684}
+equation                  921       True       True             True  {'Accept': 499, 'Reject': 422}
+length_guard              921       True       True             True  {'Accept': 237, 'Panic': 40, 'Reject': 644}
+reject_all                921       True       True             True  {'Reject': 921}
+scalar_guard              921       True       True             True  {'Accept': 237, 'Reject': 684}
+
+report.json fields compared: campaigns, compiled, exact_mutations_validated, scope, source_sha256, status, structured_mutations_validated, suites, tools
+  lock_sha256: v500="8b7ad37d4263f316175cd0bcb64b3fa760f9f1bbac09510168cb014d49ab9d02" v510="524ea947a827869038241dcd646828e3fadd2521f369d6d5e2dcf6fd324764bb" (profile-specific)
+  vendor: v500={"files": 1092, "packages": 24} v510={"files": 1096, "packages": 24} (profile-specific)
+
+compiled curve25519-dalek versions: v500=['5.0.0'] v510=['5.1.0']
+
+FAILURES: []
+rc=0

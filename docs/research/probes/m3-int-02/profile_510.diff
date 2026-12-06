@@ -1,0 +1,57 @@
+--- v500/runner.py
++++ v510/runner.py
+@@ -97,7 +97,7 @@
+         p=pk[n['id']]; k=p['name'],p['version']; need(k in locked,'unexpected package '+str(k)); feats=n['features']; need('legacy_compatibility' not in feats,'forbidden legacy feature'); graph[n['id']]=sorted(feats)
+         if p['name'] in ('ed25519-dalek','curve25519-dalek'):
+             need(p['name'] not in found,'multiple dalek versions'); found[p['name']]=p['version']; need('registry+' in str(p.get('source')),'unexpected dalek source')
+-    need(found=={'ed25519-dalek':'3.0.0','curve25519-dalek':'5.0.0'},'unexpected dalek resolution'); return graph
++    need(found=={'ed25519-dalek':'3.0.0','curve25519-dalek':'5.1.0'},'unexpected dalek resolution'); return graph
+ 
+ def run(cmd,cwd,env,log,timeout):
+     with subprocess.Popen(cmd,cwd=cwd,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,start_new_session=True) as p:
+--- v500/rust_exact/Cargo.toml
++++ v510/rust_exact/Cargo.toml
+@@ -6,5 +6,5 @@
+ publish = false
+ [dependencies]
+ ed25519-dalek = "=3.0.0"
+-curve25519-dalek = "=5.0.0"
++curve25519-dalek = "=5.1.0"
+ sha2 = "=0.11.1"
+--- v500/prior/m3/Cargo.toml
++++ v510/prior/m3/Cargo.toml
+@@ -6,5 +6,5 @@
+ publish = false
+ [dependencies]
+ ed25519-dalek = "=3.0.0"
+-curve25519-dalek = "=5.0.0"
++curve25519-dalek = "=5.1.0"
+ sha2 = "=0.11.1"
+--- v500/rust_exact/Cargo.lock
++++ v510/rust_exact/Cargo.lock
+@@ -43,9 +43,9 @@
+ 
+ [[package]]
+ name = "curve25519-dalek"
+-version = "5.0.0"
++version = "5.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
++checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
+ dependencies = [
+  "cfg-if",
+  "cpufeatures",
+--- v500/prior/m3/Cargo.lock
++++ v510/prior/m3/Cargo.lock
+@@ -43,9 +43,9 @@
+ 
+ [[package]]
+ name = "curve25519-dalek"
+-version = "5.0.0"
++version = "5.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b5eed333089e2e1c1ac8c6c0398e5e2497b4c9926ca6d0365ed1e099afa5bc23"
++checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
+ dependencies = [
+  "cfg-if",
+  "cpufeatures",

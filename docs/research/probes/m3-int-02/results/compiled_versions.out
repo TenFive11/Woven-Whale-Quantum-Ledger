@@ -1,0 +1,6 @@
+== v500: 'Compiling' lines for the dalek crates across all *.stderr
+     27 Compiling curve25519-dalek v5.0.0
+     27 Compiling ed25519-dalek v3.0.0
+== v510: 'Compiling' lines for the dalek crates across all *.stderr
+     27 Compiling curve25519-dalek v5.1.0
+     27 Compiling ed25519-dalek v3.0.0
