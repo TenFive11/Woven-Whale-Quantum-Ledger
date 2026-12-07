@@ -218,5 +218,10 @@
     "title": "Owner's M4 initiation and Open Dev 4 authorization of 2026-12-07 (pasted, with a Python spec and a Rust kernel/woven-signer crate), and the owner's choice of a Python research model on branch m4-effect-signer; the model, its results and the divergences from the pasted design are recorded with status",
     "url": "docs/research/m4-effect-signer/README.md",
     "kind": "repo"
+  },
+  "owner:m4-probe-qualification-2026-12-07": {
+    "title": "Owner's qualification of the M4 guard-removal probe (2026-12-07): a complete search without a violation is a surviving mutant, not a kill; model-level redundancy is not runtime redundancy; no runtime protection is removed on this evidence; the per-case records and evidence classes are in README section 2.2.1",
+    "url": "docs/research/m4-effect-signer/README.md",
+    "kind": "repo"
   }
 }

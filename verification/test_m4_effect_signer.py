@@ -213,6 +213,15 @@ class Mutations(unittest.TestCase):
                 if unreached:
                     self.assertEqual(len(entries), 1, code)
 
+    def test_the_checks_list_names_every_monitor_check(self) -> None:
+        source = (HERE / "m4_signer" / "search.py").read_text(encoding="utf-8")
+        flagged = {node.args[0].value for node in ast.walk(ast.parse(source))
+                   if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "flag"
+                   and node.args and isinstance(node.args[0], ast.Constant)}
+        self.assertEqual(len(search.CHECKS), len(set(search.CHECKS)))
+        self.assertEqual(flagged, set(search.CHECKS))
+        self.assertLessEqual(set(EXPECTED_MUTATIONS.values()), set(search.CHECKS))
+
     def test_an_unknown_mutation_is_refused(self) -> None:
         with self.assertRaises(ValueError):
             search.explore(search.Config(rounds=(0, 1)), mutation="no_such_mutation")

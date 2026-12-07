@@ -67,6 +67,11 @@ class Ghost:
 
 State = Tuple[es.Signer, Tuple[Tuple[int, str], ...], Ghost]
 
+# The monitor's checks: every code _Edge.flag can raise (the suite checks this against the source).
+CHECKS: Tuple[str, ...] = ("REFINEMENT", "JOURNAL_FIRST", "ONE_OP_PER_SEQ", "RESUME_LOST", "SLOT_UNIQUE",
+                           "UNBACKED", "RELEASE_UNSEALED", "RELEASE_QUARANTINED", "QUARANTINE_EFFECT",
+                           "ALPHA")
+
 
 @dataclass
 class Result:
