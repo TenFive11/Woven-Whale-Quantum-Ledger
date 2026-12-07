@@ -3,12 +3,14 @@
 
     python3 -I docs/research/m4-effect-signer/redundant_guards.py <verification dir> <empty temp dir>
 
-For each case, the probe copies verification/m4_signer and verification/ed25519_strict into its
+The cases are the guards that effect_signer.GUARDS classifies as "probe:<case>". For each case,
+the probe copies verification/m4_signer and verification/ed25519_strict into its
 own directory under the temp dir, deletes one guard from the copy of effect_signer.py by exact text
 replacement (the text must occur once), and runs the complete unmutated three-round search on the
 copy. A case with no violation shows that removing the guard changes nothing the monitor can see
 within these bounds; the README says, per guard, why. The repository's files are not changed.
-Cases run in parallel, one process each; the output is printed in case order.
+Cases run one after another, each in its own process: the largest searches need most of the
+memory of a 16 GB machine, and two at once were killed for lack of it.
 """
 
 from __future__ import annotations
@@ -23,11 +25,8 @@ CASES = {
     "nil_with_proof": ('raise Refused("NIL_WITH_PROOF")', "pass"),
     "precommit_with_proof": ('raise Refused("PRECOMMIT_WITH_PROOF")', "pass"),
     "round_not_above_lock": ('raise Refused("ROUND_NOT_ABOVE_LOCK")', "pass"),
-    "precommit_unlock_range": (
-        'if not (lock_r <= own_vr < r and verified(own_vr, v)):\n                    raise Refused("UNLOCK_ROUND")',
-        "pass",
-    ),
-    "live_ignores_quarantine": ('    if s.quarantined:\n        raise Refused("QUARANTINED")', "    pass"),
+    "precommit_unlock_range": ('raise Refused("PRECOMMIT_UNLOCK_ROUND")', "pass"),
+    "precommit_unlock_mismatch": ('raise Refused("PRECOMMIT_UNLOCK_PREVOTE_MISMATCH")', "pass"),
 }
 
 
@@ -61,16 +60,16 @@ def main(argv: list) -> int:
     if len(argv) != 3:
         raise SystemExit(__doc__)
     verification, tmp = Path(argv[1]).resolve(), Path(argv[2]).resolve()
-    procs = []
+    failed = False
     for name in CASES:
         root = prepare(name, verification, tmp)
-        procs.append((name, subprocess.Popen([sys.executable, "-I", __file__, "--case", name, str(root)],
-                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
-    failed = 0
-    for name, p in procs:
-        out, _ = p.communicate()
-        sys.stdout.write(out)
-        failed |= p.returncode != 0
+        p = subprocess.run([sys.executable, "-I", __file__, "--case", name, str(root)],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+        sys.stdout.write(p.stdout)
+        if p.returncode != 0:
+            sys.stdout.write(f"{name}: exit {p.returncode}\n")
+            failed = True
+        sys.stdout.flush()
     return 1 if failed else 0
 
 

@@ -19,9 +19,11 @@ What is tested (verification/m4_signer/):
   journal for every linearized but unrecorded vote, slot uniqueness, a seal only on a backed
   receipt set, release only of a durably recorded vote and never while quarantined, and agreement
   of the concrete state with the core's local state at quiescent points.
-- Every guard whose removal can change behaviour in the model has a planted mutation
-  (m4_signer.effect_signer.MUTATIONS) that the search detects with its expected code (the guards
-  without one are listed, with the reason, in docs/research/m4-effect-signer/README.md), and python3 -O gives the same counts and verdicts (the model raises
+- Every refusal site of the signer is classified in m4_signer.effect_signer.GUARDS, and the suite
+  checks the inventory against the source: a planted mutation (MUTATIONS) that the search detects
+  with its expected code, a case of docs/research/m4-effect-signer/redundant_guards.py (the guard
+  removed, the complete search finds nothing: redundant within the model), or a structural
+  precondition the search never violates, and python3 -O gives the same counts and verdicts (the model raises
   exceptions; it has no assert).
 - Receipts (real Ed25519 through the strict Python reference): a receipt over the domain-bound
   preimage verifies in its own deployment, is refused in another deployment that reuses the same
@@ -53,7 +55,7 @@ sys.path.insert(0, str(HERE))
 
 from ed25519_strict import corpus  # noqa: E402
 from m4_signer import provisioning, receipts, search  # noqa: E402
-from m4_signer.effect_signer import MUTATIONS  # noqa: E402
+from m4_signer.effect_signer import GUARDS, MUTATIONS  # noqa: E402
 
 RECORDED_SUMMARY = ROOT / "docs" / "research" / "m4-effect-signer" / "summary.json"
 
@@ -88,6 +90,12 @@ EXPECTED_MUTATIONS = {
     "precommit_unlock_unchecked": "REFINEMENT",
     "receipt_seq_unchecked": "UNBACKED",
     "advance_while_pending": "REFINEMENT",
+    "seal_without_receipts": "UNBACKED",
+    "quarantine_ignored": "QUARANTINE_EFFECT",
+    "admit_outside_rounds": "REFINEMENT",
+    "advance_not_later": "REFINEMENT",
+    "prevote_certificate_unverified": "REFINEMENT",
+    "intent_stage_unchecked": "REFINEMENT",
 }
 
 CORE_ACTIONS = {
@@ -165,6 +173,35 @@ class Mutations(unittest.TestCase):
                 self.assertIn(code, result.violations, (name, sorted(result.violations)))
                 trace = result.violations[code]
                 self.assertTrue(trace, name)
+
+    def test_every_refusal_site_is_classified(self) -> None:
+        source = (HERE / "m4_signer" / "effect_signer.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        sites = [node.args[0].value for node in ast.walk(tree)
+                 if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "Refused"
+                 and node.args and isinstance(node.args[0], ast.Constant)]
+        self.assertEqual(len(sites), len(set(sites)), "a refusal code names more than one site")
+        self.assertEqual(set(sites), set(GUARDS))
+        probe = ast.parse((ROOT / "docs" / "research" / "m4-effect-signer" / "redundant_guards.py")
+                          .read_text(encoding="utf-8"))
+        cases = next(set(ast.literal_eval(node.value).keys()) for node in ast.walk(probe)
+                     if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "CASES")
+        used_mutations, used_cases = set(), set()
+        for code, entries in GUARDS.items():
+            self.assertTrue(entries, code)
+            for entry in entries:
+                kind, _, name = entry.partition(":")
+                if kind == "mutation":
+                    self.assertIn(name, MUTATIONS, code)
+                    used_mutations.add(name)
+                elif kind == "probe":
+                    self.assertIn(name, cases, code)
+                    self.assertIn(f'Refused("{code}")', source)
+                    used_cases.add(name)
+                else:
+                    self.assertEqual(kind, "structural", code)
+                    self.assertTrue(name.strip(), code)
+        self.assertEqual(used_cases, cases)
 
     def test_an_unknown_mutation_is_refused(self) -> None:
         with self.assertRaises(ValueError):

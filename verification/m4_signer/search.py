@@ -4,8 +4,10 @@ A search state is (signer, qc, ghost):
 - signer: effect_signer.Signer (durable slots and journal, and memory);
 - qc: the prevote QCs that exist, as sorted (round, value) pairs; it only grows;
 - ghost: the core's local state (abstract_core.CoreState), the operations that reached a
-  witness or the durable journal per sequence number, and the linearized operations. Releases are
-  checked on the edge that makes them and are not kept in the state.
+  witness or the durable journal per sequence number, the linearized operations, and the
+  operations for which an Attest edge accepted a receipt set that the monitor's own check backs
+  (an operation leaves that set when its slot is recorded). Releases are checked on the edge that
+  makes them and are not kept in the state.
 
 Linearization: a vote takes effect in the core when its intent becomes durable (the journal row
 lands, after an OK or an UNCERTAIN write). The monitor then applies the matching honest action of
@@ -20,9 +22,13 @@ Violation codes:
 - ONE_OP_PER_SEQ: two operations under one sequence number reached a witness or the journal;
 - RESUME_LOST: a linearized vote is neither recorded nor in the durable journal;
 - SLOT_UNIQUE: two different records for one slot;
-- UNBACKED: the signer accepts a receipt set that the monitor's own check does not back;
+- UNBACKED: the signer accepts a receipt set that the monitor's own check does not back, or records
+  a slot for an operation with no backed receipt set accepted on an earlier Attest edge;
 - RELEASE_UNSEALED: a released operation is not durably recorded;
 - RELEASE_QUARANTINED: a release while the process is quarantined;
+- QUARANTINE_EFFECT: any other effect of the signer (admit, a durable write, attest, a round
+  change) while the process is quarantined; a crash ends quarantine, and environment events are
+  not effects of the signer;
 - ALPHA: at a quiescent point (up, not quarantined, nothing pending, core not quarantined) the
   signer's round, step, lock or highest signed round differs from the core's.
 
@@ -55,6 +61,7 @@ class Ghost:
     core: core.CoreState = core.CoreState()
     seq_ops: Tuple[Tuple[int, Op], ...] = ()
     landed: Tuple[Op, ...] = ()
+    backed: Tuple[Op, ...] = ()
 
 
 State = Tuple[es.Signer, Tuple[Tuple[int, str], ...], Ghost]
@@ -129,6 +136,11 @@ class _Edge:
         else:
             self.abstract("HonestPrecommitAndLock", core.precommit_and_lock, c, v, self.qc, rounds, values)
 
+    def effect(self) -> None:
+        """A signer effect other than release and crash: refused while quarantined."""
+        if self.signer.quarantined:
+            self.flag("QUARANTINE_EFFECT")
+
     def witness_send(self, op: Op, journal_on_disk: Optional[Op]) -> None:
         if journal_on_disk != op:
             self.flag("JOURNAL_FIRST")
@@ -149,6 +161,9 @@ class _Edge:
                 twin = [o for o in after.slots if o[1] == op[1] and o[2] == op[2] and o != op]
                 if twin:
                     self.flag("SLOT_UNIQUE")
+                if op not in self.ghost.backed:
+                    self.flag("UNBACKED")
+                self.ghost = replace(self.ghost, backed=tuple(o for o in self.ghost.backed if o != op))
         seqs: Dict[int, set] = {}
         for seq, op in self.ghost.seq_ops:
             seqs.setdefault(seq, set()).add(op)
@@ -202,6 +217,7 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
                 except es.Refused:
                     continue
                 e = edge()
+                e.effect()
                 label = f"Admit({phase},r={signer.cur_round},{v},vr={vr})"
                 if retransmit:
                     e.coverage.append("retransmit_exact")
@@ -217,6 +233,7 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
             break
         res.outcomes[("PersistIntent", outcome)] += 1
         e = edge()
+        e.effect()
         e.finish(signer, after)
         yield f"PersistIntent({outcome})", (after, qc, e.ghost), e
 
@@ -226,9 +243,12 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
         except es.Refused:
             break
         e = edge()
+        e.effect()
         e.witness_send(op, signer.journal)
         if ok:
-            if not monitor_backed(receipts, op):
+            if monitor_backed(receipts, op):
+                e.ghost = replace(e.ghost, backed=_add(e.ghost.backed, op))
+            else:
                 e.flag("UNBACKED")
         else:
             res.refused_receipt_sets[kind] += 1
@@ -242,6 +262,7 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
             break
         res.outcomes[("PersistAuthorizedSlot", outcome)] += 1
         e = edge()
+        e.effect()
         e.finish(signer, after)
         yield f"PersistAuthorizedSlot({outcome})", (after, qc, e.ghost), e
 
@@ -261,6 +282,7 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
         except es.Refused:
             continue
         e = edge()
+        e.effect()
         e.abstract("HonestAdvanceRound", core.advance_round, e.ghost.core, r_next, cfg.rounds)
         e.finish(signer, after)
         yield f"AdvanceRound({r_next})", (after, qc, e.ghost), e

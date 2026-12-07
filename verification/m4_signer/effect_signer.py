@@ -80,6 +80,52 @@ MUTATIONS: Dict[str, str] = {
     "precommit_unlock_unchecked": "REFINEMENT",
     "receipt_seq_unchecked": "UNBACKED",
     "advance_while_pending": "REFINEMENT",
+    "seal_without_receipts": "UNBACKED",
+    "quarantine_ignored": "QUARANTINE_EFFECT",
+    "admit_outside_rounds": "REFINEMENT",
+    "advance_not_later": "REFINEMENT",
+    "prevote_certificate_unverified": "REFINEMENT",
+    "intent_stage_unchecked": "REFINEMENT",
+}
+
+# Every refusal site, classified (the suite checks that this covers every Refused(...) in this file,
+# that each code occurs once, and that each mutation and probe named here exists):
+# - "mutation:<name>": a planted mutation disables it and the search detects it;
+# - "probe:<case>": docs/research/m4-effect-signer/redundant_guards.py removes it and the complete
+#   three-round search finds no violation (redundant within the model; kept as defence in depth);
+# - "structural:<reason>": a precondition on the effect's input that the search never violates.
+GUARDS: Dict[str, Tuple[str, ...]] = {
+    "DOWN": ("structural:the search offers no effect of a process that is down",),
+    "QUARANTINED": ("mutation:quarantine_ignored",),
+    "ADMIT_PENDING": ("mutation:one_pending_skipped",),
+    "ADMIT_ROUND": ("mutation:admit_outside_rounds",),
+    "EQUIVOCATION": ("mutation:slot_check_skipped",),
+    "NIL_WITH_PROOF": ("probe:nil_with_proof",),
+    "PROOF_WITHOUT_LOCK": ("mutation:proof_without_lock_accepted",),
+    "PROOF_FOR_LOCKED_VALUE": ("mutation:proof_for_locked_value_accepted",),
+    "PREVOTE_UNLOCK_ROUND": ("mutation:unlock_round_below_lock", "mutation:unlock_round_not_below_current",
+                             "mutation:lock_rule_ignored"),
+    "PREVOTE_CERTIFICATE": ("mutation:prevote_certificate_unverified", "mutation:certificate_unverified"),
+    "NO_OWN_PREVOTE": ("mutation:precommit_without_own_prevote",),
+    "PRECOMMIT_WITH_PROOF": ("probe:precommit_with_proof",),
+    "PRECOMMIT_CERTIFICATE": ("mutation:precommit_without_qc", "mutation:certificate_unverified"),
+    "ROUND_NOT_ABOVE_LOCK": ("probe:round_not_above_lock",),
+    "PRECOMMIT_PREVOTE_MISMATCH": ("mutation:precommit_prevote_mismatch",),
+    "PRECOMMIT_UNLOCK_PREVOTE_MISMATCH": ("mutation:precommit_unlock_unchecked", "probe:precommit_unlock_mismatch"),
+    "PRECOMMIT_UNLOCK_ROUND": ("mutation:precommit_unlock_unchecked", "probe:precommit_unlock_range"),
+    "PHASE": ("structural:the search offers only the phases PV and PC",),
+    "INTENT_STAGE": ("mutation:intent_stage_unchecked",),
+    "ATTEST_STAGE": ("mutation:attest_before_journal",),
+    "ATTEST_NOTHING_PENDING": ("structural:a journalled stage always has a pending operation",),
+    "SEAL_STAGE": ("mutation:seal_without_receipts",),
+    "NOTHING_TO_RELEASE": ("structural:a release needs a pending operation",),
+    "NOT_RELEASABLE": ("mutation:release_before_seal", "mutation:uncertain_seal_as_ok",
+                       "mutation:quarantine_release_bypass"),
+    "ADVANCE_PENDING": ("mutation:advance_while_pending",),
+    "ADVANCE_ROUND": ("mutation:advance_not_later",),
+    "CRASH_DOWN": ("structural:the search offers a crash only to a running process",),
+    "RESTART_UP": ("structural:the search offers a restart only to a process that is down",),
+    "NO_COMPLETION": ("structural:a duplicate completion needs an earlier completion",),
 }
 
 
@@ -122,22 +168,22 @@ def step_of(s: Signer) -> str:
     return "PROPOSE"
 
 
-def _live(s: Signer) -> None:
+def _live(s: Signer, mutation: Optional[str] = None) -> None:
     if not s.up:
         raise Refused("DOWN")
-    if s.quarantined:
+    if s.quarantined and mutation != "quarantine_ignored":
         raise Refused("QUARANTINED")
 
 
 def admit(s: Signer, phase: str, v: str, vr: int, qc: FrozenSet[Tuple[int, str]],
           rounds: Sequence[int], mutation: Optional[str]) -> Tuple[Signer, Op, bool]:
     """P0 to P4. Returns (state, op, retransmit). A retransmit leaves the state unchanged."""
-    _live(s)
+    _live(s, mutation)
     if s.pending is not None and mutation != "one_pending_skipped":
-        raise Refused("PENDING")
+        raise Refused("ADMIT_PENDING")
     r = s.cur_round
-    if r not in rounds:
-        raise Refused("ROUND")
+    if r not in rounds and mutation != "admit_outside_rounds":
+        raise Refused("ADMIT_ROUND")
     op = make_op(phase, r, v, vr)
     prior = recorded(s.slots, phase, r)
     if prior is not None:
@@ -165,9 +211,9 @@ def admit(s: Signer, phase: str, v: str, vr: int, qc: FrozenSet[Tuple[int, str]]
             floor = 0 if mutation == "unlock_round_below_lock" else lock_r
             ceiling = r + 1 if mutation == "unlock_round_not_below_current" else r
             if not floor <= vr < ceiling:
-                raise Refused("UNLOCK_ROUND")
-            if not verified(vr, v):
-                raise Refused("CERTIFICATE")
+                raise Refused("PREVOTE_UNLOCK_ROUND")
+            if not (verified(vr, v) or mutation == "prevote_certificate_unverified"):
+                raise Refused("PREVOTE_CERTIFICATE")
     elif phase == PC:
         own = recorded(s.slots, PV, r)
         if own is None:
@@ -178,18 +224,18 @@ def admit(s: Signer, phase: str, v: str, vr: int, qc: FrozenSet[Tuple[int, str]]
             raise Refused("PRECOMMIT_WITH_PROOF")
         if v != NIL:
             if not (verified(r, v) or mutation == "precommit_without_qc"):
-                raise Refused("CERTIFICATE")
+                raise Refused("PRECOMMIT_CERTIFICATE")
             if r <= lock_r:
                 raise Refused("ROUND_NOT_ABOVE_LOCK")
             own_v, own_vr = own[3], own[4]
             if lock_v is None or lock_v == v:
                 if own_v not in (NIL, v) and mutation != "precommit_prevote_mismatch":
-                    raise Refused("PREVOTE_MISMATCH")
+                    raise Refused("PRECOMMIT_PREVOTE_MISMATCH")
             elif mutation != "precommit_unlock_unchecked":
                 if own_v != v:
-                    raise Refused("PREVOTE_MISMATCH")
+                    raise Refused("PRECOMMIT_UNLOCK_PREVOTE_MISMATCH")
                 if not (lock_r <= own_vr < r and verified(own_vr, v)):
-                    raise Refused("UNLOCK_ROUND")
+                    raise Refused("PRECOMMIT_UNLOCK_ROUND")
     else:
         raise Refused("PHASE")
     return replace(s, pending=op, stage=REQUESTED), op, False
@@ -197,9 +243,9 @@ def admit(s: Signer, phase: str, v: str, vr: int, qc: FrozenSet[Tuple[int, str]]
 
 def persist_intent(s: Signer, outcome: str, mutation: Optional[str]) -> Signer:
     """D1: the journal row for the pending request."""
-    _live(s)
-    if s.stage != REQUESTED:
-        raise Refused("STAGE")
+    _live(s, mutation)
+    if s.stage != REQUESTED and mutation != "intent_stage_unchecked":
+        raise Refused("INTENT_STAGE")
     landed = outcome in (OK, UNCERTAIN_LANDED)
     journal = s.pending if landed else s.journal
     if outcome == OK or mutation == "uncertain_intent_as_ok":
@@ -230,12 +276,12 @@ def backed(receipts: Sequence[Receipt], op: Op, mutation: Optional[str]) -> bool
 
 def attest(s: Signer, kind: str, mutation: Optional[str]) -> Tuple[Signer, Op, Tuple[Receipt, ...], bool]:
     """D2 then D4. The witnesses see the request whether or not the receipts back it."""
-    _live(s)
+    _live(s, mutation)
     if not (s.stage == JOURNALED or (mutation == "attest_before_journal" and s.stage == REQUESTED)):
-        raise Refused("STAGE")
+        raise Refused("ATTEST_STAGE")
     op = s.pending
     if op is None:
-        raise Refused("NOTHING_PENDING")
+        raise Refused("ATTEST_NOTHING_PENDING")
     receipts = receipt_set(kind, op)
     if backed(receipts, op, mutation):
         return replace(s, stage=BACKED), op, receipts, True
@@ -244,9 +290,10 @@ def attest(s: Signer, kind: str, mutation: Optional[str]) -> Tuple[Signer, Op, T
 
 def persist_slot(s: Signer, outcome: str, mutation: Optional[str]) -> Signer:
     """D6, before the signature: the slot record and the deletion of its journal row, atomically."""
-    _live(s)
-    if s.stage != BACKED or s.pending is None:
-        raise Refused("STAGE")
+    _live(s, mutation)
+    stages = (BACKED, JOURNALED) if mutation == "seal_without_receipts" else (BACKED,)
+    if s.stage not in stages or s.pending is None:
+        raise Refused("SEAL_STAGE")
     op = s.pending
     landed = outcome in (OK, UNCERTAIN_LANDED)
     slots = tuple(sorted(set(s.slots) | {op})) if landed else s.slots
@@ -278,17 +325,17 @@ def release(s: Signer, mutation: Optional[str]) -> Tuple[Signer, Op]:
 
 
 def advance(s: Signer, r_next: int, rounds: Sequence[int], mutation: Optional[str]) -> Signer:
-    _live(s)
+    _live(s, mutation)
     if s.pending is not None and mutation != "advance_while_pending":
-        raise Refused("PENDING")
-    if r_next not in rounds or r_next <= s.cur_round:
-        raise Refused("ROUND")
+        raise Refused("ADVANCE_PENDING")
+    if r_next not in rounds or (r_next <= s.cur_round and mutation != "advance_not_later"):
+        raise Refused("ADVANCE_ROUND")
     return replace(s, cur_round=r_next)
 
 
 def crash(s: Signer) -> Signer:
     if not s.up:
-        raise Refused("DOWN")
+        raise Refused("CRASH_DOWN")
     return Signer(slots=s.slots, journal=s.journal, up=False)
 
 
@@ -297,7 +344,7 @@ def restart(s: Signer, mutation: Optional[str]) -> Signer:
     every recorded or journalled round; the lock is the highest recorded or journalled value
     precommit."""
     if s.up:
-        raise Refused("UP")
+        raise Refused("RESTART_UP")
     records = list(s.slots)
     pending = None
     if s.journal is not None and mutation != "restart_ignores_journal":

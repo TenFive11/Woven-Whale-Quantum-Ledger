@@ -19,14 +19,14 @@ is not a proof for unbounded rounds or values.
 | File | Role |
 |---|---|
 | `verification/m4_signer/abstract_core.py` | One honest validator of `formal/formal_p2_corrected/WovenP2_Core.tla`, transcribed action by action with line numbers. `UNLOCK_ENABLED = TRUE`, `UNSAFE_UNLOCK = FALSE`, `CRASH_ENABLED = TRUE` |
-| `verification/m4_signer/effect_signer.py` | The concrete signer, a state machine over nine effects: Admit (P0 to P4), PersistIntent (D1), Attest (D2 and D4), PersistAuthorizedSlot (D6), SignAndRelease (D5 and D7), RetransmitExact, AdvanceRound, Crash and Restart. It holds 29 planted mutations: one for every guard whose removal can change behaviour in the model (section 2.2.1 lists the guards without one, with a search showing why). It imports none of the core's guards |
+| `verification/m4_signer/effect_signer.py` | The concrete signer, a state machine over nine effects: Admit (P0 to P4), PersistIntent (D1), Attest (D2 and D4), PersistAuthorizedSlot (D6), SignAndRelease (D5 and D7), RetransmitExact, AdvanceRound, Crash and Restart. It holds 35 planted mutations. `GUARDS` classifies every refusal site as a mutation, a probe (section 2.2.1) or a structural precondition, and the suite checks that inventory against the source. It imports none of the core's guards |
 | `verification/m4_signer/search.py` | Exhaustive breadth-first search, with a monitor that checks every edge |
 | `verification/m4_signer/receipts.py` | Symbolic receipt sets for the search. A domain-bound receipt preimage, signed with real Ed25519 |
 | `verification/m4_signer/provisioning.py` | The per-(D, W, V, G, P) witness-key inventory check |
-| `verification/test_m4_effect_signer.py` | The suite: 25 tests |
+| `verification/test_m4_effect_signer.py` | The suite: 26 tests |
 | `summary.json` | The recorded search result. The suite compares a fresh run with it |
 | `red.out`, `green.out` | The failing-first run (85b5831, before the model existed) and the passing run |
-| `redundant_guards.py`, `redundant-guards.out` | The search with each unmutated guard removed (section 2.2.1) |
+| `redundant_guards.py`, `redundant-guards.out` | The search with each probe-classified guard removed (section 2.2.1) |
 
 Run: `python3 -I verification/test_m4_effect_signer.py`, from a temporary directory. It takes
 about 3 minutes on 4 CPUs. The model has no `assert`, so `python3 -O` gives the same results; the suite
@@ -44,7 +44,9 @@ A search state is (signer, QC environment, ghost).
   quorums exclude. This over-approximates the other signers; more environments only make the
   check stronger.
 - **Ghost.** The core's local state for this validator, the operations that reached the journal
-  or a witness for each sequence number, and the linearized operations.
+  or a witness for each sequence number, the linearized operations, and the operations for which
+  an Attest edge accepted a receipt set that the monitor's own check backs. An operation leaves
+  that last set when its slot is recorded.
 
 The edges from every state are:
 - every request (phase, value in {A, B, Nil}, unlock round in {-1} ∪ Rounds);
@@ -84,9 +86,10 @@ REFINEMENT violation. The other edges map as follows:
 | ONE_OP_PER_SEQ | two operations under one sequence number reached the journal or a witness (I10) |
 | RESUME_LOST | a linearized vote is neither recorded nor in the durable journal, so the signer cannot resume it unchanged (I1, G2 and G3) |
 | SLOT_UNIQUE | two different records for one slot (I5) |
-| UNBACKED | the signer accepts a receipt set that the monitor's own exact-tuple check does not back (I4) |
+| UNBACKED | the signer accepts a receipt set that the monitor's own exact-tuple check does not back, or records a slot for an operation with no such backed set accepted on an earlier Attest edge (I4) |
 | RELEASE_UNSEALED | a released operation that is not durably recorded (I6 and I8) |
 | RELEASE_QUARANTINED | a release while the process is quarantined |
+| QUARANTINE_EFFECT | any other effect of the signer (admit, a durable write, attest, a round change) while the process is quarantined. A crash ends quarantine, and environment events are not effects of the signer |
 | ALPHA | at a quiescent point (up, not quarantined, nothing pending, the core not quarantined), the signer's round, step, lock or highest signed round differs from the core's. This is an executable fragment of the abstraction function α_S of R1-S.0 |
 
 ## 2. Results
@@ -97,8 +100,8 @@ Values {A, B}, one validator, one height.
 
 | Rounds | States | Edges | Complete | Violations | ALPHA comparisons |
 |---|---|---|---|---|---|
-| {0, 1} | 24,928 | 129,936 | yes | none | 5,120 |
-| {0, 1, 2} | 886,656 | 5,424,640 | yes | none | 181,168 |
+| {0, 1} | 27,504 | 149,352 | yes | none | 5,120 |
+| {0, 1, 2} | 976,560 | 6,179,384 | yes | none | 181,168 |
 
 Every honest action of the core is linearized at least once. With three rounds, the counts are:
 
@@ -109,18 +112,18 @@ Every honest action of the core is linearized at least once. With three rounds, 
 | HonestPrecommitAndLock | 19,920 |
 | HonestPrecommitNil | 32,544 |
 | HonestAdvanceRound | 6,624 |
-| CrashToQuarantine | 527,896 |
-| ResumeIncompleteHeight | 20,288 |
+| CrashToQuarantine | 532,792 |
+| ResumeIncompleteHeight | 30,080 |
 
 The suite also requires each of the following to be reached:
 - a prevote by the unlock proof (5,696) and a precommit by it (1,424);
-- a restart with a journalled vote (47,400);
-- a restart past the last round (75,216);
+- a restart with a journalled vote (94,800);
+- a restart past the last round (112,824);
 - an exact retransmit (68,736);
 - a duplicate completion (464,024).
 
 Every write outcome is exercised. Each of the eight bad receipt sets is offered and refused
-(100,704 times each), and the two good sets are never refused.
+(143,208 times each), and the two good sets are never refused.
 
 ### 2.2 Mutations (Measured: `Mutations`, `summary.json`)
 
@@ -130,18 +133,23 @@ states explored. The traces are in `summary.json`.
 
 | Mutation | Expected | Found | Trace | States |
 |---|---|---|---|---|
+| `admit_outside_rounds` | REFINEMENT | REFINEMENT | 9 | 8,340 |
+| `advance_not_later` | REFINEMENT | REFINEMENT | 1 | 1 |
 | `advance_while_pending` | REFINEMENT | REFINEMENT | 3 | 68 |
 | `attest_before_journal` | JOURNAL_FIRST | JOURNAL_FIRST | 2 | 8 |
-| `certificate_unverified` | REFINEMENT | REFINEMENT | 7 | 3,200 |
-| `duplicate_completion_clears_journal` | RESUME_LOST | RESUME_LOST | 8 | 4,986 |
-| `lock_rule_ignored` | REFINEMENT | REFINEMENT | 14 | 41,559 |
+| `certificate_unverified` | REFINEMENT | REFINEMENT | 7 | 3,329 |
+| `duplicate_completion_clears_journal` | RESUME_LOST | RESUME_LOST | 8 | 5,373 |
+| `intent_stage_unchecked` | REFINEMENT | REFINEMENT | 5 | 1,083 |
+| `lock_rule_ignored` | REFINEMENT | REFINEMENT | 14 | 44,828 |
 | `one_pending_skipped` | ONE_OP_PER_SEQ | ONE_OP_PER_SEQ, REFINEMENT, RESUME_LOST | 4 | 295 |
-| `precommit_prevote_mismatch` | REFINEMENT | REFINEMENT | 8 | 4,001 |
-| `precommit_unlock_unchecked` | REFINEMENT | REFINEMENT | 20 | 171,028 |
+| `precommit_prevote_mismatch` | REFINEMENT | REFINEMENT | 8 | 4,215 |
+| `precommit_unlock_unchecked` | REFINEMENT | REFINEMENT | 20 | 185,888 |
 | `precommit_without_own_prevote` | REFINEMENT | REFINEMENT | 2 | 11 |
-| `precommit_without_qc` | REFINEMENT | REFINEMENT | 7 | 3,200 |
-| `proof_for_locked_value_accepted` | REFINEMENT | REFINEMENT | 14 | 41,559 |
+| `precommit_without_qc` | REFINEMENT | REFINEMENT | 7 | 3,329 |
+| `prevote_certificate_unverified` | REFINEMENT | REFINEMENT | 14 | 44,828 |
+| `proof_for_locked_value_accepted` | REFINEMENT | REFINEMENT | 14 | 44,828 |
 | `proof_without_lock_accepted` | REFINEMENT | REFINEMENT | 2 | 9 |
+| `quarantine_ignored` | QUARANTINE_EFFECT | QUARANTINE_EFFECT | 3 | 66 |
 | `quarantine_release_bypass` | RELEASE_QUARANTINED | RELEASE_QUARANTINED | 5 | 853 |
 | `receipt_domain_unchecked` | UNBACKED | UNBACKED | 3 | 65 |
 | `receipt_generation_unchecked` | UNBACKED | UNBACKED | 3 | 65 |
@@ -153,12 +161,13 @@ states explored. The traces are in `summary.json`.
 | `receipt_witnesses_not_distinct` | UNBACKED | UNBACKED | 3 | 65 |
 | `release_before_seal` | RELEASE_UNSEALED | RELEASE_UNSEALED | 4 | 294 |
 | `restart_floor_not_above_max` | REFINEMENT | REFINEMENT | 4 | 295 |
-| `restart_ignores_journal` | ONE_OP_PER_SEQ | ONE_OP_PER_SEQ, REFINEMENT, RESUME_LOST | 6 | 1,819 |
-| `slot_check_skipped` | SLOT_UNIQUE | ONE_OP_PER_SEQ, REFINEMENT, SLOT_UNIQUE | 9 | 7,785 |
+| `restart_ignores_journal` | ONE_OP_PER_SEQ | ONE_OP_PER_SEQ, REFINEMENT, RESUME_LOST | 6 | 1,841 |
+| `seal_without_receipts` | UNBACKED | UNBACKED | 3 | 65 |
+| `slot_check_skipped` | SLOT_UNIQUE | ONE_OP_PER_SEQ, REFINEMENT, SLOT_UNIQUE | 9 | 8,553 |
 | `uncertain_intent_as_ok` | JOURNAL_FIRST | JOURNAL_FIRST | 3 | 66 |
 | `uncertain_seal_as_ok` | RELEASE_UNSEALED | ALPHA, RELEASE_UNSEALED | 5 | 853 |
-| `unlock_round_below_lock` | REFINEMENT | REFINEMENT | 16 | 68,133 |
-| `unlock_round_not_below_current` | REFINEMENT | REFINEMENT | 15 | 53,124 |
+| `unlock_round_below_lock` | REFINEMENT | REFINEMENT | 16 | 74,860 |
+| `unlock_round_not_below_current` | REFINEMENT | REFINEMENT | 15 | 58,081 |
 
 Notes:
 - `certificate_unverified` and `precommit_without_qc` stop on the same shortest trace, a value
@@ -167,19 +176,32 @@ Notes:
 - `unlock_round_below_lock` needs three rounds: a lock at round 1, then an unlock proof from round
   0 at round 2. That is why mutations run with three rounds.
 
-#### 2.2.1 Guards without a mutation (Measured: `redundant-guards.out`)
+#### 2.2.1 The guard inventory and the guards without a mutation
 
-`redundant_guards.py` deletes each of these guards in turn from a copy of `effect_signer.py`. It
-then runs the complete three-round search, with the monitor unchanged. The repository's files are
-not touched. No case found a violation:
+`effect_signer.GUARDS` names every refusal site; each code occurs at one site only. Each site is
+classified as one of three kinds:
+- **Mutation.** One or more planted mutations disable it, and the search detects each one.
+- **Probe.** `redundant_guards.py` deletes it and the complete search finds nothing.
+- **Structural.** A precondition on the effect's input that the search never violates: a process
+  that is down, a phase other than PV or PC, a step with no pending or completed operation, a
+  crash of a process that is down or a restart of one that is up.
 
-| Guard removed | States | Edges | Violations | Why it is invisible to the monitor (Argued) |
-|---|---|---|---|---|
-| NIL_WITH_PROOF: a Nil prevote with an unlock round | 6,849,984 | 41,748,736 | none | `HonestPrevoteNil` takes no unlock round. The only later reader of an own prevote's unlock round is the precommit unlock branch, and it requires the own prevote to be the value. A canonical-form guard |
-| PRECOMMIT_WITH_PROOF: a precommit with an unlock round | 14,257,344 | 85,307,392 | none | No precommit action of the core has an unlock round, and nothing reads it. A canonical-form guard |
-| ROUND_NOT_ABOVE_LOCK at a precommit | 886,656 | 5,424,640 | none | The lock round is never at or above the current round when a precommit is admitted. A lock is set by a precommit at the current round, and that slot is then recorded, so the slot check refuses a second one. A restart puts the round floor above every recorded round. Both of those guards have mutations (`slot_check_skipped`, `restart_floor_not_above_max`) |
-| The precommit unlock branch's range and certificate (`lock_r <= own_vr < r`, QC at `own_vr`) | 886,656 | 5,424,640 | none | The own prevote for the value was admitted at this round by the prevote's unlock guard, under the same lock: a lock changes only at a precommit, which follows the prevote of its round. QCs never disappear. Dropping the whole branch, `precommit_unlock_unchecked`, is detected |
-| The quarantine gate of every effect except release | 1,045,560 | 7,241,604 | none | In the model, quarantine always comes with a pending request, so the only step it newly allows is a retry of the same durable write with the same operation. Release keeps its own quarantine check, which `quarantine_release_bypass` mutates |
+`test_every_refusal_site_is_classified` checks this inventory against the source and the
+probe's case list. The receipt checks inside `backed()` are not refusal sites; each has its own
+mutation.
+
+The probe (Measured: `redundant-guards.out`) works on copies of `effect_signer.py`. It removes one
+probe-classified guard at a time and runs the complete three-round search, with the monitor
+unchanged. The repository's files are not touched. The cases run one after another, because the
+largest searches need most of the memory of a 16 GB machine. No case found a violation:
+
+| Guard removed | States | Edges | Time | Violations | Why it is invisible to the monitor (Argued) |
+|---|---|---|---|---|---|
+| NIL_WITH_PROOF: a Nil prevote with an unlock round | 7,531,224 | 47,525,756 | 566 s | none | `HonestPrevoteNil` takes no unlock round. The only later reader of an own prevote's unlock round is the precommit unlock branch, and it requires the own prevote to be the value. A canonical-form guard |
+| PRECOMMIT_WITH_PROOF: a precommit with an unlock round | 15,788,544 | 98,153,216 | 1211 s | none | No precommit action of the core has an unlock round, and nothing reads it. A canonical-form guard |
+| ROUND_NOT_ABOVE_LOCK at a precommit | 976,560 | 6,179,384 | 74 s | none | The lock round is never at or above the current round when a precommit is admitted. A lock is set by a precommit at the current round, and that slot is then recorded, so the slot check refuses a second one. A restart puts the round floor above every recorded round. Both of those guards have mutations (`slot_check_skipped`, `restart_floor_not_above_max`) |
+| PRECOMMIT_UNLOCK_ROUND: the precommit unlock branch's range and certificate (`lock_r <= own_vr < r`, QC at `own_vr`) | 976,560 | 6,179,384 | 74 s | none | The own prevote for the value was admitted at this round by the prevote's unlock guard, under the same lock: a lock changes only at a precommit, which follows the prevote of its round. QCs never disappear. Dropping the whole branch, `precommit_unlock_unchecked`, is detected |
+| PRECOMMIT_UNLOCK_PREVOTE_MISMATCH: an own prevote that is not the value | 976,560 | 6,179,384 | 72 s | none | With two values, an own prevote that is not the value is Nil or the locked value. Neither carries an unlock round (NIL_WITH_PROOF, PROOF_FOR_LOCKED_VALUE), so the range check refuses it. This rests on the bound of two values. Dropping the whole branch, `precommit_unlock_unchecked`, is detected |
 
 These guards stay in the signer as defence in depth. A target implementation must keep them,
 because their redundancy rests on this model's other guards and on its bounds.
@@ -282,6 +304,25 @@ From the pinned reference (Argued, by reading `architecture-preparation.md` sect
    The remaining guards are listed in section 2.2.1 with the probe. The review also found that the
    policy case of the reuse test changed the generation too. It now changes the policy alone, and
    the combined case is kept as a separate case. Both changes add checks; none weakens one.
+6. The contract review of e2aa75d found the first two gaps below; the fix found the third:
+   - The monitor checked receipt backing only on the Attest edge, so the stage guard of the slot
+     write rested on signer code alone. The ghost now keeps the backed operations, and recording a
+     slot for any other operation is UNBACKED (mutation `seal_without_receipts`).
+   - Several refusal sites had neither a mutation nor a probe. The quarantine gate looked redundant
+     only because no check read it: the new monitor check QUARANTINE_EFFECT now catches
+     `quarantine_ignored`, so the gate left the probe. Three more mutations were added
+     (`admit_outside_rounds`, `advance_not_later`, `prevote_certificate_unverified`).
+   - The stage guard of the journal write was first put in the probe. The probe case ran out of
+     memory (over 12 GB), and a two-round search without the guard found REFINEMENT: a second
+     PersistIntent after the slot is sealed journals the finished operation again. It now has a
+     mutation, `intent_stage_unchecked` (35 in all). Two probe cases at once were killed for lack
+     of memory, so the probe now runs its cases one after another.
+
+   Each refusal code now names one site, and `GUARDS` with `test_every_refusal_site_is_classified`
+   keeps the inventory complete (section 2.2.1).
+
+   The three-round baseline grew to 976,560 states, because the ghost now carries the backed set.
+   All changes add checks; none weakens one.
 
 ## 5. What it is not
 

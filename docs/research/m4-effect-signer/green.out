@@ -14,6 +14,7 @@ test_substituting_any_one_field_is_refused (__main__.DomainBoundReceipts.test_su
 test_the_preimage_is_injective_and_decodes (__main__.DomainBoundReceipts.test_the_preimage_is_injective_and_decodes) ... ok
 test_an_unknown_mutation_is_refused (__main__.Mutations.test_an_unknown_mutation_is_refused) ... ok
 test_each_mutation_is_detected_with_its_code (__main__.Mutations.test_each_mutation_is_detected_with_its_code) ... ok
+test_every_refusal_site_is_classified (__main__.Mutations.test_every_refusal_site_is_classified) ... ok
 test_the_mutation_table_is_complete (__main__.Mutations.test_the_mutation_table_is_complete) ... ok
 test_optimized_run_gives_the_same_summary (__main__.OptimizedParity.test_optimized_run_gives_the_same_summary) ... ok
 test_the_model_has_no_assert_statement (__main__.OptimizedParity.test_the_model_has_no_assert_statement) ... ok
@@ -25,10 +26,10 @@ test_the_p5_shared_seed_topology_is_refused (__main__.Provisioning.test_the_p5_s
 test_unknown_policy_duplicate_context_and_bad_preflight_are_refused (__main__.Provisioning.test_unknown_policy_duplicate_context_and_bad_preflight_are_refused) ... ok
 
 ----------------------------------------------------------------------
-Ran 25 tests in 185.171s
+Ran 26 tests in 224.839s
 
 OK
 
-real	3m5.251s
-user	4m34.132s
-sys	0m1.072s
+real	3m44.919s
+user	5m34.099s
+sys	0m1.099s

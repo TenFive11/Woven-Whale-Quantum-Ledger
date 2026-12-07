@@ -2,13 +2,13 @@
  "baseline": {
   "rounds_2": {
    "actions": {
-    "CrashToQuarantine": 14520,
+    "CrashToQuarantine": 14648,
     "HonestAdvanceRound": 144,
     "HonestPrecommitAndLock": 592,
     "HonestPrecommitNil": 928,
     "HonestPrevoteNil": 576,
     "HonestPrevoteValue": 1088,
-    "ResumeIncompleteHeight": 544
+    "ResumeIncompleteHeight": 800
    },
    "complete": true,
    "coverage": {
@@ -16,11 +16,11 @@
     "duplicate_completion": 12792,
     "precommit_by_unlock_proof": 16,
     "prevote_with_unlock_proof": 64,
-    "restart_past_last_round": 2192,
-    "resume_with_pending_vote": 1352,
+    "restart_past_last_round": 3288,
+    "resume_with_pending_vote": 2704,
     "retransmit_exact": 1984
    },
-   "edges": 129936,
+   "edges": 149352,
    "outcomes": {
     "PersistAuthorizedSlot/OK": 2816,
     "PersistAuthorizedSlot/UNCERTAIN_LANDED": 2816,
@@ -30,20 +30,20 @@
     "PersistIntent/UNCERTAIN_LOST": 1592
    },
    "refused_receipt_sets": {
-    "DUPLICATE_WITNESS": 2816,
-    "FOREIGN_DOMAIN": 2816,
-    "SHORT": 2816,
-    "UNPINNED_WITNESS": 2816,
-    "WRONG_GENERATION": 2816,
-    "WRONG_OPERATION": 2816,
-    "WRONG_POLICY": 2816,
-    "WRONG_SEQUENCE": 2816
+    "DUPLICATE_WITNESS": 4040,
+    "FOREIGN_DOMAIN": 4040,
+    "SHORT": 4040,
+    "UNPINNED_WITNESS": 4040,
+    "WRONG_GENERATION": 4040,
+    "WRONG_OPERATION": 4040,
+    "WRONG_POLICY": 4040,
+    "WRONG_SEQUENCE": 4040
    },
    "rounds": [
     0,
     1
    ],
-   "states": 24928,
+   "states": 27504,
    "values": [
     "A",
     "B"
@@ -52,13 +52,13 @@
   },
   "rounds_3": {
    "actions": {
-    "CrashToQuarantine": 527896,
+    "CrashToQuarantine": 532792,
     "HonestAdvanceRound": 6624,
     "HonestPrecommitAndLock": 19920,
     "HonestPrecommitNil": 32544,
     "HonestPrevoteNil": 22016,
     "HonestPrevoteValue": 41920,
-    "ResumeIncompleteHeight": 20288
+    "ResumeIncompleteHeight": 30080
    },
    "complete": true,
    "coverage": {
@@ -66,11 +66,11 @@
     "duplicate_completion": 464024,
     "precommit_by_unlock_proof": 1424,
     "prevote_with_unlock_proof": 5696,
-    "restart_past_last_round": 75216,
-    "resume_with_pending_vote": 47400,
+    "restart_past_last_round": 112824,
+    "resume_with_pending_vote": 94800,
     "retransmit_exact": 68736
    },
-   "edges": 5424640,
+   "edges": 6179384,
    "outcomes": {
     "PersistAuthorizedSlot/OK": 100704,
     "PersistAuthorizedSlot/UNCERTAIN_LANDED": 100704,
@@ -80,21 +80,21 @@
     "PersistIntent/UNCERTAIN_LOST": 58200
    },
    "refused_receipt_sets": {
-    "DUPLICATE_WITNESS": 100704,
-    "FOREIGN_DOMAIN": 100704,
-    "SHORT": 100704,
-    "UNPINNED_WITNESS": 100704,
-    "WRONG_GENERATION": 100704,
-    "WRONG_OPERATION": 100704,
-    "WRONG_POLICY": 100704,
-    "WRONG_SEQUENCE": 100704
+    "DUPLICATE_WITNESS": 143208,
+    "FOREIGN_DOMAIN": 143208,
+    "SHORT": 143208,
+    "UNPINNED_WITNESS": 143208,
+    "WRONG_GENERATION": 143208,
+    "WRONG_OPERATION": 143208,
+    "WRONG_POLICY": 143208,
+    "WRONG_SEQUENCE": 143208
    },
    "rounds": [
     0,
     1,
     2
    ],
-   "states": 886656,
+   "states": 976560,
    "values": [
     "A",
     "B"
@@ -103,6 +103,36 @@
   }
  },
  "mutations": {
+  "admit_outside_rounds": {
+   "edges_at_stop": 61216,
+   "expected": "REFINEMENT",
+   "states_at_stop": 8340,
+   "trace": [
+    "AdvanceRound(2)",
+    "Admit(PV,r=2,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "Crash",
+    "Restart(floor=3)",
+    "Admit(PV,r=3,A,vr=-1)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "advance_not_later": {
+   "edges_at_stop": 10,
+   "expected": "REFINEMENT",
+   "states_at_stop": 1,
+   "trace": [
+    "AdvanceRound(0)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
   "advance_while_pending": {
    "edges_at_stop": 680,
    "expected": "REFINEMENT",
@@ -129,9 +159,9 @@
    ]
   },
   "certificate_unverified": {
-   "edges_at_stop": 23906,
+   "edges_at_stop": 24857,
    "expected": "REFINEMENT",
-   "states_at_stop": 3200,
+   "states_at_stop": 3329,
    "trace": [
     "Admit(PV,r=0,A,vr=-1)",
     "PersistIntent(OK)",
@@ -146,9 +176,9 @@
    ]
   },
   "duplicate_completion_clears_journal": {
-   "edges_at_stop": 36208,
+   "edges_at_stop": 39331,
    "expected": "RESUME_LOST",
-   "states_at_stop": 4986,
+   "states_at_stop": 5373,
    "trace": [
     "Admit(PV,r=0,A,vr=-1)",
     "PersistIntent(OK)",
@@ -163,10 +193,25 @@
     "RESUME_LOST"
    ]
   },
-  "lock_rule_ignored": {
-   "edges_at_stop": 301599,
+  "intent_stage_unchecked": {
+   "edges_at_stop": 9632,
    "expected": "REFINEMENT",
-   "states_at_stop": 41559,
+   "states_at_stop": 1083,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "lock_rule_ignored": {
+   "edges_at_stop": 326822,
+   "expected": "REFINEMENT",
+   "states_at_stop": 44828,
    "trace": [
     "QC(0,A)",
     "Admit(PV,r=0,A,vr=-1)",
@@ -204,9 +249,9 @@
    ]
   },
   "precommit_prevote_mismatch": {
-   "edges_at_stop": 29084,
+   "edges_at_stop": 30659,
    "expected": "REFINEMENT",
-   "states_at_stop": 4001,
+   "states_at_stop": 4215,
    "trace": [
     "QC(0,A)",
     "Admit(PV,r=0,B,vr=-1)",
@@ -222,9 +267,9 @@
    ]
   },
   "precommit_unlock_unchecked": {
-   "edges_at_stop": 1183668,
+   "edges_at_stop": 1300223,
    "expected": "REFINEMENT",
-   "states_at_stop": 171028,
+   "states_at_stop": 185888,
    "trace": [
     "QC(0,A)",
     "QC(1,B)",
@@ -264,9 +309,9 @@
    ]
   },
   "precommit_without_qc": {
-   "edges_at_stop": 23906,
+   "edges_at_stop": 24857,
    "expected": "REFINEMENT",
-   "states_at_stop": 3200,
+   "states_at_stop": 3329,
    "trace": [
     "Admit(PV,r=0,A,vr=-1)",
     "PersistIntent(OK)",
@@ -280,10 +325,34 @@
     "REFINEMENT"
    ]
   },
-  "proof_for_locked_value_accepted": {
-   "edges_at_stop": 301695,
+  "prevote_certificate_unverified": {
+   "edges_at_stop": 326824,
    "expected": "REFINEMENT",
-   "states_at_stop": 41559,
+   "states_at_stop": 44828,
+   "trace": [
+    "QC(0,A)",
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "AdvanceRound(1)",
+    "Admit(PV,r=1,B,vr=0)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "proof_for_locked_value_accepted": {
+   "edges_at_stop": 326918,
+   "expected": "REFINEMENT",
+   "states_at_stop": 44828,
    "trace": [
     "QC(0,A)",
     "Admit(PV,r=0,A,vr=-1)",
@@ -314,6 +383,19 @@
    ],
    "violations": [
     "REFINEMENT"
+   ]
+  },
+  "quarantine_ignored": {
+   "edges_at_stop": 622,
+   "expected": "QUARANTINE_EFFECT",
+   "states_at_stop": 66,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(UNCERTAIN_LANDED)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "QUARANTINE_EFFECT"
    ]
   },
   "quarantine_release_bypass": {
@@ -464,9 +546,9 @@
    ]
   },
   "restart_ignores_journal": {
-   "edges_at_stop": 14013,
+   "edges_at_stop": 14154,
    "expected": "ONE_OP_PER_SEQ",
-   "states_at_stop": 1819,
+   "states_at_stop": 1841,
    "trace": [
     "Admit(PV,r=0,A,vr=-1)",
     "PersistIntent(OK)",
@@ -481,10 +563,23 @@
     "RESUME_LOST"
    ]
   },
+  "seal_without_receipts": {
+   "edges_at_stop": 615,
+   "expected": "UNBACKED",
+   "states_at_stop": 65,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "PersistAuthorizedSlot(OK)"
+   ],
+   "violations": [
+    "UNBACKED"
+   ]
+  },
   "slot_check_skipped": {
-   "edges_at_stop": 57414,
+   "edges_at_stop": 63696,
    "expected": "SLOT_UNIQUE",
-   "states_at_stop": 7785,
+   "states_at_stop": 8553,
    "trace": [
     "Admit(PV,r=0,A,vr=-1)",
     "PersistIntent(OK)",
@@ -532,9 +627,9 @@
    ]
   },
   "unlock_round_below_lock": {
-   "edges_at_stop": 476312,
+   "edges_at_stop": 530407,
    "expected": "REFINEMENT",
-   "states_at_stop": 68133,
+   "states_at_stop": 74860,
    "trace": [
     "QC(0,A)",
     "QC(1,B)",
@@ -558,9 +653,9 @@
    ]
   },
   "unlock_round_not_below_current": {
-   "edges_at_stop": 376860,
+   "edges_at_stop": 416020,
    "expected": "REFINEMENT",
-   "states_at_stop": 53124,
+   "states_at_stop": 58081,
    "trace": [
     "QC(0,A)",
     "QC(1,B)",
