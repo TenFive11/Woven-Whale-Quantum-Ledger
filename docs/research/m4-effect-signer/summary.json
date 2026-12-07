@@ -1,0 +1,455 @@
+{
+ "baseline": {
+  "rounds_2": {
+   "actions": {
+    "CrashToQuarantine": 14520,
+    "HonestAdvanceRound": 144,
+    "HonestPrecommitAndLock": 592,
+    "HonestPrecommitNil": 928,
+    "HonestPrevoteNil": 576,
+    "HonestPrevoteValue": 1088,
+    "ResumeIncompleteHeight": 544
+   },
+   "complete": true,
+   "coverage": {
+    "alpha_checked": 5120,
+    "duplicate_completion": 12792,
+    "precommit_by_unlock_proof": 16,
+    "prevote_with_unlock_proof": 64,
+    "restart_past_last_round": 2192,
+    "resume_with_pending_vote": 1352,
+    "retransmit_exact": 1984
+   },
+   "edges": 127120,
+   "outcomes": {
+    "PersistAuthorizedSlot/OK": 2816,
+    "PersistAuthorizedSlot/UNCERTAIN_LANDED": 2816,
+    "PersistAuthorizedSlot/UNCERTAIN_LOST": 2816,
+    "PersistIntent/OK": 1592,
+    "PersistIntent/UNCERTAIN_LANDED": 1592,
+    "PersistIntent/UNCERTAIN_LOST": 1592
+   },
+   "refused_receipt_sets": {
+    "DUPLICATE_WITNESS": 2816,
+    "FOREIGN_DOMAIN": 2816,
+    "SHORT": 2816,
+    "UNPINNED_WITNESS": 2816,
+    "WRONG_GENERATION": 2816,
+    "WRONG_OPERATION": 2816,
+    "WRONG_POLICY": 2816
+   },
+   "rounds": [
+    0,
+    1
+   ],
+   "states": 24928,
+   "values": [
+    "A",
+    "B"
+   ],
+   "violations": []
+  },
+  "rounds_3": {
+   "actions": {
+    "CrashToQuarantine": 527896,
+    "HonestAdvanceRound": 6624,
+    "HonestPrecommitAndLock": 19920,
+    "HonestPrecommitNil": 32544,
+    "HonestPrevoteNil": 22016,
+    "HonestPrevoteValue": 41920,
+    "ResumeIncompleteHeight": 20288
+   },
+   "complete": true,
+   "coverage": {
+    "alpha_checked": 181168,
+    "duplicate_completion": 464024,
+    "precommit_by_unlock_proof": 1424,
+    "prevote_with_unlock_proof": 5696,
+    "restart_past_last_round": 75216,
+    "resume_with_pending_vote": 47400,
+    "retransmit_exact": 68736
+   },
+   "edges": 5323936,
+   "outcomes": {
+    "PersistAuthorizedSlot/OK": 100704,
+    "PersistAuthorizedSlot/UNCERTAIN_LANDED": 100704,
+    "PersistAuthorizedSlot/UNCERTAIN_LOST": 100704,
+    "PersistIntent/OK": 58200,
+    "PersistIntent/UNCERTAIN_LANDED": 58200,
+    "PersistIntent/UNCERTAIN_LOST": 58200
+   },
+   "refused_receipt_sets": {
+    "DUPLICATE_WITNESS": 100704,
+    "FOREIGN_DOMAIN": 100704,
+    "SHORT": 100704,
+    "UNPINNED_WITNESS": 100704,
+    "WRONG_GENERATION": 100704,
+    "WRONG_OPERATION": 100704,
+    "WRONG_POLICY": 100704
+   },
+   "rounds": [
+    0,
+    1,
+    2
+   ],
+   "states": 886656,
+   "values": [
+    "A",
+    "B"
+   ],
+   "violations": []
+  }
+ },
+ "mutations": {
+  "attest_before_journal": {
+   "edges_at_stop": 88,
+   "expected": "JOURNAL_FIRST",
+   "states_at_stop": 8,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "Attest(VALID3)"
+   ],
+   "violations": [
+    "JOURNAL_FIRST"
+   ]
+  },
+  "certificate_unverified": {
+   "edges_at_stop": 23375,
+   "expected": "REFINEMENT",
+   "states_at_stop": 3200,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=0,A,vr=-1)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "duplicate_completion_clears_journal": {
+   "edges_at_stop": 35418,
+   "expected": "RESUME_LOST",
+   "states_at_stop": 4986,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=0,Nil,vr=-1)",
+    "PersistIntent(OK)",
+    "DuplicateCompletion"
+   ],
+   "violations": [
+    "RESUME_LOST"
+   ]
+  },
+  "lock_rule_ignored": {
+   "edges_at_stop": 295229,
+   "expected": "REFINEMENT",
+   "states_at_stop": 41559,
+   "trace": [
+    "QC(0,A)",
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "AdvanceRound(1)",
+    "Admit(PV,r=1,B,vr=-1)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "one_pending_skipped": {
+   "edges_at_stop": 2924,
+   "expected": "ONE_OP_PER_SEQ",
+   "states_at_stop": 295,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Admit(PV,r=0,B,vr=-1)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "ONE_OP_PER_SEQ",
+    "REFINEMENT",
+    "RESUME_LOST"
+   ]
+  },
+  "precommit_prevote_mismatch": {
+   "edges_at_stop": 28418,
+   "expected": "REFINEMENT",
+   "states_at_stop": 4001,
+   "trace": [
+    "QC(0,A)",
+    "Admit(PV,r=0,B,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=0,A,vr=-1)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "precommit_without_qc": {
+   "edges_at_stop": 23375,
+   "expected": "REFINEMENT",
+   "states_at_stop": 3200,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=0,A,vr=-1)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "quarantine_release_bypass": {
+   "edges_at_stop": 6873,
+   "expected": "RELEASE_QUARANTINED",
+   "states_at_stop": 853,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(UNCERTAIN_LANDED)",
+    "SignAndRelease"
+   ],
+   "violations": [
+    "RELEASE_QUARANTINED"
+   ]
+  },
+  "receipt_domain_unchecked": {
+   "edges_at_stop": 610,
+   "expected": "UNBACKED",
+   "states_at_stop": 65,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(FOREIGN_DOMAIN)"
+   ],
+   "violations": [
+    "UNBACKED"
+   ]
+  },
+  "receipt_generation_unchecked": {
+   "edges_at_stop": 612,
+   "expected": "UNBACKED",
+   "states_at_stop": 65,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(WRONG_GENERATION)"
+   ],
+   "violations": [
+    "UNBACKED"
+   ]
+  },
+  "receipt_op_digest_unchecked": {
+   "edges_at_stop": 611,
+   "expected": "UNBACKED",
+   "states_at_stop": 65,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(WRONG_OPERATION)"
+   ],
+   "violations": [
+    "UNBACKED"
+   ]
+  },
+  "receipt_policy_unchecked": {
+   "edges_at_stop": 613,
+   "expected": "UNBACKED",
+   "states_at_stop": 65,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(WRONG_POLICY)"
+   ],
+   "violations": [
+    "UNBACKED"
+   ]
+  },
+  "receipt_roster_unchecked": {
+   "edges_at_stop": 609,
+   "expected": "UNBACKED",
+   "states_at_stop": 65,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(UNPINNED_WITNESS)"
+   ],
+   "violations": [
+    "UNBACKED"
+   ]
+  },
+  "receipt_threshold_two": {
+   "edges_at_stop": 607,
+   "expected": "UNBACKED",
+   "states_at_stop": 65,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(SHORT)"
+   ],
+   "violations": [
+    "UNBACKED"
+   ]
+  },
+  "receipt_witnesses_not_distinct": {
+   "edges_at_stop": 608,
+   "expected": "UNBACKED",
+   "states_at_stop": 65,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(DUPLICATE_WITNESS)"
+   ],
+   "violations": [
+    "UNBACKED"
+   ]
+  },
+  "release_before_seal": {
+   "edges_at_stop": 2524,
+   "expected": "RELEASE_UNSEALED",
+   "states_at_stop": 294,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "SignAndRelease"
+   ],
+   "violations": [
+    "RELEASE_UNSEALED"
+   ]
+  },
+  "restart_floor_not_above_max": {
+   "edges_at_stop": 2531,
+   "expected": "REFINEMENT",
+   "states_at_stop": 295,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Crash",
+    "Restart(floor=0)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "restart_ignores_journal": {
+   "edges_at_stop": 13755,
+   "expected": "ONE_OP_PER_SEQ",
+   "states_at_stop": 1819,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Crash",
+    "Restart(floor=0)",
+    "Admit(PV,r=0,B,vr=-1)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "ONE_OP_PER_SEQ",
+    "REFINEMENT",
+    "RESUME_LOST"
+   ]
+  },
+  "slot_check_skipped": {
+   "edges_at_stop": 56354,
+   "expected": "SLOT_UNIQUE",
+   "states_at_stop": 7785,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PV,r=0,B,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)"
+   ],
+   "violations": [
+    "ONE_OP_PER_SEQ",
+    "REFINEMENT",
+    "SLOT_UNIQUE"
+   ]
+  },
+  "uncertain_intent_as_ok": {
+   "edges_at_stop": 621,
+   "expected": "JOURNAL_FIRST",
+   "states_at_stop": 66,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(UNCERTAIN_LOST)",
+    "Attest(VALID3)"
+   ],
+   "violations": [
+    "JOURNAL_FIRST"
+   ]
+  },
+  "uncertain_seal_as_ok": {
+   "edges_at_stop": 6873,
+   "expected": "RELEASE_UNSEALED",
+   "states_at_stop": 853,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(UNCERTAIN_LOST)",
+    "SignAndRelease"
+   ],
+   "violations": [
+    "ALPHA",
+    "RELEASE_UNSEALED"
+   ]
+  },
+  "unlock_round_below_lock": {
+   "edges_at_stop": 467566,
+   "expected": "REFINEMENT",
+   "states_at_stop": 68133,
+   "trace": [
+    "QC(0,A)",
+    "QC(1,B)",
+    "AdvanceRound(1)",
+    "Admit(PV,r=1,B,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=1,B,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "AdvanceRound(2)",
+    "Admit(PV,r=2,A,vr=0)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  }
+ }
+}

@@ -123,6 +123,7 @@ class Baseline(unittest.TestCase):
             self.assertGreater(result.coverage["restart_past_last_round"], 0)
             self.assertGreater(result.coverage["retransmit_exact"], 0)
             self.assertGreater(result.coverage["duplicate_completion"], 0)
+            self.assertGreater(result.coverage["alpha_checked"], 0)
 
     def test_every_bad_receipt_set_is_offered_and_refused(self) -> None:
         for result in (self.r2, self.r3):
@@ -149,9 +150,10 @@ class Mutations(unittest.TestCase):
         self.assertEqual(dict(MUTATIONS), EXPECTED_MUTATIONS)
 
     def test_each_mutation_is_detected_with_its_code(self) -> None:
+        # Three rounds: an unlock round below the lock needs a lock at round 1 and a vote at round 2.
         for name, code in EXPECTED_MUTATIONS.items():
             with self.subTest(mutation=name):
-                result = search.explore(search.Config(rounds=(0, 1)), mutation=name, stop_on=code)
+                result = search.explore(search.Config(rounds=(0, 1, 2)), mutation=name, stop_on=code)
                 self.assertIn(code, result.violations, (name, sorted(result.violations)))
                 trace = result.violations[code]
                 self.assertTrue(trace, name)
@@ -164,24 +166,25 @@ class Mutations(unittest.TestCase):
 class OptimizedParity(unittest.TestCase):
     """python3 -O strips assert statements; the model has none, so the results are identical."""
 
-    def run_summary(self, *flags: str) -> dict:
+    def run_summaries(self, *flag_sets: tuple) -> list:
         code = (
             "import json, sys; sys.path.insert(0, sys.argv[1]); "
             "from m4_signer import search; print(json.dumps(search.summary(), sort_keys=True))"
         )
         with tempfile.TemporaryDirectory() as tmp:
-            out = subprocess.run(
-                [sys.executable, *flags, "-I", "-c", code, str(HERE)],
-                cwd=tmp, capture_output=True, text=True, timeout=1800, check=False,
-            )
-        self.assertEqual(out.returncode, 0, out.stderr)
-        return json.loads(out.stdout)
+            procs = [subprocess.Popen([sys.executable, *flags, "-I", "-c", code, str(HERE)], cwd=tmp,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                     for flags in flag_sets]
+            outs = [p.communicate(timeout=1800) for p in procs]
+        for p, (_out, err) in zip(procs, outs):
+            self.assertEqual(p.returncode, 0, err)
+        return [json.loads(out) for out, _err in outs]
 
     def test_optimized_run_gives_the_same_summary(self) -> None:
-        plain = self.run_summary()
-        optimized = self.run_summary("-O")
+        plain, optimized = self.run_summaries((), ("-O",))
         self.assertEqual(plain, optimized)
         self.assertEqual(plain["baseline"]["rounds_2"]["violations"], [])
+        self.assertEqual(plain["baseline"]["rounds_3"]["violations"], [])
         for name, code in EXPECTED_MUTATIONS.items():
             self.assertIn(code, plain["mutations"][name]["violations"], name)
 

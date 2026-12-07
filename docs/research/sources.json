@@ -213,5 +213,10 @@
     "title": "Owner's second review of 2026-12-07 (two pasted documents, the stricter applies): Gate A accepted through 7eb4026 within one registry; the witness-key granularity ruling (keys per deployment, witness, validator, generation and policy; the P5 shared-seed fixture retained as a research exception); Gate B held; Gate C billing-blocked; recorded with status",
     "url": "docs/research/m3-int/gate-a-acceptance-2026-12-07.md",
     "kind": "repo"
+  },
+  "owner:m4-dev4-2026-12-07": {
+    "title": "Owner's M4 initiation and Open Dev 4 authorization of 2026-12-07 (pasted, with a Python spec and a Rust kernel/woven-signer crate), and the owner's choice of a Python research model on branch m4-effect-signer; the model, its results and the divergences from the pasted design are recorded with status",
+    "url": "docs/research/m4-effect-signer/README.md",
+    "kind": "repo"
   }
 }
