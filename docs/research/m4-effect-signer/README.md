@@ -29,7 +29,7 @@ is not a proof for unbounded rounds or values.
 | `redundant_guards.py`, `redundant-guards.out` | The search with each unmutated guard removed (section 2.2.1) |
 
 Run: `python3 -I verification/test_m4_effect_signer.py`, from a temporary directory. It takes
-about 136 s on 4 CPUs. The model has no `assert`, so `python3 -O` gives the same results; the suite
+about 3 minutes on 4 CPUs. The model has no `assert`, so `python3 -O` gives the same results; the suite
 checks this. The suite is not in CI: hosted CI is billing-blocked (Gate C), and adding a job is
 outside this task.
 
@@ -166,6 +166,23 @@ Notes:
   longer, so a stop at the first REFINEMENT does not show it.
 - `unlock_round_below_lock` needs three rounds: a lock at round 1, then an unlock proof from round
   0 at round 2. That is why mutations run with three rounds.
+
+#### 2.2.1 Guards without a mutation (Measured: `redundant-guards.out`)
+
+`redundant_guards.py` deletes each of these guards in turn from a copy of `effect_signer.py`. It
+then runs the complete three-round search, with the monitor unchanged. The repository's files are
+not touched. No case found a violation:
+
+| Guard removed | States | Edges | Violations | Why it is invisible to the monitor (Argued) |
+|---|---|---|---|---|
+| NIL_WITH_PROOF: a Nil prevote with an unlock round | 6,849,984 | 41,748,736 | none | `HonestPrevoteNil` takes no unlock round. The only later reader of an own prevote's unlock round is the precommit unlock branch, and it requires the own prevote to be the value. A canonical-form guard |
+| PRECOMMIT_WITH_PROOF: a precommit with an unlock round | 14,257,344 | 85,307,392 | none | No precommit action of the core has an unlock round, and nothing reads it. A canonical-form guard |
+| ROUND_NOT_ABOVE_LOCK at a precommit | 886,656 | 5,424,640 | none | The lock round is never at or above the current round when a precommit is admitted. A lock is set by a precommit at the current round, and that slot is then recorded, so the slot check refuses a second one. A restart puts the round floor above every recorded round. Both of those guards have mutations (`slot_check_skipped`, `restart_floor_not_above_max`) |
+| The precommit unlock branch's range and certificate (`lock_r <= own_vr < r`, QC at `own_vr`) | 886,656 | 5,424,640 | none | The own prevote for the value was admitted at this round by the prevote's unlock guard, under the same lock: a lock changes only at a precommit, which follows the prevote of its round. QCs never disappear. Dropping the whole branch, `precommit_unlock_unchecked`, is detected |
+| The quarantine gate of every effect except release | 1,045,560 | 7,241,604 | none | In the model, quarantine always comes with a pending request, so the only step it newly allows is a retry of the same durable write with the same operation. Release keeps its own quarantine check, which `quarantine_release_bypass` mutates |
+
+These guards stay in the signer as defence in depth. A target implementation must keep them,
+because their redundancy rests on this model's other guards and on its bounds.
 
 `python3 -O` gives the same summary (Measured: `OptimizedParity`). Each run is a separate process
 under `-I`, so with a fresh hash seed, which also shows that the search order does not depend on

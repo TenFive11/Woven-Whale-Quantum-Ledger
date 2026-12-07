@@ -1,0 +1,10 @@
+nil_with_proof: states=6849984 edges=41748736 complete=True violations=[] (514 s)
+precommit_with_proof: states=14257344 edges=85307392 complete=True violations=[] (1048 s)
+round_not_above_lock: states=886656 edges=5424640 complete=True violations=[] (89 s)
+precommit_unlock_range: states=886656 edges=5424640 complete=True violations=[] (89 s)
+live_ignores_quarantine: states=1045560 edges=7241604 complete=True violations=[] (114 s)
+
+real	17m27.862s
+user	28m32.470s
+sys	0m16.834s
+exit 0
