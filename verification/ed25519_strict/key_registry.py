@@ -10,7 +10,8 @@ M3-AUTH-DOMAIN):
 
     Bind(K, D1, P1) and Bind(K, D2, P2)  =>  D1 = D2 and P1 = P2
 
-within one registry, that is, within the scope of one configuration authority. D is the
+within one registry, that is, one hash chain under the node's pinned head. The signing authority
+is not the scope: one authority that signs two chains defeats it (DOM-09). D is the
 deployment's authenticated registration domain: the certified chain's domain for a validator,
 and a domain pinned in a witness's trusted startup configuration.
 
@@ -85,11 +86,12 @@ production configuration authority.
 
 ## The domain's scope
 
-The binding holds within one registry. Two registries with no shared certification authority
-cannot see each other's bindings: each admits the same key in its own domain, and a registration
-receipt (whose signed bytes name no domain) from one verifies in the other. That is reproduced by
-DOM-09 in the tests and is a limitation, not a property: this module claims no cross-deployment
-exclusion outside one authority's registry (residual M3-RES-REG-DOMAIN; the cryptographic
+The binding holds within one registry: one hash chain under the node's pinned head. Two chains
+cannot see each other's bindings, whether two authorities sign them or one authority signs both:
+each admits the same key in its own domain, and a registration receipt (whose signed bytes name no
+domain) from one verifies in the other. That is reproduced by DOM-09 in the tests and is a
+limitation, not a property: this module claims no cross-deployment exclusion outside one registry
+(residual M3-RES-REG-DOMAIN; the cryptographic
 closure is the M4 domain-bound receipt preimage).
 
 The writer's `admit` is idempotent: re-admitting a configuration that is already its subject's

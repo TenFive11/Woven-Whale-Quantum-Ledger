@@ -193,7 +193,8 @@ INT-04 record (`../m3-int-04/README.md`) lists the 13 of its time.
   P5 chain domain `woven.p5`.
 
 Tests:
-- `PolicyNodeIntegration` (6 tests, two of them for the domain);
+- `PolicyNodeIntegration` (7 tests, three of them for the domain; one fails if a validator's
+  domain is a fixed string instead of its certified chain's, checked on a scratch copy);
 - the policy-node suite, unchanged in its assertions, with its fixtures moved to v3.
 
 ## 3. What the unchanged signed bytes distinguish (Argued)
@@ -257,7 +258,8 @@ What is refused in code differs between the two:
 now enforced within one registry: a key bound in one deployment's registration domain is refused in
 any other (DOMAIN_REBIND), so a deployment that shares the registry cannot pin a reused key, and a
 registration receipt from another deployment verifies under none of its keys (DOM-07). Across
-registries with no shared certification authority it is still **not** refused (DOM-09). That case
+registries (separate hash chains, whether one authority or two signs them) it is still **not**
+refused (DOM-09). That case
 is residual M3-RES-REG-DOMAIN, closed cryptographically only by the M4 domain-bound preimages.
 No signed byte was changed.
 
@@ -296,7 +298,7 @@ The owner's ruling: `../../m3-int/domain-ruling-2026-12-07.md`.
 | DOM-06 | Historical registry restoration permitting reassignment | REFUSE under the qualified persistence model | the restored registry (the key admitted to B) is REGISTRY_FORK against the published pin, and against A's high-water mark. **Limit shown**: a node whose pin and high-water file are both rolled back accepts it (Assumption A, and authority non-equivocation; both Open) | `test_dom06_restoring_an_older_registry_cannot_reassign_a_key` |
 | DOM-07 | Artifact from another deployment | REFUSE where the shared registry applies | A's registration receipt, signed by the pinned runner's code, verifies in A and under none of B's keys (the runner's own `parse_witness_reply`). With the guard removed, B pins A's key and the receipt verifies in B | `test_dom07_a_registration_receipt_from_another_deployment_is_refused` |
 | DOM-08 | Remove the domain-binding guard | mutation DETECTED | `domain_rebind_allowed` is detected | `test_dom08_removing_the_domain_guard_is_detected`; `Mutations` |
-| DOM-09 | Independent registries, no shared uniqueness authority | limitation REPRODUCED | two authorities each bind the key in their own domain; both nodes start; A's receipt verifies in B. A node pinning A's authority refuses B's registry (ENTRY_AUTHORITY): the authority is the scope | `test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION` |
+| DOM-09 | Independent registries, no shared uniqueness authority | limitation REPRODUCED | two authorities each bind the key in their own domain; both nodes start; A's receipt verifies in B. A node pinning A's authority refuses B's registry (ENTRY_AUTHORITY). A second chain signed by A's own authority also admits the key in B: the scope is one registry (one hash chain under the node's pin), not one authority | `test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION` |
 
 Also:
 - `Historical`: asked from another domain, `protocol2_generation` is UNBOUND_KEY.
@@ -308,10 +310,12 @@ Also:
 
 What this does not provide:
 - **Cross-deployment exclusion between registries** (DOM-09). Separate registry databases are not
-  a global uniqueness property. It needs a common configuration-certification authority for the
-  deployments concerned, or signed bytes that name the domain (M4).
+  a global uniqueness property. It needs one registry shared by the deployments concerned (one
+  hash chain that every node pins; a common authority alone is not enough, since it can sign two
+  chains), or signed bytes that name the domain (M4).
 - **Rollback of the trusted pin with the high-water file** (DOM-06): Assumption A.
 - **Authority equivocation**: one authority signing two registries.
 
 Runs: `domain-red.out` is the failing-first run (41 tests, 1 failure and 66 errors, before the
-module took a domain); `suite.out` is the passing run (41 tests, OK).
+module took a domain); `suite.out` is the passing run (42 tests, OK, after the contract review of
+277af1b added the same-authority second chain to DOM-09 and a validator chain-domain test).

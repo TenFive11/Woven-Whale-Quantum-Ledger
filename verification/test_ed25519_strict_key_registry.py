@@ -21,8 +21,10 @@ What is tested (verification/ed25519_strict/key_registry.py, and its use by poli
 - The registration domain (M3-AUTH-DOMAIN, controls DOM-01 to DOM-09): Bind(K, D1, P1) and
   Bind(K, D2, P2) imply D1 = D2 and P1 = P2 within one registry. A key bound in one deployment's
   domain is refused in another (DOMAIN_REBIND), whatever endpoint ids it is listed under, and a
-  node finds its configuration's admission only in its own authenticated domain. Two registries
-  with no shared certification authority cannot enforce this (DOM-09 reproduces that limit).
+  node finds its configuration's admission only in its own authenticated domain. The scope is one
+  registry: one hash chain under the node's pin. Two separate registries, whether of two
+  authorities or of one authority signing two chains, cannot enforce this (DOM-09 reproduces that
+  limit).
 - Every refusal code has a planted mutation (key_registry.MUTATIONS) that disables it at every site
   that raises it, detected here. A code raised at several sites has one case per site: each case is
   refused with that code without the mutation and accepted with it (`sites`).
@@ -520,9 +522,10 @@ class RegistrationDomain(unittest.TestCase):
         self.assertTrue(breach("domain_rebind_allowed", "domain_rebind_allowed"))
 
     def test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION(self):
-        """Reproduces the limit: two registries with no shared certification authority each bind the
-        key in their own domain, both nodes start, and A's receipt verifies in B. Separate registry
-        databases are not a global uniqueness property; this module claims none."""
+        """Reproduces the limit: two separate registries each bind the key in their own domain, both
+        nodes start, and A's receipt verifies in B. It holds for two authorities and for one authority
+        signing two chains. Separate registries are not a global uniqueness property; the binding's
+        scope is one registry (one hash chain under the node's pin), and this module claims no more."""
         wa = writer(self.cfg_a)
         seed_b = kseed("independent configuration authority B")
         wb = Writer(seed_b, VERIFY)
@@ -533,9 +536,14 @@ class RegistrationDomain(unittest.TestCase):
                                     VERIFY, state_path())
         self.assertEqual((reg_a.domain_of(self.k1), reg_b.domain_of(self.k1)), (DOM_A, DOM_B))
         self.assertTrue(receipt_accepted(reuse, "wit1", registration_receipt("wit1-domA", "wit1", "v1")))
-        # A node that pins authority A refuses B's registry: the certifying authority is the scope.
+        # A node that pins authority A refuses B's registry (ENTRY_AUTHORITY)...
         self.assertEqual(code(lambda: R.startup_admission(reuse, DOM_B, list(wb.envelopes), R.head_pin(wb.envelopes), AUTH,
                                                          VERIFY, state_path())), "ENTRY_AUTHORITY")
+        # ...but one authority signing a second chain is the same limit: the authority is not the scope.
+        second = writer()
+        self.assertEqual(second.admit(reuse, DOM_B), 0)
+        reg_b2 = admission(reuse, second.envelopes, domain=DOM_B)
+        self.assertEqual((reg_a.domain_of(self.k1), reg_b2.domain_of(self.k1)), (DOM_A, DOM_B))
 
 
 # ----------------------------------------------------------------------------- the policy node
@@ -588,6 +596,19 @@ class PolicyNodeIntegration(unittest.TestCase):
         elsewhere = pnt.registry_with(self.man, domain="woven.other")
         self.assertEqual(code(lambda: self.start(pnt.validator_sidecar(chain, self.man, elsewhere))), "NOT_REGISTERED")
         self.assertEqual(code(lambda: self.start(pnt.validator_sidecar(chain, self.man))), "OK")
+
+    def test_a_validator_uses_its_own_chain_domain_not_a_fixed_one(self):
+        # A chain certified in another domain: the admission must be in that domain, not woven.p5.
+        roster = pnt.M.Roster("woven-test.alt", 1, ("w1", "w2", "w3", "w4"), ("e1", "e2", "e3", "e4"))
+        g = pnt.certified(roster, C.STRICT, pnt.EIGHT)
+        chain = pnt.chain_parts(g, C.TrustedBootstrap("woven-test.alt", 1, g.digest(), C.STRICT, False, False))
+        cfg = pnt.validator_cfg("w1", pnt.TEN, {1: roster.to_dict()}, self.eps)
+
+        def start(registry: R.RegistryWriter) -> str:
+            return code(lambda: PN.startup_validator(pnt.M, cfg, pnt.validator_sidecar(chain, self.man, registry),
+                                                     binary=pnt.binary(), log=pnt.Rows().append, registry_state=state_path()))
+        self.assertEqual(start(pnt.registry_with(self.man, domain="woven-test.alt")), "OK")
+        self.assertEqual(start(pnt.registry_with(self.man)), "NOT_REGISTERED")              # admitted in woven.p5 only
 
     def test_a_witness_checks_the_admission_in_its_pinned_domain(self):
         with tempfile.TemporaryDirectory() as td:

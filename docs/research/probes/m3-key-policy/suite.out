@@ -26,6 +26,7 @@ test_the_high_water_mark_refuses_rollback_and_fork_after_a_start (__main__.NodeA
 test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it (__main__.NodeAdmission.test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it) ... ok
 test_a_registered_manifest_starts_and_the_node_keeps_the_registry (__main__.PolicyNodeIntegration.test_a_registered_manifest_starts_and_the_node_keeps_the_registry) ... ok
 test_a_validator_checks_the_admission_in_its_certified_chain_domain (__main__.PolicyNodeIntegration.test_a_validator_checks_the_admission_in_its_certified_chain_domain) ... ok
+test_a_validator_uses_its_own_chain_domain_not_a_fixed_one (__main__.PolicyNodeIntegration.test_a_validator_uses_its_own_chain_domain_not_a_fixed_one) ... ok
 test_a_witness_checks_the_admission_in_its_pinned_domain (__main__.PolicyNodeIntegration.test_a_witness_checks_the_admission_in_its_pinned_domain) ... ok
 test_a_witness_seed_config_must_be_registered_too (__main__.PolicyNodeIntegration.test_a_witness_seed_config_must_be_registered_too) ... ok
 test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3 (__main__.PolicyNodeIntegration.test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3) ... ok
@@ -39,9 +40,9 @@ test_dom06_restoring_an_older_registry_cannot_reassign_a_key (__main__.Registrat
 test_dom07_a_registration_receipt_from_another_deployment_is_refused (__main__.RegistrationDomain.test_dom07_a_registration_receipt_from_another_deployment_is_refused) ... ok
 test_dom08_removing_the_domain_guard_is_detected (__main__.RegistrationDomain.test_dom08_removing_the_domain_guard_is_detected) ... ok
 test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION (__main__.RegistrationDomain.test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION)
-Reproduces the limit: two registries with no shared certification authority each bind the ... ok
+Reproduces the limit: two separate registries each bind the key in their own domain, both ... ok
 
 ----------------------------------------------------------------------
-Ran 41 tests in 8.504s
+Ran 42 tests in 9.057s
 
 OK

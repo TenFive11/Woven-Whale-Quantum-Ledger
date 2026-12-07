@@ -47,8 +47,10 @@ new candidate.
 
 ### How it was applied (built, Measured)
 
-The binding is enforced by the key-policy registry: one configuration authority's signed,
-hash-chained registry (`verification/ed25519_strict/key_registry.py`). Details and the control
+The binding is enforced by the key-policy registry: one signed, hash-chained registry, that is, one
+hash chain under the node's pinned head (`verification/ed25519_strict/key_registry.py`). The scope
+is that chain, not the authority that signs it: one authority signing two chains admits the same
+key in both (DOM-09). Details and the control
 table are in `../probes/m3-key-policy/README.md` section 6.
 
 - Each admission names its registration domain and is signed with it (entry format v2). Subjects and
@@ -72,10 +74,12 @@ table are in `../probes/m3-key-policy/README.md` section 6.
 | DOM-06 | REFUSE under the qualified persistence model | **Measured**: REGISTRY_FORK against the published pin and the high-water mark. The limit is shown: a node with both rolled back accepts (Assumption A, Open) |
 | DOM-07 | REFUSE where the shared registry applies | **Measured**: a real registration receipt from A verifies under none of B's keys. With the guard removed, it verifies in B |
 | DOM-08 | mutation DETECTED | **Measured**: `domain_rebind_allowed` detected |
-| DOM-09 | limitation REPRODUCED | **Measured**: two independent authorities each admit the key; both nodes start; A's receipt verifies in B |
+| DOM-09 | limitation REPRODUCED | **Measured**: two independent authorities each admit the key; both nodes start; A's receipt verifies in B. A second chain signed by A's own authority also admits the key in B |
 
-Tests: `verification/test_ed25519_strict_key_registry.py`, 41 tests, OK (`suite.out`). The
-failing-first run is `domain-red.out` (41 tests, 1 failure and 66 errors). The policy-node suite (36)
+Tests: `verification/test_ed25519_strict_key_registry.py`, 42 tests, OK (`suite.out`). The
+failing-first run is `domain-red.out` (41 tests, 1 failure and 66 errors; the 42nd test, that a
+validator uses its own certified chain's domain, was added after the contract review of 277af1b and
+fails on a scratch copy whose validator domain is fixed to `woven.p5`). The policy-node suite (36)
 and the readiness suite (13) pass with the domain.
 
 ### Why no stop was needed (Argued)
@@ -93,8 +97,9 @@ registration receipt (`registration_digest(validator)`) name no deployment domai
 whose configurations are certified by different authorities, or by one authority in two
 registries, can each pin the same witness key. A registration receipt from one then verifies in the
 other. DOM-09 reproduces this. Within M3 it is excluded only by:
-- one common configuration-certification authority for the deployments concerned (enforced, DOM-03);
-- the provisioning rule below, for everything outside that authority's scope (not enforced).
+- one registry (one hash chain, pinned by every node) shared by the deployments concerned
+  (enforced, DOM-03); a common authority alone is not enough, since it can sign two chains;
+- the provisioning rule below, for everything outside that registry (not enforced).
 
 **Provisioning rule (the offline operator and custody authority; documented, not enforced
 here).** Generate fresh, unique witness Ed25519 keys per (deployment, validator_id, generation,
@@ -145,7 +150,7 @@ the residual.
 | Finding | Ruling | Applied |
 |---|---|---|
 | `state.json` `updated` edited with `sed` in ac9ea0e | Waived; record the deviation; no churn commit | Recorded here and in `state.json`. Edits to `state.json`, `claims.jsonl` and `sources.json` use the Edit tool again |
-| The date 2026-12-07 | Correct if the field is UTC | The `updated` field of `state.json` is the **UTC date** of the change. The commit time was 2026-12-07 01:49 UTC (2026-12-06 20:49 EST). Kit summaries also give UTC (`finished ...Z`) |
+| The date 2026-12-07 | Correct if the field is UTC | The `updated` field of `state.json` is the **UTC date** of the change. ac9ea0e was authored and committed at 2026-12-07 00:38:45 UTC (2026-12-06 19:38:45 EST). Kit summaries also give UTC (`finished ...Z`) |
 | The kit records' header wording | Clarify by addition; never rewrite evidence or paths | The committed records are unchanged; their own preflight files show the paths. **d5c6520**: the header's "evidence directory /tmp/woven-vkit-d5c6520" is the **source workspace**, the clean clone the kit ran from (`--repo`); the **evidence directory** (`--out`) is `/var/tmp/vkit-out-d5c6520` (`full-run-d5c6520-preflight.out`, lines 31 and 32). **c6370bd**: the header's `/tmp/woven-vkit-c6370bd` is the parent of both, the source workspace `/tmp/woven-vkit-c6370bd/repo` and the evidence directory `/tmp/woven-vkit-c6370bd/out` (`full-run-c6370bd-preflight.out`, lines 30 and 31). `scripts/verify-kit/README.md` now defines both terms for new runs |
 
 ## 6. For the owner
