@@ -76,6 +76,7 @@ action), (5) freeze and review the candidate.
 | Ruling 1: 5.1.0 qualification | **Every condition met as of 2026-12-06 except the age gate** (Measured): checksum `94c1aa5a…516f` from six sources, not yanked; 30 of 30 diff files classified; parity of rows and of failure identities (exit status, failing tests, panic sites) in all 27 build campaigns; the 12 structured mutations, each shown compiling and resolving 5.1.0; workspace feature tree identical but for the version string; full workspace build, clippy and tests from vendored sources offline; advisories clean on the db of 2026-12-05; serial backend only. The diff review is the controller's (Argued) | `../probes/m3-qual-510/README.md` |
 | Ruling 1: the pin | **Held** until the age gate clears at 2026-12-13T06:38Z and the advisory review is repeated then. `kernel/` is unchanged | `../probes/m3-qual-510/README.md` |
 | Hosted CI | **Blocked, not passed** (account billing refusal). Restoring it is an owner action; when it runs, rerun the workflows on the commit recording these rulings | `decisions-2026-12-06.md` §2 |
+| Candidate kit | **Measured.** Full mode on d5c6520 from a clean clone (tree clean before and after): PASS 50, FAIL 0, SKIPPED 0, REPRODUCED; 20 of 20 checksums match; SHA256SUMS verified. 2964fcc changes only the key-policy README over d5c6520. Hosted CI on 2964fcc: 9 jobs not started (billing), 0 steps | `../probes/verify-kit/full-run-d5c6520.out` |
 
 ## 3. The strict boundary's name
 
