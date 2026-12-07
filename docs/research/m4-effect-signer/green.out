@@ -26,10 +26,10 @@ test_the_p5_shared_seed_topology_is_refused (__main__.Provisioning.test_the_p5_s
 test_unknown_policy_duplicate_context_and_bad_preflight_are_refused (__main__.Provisioning.test_unknown_policy_duplicate_context_and_bad_preflight_are_refused) ... ok
 
 ----------------------------------------------------------------------
-Ran 26 tests in 224.839s
+Ran 26 tests in 247.691s
 
 OK
 
-real	3m44.919s
-user	5m34.099s
-sys	0m1.099s
+real	4m7.777s
+user	6m10.004s
+sys	0m1.270s

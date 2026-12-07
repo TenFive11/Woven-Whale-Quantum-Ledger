@@ -88,14 +88,16 @@ MUTATIONS: Dict[str, str] = {
     "intent_stage_unchecked": "REFINEMENT",
 }
 
-# Every refusal site, classified (the suite checks that this covers every Refused(...) in this file,
-# that each code occurs once, and that each mutation and probe named here exists):
+# Every refusal site, classified. The suite checks that this covers every Refused(...) in this file,
+# that each code occurs once, that each mutation and probe named here exists, and that a code is
+# "unreached" exactly when the complete unmutated three-round search never raises it (the search
+# counts every refusal it meets):
 # - "mutation:<name>": a planted mutation disables it and the search detects it;
 # - "probe:<case>": docs/research/m4-effect-signer/redundant_guards.py removes it and the complete
 #   three-round search finds no violation (redundant within the model; kept as defence in depth);
-# - "structural:<reason>": a precondition on the effect's input that the search never violates.
+# - "unreached:<reason>": never raised in the unmutated search, for the reason given (Argued).
 GUARDS: Dict[str, Tuple[str, ...]] = {
-    "DOWN": ("structural:the search offers no effect of a process that is down",),
+    "DOWN": ("unreached:the search offers a process that is down only a restart",),
     "QUARANTINED": ("mutation:quarantine_ignored",),
     "ADMIT_PENDING": ("mutation:one_pending_skipped",),
     "ADMIT_ROUND": ("mutation:admit_outside_rounds",),
@@ -109,23 +111,31 @@ GUARDS: Dict[str, Tuple[str, ...]] = {
     "NO_OWN_PREVOTE": ("mutation:precommit_without_own_prevote",),
     "PRECOMMIT_WITH_PROOF": ("probe:precommit_with_proof",),
     "PRECOMMIT_CERTIFICATE": ("mutation:precommit_without_qc", "mutation:certificate_unverified"),
-    "ROUND_NOT_ABOVE_LOCK": ("probe:round_not_above_lock",),
+    "ROUND_NOT_ABOVE_LOCK": ("unreached:a lock is set by a precommit at the current round, whose slot "
+                             "then refuses a different precommit there (EQUIVOCATION; the same one is "
+                             "an exact retransmit); rounds only rise, and a restart puts the round "
+                             "floor above every recorded round",),
     "PRECOMMIT_PREVOTE_MISMATCH": ("mutation:precommit_prevote_mismatch",),
     "PRECOMMIT_UNLOCK_PREVOTE_MISMATCH": ("mutation:precommit_unlock_unchecked", "probe:precommit_unlock_mismatch"),
-    "PRECOMMIT_UNLOCK_ROUND": ("mutation:precommit_unlock_unchecked", "probe:precommit_unlock_range"),
-    "PHASE": ("structural:the search offers only the phases PV and PC",),
+    "PRECOMMIT_UNLOCK_ROUND": ("unreached:an own prevote for the value passed the prevote unlock guard "
+                               "at this round under the same lock, and prevote QCs never disappear",),
+    "PHASE": ("unreached:the search offers only the phases PV and PC",),
     "INTENT_STAGE": ("mutation:intent_stage_unchecked",),
     "ATTEST_STAGE": ("mutation:attest_before_journal",),
-    "ATTEST_NOTHING_PENDING": ("structural:a journalled stage always has a pending operation",),
+    "ATTEST_NOTHING_PENDING": ("unreached:a journalled stage always has a pending operation",),
     "SEAL_STAGE": ("mutation:seal_without_receipts",),
-    "NOTHING_TO_RELEASE": ("structural:a release needs a pending operation",),
+    "SEAL_NOTHING_PENDING": ("unreached:a backed stage always has a pending operation",),
+    "RELEASE_DOWN": ("unreached:the search offers a process that is down only a restart",),
+    "NOTHING_TO_RELEASE": ("probe:nothing_to_release",),
     "NOT_RELEASABLE": ("mutation:release_before_seal", "mutation:uncertain_seal_as_ok",
                        "mutation:quarantine_release_bypass"),
     "ADVANCE_PENDING": ("mutation:advance_while_pending",),
+    "ADVANCE_OUTSIDE_ROUNDS": ("unreached:the search offers only rounds of the configuration",),
     "ADVANCE_ROUND": ("mutation:advance_not_later",),
-    "CRASH_DOWN": ("structural:the search offers a crash only to a running process",),
-    "RESTART_UP": ("structural:the search offers a restart only to a process that is down",),
-    "NO_COMPLETION": ("structural:a duplicate completion needs an earlier completion",),
+    "CRASH_DOWN": ("unreached:the search offers a crash only to a running process",),
+    "RESTART_UP": ("unreached:the search offers a restart only to a process that is down",),
+    "NO_COMPLETION": ("unreached:the environment duplicates only a completion that happened, "
+                      "of a running process",),
 }
 
 
@@ -292,8 +302,10 @@ def persist_slot(s: Signer, outcome: str, mutation: Optional[str]) -> Signer:
     """D6, before the signature: the slot record and the deletion of its journal row, atomically."""
     _live(s, mutation)
     stages = (BACKED, JOURNALED) if mutation == "seal_without_receipts" else (BACKED,)
-    if s.stage not in stages or s.pending is None:
+    if s.stage not in stages:
         raise Refused("SEAL_STAGE")
+    if s.pending is None:
+        raise Refused("SEAL_NOTHING_PENDING")
     op = s.pending
     landed = outcome in (OK, UNCERTAIN_LANDED)
     slots = tuple(sorted(set(s.slots) | {op})) if landed else s.slots
@@ -309,7 +321,9 @@ def persist_slot(s: Signer, outcome: str, mutation: Optional[str]) -> Signer:
 
 def release(s: Signer, mutation: Optional[str]) -> Tuple[Signer, Op]:
     """D5 and D7: sign the recorded operation and release it."""
-    if not s.up or s.pending is None:
+    if not s.up:
+        raise Refused("RELEASE_DOWN")
+    if s.pending is None:
         raise Refused("NOTHING_TO_RELEASE")
     allowed = s.stage == SEALED and not s.quarantined
     if mutation == "release_before_seal" and s.stage == BACKED and not s.quarantined:
@@ -328,7 +342,9 @@ def advance(s: Signer, r_next: int, rounds: Sequence[int], mutation: Optional[st
     _live(s, mutation)
     if s.pending is not None and mutation != "advance_while_pending":
         raise Refused("ADVANCE_PENDING")
-    if r_next not in rounds or (r_next <= s.cur_round and mutation != "advance_not_later"):
+    if r_next not in rounds:
+        raise Refused("ADVANCE_OUTSIDE_ROUNDS")
+    if r_next <= s.cur_round and mutation != "advance_not_later":
         raise Refused("ADVANCE_ROUND")
     return replace(s, cur_round=r_next)
 

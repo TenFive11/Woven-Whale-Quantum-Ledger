@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Remove each signer guard that has no planted mutation and search again (research probe).
+"""Remove each probe-classified signer guard and search again (research probe).
 
     python3 -I docs/research/m4-effect-signer/redundant_guards.py <verification dir> <empty temp dir>
 
@@ -7,7 +7,8 @@ The cases are the guards that effect_signer.GUARDS classifies as "probe:<case>".
 the probe copies verification/m4_signer and verification/ed25519_strict into its
 own directory under the temp dir, deletes one guard from the copy of effect_signer.py by exact text
 replacement (the text must occur once), and runs the complete unmutated three-round search on the
-copy. A case with no violation shows that removing the guard changes nothing the monitor can see
+copy. Each of these guards refuses steps in the unmutated search (the suite checks its refusal
+count), so removing it lets the search take steps it refused before. A case with no violation shows that removing the guard changes nothing the monitor can see
 within these bounds; the README says, per guard, why. The repository's files are not changed.
 Cases run one after another, each in its own process: the largest searches need most of the
 memory of a 16 GB machine, and two at once were killed for lack of it.
@@ -24,9 +25,8 @@ from pathlib import Path
 CASES = {
     "nil_with_proof": ('raise Refused("NIL_WITH_PROOF")', "pass"),
     "precommit_with_proof": ('raise Refused("PRECOMMIT_WITH_PROOF")', "pass"),
-    "round_not_above_lock": ('raise Refused("ROUND_NOT_ABOVE_LOCK")', "pass"),
-    "precommit_unlock_range": ('raise Refused("PRECOMMIT_UNLOCK_ROUND")', "pass"),
     "precommit_unlock_mismatch": ('raise Refused("PRECOMMIT_UNLOCK_PREVOTE_MISMATCH")', "pass"),
+    "nothing_to_release": ('raise Refused("NOTHING_TO_RELEASE")', "pass"),
 }
 
 

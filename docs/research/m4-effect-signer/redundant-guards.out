@@ -1,10 +1,9 @@
-nil_with_proof: states=7531224 edges=47525756 complete=True violations=[] (566 s)
-precommit_with_proof: states=15788544 edges=98153216 complete=True violations=[] (1211 s)
-round_not_above_lock: states=976560 edges=6179384 complete=True violations=[] (74 s)
-precommit_unlock_range: states=976560 edges=6179384 complete=True violations=[] (74 s)
-precommit_unlock_mismatch: states=976560 edges=6179384 complete=True violations=[] (72 s)
+nil_with_proof: states=7531224 edges=47525756 complete=True violations=[] (638 s)
+precommit_with_proof: states=15788544 edges=98153216 complete=True violations=[] (1399 s)
+precommit_unlock_mismatch: states=976560 edges=6179384 complete=True violations=[] (84 s)
+nothing_to_release: states=976560 edges=6179384 complete=True violations=[] (84 s)
 
-real	33m17.046s
-user	33m2.838s
-sys	0m10.677s
+real	36m43.761s
+user	36m22.183s
+sys	0m12.987s
 exit 0

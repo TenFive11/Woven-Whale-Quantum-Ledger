@@ -22,9 +22,10 @@ What is tested (verification/m4_signer/):
 - Every refusal site of the signer is classified in m4_signer.effect_signer.GUARDS, and the suite
   checks the inventory against the source: a planted mutation (MUTATIONS) that the search detects
   with its expected code, a case of docs/research/m4-effect-signer/redundant_guards.py (the guard
-  removed, the complete search finds nothing: redundant within the model), or a structural
-  precondition the search never violates, and python3 -O gives the same counts and verdicts (the model raises
-  exceptions; it has no assert).
+  removed, the complete search finds nothing: redundant within the model), or unreached (the
+  complete unmutated search never raises it, checked against the search's refusal counts). The
+  monitor keeps its own quarantine bit and step lookup. python3 -O gives the same counts and
+  verdicts (the model raises exceptions; it has no assert).
 - Receipts (real Ed25519 through the strict Python reference): a receipt over the domain-bound
   preimage verifies in its own deployment, is refused in another deployment that reuses the same
   witness keys, and is refused after the substitution of any one field. A receipt legitimately
@@ -199,9 +200,18 @@ class Mutations(unittest.TestCase):
                     self.assertIn(f'Refused("{code}")', source)
                     used_cases.add(name)
                 else:
-                    self.assertEqual(kind, "structural", code)
+                    self.assertEqual(kind, "unreached", code)
                     self.assertTrue(name.strip(), code)
         self.assertEqual(used_cases, cases)
+        # "unreached" is measured: exactly the codes the complete unmutated search never raises.
+        refusals = search.explore(search.Config(rounds=(0, 1, 2))).refusals
+        self.assertLessEqual(set(refusals), set(GUARDS), "a refusal the inventory does not name")
+        for code, entries in GUARDS.items():
+            with self.subTest(code=code):
+                unreached = any(entry.startswith("unreached:") for entry in entries)
+                self.assertEqual(unreached, refusals[code] == 0, (code, refusals[code], entries))
+                if unreached:
+                    self.assertEqual(len(entries), 1, code)
 
     def test_an_unknown_mutation_is_refused(self) -> None:
         with self.assertRaises(ValueError):

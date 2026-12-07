@@ -62,6 +62,7 @@ class Ghost:
     seq_ops: Tuple[Tuple[int, Op], ...] = ()
     landed: Tuple[Op, ...] = ()
     backed: Tuple[Op, ...] = ()
+    quarantined: bool = False
 
 
 State = Tuple[es.Signer, Tuple[Tuple[int, str], ...], Ghost]
@@ -77,6 +78,7 @@ class Result:
     coverage: Counter = field(default_factory=Counter)
     refused_receipt_sets: Counter = field(default_factory=Counter)
     outcomes: Counter = field(default_factory=Counter)
+    refusals: Counter = field(default_factory=Counter)
 
 
 def monitor_backed(receipts: Tuple[Receipt, ...], op: Op) -> bool:
@@ -87,6 +89,16 @@ def monitor_backed(receipts: Tuple[Receipt, ...], op: Op) -> bool:
 
 def _add(items: Tuple, item) -> Tuple:
     return tuple(sorted(set(items) | {item}))
+
+
+def _step(slots: Tuple[Op, ...], r: int) -> str:
+    """The abstraction of the concrete step, by the monitor's own lookup of the recorded slots."""
+    phases = {op[1] for op in slots if op[2] == r}
+    if es.PC in phases:
+        return "PRECOMMIT"
+    if es.PV in phases:
+        return "PREVOTE"
+    return "PROPOSE"
 
 
 class _Edge:
@@ -137,9 +149,15 @@ class _Edge:
             self.abstract("HonestPrecommitAndLock", core.precommit_and_lock, c, v, self.qc, rounds, values)
 
     def effect(self) -> None:
-        """A signer effect other than release and crash: refused while quarantined."""
-        if self.signer.quarantined:
+        """A signer effect other than release and crash: refused while quarantined. The monitor
+        keeps its own quarantine bit, from the write outcomes it saw, and never reads the signer's."""
+        if self.ghost.quarantined:
             self.flag("QUARANTINE_EFFECT")
+
+    def write(self, outcome: str) -> None:
+        """A durable write whose outcome is not OK quarantines the process until it crashes."""
+        if outcome != es.OK:
+            self.ghost = replace(self.ghost, quarantined=True)
 
     def witness_send(self, op: Op, journal_on_disk: Optional[Op]) -> None:
         if journal_on_disk != op:
@@ -149,7 +167,7 @@ class _Edge:
     def released(self, op: Op, after: es.Signer) -> None:
         if op not in after.slots:
             self.flag("RELEASE_UNSEALED")
-        if after.quarantined:
+        if self.ghost.quarantined:
             self.flag("RELEASE_QUARANTINED")
 
     def finish(self, before: es.Signer, after: es.Signer) -> None:
@@ -172,11 +190,11 @@ class _Edge:
         if any(op not in after.slots and op != after.journal for op in self.ghost.landed):
             self.flag("RESUME_LOST")
         c = self.ghost.core
-        if (after.up and not after.quarantined and after.pending is None
+        if (after.up and not self.ghost.quarantined and after.pending is None
                 and c.locked_val != core.LOCKED_UNKNOWN):
             self.coverage.append("alpha_checked")
             lock = (c.locked_val, c.locked_round) if c.locked_val != core.NIL else None
-            if (after.cur_round, es.step_of(after), after.lock, after.r_max) != \
+            if (after.cur_round, _step(after.slots, after.cur_round), after.lock, after.r_max) != \
                     (c.cur_round, c.step, lock, c.r_max_signed):
                 self.flag("ALPHA")
 
@@ -214,7 +232,8 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
             for vr in (-1,) + cfg.rounds:
                 try:
                     after, op, retransmit = es.admit(signer, phase, v, vr, qcs, cfg.rounds, mutation)
-                except es.Refused:
+                except es.Refused as refused:
+                    res.refusals[refused.args[0]] += 1
                     continue
                 e = edge()
                 e.effect()
@@ -229,18 +248,21 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
     for outcome in es.OUTCOMES:
         try:
             after = es.persist_intent(signer, outcome, mutation)
-        except es.Refused:
+        except es.Refused as refused:
+            res.refusals[refused.args[0]] += 1
             break
         res.outcomes[("PersistIntent", outcome)] += 1
         e = edge()
         e.effect()
+        e.write(outcome)
         e.finish(signer, after)
         yield f"PersistIntent({outcome})", (after, qc, e.ghost), e
 
     for kind in ALL_SETS:
         try:
             after, op, receipts, ok = es.attest(signer, kind, mutation)
-        except es.Refused:
+        except es.Refused as refused:
+            res.refusals[refused.args[0]] += 1
             break
         e = edge()
         e.effect()
@@ -258,18 +280,20 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
     for outcome in es.OUTCOMES:
         try:
             after = es.persist_slot(signer, outcome, mutation)
-        except es.Refused:
+        except es.Refused as refused:
+            res.refusals[refused.args[0]] += 1
             break
         res.outcomes[("PersistAuthorizedSlot", outcome)] += 1
         e = edge()
         e.effect()
+        e.write(outcome)
         e.finish(signer, after)
         yield f"PersistAuthorizedSlot({outcome})", (after, qc, e.ghost), e
 
     try:
         after, op = es.release(signer, mutation)
-    except es.Refused:
-        pass
+    except es.Refused as refused:
+        res.refusals[refused.args[0]] += 1
     else:
         e = edge()
         e.released(op, after)
@@ -279,7 +303,8 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
     for r_next in cfg.rounds:
         try:
             after = es.advance(signer, r_next, cfg.rounds, mutation)
-        except es.Refused:
+        except es.Refused as refused:
+            res.refusals[refused.args[0]] += 1
             continue
         e = edge()
         e.effect()
@@ -289,15 +314,20 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
 
     after = es.crash(signer)
     e = edge()
+    e.ghost = replace(e.ghost, quarantined=False)
     if e.ghost.core.locked_val != core.LOCKED_UNKNOWN:
         e.abstract("CrashToQuarantine", core.crash, e.ghost.core)
     e.finish(signer, after)
     yield "Crash", (after, qc, e.ghost), e
 
+    # Environment: a delayed duplicate of the last completion. Only a completion that happened can
+    # be duplicated, so the event is offered only when there is one.
+    if signer.last_completed is None:
+        return
     try:
         after = es.duplicate_completion(signer, mutation)
-    except es.Refused:
-        pass
+    except es.Refused as refused:
+        res.refusals[refused.args[0]] += 1
     else:
         e = edge()
         e.coverage.append("duplicate_completion")
@@ -371,6 +401,7 @@ def _summary_json() -> str:
             "coverage": _counter(r.coverage),
             "refused_receipt_sets": _counter(r.refused_receipt_sets),
             "outcomes": _counter(r.outcomes),
+            "refusals": _counter(r.refusals),
         }
     mutations = {}
     for name, code in es.MUTATIONS.items():

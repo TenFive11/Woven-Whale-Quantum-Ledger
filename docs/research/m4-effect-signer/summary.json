@@ -29,6 +29,29 @@
     "PersistIntent/UNCERTAIN_LANDED": 1592,
     "PersistIntent/UNCERTAIN_LOST": 1592
    },
+   "refusals": {
+    "ADMIT_PENDING": 196128,
+    "ADMIT_ROUND": 39456,
+    "ADVANCE_PENDING": 21792,
+    "ADVANCE_ROUND": 7264,
+    "ATTEST_STAGE": 10560,
+    "EQUIVOCATION": 15872,
+    "INTENT_STAGE": 13008,
+    "NIL_WITH_PROOF": 576,
+    "NOTHING_TO_RELEASE": 3704,
+    "NOT_RELEASABLE": 17264,
+    "NO_OWN_PREVOTE": 2592,
+    "PRECOMMIT_CERTIFICATE": 464,
+    "PRECOMMIT_PREVOTE_MISMATCH": 136,
+    "PRECOMMIT_UNLOCK_PREVOTE_MISMATCH": 32,
+    "PRECOMMIT_WITH_PROOF": 2784,
+    "PREVOTE_CERTIFICATE": 32,
+    "PREVOTE_UNLOCK_ROUND": 128,
+    "PROOF_FOR_LOCKED_VALUE": 128,
+    "PROOF_WITHOUT_LOCK": 896,
+    "QUARANTINED": 202768,
+    "SEAL_STAGE": 11784
+   },
    "refused_receipt_sets": {
     "DUPLICATE_WITNESS": 4040,
     "FOREIGN_DOMAIN": 4040,
@@ -78,6 +101,29 @@
     "PersistIntent/OK": 58200,
     "PersistIntent/UNCERTAIN_LANDED": 58200,
     "PersistIntent/UNCERTAIN_LOST": 58200
+   },
+   "refusals": {
+    "ADMIT_PENDING": 9290880,
+    "ADMIT_ROUND": 1805184,
+    "ADVANCE_PENDING": 1161360,
+    "ADVANCE_ROUND": 379560,
+    "ATTEST_STAGE": 372640,
+    "EQUIVOCATION": 756096,
+    "INTENT_STAGE": 457648,
+    "NIL_WITH_PROOF": 33024,
+    "NOTHING_TO_RELEASE": 128728,
+    "NOT_RELEASABLE": 619920,
+    "NO_OWN_PREVOTE": 132096,
+    "PRECOMMIT_CERTIFICATE": 16272,
+    "PRECOMMIT_PREVOTE_MISMATCH": 4360,
+    "PRECOMMIT_UNLOCK_PREVOTE_MISMATCH": 1952,
+    "PRECOMMIT_WITH_PROOF": 146448,
+    "PREVOTE_CERTIFICATE": 2592,
+    "PREVOTE_UNLOCK_ROUND": 10176,
+    "PROOF_FOR_LOCKED_VALUE": 11712,
+    "PROOF_WITHOUT_LOCK": 42624,
+    "QUARANTINED": 9534240,
+    "SEAL_STAGE": 415144
    },
    "refused_receipt_sets": {
     "DUPLICATE_WITNESS": 143208,
@@ -598,22 +644,23 @@
    ]
   },
   "uncertain_intent_as_ok": {
-   "edges_at_stop": 622,
+   "edges_at_stop": 639,
    "expected": "JOURNAL_FIRST",
-   "states_at_stop": 66,
+   "states_at_stop": 67,
    "trace": [
     "Admit(PV,r=0,A,vr=-1)",
     "PersistIntent(UNCERTAIN_LOST)",
     "Attest(VALID3)"
    ],
    "violations": [
-    "JOURNAL_FIRST"
+    "JOURNAL_FIRST",
+    "QUARANTINE_EFFECT"
    ]
   },
   "uncertain_seal_as_ok": {
-   "edges_at_stop": 6981,
+   "edges_at_stop": 6990,
    "expected": "RELEASE_UNSEALED",
-   "states_at_stop": 853,
+   "states_at_stop": 854,
    "trace": [
     "Admit(PV,r=0,A,vr=-1)",
     "PersistIntent(OK)",
@@ -622,7 +669,7 @@
     "SignAndRelease"
    ],
    "violations": [
-    "ALPHA",
+    "RELEASE_QUARANTINED",
     "RELEASE_UNSEALED"
    ]
   },
