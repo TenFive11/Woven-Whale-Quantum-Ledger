@@ -5,7 +5,7 @@ stricter one applies, as for every earlier ruling. This file records the rulings
 summary written by the controller, not the owner's text. The first ruling of the day is
 `domain-ruling-2026-12-07.md`.
 
-Labels: **Measured**, **Argued**, **Open**, **Held**.
+Labels: **Measured** (a named test or run), **Argued** (read from source), **Open**, **Held**.
 
 ## 1. Gate A: accepted within one registry
 
@@ -40,7 +40,8 @@ The two documents differ:
 | Per-validator keys | not required | **required** for production |
 
 Document 2 is the stricter, so it applies. Document 1's argument was checked and holds as far as it
-goes (**Measured** in the code): every witness receipt signs the witness id and the validator's key
+goes (**Argued**, read from source; no test checks it, and none is added while Gate A is frozen):
+every witness receipt signs the witness id and the validator's key
 id, `"w"` and `"k"`, in protocol 2 and protocol 3 (`verification/run_p5_multiheight_testnet.py`
 lines 1754 and 1764). A receipt for one validator therefore does not verify as another's (claim
 c162). Document 2 keeps the per-validator rule for a different reason, which that argument does not
