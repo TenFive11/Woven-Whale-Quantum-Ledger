@@ -160,6 +160,9 @@ the residual.
    The second is enforced here. The first is not met by the current witness topology (section 3).
    Should it stay a provisioning rule for M4 deployments, or become a registry rule? A registry
    rule would refuse the P5 testnet's shared witness keys.
+   **Resolved** by the owner's second review of 2026-12-07: keys per (D, W, V, G, P) are required
+   for production; the P5 shared-seed fixture is retained as a research exception
+   (`gate-a-acceptance-2026-12-07.md` section 2).
 2. **Hosted CI** (Gate C): restore billing, then run all workflows on the final implementation
    candidate.
 3. **5.1.0** (Gate B): held until 2026-12-13T06:38Z, then a new candidate, a full kit and hosted CI.

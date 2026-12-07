@@ -208,5 +208,10 @@
     "title": "Owner's M3 final candidate review of 2026-12-07 (two pasted documents, the stricter applies): acceptance of the candidate through ac9ea0e; the registration-domain ruling M3-AUTH-DOMAIN with controls DOM-01 to DOM-09, residual M3-RES-REG-DOMAIN and the M4 domain-binding requirement; the research configuration registry; the dependency gate; administrative corrections; recorded with status",
     "url": "docs/research/m3-int/domain-ruling-2026-12-07.md",
     "kind": "repo"
+  },
+  "owner:m3-gate-a-acceptance-2026-12-07": {
+    "title": "Owner's second review of 2026-12-07 (two pasted documents, the stricter applies): Gate A accepted through 7eb4026 within one registry; the witness-key granularity ruling (keys per deployment, witness, validator, generation and policy; the P5 shared-seed fixture retained as a research exception); Gate B held; Gate C billing-blocked; recorded with status",
+    "url": "docs/research/m3-int/gate-a-acceptance-2026-12-07.md",
+    "kind": "repo"
   }
 }
