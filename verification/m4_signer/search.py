@@ -257,7 +257,7 @@ def _successors(cfg: Config, st: State, mutation: Optional[str], res: Result):
 
     for r_next in cfg.rounds:
         try:
-            after = es.advance(signer, r_next, cfg.rounds)
+            after = es.advance(signer, r_next, cfg.rounds, mutation)
         except es.Refused:
             continue
         e = edge()

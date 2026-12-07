@@ -42,7 +42,7 @@ class Receipt(NamedTuple):
 
 GOOD_SETS = ("VALID3", "VALID4")
 BAD_SETS = ("SHORT", "DUPLICATE_WITNESS", "UNPINNED_WITNESS", "FOREIGN_DOMAIN",
-            "WRONG_OPERATION", "WRONG_GENERATION", "WRONG_POLICY")
+            "WRONG_OPERATION", "WRONG_SEQUENCE", "WRONG_GENERATION", "WRONG_POLICY")
 ALL_SETS = GOOD_SETS + BAD_SETS
 
 
@@ -67,6 +67,7 @@ def receipt_set(kind: str, op: Tuple) -> Tuple[Receipt, ...]:
         "UNPINNED_WITNESS": two + (good(UNPINNED),),
         "FOREIGN_DOMAIN": two + (good("w3")._replace(domain=FOREIGN_DOMAIN),),
         "WRONG_OPERATION": two + (good("w3")._replace(op=other_op(op)),),
+        "WRONG_SEQUENCE": two + (good("w3")._replace(seq=seq + 1),),
         "WRONG_GENERATION": two + (good("w3")._replace(generation=GENERATION + 1),),
         "WRONG_POLICY": two + (good("w3")._replace(policy=OTHER_POLICY),),
     }

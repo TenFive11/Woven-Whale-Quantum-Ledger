@@ -73,6 +73,13 @@ MUTATIONS: Dict[str, str] = {
     "restart_ignores_journal": "ONE_OP_PER_SEQ",
     "certificate_unverified": "REFINEMENT",
     "attest_before_journal": "JOURNAL_FIRST",
+    "proof_without_lock_accepted": "REFINEMENT",
+    "proof_for_locked_value_accepted": "REFINEMENT",
+    "unlock_round_not_below_current": "REFINEMENT",
+    "precommit_without_own_prevote": "REFINEMENT",
+    "precommit_unlock_unchecked": "REFINEMENT",
+    "receipt_seq_unchecked": "UNBACKED",
+    "advance_while_pending": "REFINEMENT",
 }
 
 
@@ -149,21 +156,24 @@ def admit(s: Signer, phase: str, v: str, vr: int, qc: FrozenSet[Tuple[int, str]]
             if vr != -1:
                 raise Refused("NIL_WITH_PROOF")
         elif lock_v is None:
-            if vr != -1:
+            if vr != -1 and mutation != "proof_without_lock_accepted":
                 raise Refused("PROOF_WITHOUT_LOCK")
         elif v == lock_v:
-            if vr != -1:
+            if vr != -1 and mutation != "proof_for_locked_value_accepted":
                 raise Refused("PROOF_FOR_LOCKED_VALUE")
         elif not (vr == -1 and mutation == "lock_rule_ignored"):
             floor = 0 if mutation == "unlock_round_below_lock" else lock_r
-            if not floor <= vr < r:
+            ceiling = r + 1 if mutation == "unlock_round_not_below_current" else r
+            if not floor <= vr < ceiling:
                 raise Refused("UNLOCK_ROUND")
             if not verified(vr, v):
                 raise Refused("CERTIFICATE")
     elif phase == PC:
         own = recorded(s.slots, PV, r)
         if own is None:
-            raise Refused("NO_OWN_PREVOTE")
+            if mutation != "precommit_without_own_prevote":
+                raise Refused("NO_OWN_PREVOTE")
+            own = make_op(PV, r, NIL, -1)
         if vr != -1:
             raise Refused("PRECOMMIT_WITH_PROOF")
         if v != NIL:
@@ -175,7 +185,7 @@ def admit(s: Signer, phase: str, v: str, vr: int, qc: FrozenSet[Tuple[int, str]]
             if lock_v is None or lock_v == v:
                 if own_v not in (NIL, v) and mutation != "precommit_prevote_mismatch":
                     raise Refused("PREVOTE_MISMATCH")
-            else:
+            elif mutation != "precommit_unlock_unchecked":
                 if own_v != v:
                     raise Refused("PREVOTE_MISMATCH")
                 if not (lock_r <= own_vr < r and verified(own_vr, v)):
@@ -207,7 +217,7 @@ def backed(receipts: Sequence[Receipt], op: Op, mutation: Optional[str]) -> bool
             continue
         if rc.policy != POLICY and mutation != "receipt_policy_unchecked":
             continue
-        if rc.seq != op[0]:
+        if rc.seq != op[0] and mutation != "receipt_seq_unchecked":
             continue
         if rc.op != op and mutation != "receipt_op_digest_unchecked":
             continue
@@ -267,9 +277,9 @@ def release(s: Signer, mutation: Optional[str]) -> Tuple[Signer, Op]:
     return replace(s, pending=None, stage=""), op
 
 
-def advance(s: Signer, r_next: int, rounds: Sequence[int]) -> Signer:
+def advance(s: Signer, r_next: int, rounds: Sequence[int], mutation: Optional[str]) -> Signer:
     _live(s)
-    if s.pending is not None:
+    if s.pending is not None and mutation != "advance_while_pending":
         raise Refused("PENDING")
     if r_next not in rounds or r_next <= s.cur_round:
         raise Refused("ROUND")

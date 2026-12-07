@@ -19,13 +19,14 @@ is not a proof for unbounded rounds or values.
 | File | Role |
 |---|---|
 | `verification/m4_signer/abstract_core.py` | One honest validator of `formal/formal_p2_corrected/WovenP2_Core.tla`, transcribed action by action with line numbers. `UNLOCK_ENABLED = TRUE`, `UNSAFE_UNLOCK = FALSE`, `CRASH_ENABLED = TRUE` |
-| `verification/m4_signer/effect_signer.py` | The concrete signer, a state machine over nine effects: Admit (P0 to P4), PersistIntent (D1), Attest (D2 and D4), PersistAuthorizedSlot (D6), SignAndRelease (D5 and D7), RetransmitExact, AdvanceRound, Crash and Restart. It holds 22 planted mutations, one per guard. It imports none of the core's guards |
+| `verification/m4_signer/effect_signer.py` | The concrete signer, a state machine over nine effects: Admit (P0 to P4), PersistIntent (D1), Attest (D2 and D4), PersistAuthorizedSlot (D6), SignAndRelease (D5 and D7), RetransmitExact, AdvanceRound, Crash and Restart. It holds 29 planted mutations: one for every guard whose removal can change behaviour in the model (section 2.2.1 lists the guards without one, with a search showing why). It imports none of the core's guards |
 | `verification/m4_signer/search.py` | Exhaustive breadth-first search, with a monitor that checks every edge |
 | `verification/m4_signer/receipts.py` | Symbolic receipt sets for the search. A domain-bound receipt preimage, signed with real Ed25519 |
 | `verification/m4_signer/provisioning.py` | The per-(D, W, V, G, P) witness-key inventory check |
 | `verification/test_m4_effect_signer.py` | The suite: 25 tests |
 | `summary.json` | The recorded search result. The suite compares a fresh run with it |
 | `red.out`, `green.out` | The failing-first run (85b5831, before the model existed) and the passing run |
+| `redundant_guards.py`, `redundant-guards.out` | The search with each unmutated guard removed (section 2.2.1) |
 
 Run: `python3 -I verification/test_m4_effect_signer.py`, from a temporary directory. It takes
 about 136 s on 4 CPUs. The model has no `assert`, so `python3 -O` gives the same results; the suite
@@ -49,7 +50,7 @@ The edges from every state are:
 - every request (phase, value in {A, B, Nil}, unlock round in {-1} ∪ Rounds);
 - the three outcomes of each durable write: OK, UNCERTAIN with the write landed, and UNCERTAIN with
   it lost. Either UNCERTAIN outcome quarantines the process;
-- nine receipt sets;
+- ten receipt sets;
 - release;
 - every later round;
 - a crash from every running state;
@@ -96,8 +97,8 @@ Values {A, B}, one validator, one height.
 
 | Rounds | States | Edges | Complete | Violations | ALPHA comparisons |
 |---|---|---|---|---|---|
-| {0, 1} | 24,928 | 127,120 | yes | none | 5,120 |
-| {0, 1, 2} | 886,656 | 5,323,936 | yes | none | 181,168 |
+| {0, 1} | 24,928 | 129,936 | yes | none | 5,120 |
+| {0, 1, 2} | 886,656 | 5,424,640 | yes | none | 181,168 |
 
 Every honest action of the core is linearized at least once. With three rounds, the counts are:
 
@@ -118,7 +119,7 @@ The suite also requires each of the following to be reached:
 - an exact retransmit (68,736);
 - a duplicate completion (464,024).
 
-Every write outcome is exercised. Each of the seven bad receipt sets is offered and refused
+Every write outcome is exercised. Each of the eight bad receipt sets is offered and refused
 (100,704 times each), and the two good sets are never refused.
 
 ### 2.2 Mutations (Measured: `Mutations`, `summary.json`)
@@ -129,19 +130,25 @@ states explored. The traces are in `summary.json`.
 
 | Mutation | Expected | Found | Trace | States |
 |---|---|---|---|---|
+| `advance_while_pending` | REFINEMENT | REFINEMENT | 3 | 68 |
 | `attest_before_journal` | JOURNAL_FIRST | JOURNAL_FIRST | 2 | 8 |
 | `certificate_unverified` | REFINEMENT | REFINEMENT | 7 | 3,200 |
 | `duplicate_completion_clears_journal` | RESUME_LOST | RESUME_LOST | 8 | 4,986 |
 | `lock_rule_ignored` | REFINEMENT | REFINEMENT | 14 | 41,559 |
 | `one_pending_skipped` | ONE_OP_PER_SEQ | ONE_OP_PER_SEQ, REFINEMENT, RESUME_LOST | 4 | 295 |
 | `precommit_prevote_mismatch` | REFINEMENT | REFINEMENT | 8 | 4,001 |
+| `precommit_unlock_unchecked` | REFINEMENT | REFINEMENT | 20 | 171,028 |
+| `precommit_without_own_prevote` | REFINEMENT | REFINEMENT | 2 | 11 |
 | `precommit_without_qc` | REFINEMENT | REFINEMENT | 7 | 3,200 |
+| `proof_for_locked_value_accepted` | REFINEMENT | REFINEMENT | 14 | 41,559 |
+| `proof_without_lock_accepted` | REFINEMENT | REFINEMENT | 2 | 9 |
 | `quarantine_release_bypass` | RELEASE_QUARANTINED | RELEASE_QUARANTINED | 5 | 853 |
 | `receipt_domain_unchecked` | UNBACKED | UNBACKED | 3 | 65 |
 | `receipt_generation_unchecked` | UNBACKED | UNBACKED | 3 | 65 |
 | `receipt_op_digest_unchecked` | UNBACKED | UNBACKED | 3 | 65 |
 | `receipt_policy_unchecked` | UNBACKED | UNBACKED | 3 | 65 |
 | `receipt_roster_unchecked` | UNBACKED | UNBACKED | 3 | 65 |
+| `receipt_seq_unchecked` | UNBACKED | UNBACKED | 3 | 65 |
 | `receipt_threshold_two` | UNBACKED | UNBACKED | 3 | 65 |
 | `receipt_witnesses_not_distinct` | UNBACKED | UNBACKED | 3 | 65 |
 | `release_before_seal` | RELEASE_UNSEALED | RELEASE_UNSEALED | 4 | 294 |
@@ -151,6 +158,7 @@ states explored. The traces are in `summary.json`.
 | `uncertain_intent_as_ok` | JOURNAL_FIRST | JOURNAL_FIRST | 3 | 66 |
 | `uncertain_seal_as_ok` | RELEASE_UNSEALED | ALPHA, RELEASE_UNSEALED | 5 | 853 |
 | `unlock_round_below_lock` | REFINEMENT | REFINEMENT | 16 | 68,133 |
+| `unlock_round_not_below_current` | REFINEMENT | REFINEMENT | 15 | 53,124 |
 
 Notes:
 - `certificate_unverified` and `precommit_without_qc` stop on the same shortest trace, a value
@@ -193,7 +201,8 @@ construction: not an adopted wire format, not Receipt-2 and not protocol 2 or 3.
 ### 2.4 Provisioning (Measured: `Provisioning`)
 
 Refused:
-- one key in two contexts, for each component D, W, V, G and P;
+- one key in two contexts that differ in exactly one component, for each of D, W, V, G and P,
+  and in generation and policy together;
 - the P5 shared-seed shape: four witness seeds, each used for four validators. This uses
   synthetic seeds; the pinned runner is not read or changed, and the fixture stays a retained
   research exception;
@@ -243,6 +252,19 @@ From the pinned reference (Argued, by reading `architecture-preparation.md` sect
 4. The ghost no longer keeps the set of released operations. Release is checked on the edge that
    makes it, and no check read the set. This took the two-round search from 46,864 to 24,928 states
    and made the three-round search fit (886,656 states, about 1 minute).
+5. The contract review of 6303853 found that "one mutation per guard" overstated the coverage.
+   Seven mutations were added:
+   - `proof_without_lock_accepted`;
+   - `proof_for_locked_value_accepted`;
+   - `unlock_round_not_below_current`;
+   - `precommit_without_own_prevote`;
+   - `precommit_unlock_unchecked`;
+   - `receipt_seq_unchecked`, with a new bad receipt set WRONG_SEQUENCE;
+   - `advance_while_pending`.
+
+   The remaining guards are listed in section 2.2.1 with the probe. The review also found that the
+   policy case of the reuse test changed the generation too. It now changes the policy alone, and
+   the combined case is kept as a separate case. Both changes add checks; none weakens one.
 
 ## 5. What it is not
 
@@ -254,6 +276,9 @@ From the pinned reference (Argued, by reading `architecture-preparation.md` sect
 - **Bounded.** One validator, one height, rounds {0, 1} and {0, 1, 2}, values {A, B}.
 - **Symbolic witnesses.** Witnesses have no state, anchor, fence or start-up check. Receipt sets
   are chosen by the environment.
+- **Shared receipt constants.** The monitor's receipt check is separate code, but it reads the
+  same constants as the signer: `DOMAIN`, `GENERATION`, `POLICY`, `ROSTER`, `THRESHOLD` and the
+  `Receipt` shape in `receipts.py`. A wrong constant there would mislead both sides.
 - **No disk model.** The durable writes are atomic with three outcomes. Partial writes, power loss
   on the signer database (X3) and a resurrected journal are not modelled.
 - **No second live copy of the signer** (O6). **No proposals** (R1-S.6).

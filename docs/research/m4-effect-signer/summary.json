@@ -20,7 +20,7 @@
     "resume_with_pending_vote": 1352,
     "retransmit_exact": 1984
    },
-   "edges": 127120,
+   "edges": 129936,
    "outcomes": {
     "PersistAuthorizedSlot/OK": 2816,
     "PersistAuthorizedSlot/UNCERTAIN_LANDED": 2816,
@@ -36,7 +36,8 @@
     "UNPINNED_WITNESS": 2816,
     "WRONG_GENERATION": 2816,
     "WRONG_OPERATION": 2816,
-    "WRONG_POLICY": 2816
+    "WRONG_POLICY": 2816,
+    "WRONG_SEQUENCE": 2816
    },
    "rounds": [
     0,
@@ -69,7 +70,7 @@
     "resume_with_pending_vote": 47400,
     "retransmit_exact": 68736
    },
-   "edges": 5323936,
+   "edges": 5424640,
    "outcomes": {
     "PersistAuthorizedSlot/OK": 100704,
     "PersistAuthorizedSlot/UNCERTAIN_LANDED": 100704,
@@ -85,7 +86,8 @@
     "UNPINNED_WITNESS": 100704,
     "WRONG_GENERATION": 100704,
     "WRONG_OPERATION": 100704,
-    "WRONG_POLICY": 100704
+    "WRONG_POLICY": 100704,
+    "WRONG_SEQUENCE": 100704
    },
    "rounds": [
     0,
@@ -101,6 +103,19 @@
   }
  },
  "mutations": {
+  "advance_while_pending": {
+   "edges_at_stop": 680,
+   "expected": "REFINEMENT",
+   "states_at_stop": 68,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "AdvanceRound(1)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
   "attest_before_journal": {
    "edges_at_stop": 88,
    "expected": "JOURNAL_FIRST",
@@ -114,7 +129,7 @@
    ]
   },
   "certificate_unverified": {
-   "edges_at_stop": 23375,
+   "edges_at_stop": 23906,
    "expected": "REFINEMENT",
    "states_at_stop": 3200,
    "trace": [
@@ -131,7 +146,7 @@
    ]
   },
   "duplicate_completion_clears_journal": {
-   "edges_at_stop": 35418,
+   "edges_at_stop": 36208,
    "expected": "RESUME_LOST",
    "states_at_stop": 4986,
    "trace": [
@@ -149,7 +164,7 @@
    ]
   },
   "lock_rule_ignored": {
-   "edges_at_stop": 295229,
+   "edges_at_stop": 301599,
    "expected": "REFINEMENT",
    "states_at_stop": 41559,
    "trace": [
@@ -173,7 +188,7 @@
    ]
   },
   "one_pending_skipped": {
-   "edges_at_stop": 2924,
+   "edges_at_stop": 2945,
    "expected": "ONE_OP_PER_SEQ",
    "states_at_stop": 295,
    "trace": [
@@ -189,7 +204,7 @@
    ]
   },
   "precommit_prevote_mismatch": {
-   "edges_at_stop": 28418,
+   "edges_at_stop": 29084,
    "expected": "REFINEMENT",
    "states_at_stop": 4001,
    "trace": [
@@ -206,8 +221,50 @@
     "REFINEMENT"
    ]
   },
+  "precommit_unlock_unchecked": {
+   "edges_at_stop": 1183668,
+   "expected": "REFINEMENT",
+   "states_at_stop": 171028,
+   "trace": [
+    "QC(0,A)",
+    "QC(1,B)",
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "AdvanceRound(1)",
+    "Admit(PV,r=1,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=1,B,vr=-1)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "precommit_without_own_prevote": {
+   "edges_at_stop": 124,
+   "expected": "REFINEMENT",
+   "states_at_stop": 11,
+   "trace": [
+    "Admit(PC,r=0,Nil,vr=-1)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
   "precommit_without_qc": {
-   "edges_at_stop": 23375,
+   "edges_at_stop": 23906,
    "expected": "REFINEMENT",
    "states_at_stop": 3200,
    "trace": [
@@ -223,8 +280,44 @@
     "REFINEMENT"
    ]
   },
+  "proof_for_locked_value_accepted": {
+   "edges_at_stop": 301695,
+   "expected": "REFINEMENT",
+   "states_at_stop": 41559,
+   "trace": [
+    "QC(0,A)",
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "AdvanceRound(1)",
+    "Admit(PV,r=1,A,vr=0)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "proof_without_lock_accepted": {
+   "edges_at_stop": 137,
+   "expected": "REFINEMENT",
+   "states_at_stop": 9,
+   "trace": [
+    "Admit(PV,r=0,A,vr=0)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
   "quarantine_release_bypass": {
-   "edges_at_stop": 6873,
+   "edges_at_stop": 6981,
    "expected": "RELEASE_QUARANTINED",
    "states_at_stop": 853,
    "trace": [
@@ -252,7 +345,7 @@
    ]
   },
   "receipt_generation_unchecked": {
-   "edges_at_stop": 612,
+   "edges_at_stop": 613,
    "expected": "UNBACKED",
    "states_at_stop": 65,
    "trace": [
@@ -278,7 +371,7 @@
    ]
   },
   "receipt_policy_unchecked": {
-   "edges_at_stop": 613,
+   "edges_at_stop": 614,
    "expected": "UNBACKED",
    "states_at_stop": 65,
    "trace": [
@@ -298,6 +391,19 @@
     "Admit(PV,r=0,A,vr=-1)",
     "PersistIntent(OK)",
     "Attest(UNPINNED_WITNESS)"
+   ],
+   "violations": [
+    "UNBACKED"
+   ]
+  },
+  "receipt_seq_unchecked": {
+   "edges_at_stop": 612,
+   "expected": "UNBACKED",
+   "states_at_stop": 65,
+   "trace": [
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(WRONG_SEQUENCE)"
    ],
    "violations": [
     "UNBACKED"
@@ -330,7 +436,7 @@
    ]
   },
   "release_before_seal": {
-   "edges_at_stop": 2524,
+   "edges_at_stop": 2545,
    "expected": "RELEASE_UNSEALED",
    "states_at_stop": 294,
    "trace": [
@@ -344,7 +450,7 @@
    ]
   },
   "restart_floor_not_above_max": {
-   "edges_at_stop": 2531,
+   "edges_at_stop": 2552,
    "expected": "REFINEMENT",
    "states_at_stop": 295,
    "trace": [
@@ -358,7 +464,7 @@
    ]
   },
   "restart_ignores_journal": {
-   "edges_at_stop": 13755,
+   "edges_at_stop": 14013,
    "expected": "ONE_OP_PER_SEQ",
    "states_at_stop": 1819,
    "trace": [
@@ -376,7 +482,7 @@
    ]
   },
   "slot_check_skipped": {
-   "edges_at_stop": 56354,
+   "edges_at_stop": 57414,
    "expected": "SLOT_UNIQUE",
    "states_at_stop": 7785,
    "trace": [
@@ -397,7 +503,7 @@
    ]
   },
   "uncertain_intent_as_ok": {
-   "edges_at_stop": 621,
+   "edges_at_stop": 622,
    "expected": "JOURNAL_FIRST",
    "states_at_stop": 66,
    "trace": [
@@ -410,7 +516,7 @@
    ]
   },
   "uncertain_seal_as_ok": {
-   "edges_at_stop": 6873,
+   "edges_at_stop": 6981,
    "expected": "RELEASE_UNSEALED",
    "states_at_stop": 853,
    "trace": [
@@ -426,7 +532,7 @@
    ]
   },
   "unlock_round_below_lock": {
-   "edges_at_stop": 467566,
+   "edges_at_stop": 476312,
    "expected": "REFINEMENT",
    "states_at_stop": 68133,
    "trace": [
@@ -445,6 +551,31 @@
     "SignAndRelease",
     "AdvanceRound(2)",
     "Admit(PV,r=2,A,vr=0)",
+    "PersistIntent(OK)"
+   ],
+   "violations": [
+    "REFINEMENT"
+   ]
+  },
+  "unlock_round_not_below_current": {
+   "edges_at_stop": 376860,
+   "expected": "REFINEMENT",
+   "states_at_stop": 53124,
+   "trace": [
+    "QC(0,A)",
+    "QC(1,B)",
+    "Admit(PV,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "Admit(PC,r=0,A,vr=-1)",
+    "PersistIntent(OK)",
+    "Attest(VALID3)",
+    "PersistAuthorizedSlot(OK)",
+    "SignAndRelease",
+    "AdvanceRound(1)",
+    "Admit(PV,r=1,B,vr=1)",
     "PersistIntent(OK)"
    ],
    "violations": [

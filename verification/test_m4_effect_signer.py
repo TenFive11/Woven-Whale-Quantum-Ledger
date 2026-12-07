@@ -19,8 +19,9 @@ What is tested (verification/m4_signer/):
   journal for every linearized but unrecorded vote, slot uniqueness, a seal only on a backed
   receipt set, release only of a durably recorded vote and never while quarantined, and agreement
   of the concrete state with the core's local state at quiescent points.
-- Every guard has a planted mutation (m4_signer.effect_signer.MUTATIONS) that the search detects
-  with its expected code, and python3 -O gives the same counts and verdicts (the model raises
+- Every guard whose removal can change behaviour in the model has a planted mutation
+  (m4_signer.effect_signer.MUTATIONS) that the search detects with its expected code (the guards
+  without one are listed, with the reason, in docs/research/m4-effect-signer/README.md), and python3 -O gives the same counts and verdicts (the model raises
   exceptions; it has no assert).
 - Receipts (real Ed25519 through the strict Python reference): a receipt over the domain-bound
   preimage verifies in its own deployment, is refused in another deployment that reuses the same
@@ -80,6 +81,13 @@ EXPECTED_MUTATIONS = {
     "restart_ignores_journal": "ONE_OP_PER_SEQ",
     "certificate_unverified": "REFINEMENT",
     "attest_before_journal": "JOURNAL_FIRST",
+    "proof_without_lock_accepted": "REFINEMENT",
+    "proof_for_locked_value_accepted": "REFINEMENT",
+    "unlock_round_not_below_current": "REFINEMENT",
+    "precommit_without_own_prevote": "REFINEMENT",
+    "precommit_unlock_unchecked": "REFINEMENT",
+    "receipt_seq_unchecked": "UNBACKED",
+    "advance_while_pending": "REFINEMENT",
 }
 
 CORE_ACTIONS = {
@@ -349,7 +357,8 @@ class Provisioning(unittest.TestCase):
             "witness": (DEPLOYMENT, "w1", "v0", 1, STRICT),
             "validator": (DEPLOYMENT, "w0", "v1", 1, STRICT),
             "generation": (DEPLOYMENT, "w0", "v0", 2, STRICT),
-            "policy": (DEPLOYMENT, "w0", "v0", 2, LEGACY),
+            "policy": (DEPLOYMENT, "w0", "v0", 1, LEGACY),
+            "generation and policy": (DEPLOYMENT, "w0", "v0", 2, LEGACY),
         }
         for name, other in others.items():
             with self.subTest(component=name):
