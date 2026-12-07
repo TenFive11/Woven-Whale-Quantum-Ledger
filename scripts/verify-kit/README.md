@@ -51,6 +51,13 @@ scripts/verify-kit/run-kit.sh --quick --out /var/tmp/vkit-out-q   # quick: witho
   unless `--allow-dirty` is given, and such a run is not a reproduction.
 - `--out` must be new or empty and outside the checkout. The default is a new directory in
   `$TMPDIR` (or `/tmp`).
+- Terms (2026-12-07): the **source workspace** is the clean checkout the kit verifies (`--repo`,
+  or the checkout holding the script). The **evidence directory** is `--out`: `summary.txt`,
+  `preflight.out`, `checksums.out`, `manifest-result.tsv`, `logs/` and `SHA256SUMS`. A record of a
+  run names both. The headers of the committed records `full-run-c6370bd.out` and
+  `full-run-d5c6520.out` say "evidence directory" for a path that is the source workspace (d5c6520)
+  or the parent of both (c6370bd). They are left as committed; their preflight files show both
+  paths (`docs/research/m3-int/domain-ruling-2026-12-07.md` section 5).
 - `--quick` skips the steps whose mode is `full`: `witness_faults` (the 17 M2.1 planted faults,
   about 40 min), `anchor_sim_full` (the A-IF crash-cut suite, about 17 to 20 min), `m1_extended`
   (about 11 min) and `s1_controls` (about 16 min). Each is listed as `SKIPPED (--quick)`.

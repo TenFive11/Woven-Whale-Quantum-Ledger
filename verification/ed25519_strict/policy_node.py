@@ -51,6 +51,10 @@ At startup, before the runner runs, the node checks:
   every key bound to that one policy for good, and the registry no older than the pinned head
   (`trust.registry_head`) or the node's high-water mark (`--registry-state`), nor a fork of
   either. A node with a configuration and no registry, or no state path, does not start.
+  The admission is looked up in the node's authenticated registration domain only (M3-AUTH-DOMAIN):
+  a validator's is its certified chain's domain; an anchored witness's is pinned in
+  `trust.domain` (null for a witness without an anchor). A key bound in another domain is refused
+  by the registry itself (DOMAIN_REBIND).
 
 A failure exits with status 3 and the code. The runner is never started.
 
@@ -97,7 +101,7 @@ from ed25519_strict.policy_context import cache_key  # noqa: E402
 from ed25519_strict.strict_node import boundary_verdict, consensus_epoch, identity_r_signature  # noqa: E402
 from witness_m2 import rig  # noqa: E402
 
-SIDECAR_FORMAT = "woven-m3/policy-node-sidecar/v2"     # v2: the key-policy registry
+SIDECAR_FORMAT = "woven-m3/policy-node-sidecar/v3"     # v2: the key-policy registry; v3: a witness's trust.domain
 EXIT_REFUSED = 3
 MUTATIONS = ("consensus_legacy", "consensus_genesis_epoch", "witness_legacy", "seed_legacy", "gate_open",
              "skip_manifest_check", "claimed_policy", "cache_without_policy", "skip_startup_checks",
@@ -391,8 +395,8 @@ def _sidecar(d: object, role: str, fields: Tuple[str, ...]) -> Mapping[str, Any]
     return d
 
 
-def _authority(trust: object, pin_field: str) -> Tuple[bytes, Optional[str]]:
-    if not isinstance(trust, dict) or set(trust) != {"config_authority_key", pin_field, "registry_head"}:
+def _authority(trust: object, pin_field: str, extra: Tuple[str, ...] = ()) -> Tuple[bytes, Optional[str]]:
+    if not isinstance(trust, dict) or set(trust) != {"config_authority_key", pin_field, "registry_head", *extra}:
         raise StartupError("SIDECAR_MALFORMED", "trust")
     key = C._lower_hex(trust["config_authority_key"], 32)
     pin = trust[pin_field]
@@ -437,8 +441,8 @@ def startup_validator(m: Any, cfg: Mapping[str, Any], sidecar: object, *, binary
         check_validator_cfg(m, cfg, chain, manifest)
     registry = None
     if mutation != "skip_registry_admission":               # planted: start without the registry's admission
-        registry = R.startup_admission(manifest, sc["registry"], sc["trust"]["registry_head"], authority, verify,
-                                       registry_state, registry_mutation)
+        registry = R.startup_admission(manifest, chain.domain, sc["registry"], sc["trust"]["registry_head"], authority,
+                                       verify, registry_state, registry_mutation)
     node = PolicyNode(m, binary=binary, log=log, chain=chain, manifest=manifest, mutation=mutation)
     node.registry = registry
     return node
@@ -449,12 +453,15 @@ def startup_witness(m: Any, cfg: Mapping[str, Any], sidecar: object, *, binary: 
                     registry_state: Optional[str] = None, registry_mutation: Optional[str] = None) -> PolicyNode:
     sc_ = _sidecar(sidecar, "witness", ("trust", "seed_config", "registry"))
     verify = dispatch(m, binary)
-    authority, pin = _authority(sc_["trust"], "seed_config_digest")
+    authority, pin = _authority(sc_["trust"], "seed_config_digest", ("domain",))
+    domain = sc_["trust"]["domain"]
     anchored = cfg.get("anchor_path") is not None
     seed_config = None
     if anchored:
         if sc_["seed_config"] is None or pin is None:
             raise StartupError("SIDECAR_MALFORMED", "an anchored witness needs a pinned seed-service config")
+        if not isinstance(domain, str) or not domain:
+            raise StartupError("SIDECAR_MALFORMED", "an anchored witness needs a pinned registration domain")
         seed_config = C.verify_config(C.SeedServiceConfig, sc_["seed_config"], authority, verify, pin)
         if mutation != "skip_startup_checks":
             me = cfg.get("witness_id")
@@ -471,11 +478,11 @@ def startup_witness(m: Any, cfg: Mapping[str, Any], sidecar: object, *, binary: 
                 raise StartupError("SEED_CONFIG_MISMATCH", "the peers file differs from the certified peers")
         registry = None
         if mutation != "skip_registry_admission":           # planted: start without the registry's admission
-            registry = R.startup_admission(seed_config, sc_["registry"], sc_["trust"]["registry_head"], authority,
+            registry = R.startup_admission(seed_config, domain, sc_["registry"], sc_["trust"]["registry_head"], authority,
                                            verify, registry_state, registry_mutation)
     elif sc_["seed_config"] is not None or pin is not None or sc_["registry"] is not None \
-            or sc_["trust"]["registry_head"] is not None:
-        raise StartupError("SIDECAR_MALFORMED", "a seed-service config or registry for a witness without an anchor")
+            or sc_["trust"]["registry_head"] is not None or domain is not None:
+        raise StartupError("SIDECAR_MALFORMED", "a seed-service config, registry or domain for a witness without an anchor")
     else:
         registry = None
     node = PolicyNode(m, binary=binary, log=log, seed_config=seed_config, mutation=mutation)

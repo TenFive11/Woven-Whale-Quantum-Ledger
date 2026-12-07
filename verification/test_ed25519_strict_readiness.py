@@ -128,7 +128,7 @@ def assess(man: C.WitnessClusterManifest, challenges: List[RD.Challenge], eviden
            binary: Optional[str] = None) -> RD.Report:
     b = binary or pnt.binary()
     return RD.assess(M, man, registry if registry is not None else empty_registry(), challenges, evidence,
-                     lambda pub, msg, sig: boundary_verdict(b, pub, msg, sig), mutation=mutation)
+                     lambda pub, msg, sig: boundary_verdict(b, pub, msg, sig), domain=pnt.P5_DOMAIN, mutation=mutation)
 
 
 def code(fn) -> str:
@@ -222,6 +222,9 @@ class StaticChecks(unittest.TestCase):
         reg = pnt.registry_with(manifest_of([dict(e, ed25519_pub_hex=R_KEYS[e["witness_id"]]) for e in eps], C.STRICT,
                                             generation=3)).registry()
         self.assertEqual(code(lambda: assess(manifest_of(eps, C.STRICT, generation=2), [], [], reg)), "STALE_GENERATION")
+        # Keys already bound in another deployment's domain (M3-AUTH-DOMAIN): not assessed.
+        reg = pnt.registry_with(manifest_of(eps, C.STRICT, vid="w9"), domain="woven.other").registry()
+        self.assertEqual(code(lambda: assess(manifest_of(eps, C.STRICT), [], [], reg)), "DOMAIN_REBIND")
         t8 = pnt.spec.decode_permissive(bytes.fromhex("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a"))
         mixed = pnt.spec.encode_point(pnt.spec.point_add(pnt.spec.decode_permissive(bytes.fromhex(eps[0]["ed25519_pub_hex"])),
                                                          t8)).hex()
@@ -298,15 +301,15 @@ class Live(unittest.TestCase):
         pin = R.head_pin(w.envelopes)
         state = str(Path(tempfile.mkdtemp(dir=_TMP.name)) / "high-water.json")
         auth = C.research_authority_key()
-        R.startup_admission(man, list(w.envelopes), pin, auth, pnt.ref_verify, state)
+        R.startup_admission(man, pnt.P5_DOMAIN, list(w.envelopes), pin, auth, pnt.ref_verify, state)
         # The restart: fresh objects, the envelopes as stored, the same state file.
         stored = json.loads(json.dumps(w.envelopes))
-        again = R.startup_admission(man, stored, pin, auth, pnt.ref_verify, state)
+        again = R.startup_admission(man, pnt.P5_DOMAIN, stored, pin, auth, pnt.ref_verify, state)
         for rec in man.endpoints:
             self.assertEqual(again.policy_of(bytes.fromhex(rec.ed25519_pub_hex)), C.STRICT)
         # Rollback after a start: the prefix without the admission, with a pin that names that prefix.
         with self.assertRaises(R.RegistryError) as cm:
-            R.startup_admission(man, stored[:1], R.head_pin(stored[:1]), auth, pnt.ref_verify, state)
+            R.startup_admission(man, pnt.P5_DOMAIN, stored[:1], R.head_pin(stored[:1]), auth, pnt.ref_verify, state)
         self.assertEqual(cm.exception.code, "REGISTRY_ROLLBACK")
 
     def test_a_failing_strict_boundary_gives_no_fallback(self):

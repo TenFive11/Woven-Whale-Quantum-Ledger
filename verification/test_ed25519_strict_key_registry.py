@@ -18,6 +18,11 @@ What is tested (verification/ed25519_strict/key_registry.py, and its use by poli
 - Historical context: a key's policy is always unique; a protocol-2 receipt's generation is
   recovered only when the key served one generation, and is refused (AMBIGUOUS_GENERATION) when
   it served more.
+- The registration domain (M3-AUTH-DOMAIN, controls DOM-01 to DOM-09): Bind(K, D1, P1) and
+  Bind(K, D2, P2) imply D1 = D2 and P1 = P2 within one registry. A key bound in one deployment's
+  domain is refused in another (DOMAIN_REBIND), whatever endpoint ids it is listed under, and a
+  node finds its configuration's admission only in its own authenticated domain. Two registries
+  with no shared certification authority cannot enforce this (DOM-09 reproduces that limit).
 - Every refusal code has a planted mutation (key_registry.MUTATIONS) that disables it at every site
   that raises it, detected here. A code raised at several sites has one case per site: each case is
   refused with that code without the mutation and accepted with it (`sites`).
@@ -54,6 +59,21 @@ VERIFY = pnt.ref_verify
 T8 = spec.decode_permissive(bytes.fromhex("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a"))
 _TMP = tempfile.TemporaryDirectory(prefix="woven-key-registry-")
 atexit.register(_TMP.cleanup)
+# Two deployments' registration domains (M3-AUTH-DOMAIN). In a node, a domain is authenticated: the
+# certified chain's domain for a validator, a pinned trust field for a witness.
+DOM_A, DOM_B = "deployment-a.woven", "deployment-b.woven"
+
+
+class Writer(R.RegistryWriter):
+    """The research authority's writer, admitting into DOM_A unless told otherwise. The default is
+    a fixture convenience: the module never defaults a domain."""
+
+    def admit(self, cfg: Any, domain: str = DOM_A) -> int:  # type: ignore[override]
+        return super().admit(cfg, domain)
+
+
+def admit_body(seq: int, prev: str, cfg: Any, domain: str = DOM_A) -> Dict[str, Any]:
+    return R.admit_body(seq, prev, cfg, domain)
 
 
 def state_path() -> str:
@@ -87,7 +107,7 @@ def seed_config(wid: str, generation: int, policy: str, keys: Dict[str, str]) ->
 
 
 def writer(*configs: Any, mutation: Optional[str] = None) -> R.RegistryWriter:
-    w = R.RegistryWriter(SEED, VERIFY, mutation=mutation)
+    w = Writer(SEED, VERIFY, mutation=mutation)
     for cfg in configs:
         w.admit(cfg)
     return w
@@ -105,14 +125,15 @@ def forced_admit(envelopes: List[Dict[str, Any]], cfg: Any, **change: Any) -> Li
     """`envelopes` plus a signed admission of `cfg` that the writer would have refused (so the
     node's own replay is what refuses it)."""
     seq, prev = R.next_link(envelopes)
-    body = dict(R.admit_body(seq, prev, cfg), **change)
+    body = dict(admit_body(seq, prev, cfg), **change)
     return envelopes + [R.sign_entry(body, SEED)]
 
 
 def admission(cfg: Any, envelopes: Sequence[Dict[str, Any]], pin: Optional[Dict[str, Any]] = None,
-              path: Optional[str] = None, mutation: Optional[str] = None) -> R.KeyPolicyRegistry:
+              path: Optional[str] = None, mutation: Optional[str] = None, domain: Optional[str] = None) -> R.KeyPolicyRegistry:
+    domain = DOM_A if domain is None else domain
     pin = pin if pin is not None else R.head_pin(envelopes)
-    return R.startup_admission(cfg, list(envelopes), pin, AUTH, VERIFY, path or state_path(), mutation=mutation)
+    return R.startup_admission(cfg, domain, list(envelopes), pin, AUTH, VERIFY, path or state_path(), mutation=mutation)
 
 
 # ----------------------------------------------------------------------------- fingerprint
@@ -168,11 +189,11 @@ class Binding(unittest.TestCase):
     def test_a_dry_run_applies_every_rule_and_keeps_nothing(self):
         reg = writer(manifest("v1", 0, C.LEGACY)).registry()
         before = reg.bindings()
-        reg.check_admissible(manifest("v1", 1, C.STRICT))
+        reg.check_admissible(manifest("v1", 1, C.STRICT), DOM_A)
         self.assertEqual(reg.bindings(), before)
-        self.assertEqual(code(lambda: reg.check_admissible(manifest("v1", 1, C.STRICT, {w: kpub(f"{w}-g0") for w in WITS}))),
+        self.assertEqual(code(lambda: reg.check_admissible(manifest("v1", 1, C.STRICT, {w: kpub(f"{w}-g0") for w in WITS}), DOM_A)),
                          "REPIN")
-        self.assertEqual(code(lambda: reg.check_admissible(manifest("v1", 0, C.LEGACY, {w: kpub(f"{w}-x") for w in WITS}))),
+        self.assertEqual(code(lambda: reg.check_admissible(manifest("v1", 0, C.LEGACY, {w: kpub(f"{w}-x") for w in WITS}), DOM_A)),
                          "STALE_GENERATION")
 
     def test_the_same_key_under_the_same_policy_may_serve_many_subjects(self):
@@ -251,7 +272,7 @@ class Binding(unittest.TestCase):
         env = writer(manifest("v1", 0, C.LEGACY)).envelopes
         prev = R.entry_digest(env[0]["body"])
         cfg = manifest("v2", 0, C.LEGACY, {w: kpub(f"{w}-type") for w in WITS})
-        for change in ({"config_kind": []}, {"config_kind": {}}, {"subject": 7}, {"generation": "0"}, {"keys": {}},
+        for change in ({"domain": []}, {"domain": None}, {"config_kind": []}, {"config_kind": {}}, {"subject": 7}, {"generation": "0"}, {"keys": {}},
                        {"keys": [[], [], [], []]}, {"config_digest": None}):
             with self.subTest(change=change):
                 self.assertEqual(code(lambda: replay(forced_admit(env, cfg, **change))), "ENTRY_MALFORMED")
@@ -303,7 +324,7 @@ class NodeAdmission(unittest.TestCase):
         w = writer(cfg, manifest("v2", 0, C.STRICT, {x: kpub(f"{x}-v2") for x in WITS}))
         pin = R.head_pin(w.envelopes)
         self.assertEqual(code(lambda: admission(cfg, w.envelopes[:1], pin)), "REGISTRY_ROLLBACK")
-        fork = w.envelopes[:1] + [R.sign_entry(R.admit_body(1, R.entry_digest(w.envelopes[0]["body"]),
+        fork = w.envelopes[:1] + [R.sign_entry(admit_body(1, R.entry_digest(w.envelopes[0]["body"]),
                                                             manifest("v3", 0, C.STRICT, {x: kpub(f"{x}-v3") for x in WITS})), SEED)]
         self.assertEqual(code(lambda: admission(cfg, fork, pin)), "REGISTRY_FORK")
 
@@ -315,7 +336,7 @@ class NodeAdmission(unittest.TestCase):
         path = state_path()
         admission(cfg, w.envelopes, path=path)                                   # high-water: seq 1
         self.assertEqual(code(lambda: admission(cfg, w.envelopes[:1], early_pin, path)), "REGISTRY_ROLLBACK")
-        fork = w.envelopes[:1] + [R.sign_entry(R.admit_body(1, R.entry_digest(w.envelopes[0]["body"]),
+        fork = w.envelopes[:1] + [R.sign_entry(admit_body(1, R.entry_digest(w.envelopes[0]["body"]),
                                                             manifest("v3", 0, C.STRICT, {x: kpub(f"{x}-f") for x in WITS})), SEED)]
         self.assertEqual(code(lambda: admission(cfg, fork, early_pin, path)), "REGISTRY_FORK")
 
@@ -341,7 +362,7 @@ class NodeAdmission(unittest.TestCase):
         path = state_path()
         Path(path).write_text("{not json", encoding="utf-8")
         self.assertEqual(code(lambda: admission(cfg, env, path=path)), "REGISTRY_STATE")
-        self.assertEqual(code(lambda: R.startup_admission(cfg, env, R.head_pin(env), AUTH, VERIFY, None)), "REGISTRY_STATE")
+        self.assertEqual(code(lambda: R.startup_admission(cfg, DOM_A, env, R.head_pin(env), AUTH, VERIFY, None)), "REGISTRY_STATE")
         self.assertEqual(code(lambda: admission(cfg, env, {"seq": 0, "digest": "AB" * 32})), "PIN_MALFORMED")
 
 
@@ -351,12 +372,170 @@ class Historical(unittest.TestCase):
     def test_a_protocol_2_generation_is_recovered_only_when_unambiguous(self):
         keys = {w: kpub(f"{w}-h") for w in WITS}
         w = writer(manifest("v1", 0, C.LEGACY, keys))
-        self.assertEqual(w.registry().protocol2_generation("v1", bytes.fromhex(keys["wit1"])), 0)
+        self.assertEqual(w.registry().protocol2_generation("v1", bytes.fromhex(keys["wit1"]), DOM_A), 0)
         w.admit(manifest("v1", 1, C.LEGACY, keys))                      # the same keys, the same policy, a new generation
         reg = w.registry()
         self.assertEqual(reg.policy_of(bytes.fromhex(keys["wit1"])), C.LEGACY)    # the policy stays unique
-        self.assertEqual(code(lambda: reg.protocol2_generation("v1", bytes.fromhex(keys["wit1"]))), "AMBIGUOUS_GENERATION")
-        self.assertEqual(code(lambda: reg.protocol2_generation("v2", bytes.fromhex(keys["wit1"]))), "UNBOUND_KEY")
+        self.assertEqual(code(lambda: reg.protocol2_generation("v1", bytes.fromhex(keys["wit1"]), DOM_A)), "AMBIGUOUS_GENERATION")
+        self.assertEqual(code(lambda: reg.protocol2_generation("v2", bytes.fromhex(keys["wit1"]), DOM_A)), "UNBOUND_KEY")
+        # Asked from another deployment, the key served no manifest there.
+        self.assertEqual(code(lambda: reg.protocol2_generation("v1", bytes.fromhex(keys["wit1"]), DOM_B)), "UNBOUND_KEY")
+
+
+# ----------------------------------------------------------------------------- registration domain (M3-AUTH-DOMAIN)
+
+def domain_keys(tag: str) -> Dict[str, str]:
+    """Witness keys for one deployment: wit1..wit4 -> public key of kseed(f"{w}-{tag}")."""
+    return {w: kpub(f"{w}-{tag}") for w in WITS}
+
+
+def renamed_manifest(vid: str, generation: int, policy: str, keys: Sequence[str]) -> C.WitnessClusterManifest:
+    """A manifest whose endpoints have other witness ids, hosts, ports and certificates (DOM-05)."""
+    recs = tuple(C.EndpointRecord(f"witB{i + 1}", f"10.9.0.{i + 1}", 43000 + i, k, hashlib.sha256(f"B{i}".encode()).hexdigest(),
+                                  None, policy) for i, k in enumerate(keys))
+    return C.WitnessClusterManifest(vid, generation, policy, recs)
+
+
+def registration_receipt(seed_name: str, witness_id: str, validator: str) -> bytes:
+    """A witness's protocol-2 bootstrap registration receipt (runner change 30), signed by the
+    pinned runner's own code: state (height 0, seq 0, rounds -1, lock Nil) under
+    registration_digest(validator). Its signed bytes name no domain."""
+    state = (0, 0, -1, -1, "Nil", pnt.M.registration_digest(validator))
+    return json.dumps(pnt.M.sign_witness_receipt(kseed(seed_name), witness_id, validator, state)).encode()
+
+
+def receipt_accepted(cfg: C.WitnessClusterManifest, witness_id: str, raw: bytes) -> bool:
+    """Whether the pinned runner's own receipt check accepts `raw` from `witness_id` of `cfg`."""
+    rec = cfg.endpoint(witness_id)
+    assert rec is not None, witness_id
+    return pnt.M.parse_witness_reply(raw, pnt.M.WitnessEndpoint(**rec.runner_dict()), True) is not None
+
+
+class RegistrationDomain(unittest.TestCase):
+    """Bind(K, D1, P1) and Bind(K, D2, P2) imply D1 = D2 and P1 = P2, within one registry (the
+    owner's M3 final candidate review of 2026-12-07, M3-AUTH-DOMAIN, controls DOM-01 to DOM-09)."""
+
+    def setUp(self):
+        self.keys_a = domain_keys("domA")
+        self.cfg_a = manifest("v1", 0, C.STRICT, self.keys_a)
+        self.k1 = bytes.fromhex(self.keys_a["wit1"])
+
+    def test_dom01_a_fresh_key_is_accepted_in_its_certified_domain(self):
+        w = writer(self.cfg_a)
+        reg = admission(self.cfg_a, w.envelopes, domain=DOM_A)
+        self.assertEqual((reg.domain_of(self.k1), reg.policy_of(self.k1)), (DOM_A, C.STRICT))
+        self.assertTrue(receipt_accepted(self.cfg_a, "wit1", registration_receipt("wit1-domA", "wit1", "v1")))
+
+    def test_dom02_an_exact_re_registration_in_the_same_context_is_idempotent(self):
+        w = writer(self.cfg_a)
+        before = json.loads(json.dumps(w.envelopes))
+        self.assertEqual(w.admit(self.cfg_a, DOM_A), 0)                  # the authority: the same entry, nothing appended
+        self.assertEqual(w.envelopes, before)
+        path = state_path()
+        first = admission(self.cfg_a, w.envelopes, path=path)
+        mark = Path(path).read_text(encoding="utf-8")
+        again = admission(self.cfg_a, json.loads(json.dumps(w.envelopes)), path=path)   # the node: the same start
+        self.assertEqual((first.head, first.bindings()), (again.head, again.bindings()))
+        self.assertEqual(Path(path).read_text(encoding="utf-8"), mark)
+        raw = registration_receipt("wit1-domA", "wit1", "v1")
+        self.assertEqual([receipt_accepted(self.cfg_a, "wit1", raw) for _ in range(2)], [True, True])
+        # Idempotence is the authority's and the node's: a chain never carries the admission twice.
+        self.assertEqual(code(lambda: replay(forced_admit(w.envelopes, self.cfg_a))), "STALE_GENERATION")
+
+    def test_dom03_the_same_key_in_another_domain_is_refused(self):
+        w = writer(self.cfg_a)
+        self.assertEqual(code(lambda: w.admit(self.cfg_a, DOM_B)), "DOMAIN_REBIND")          # the same manifest
+        one = dict(domain_keys("domB"), wit3=self.keys_a["wit3"])                            # one key reused
+        cfg_b = manifest("v1", 0, C.STRICT, one)
+        self.assertEqual(code(lambda: w.admit(cfg_b, DOM_B)), "DOMAIN_REBIND")
+        self.assertEqual(code(lambda: w.admit(seed_config("wit3", 0, C.STRICT, one), DOM_B)), "DOMAIN_REBIND")
+        # A node replays what the authority would not have signed.
+        env = forced_admit(w.envelopes, cfg_b, domain=DOM_B)
+        self.assertEqual(code(lambda: admission(cfg_b, env, domain=DOM_B)), "DOMAIN_REBIND")
+        # Fresh keys in B are admitted, and both deployments start.
+        fresh = manifest("v1", 0, C.STRICT, domain_keys("domB"))
+        w.admit(fresh, DOM_B)
+        self.assertEqual(code(lambda: admission(fresh, w.envelopes, domain=DOM_B)), "OK")
+        self.assertEqual(code(lambda: admission(self.cfg_a, w.envelopes, domain=DOM_A)), "OK")
+        # A node checks its configuration's admission in its own domain only.
+        self.assertEqual(code(lambda: admission(self.cfg_a, w.envelopes, domain=DOM_B)), "NOT_REGISTERED")
+        for bad in ("", None, 7, ["deployment-a.woven"]):
+            with self.subTest(domain=bad):
+                self.assertEqual(code(lambda: R.startup_admission(self.cfg_a, bad, list(w.envelopes), R.head_pin(w.envelopes),
+                                                                  AUTH, VERIFY, state_path())), "NOT_REGISTERED")
+
+    def test_dom04_the_same_key_under_another_policy_is_refused(self):
+        w = writer(self.cfg_a)
+        legacy = manifest("v2", 0, C.LEGACY, self.keys_a)
+        self.assertEqual(code(lambda: w.admit(legacy, DOM_A)), "REPIN")                     # same domain
+        self.assertEqual(code(lambda: w.admit(legacy, DOM_B)), "DOMAIN_REBIND")             # and another domain
+
+    def test_dom05_a_renamed_endpoint_does_not_hide_a_reused_key(self):
+        w = writer(self.cfg_a)
+        renamed = renamed_manifest("v7", 0, C.STRICT, [self.keys_a[x] for x in WITS])
+        self.assertEqual(code(lambda: w.admit(renamed, DOM_B)), "DOMAIN_REBIND")
+        # The same point plus a torsion component (LEGACY-0 admits it): the same key.
+        keys = list(domain_keys("domB-tv").values())
+        keys[0] = torsion_variant(self.keys_a["wit1"])
+        self.assertEqual(code(lambda: w.admit(renamed_manifest("v7", 0, C.LEGACY, keys), DOM_B)), "DOMAIN_REBIND")
+
+    def test_dom06_restoring_an_older_registry_cannot_reassign_a_key(self):
+        w = writer(self.cfg_a, manifest("v2", 0, C.STRICT, domain_keys("domA-2")))
+        pin = R.head_pin(w.envelopes)
+        path_a = state_path()
+        admission(self.cfg_a, w.envelopes, pin, path_a, domain=DOM_A)                  # A's node: high-water at 1
+        # The authority restored from a backup taken before entry 0, then the key admitted to B.
+        restored = writer()
+        cfg_b = renamed_manifest("v1", 0, C.STRICT, [self.keys_a[x] for x in WITS])
+        restored.admit(cfg_b, DOM_B)
+        restored.admit(manifest("v9", 0, C.STRICT, domain_keys("domB-9")), DOM_B)
+        # Against the published pin, or A's high-water mark, the restored registry is a fork.
+        self.assertEqual(code(lambda: admission(cfg_b, restored.envelopes, pin, domain=DOM_B)), "REGISTRY_FORK")
+        self.assertEqual(code(lambda: admission(self.cfg_a, restored.envelopes, R.head_pin(restored.envelopes), path_a,
+                                                domain=DOM_A)), "REGISTRY_FORK")
+        # Limit (Assumption A and authority non-equivocation, both Open): a node whose trusted pin
+        # and high-water file were rolled back together accepts the restored registry.
+        self.assertEqual(code(lambda: admission(cfg_b, restored.envelopes, R.head_pin(restored.envelopes),
+                                                domain=DOM_B)), "OK")
+
+    def test_dom07_a_registration_receipt_from_another_deployment_is_refused(self):
+        w = writer(self.cfg_a)
+        raw = registration_receipt("wit1-domA", "wit1", "v1")                  # signed in deployment A
+        self.assertTrue(receipt_accepted(self.cfg_a, "wit1", raw))
+        reuse = manifest("v1", 0, C.STRICT, self.keys_a)
+        self.assertEqual(code(lambda: w.admit(reuse, DOM_B)), "DOMAIN_REBIND")   # B cannot pin A's keys
+        fresh = manifest("v1", 0, C.STRICT, domain_keys("domB"))
+        w.admit(fresh, DOM_B)
+        admission(fresh, w.envelopes, domain=DOM_B)
+        self.assertFalse(receipt_accepted(fresh, "wit1", raw))                  # so A's receipt verifies under no B key
+        # Without the guard (DOM-08), B pins A's key and A's receipt verifies in B.
+        planted = Writer(SEED, VERIFY, mutation="domain_rebind_allowed")
+        planted.admit(self.cfg_a, DOM_A)
+        planted.admit(reuse, DOM_B)
+        admission(reuse, planted.envelopes, domain=DOM_B, mutation="domain_rebind_allowed")
+        self.assertTrue(receipt_accepted(reuse, "wit1", raw))
+
+    def test_dom08_removing_the_domain_guard_is_detected(self):
+        self.assertFalse(breach(None, "domain_rebind_allowed"))
+        self.assertTrue(breach("domain_rebind_allowed", "domain_rebind_allowed"))
+
+    def test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION(self):
+        """Reproduces the limit: two registries with no shared certification authority each bind the
+        key in their own domain, both nodes start, and A's receipt verifies in B. Separate registry
+        databases are not a global uniqueness property; this module claims none."""
+        wa = writer(self.cfg_a)
+        seed_b = kseed("independent configuration authority B")
+        wb = Writer(seed_b, VERIFY)
+        reuse = manifest("v1", 0, C.STRICT, self.keys_a)
+        self.assertEqual(wb.admit(reuse, DOM_B), 0)
+        reg_a = admission(self.cfg_a, wa.envelopes, domain=DOM_A)
+        reg_b = R.startup_admission(reuse, DOM_B, list(wb.envelopes), R.head_pin(wb.envelopes), corpus.public_key(seed_b),
+                                    VERIFY, state_path())
+        self.assertEqual((reg_a.domain_of(self.k1), reg_b.domain_of(self.k1)), (DOM_A, DOM_B))
+        self.assertTrue(receipt_accepted(reuse, "wit1", registration_receipt("wit1-domA", "wit1", "v1")))
+        # A node that pins authority A refuses B's registry: the certifying authority is the scope.
+        self.assertEqual(code(lambda: R.startup_admission(reuse, DOM_B, list(wb.envelopes), R.head_pin(wb.envelopes), AUTH,
+                                                         VERIFY, state_path())), "ENTRY_AUTHORITY")
 
 
 # ----------------------------------------------------------------------------- the policy node
@@ -403,6 +582,41 @@ class PolicyNodeIntegration(unittest.TestCase):
             self.assertEqual(code(lambda: PN.startup_witness(pnt.M, cfg, bad, binary=pnt.binary(), log=pnt.Rows().append,
                                                              registry_state=state_path())), "REPIN")
 
+    def test_a_validator_checks_the_admission_in_its_certified_chain_domain(self):
+        chain = pnt.cutover_chain()
+        self.assertEqual(chain["bootstrap"]["domain"], pnt.P5_DOMAIN)              # the certified chain's domain
+        elsewhere = pnt.registry_with(self.man, domain="woven.other")
+        self.assertEqual(code(lambda: self.start(pnt.validator_sidecar(chain, self.man, elsewhere))), "NOT_REGISTERED")
+        self.assertEqual(code(lambda: self.start(pnt.validator_sidecar(chain, self.man))), "OK")
+
+    def test_a_witness_checks_the_admission_in_its_pinned_domain(self):
+        with tempfile.TemporaryDirectory() as td:
+            peers = {w: {"pub": pnt.wpub(w), "g": 0} for w in WITS}
+            pp = Path(td) / "peers.json"
+            pp.write_text(json.dumps(peers), encoding="utf-8")
+            cfg = {"witness_id": "wit3", "seed_hex": pnt.wseed("wit3").hex(), "anchor_path": str(Path(td) / "a"),
+                   "anchor_generation": 0, "peers_path": str(pp)}
+            sc = pnt.seed_config_for("wit3", 0, peers, C.STRICT)
+
+            def start(side: Dict[str, Any]) -> str:
+                return code(lambda: PN.startup_witness(pnt.M, cfg, side, binary=pnt.binary(), log=pnt.Rows().append,
+                                                       registry_state=state_path()))
+            side = pnt.witness_sidecar(sc)
+            self.assertEqual(side["trust"]["domain"], pnt.P5_DOMAIN)
+            self.assertEqual(start(side), "OK")
+            self.assertEqual(start(dict(side, trust=dict(side["trust"], domain="woven.other"))), "NOT_REGISTERED")
+            for bad in (None, "", 7):
+                with self.subTest(domain=bad):
+                    self.assertEqual(start(dict(side, trust=dict(side["trust"], domain=bad))), "SIDECAR_MALFORMED")
+            no_domain = dict(side, trust={k: v for k, v in side["trust"].items() if k != "domain"})
+            self.assertEqual(start(no_domain), "SIDECAR_MALFORMED")
+            # A witness without an anchor has no configuration, registry or domain.
+            plain = pnt.witness_sidecar(None)
+            self.assertIsNone(plain["trust"]["domain"])
+            unanchored = {"witness_id": "wit3", "seed_hex": pnt.wseed("wit3").hex()}
+            self.assertEqual(code(lambda: PN.startup_witness(pnt.M, unanchored, dict(plain, trust=dict(plain["trust"], domain=pnt.P5_DOMAIN)),
+                                                             binary=pnt.binary(), log=pnt.Rows().append)), "SIDECAR_MALFORMED")
+
     def test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3(self):
         with tempfile.TemporaryDirectory() as td:
             other = writer(manifest("w9", 0, C.STRICT)).envelopes
@@ -427,6 +641,13 @@ def breach(mutation: Optional[str], name: str) -> bool:
         reuse = manifest("v1", 1, C.STRICT, {w: kpub(f"{w}-g0") for w in WITS})
         env = forced_admit(writer(legacy0).envelopes, reuse)
         return code(lambda: admission(reuse, env, mutation=mutation)) == "OK"
+    if name == "domain_rebind_allowed":
+        # DOM-08: a key bound in DOM_A, admitted again in DOM_B by a signed entry.
+        keys = {w: kpub(f"{w}-rebind") for w in WITS}
+        cfg_b = manifest("v1", 0, C.STRICT, keys)
+        env = forced_admit(writer(manifest("v1", 0, C.STRICT, keys)).envelopes, cfg_b, domain=DOM_B)
+        return sites(mutation, "DOMAIN_REBIND", [lambda: admission(cfg_b, env, domain=DOM_B, mutation=mutation)],
+                     [f"bound to domain {DOM_A!r}"])
     if name == "raw_key_binding":
         lk = {w: kpub(f"{w}-raw") for w in WITS}
         lk["wit2"] = torsion_variant(lk["wit2"])
@@ -459,12 +680,12 @@ def breach(mutation: Optional[str], name: str) -> bool:
     if name == "skip_entry_signature":
         cfg = manifest("v1", 1, C.STRICT)
         env = json.loads(json.dumps(writer(legacy0).envelopes))
-        forged = R.admit_body(1, R.entry_digest(env[0]["body"]), cfg)
+        forged = admit_body(1, R.entry_digest(env[0]["body"]), cfg)
         env.append({"body": forged, "authority_key": AUTH.hex(), "sig": "00" * 64})
         return code(lambda: admission(cfg, env, mutation=mutation)) == "OK"
     if name == "skip_chain_link":
         cfg = manifest("v1", 1, C.STRICT)
-        env = writer(legacy0).envelopes + [R.sign_entry(R.admit_body(1, "ab" * 32, cfg), SEED)]
+        env = writer(legacy0).envelopes + [R.sign_entry(admit_body(1, "ab" * 32, cfg), SEED)]
         return code(lambda: admission(cfg, env, mutation=mutation)) == "OK"
     if name == "skip_registration":
         cfg = manifest("v2", 0, C.STRICT)
@@ -495,12 +716,12 @@ def breach(mutation: Optional[str], name: str) -> bool:
         keys = {w: kpub(f"{w}-amb") for w in WITS}
         w = writer(manifest("v1", 0, C.LEGACY, keys), manifest("v1", 1, C.LEGACY, keys))
         reg = R.KeyPolicyRegistry.replay(w.envelopes, AUTH, VERIFY, mutation=mutation)
-        return code(lambda: reg.protocol2_generation("v1", bytes.fromhex(keys["wit1"]))) == "OK"
+        return code(lambda: reg.protocol2_generation("v1", bytes.fromhex(keys["wit1"]), DOM_A)) == "OK"
     if name == "policy_defaulted":
         # Signed admissions with a null policy, a policy no node knows, and no policy field at all.
         base = writer(legacy0).envelopes
         cfg = manifest("v1", 1, C.STRICT, {x: kpub(f"{x}-nopol") for x in WITS})
-        absent = {k: v for k, v in R.admit_body(*R.next_link(base), cfg).items() if k != "sig_policy"}
+        absent = {k: v for k, v in admit_body(*R.next_link(base), cfg).items() if k != "sig_policy"}
         return sites(mutation, ["MISSING_POLICY", "UNKNOWN_POLICY", "MISSING_POLICY"], [
             lambda: replay(forced_admit(base, cfg, sig_policy=None), mutation),               # _policy: null
             lambda: replay(forced_admit(base, cfg, sig_policy="WOVEN-ED25519-FUTURE-9"), mutation),  # _policy: unknown
@@ -520,11 +741,11 @@ def breach(mutation: Optional[str], name: str) -> bool:
     if name == "foreign_authority_accepted":
         # A registry signed by a key that is not the pinned configuration authority.
         cfg = manifest("v1", 0, C.STRICT)
-        env = [R.sign_entry(R.admit_body(0, R.GENESIS_PREV, cfg), kseed("rogue authority"))]
+        env = [R.sign_entry(admit_body(0, R.GENESIS_PREV, cfg), kseed("rogue authority"))]
         return sites(mutation, "ENTRY_AUTHORITY", [lambda: admission(cfg, env, mutation=mutation)])
     if name == "seq_unchecked":
         env = writer(legacy0).envelopes
-        bad = env + [R.sign_entry(R.admit_body(5, R.entry_digest(env[0]["body"]), manifest("v1", 1, C.STRICT)), SEED)]
+        bad = env + [R.sign_entry(admit_body(5, R.entry_digest(env[0]["body"]), manifest("v1", 1, C.STRICT)), SEED)]
         return sites(mutation, "ENTRY_SEQ", [lambda: replay(bad, mutation)])
     if name == "shape_unchecked":
         env = writer(legacy0).envelopes
@@ -551,9 +772,11 @@ def breach(mutation: Optional[str], name: str) -> bool:
             ("entry 1 key: missing [], unknown ['comment']",
              lambda: replay(admit1(keys=[dict(pairs[0], comment="x")] + pairs[1:]), mutation)),               # key pair
             ("op 'rotate'", lambda: replay(signed1(dict(R.retire_body(1, prev, bound[:1]), op="rotate")), mutation)),
-            ("format or kind", lambda: replay(admit1(format_version=2), mutation)),
+            ("format or kind", lambda: replay(admit1(format_version=1), mutation)),    # the format before domains
             ("format or kind", lambda: replay(admit1(format_version="1"), mutation)),
             ("format or kind", lambda: replay(admit1(kind="other-entry"), mutation)),
+            ("kind, subject, generation or digest", lambda: replay(admit1(domain=""), mutation)),
+            ("kind, subject, generation or digest", lambda: replay(admit1(domain=7), mutation)),
             ("kind, subject, generation or digest", lambda: replay(admit1(config_kind="other-config"), mutation)),
             ("kind, subject, generation or digest", lambda: replay(admit1(config_kind=7), mutation)),
             ("kind, subject, generation or digest", lambda: replay(admit1(subject=""), mutation)),
@@ -600,7 +823,7 @@ def breach(mutation: Optional[str], name: str) -> bool:
         env = writer(cfg).envelopes
         return sites(mutation, "PIN_MALFORMED", [
             lambda: admission(cfg, env, {"seq": 0, "digest": "AB" * 32}, mutation=mutation),
-            lambda: R.startup_admission(cfg, env, None, AUTH, VERIFY, state_path(), mutation=mutation),
+            lambda: R.startup_admission(cfg, DOM_A, env, None, AUTH, VERIFY, state_path(), mutation=mutation),
         ], ["registry_head must be", "registry_head must be"])
     if name == "state_failure_ignored":
         cfg = manifest("v1", 0, C.STRICT)
@@ -609,7 +832,7 @@ def breach(mutation: Optional[str], name: str) -> bool:
         (d / "corrupt.json").write_text("{not json", encoding="utf-8")
         (d / "odd.json").write_text(json.dumps({"format": "other", "seq": 0, "digest": "ab" * 32}), encoding="utf-8")
         return sites(mutation, "REGISTRY_STATE", [
-            lambda: R.startup_admission(cfg, env, R.head_pin(env), AUTH, VERIFY, None, mutation=mutation),  # no path
+            lambda: R.startup_admission(cfg, DOM_A, env, R.head_pin(env), AUTH, VERIFY, None, mutation=mutation),  # no path
             lambda: admission(cfg, env, path=str(d), mutation=mutation),                     # unreadable (a directory)
             lambda: admission(cfg, env, path=str(d / "corrupt.json"), mutation=mutation),    # not JSON
             lambda: admission(cfg, env, path=str(d / "odd.json"), mutation=mutation),        # malformed
@@ -620,8 +843,8 @@ def breach(mutation: Optional[str], name: str) -> bool:
         reg = replay(writer(manifest("v1", 0, C.LEGACY, keys)).envelopes, mutation)
         return sites(mutation, "UNBOUND_KEY", [
             lambda: reg.policy_of(bytes.fromhex(kpub("never"))),                          # no binding
-            lambda: reg.protocol2_generation("v1", undecodable_key()),                    # not a key at all
-            lambda: reg.protocol2_generation("v2", bytes.fromhex(keys["wit1"])),          # no manifest of v2
+            lambda: reg.protocol2_generation("v1", undecodable_key(), DOM_A),                    # not a key at all
+            lambda: reg.protocol2_generation("v2", bytes.fromhex(keys["wit1"]), DOM_A),          # no manifest of v2
         ], [kpub("never")[:16], "v1: " + undecodable_key().hex()[:16], "served no manifest"])
     raise AssertionError(name)
 
@@ -708,6 +931,7 @@ CODE_MUTATIONS: Dict[str, Tuple[str, ...]] = {
     "KEY_UNDECODABLE": ("undecodable_key_bound",),
     "KEY_NOT_ADMITTED": ("strict_key_admission_skipped",),
     "REPIN": ("repin_allowed",),
+    "DOMAIN_REBIND": ("domain_rebind_allowed",),
     "RETIRED_KEY": ("retired_reuse_allowed", "retired_config_allowed"),
     "DUPLICATE_KEY": ("duplicate_key_allowed",),
     "STALE_GENERATION": ("stale_generation_allowed",),

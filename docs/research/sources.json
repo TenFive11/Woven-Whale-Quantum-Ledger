@@ -203,5 +203,10 @@
     "title": "Owner's final M3 integration ruling of 2026-12-06 (two pasted documents, the stricter applies): acceptance of c6370bd to b5314e8; rulings 1 to 4 on 5.1.0 adoption conditions, the immutable key-policy binding, the configuration authority (design direction) and STRICT-1 canonical-signing readiness; qualifications A and B; closure order; recorded with status",
     "url": "docs/research/m3-int/final-ruling-2026-12-06.md",
     "kind": "repo"
+  },
+  "owner:m3-domain-ruling-2026-12-07": {
+    "title": "Owner's M3 final candidate review of 2026-12-07 (two pasted documents, the stricter applies): acceptance of the candidate through ac9ea0e; the registration-domain ruling M3-AUTH-DOMAIN with controls DOM-01 to DOM-09, residual M3-RES-REG-DOMAIN and the M4 domain-binding requirement; the research configuration registry; the dependency gate; administrative corrections; recorded with status",
+    "url": "docs/research/m3-int/domain-ruling-2026-12-07.md",
+    "kind": "repo"
   }
 }

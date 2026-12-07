@@ -190,11 +190,17 @@ def manifest_for(vid: str, eps: Sequence[Dict[str, Any]], policy: str) -> C.Witn
     return C.WitnessClusterManifest(vid, 0, policy, recs)
 
 
-def registry_with(*configs: Any) -> RG.RegistryWriter:
-    """The research authority's key-policy registry, admitting `configs` in order (fixture)."""
+# The P5 testnet's chain domain (cutover_chain, strict_chain): every configuration here is admitted
+# to the key-policy registry in it, and a witness's sidecar pins it.
+P5_DOMAIN = "woven.p5"
+
+
+def registry_with(*configs: Any, domain: str = P5_DOMAIN) -> RG.RegistryWriter:
+    """The research authority's key-policy registry, admitting `configs` in order into `domain`
+    (fixture)."""
     w = RG.RegistryWriter(C.RESEARCH_CONFIG_AUTHORITY_SEED, ref_verify)
     for cfg in configs:
-        w.admit(cfg)
+        w.admit(cfg, domain)
     return w
 
 
@@ -227,7 +233,7 @@ def witness_sidecar(sc: Optional[C.SeedServiceConfig], registry: Optional[RG.Reg
     env = list((registry or registry_with(sc)).envelopes) if sc else None
     return {"format": PN.SIDECAR_FORMAT, "role": "witness",
             "trust": {"config_authority_key": AUTH.hex(), "seed_config_digest": sc.digest() if sc else None,
-                      "registry_head": RG.head_pin(env) if env else None},
+                      "registry_head": RG.head_pin(env) if env else None, "domain": P5_DOMAIN if sc else None},
             "seed_config": C.sign_config(sc, C.RESEARCH_CONFIG_AUTHORITY_SEED) if sc else None, "registry": env}
 
 
@@ -881,7 +887,7 @@ def run_cluster(name: str, root: Path) -> Run:
         if role == "validator":
             man = manifest_for(me, cfg["witness_endpoints"], sc["manifest"])
             if man.digest() not in admitted:          # a restart keeps its admission (and its high-water file)
-                registry.admit(man)
+                registry.admit(man, P5_DOMAIN)
                 admitted.add(man.digest())
             side = validator_sidecar(chain, man, registry)
         else:
@@ -977,7 +983,7 @@ def run_seed(policy: str, root: Path) -> Run:
         peers = json.loads(Path(cfg["peers_path"]).read_text(encoding="utf-8"))
         sconf = seed_config_for(me, int(cfg["anchor_generation"]), peers, policy)
         if sconf.digest() not in admitted:
-            registry.admit(sconf)
+            registry.admit(sconf, P5_DOMAIN)
             admitted.add(sconf.digest())
         side = witness_sidecar(sconf, registry)
         sp = side_dir / f"{me}-g{cfg['anchor_generation']}.json"

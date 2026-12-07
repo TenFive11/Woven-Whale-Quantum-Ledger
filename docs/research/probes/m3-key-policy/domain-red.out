@@ -1,0 +1,1180 @@
+# failing-first run (M3-AUTH-DOMAIN, 2026-12-07): the new tests against key_registry.py at ac9ea0e, before it took a domain; python3 -I from a temp directory; checkout path shown as <repo>
+test_a_dry_run_applies_every_rule_and_keeps_nothing (__main__.Binding.test_a_dry_run_applies_every_rule_and_keeps_nothing) ... ERROR
+test_a_retired_key_is_never_authorized_again_and_keeps_its_policy (__main__.Binding.test_a_retired_key_is_never_authorized_again_and_keeps_its_policy) ... ERROR
+test_a_torsion_variant_is_the_same_key (__main__.Binding.test_a_torsion_variant_is_the_same_key) ... ERROR
+test_generations_only_grow_and_policies_never_fall (__main__.Binding.test_generations_only_grow_and_policies_never_fall) ... ERROR
+test_one_key_one_policy_in_both_directions (__main__.Binding.test_one_key_one_policy_in_both_directions) ... ERROR
+test_strict_admission_applies_to_strict_entries (__main__.Binding.test_strict_admission_applies_to_strict_entries) ... ERROR
+test_the_chain_is_signed_ordered_and_linked (__main__.Binding.test_the_chain_is_signed_ordered_and_linked) ... ERROR
+test_the_migration_path_is_fresh_keys_at_a_new_generation (__main__.Binding.test_the_migration_path_is_fresh_keys_at_a_new_generation) ... ERROR
+test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted) ... 
+  test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted) (value=None) ... ERROR
+  test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted) (value='') ... ERROR
+  test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted) (value='WOVEN-ED25519-STRICT-2') ... ERROR
+test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted) ... ERROR
+test_the_same_key_under_the_same_policy_may_serve_many_subjects (__main__.Binding.test_the_same_key_under_the_same_policy_may_serve_many_subjects) ... ERROR
+test_two_witnesses_of_one_configuration_cannot_share_a_key (__main__.Binding.test_two_witnesses_of_one_configuration_cannot_share_a_key) ... ERROR
+test_values_of_the_wrong_type_are_refused_with_a_stable_code (__main__.Binding.test_values_of_the_wrong_type_are_refused_with_a_stable_code) ... ERROR
+test_a_key_is_identified_up_to_encoding_and_torsion (__main__.Fingerprint.test_a_key_is_identified_up_to_encoding_and_torsion) ... ok
+test_an_undecodable_key_cannot_be_bound (__main__.Fingerprint.test_an_undecodable_key_cannot_be_bound) ... ok
+test_a_protocol_2_generation_is_recovered_only_when_unambiguous (__main__.Historical.test_a_protocol_2_generation_is_recovered_only_when_unambiguous) ... ERROR
+test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) ... 
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='repin_allowed') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='raw_key_binding') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='retired_reuse_allowed') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='stale_generation_allowed') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='downgrade_allowed') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='duplicate_key_allowed') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_entry_signature') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_chain_link') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_registration') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='stale_config_allowed') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='retired_config_allowed') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_head_pin') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_high_water') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='ambiguous_generation_resolved') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='policy_defaulted') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_fork_check') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='strict_key_admission_skipped') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='foreign_authority_accepted') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='seq_unchecked') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='shape_unchecked') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='undecodable_key_bound') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='mismatch_unchecked') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='unknown_retire_allowed') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='double_retire_allowed') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='pin_ignored') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='state_failure_ignored') ... ERROR
+  test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='unbound_key_defaulted') ... ERROR
+test_every_refusal_code_has_a_mutation_with_one_case_per_raising_site (__main__.Mutations.test_every_refusal_code_has_a_mutation_with_one_case_per_raising_site) ... ok
+test_the_scenarios_cover_exactly_the_mutations (__main__.Mutations.test_the_scenarios_cover_exactly_the_mutations) ... FAIL
+test_a_configuration_with_a_key_retired_since_is_refused (__main__.NodeAdmission.test_a_configuration_with_a_key_retired_since_is_refused) ... ERROR
+test_a_corrupt_state_file_fails_closed (__main__.NodeAdmission.test_a_corrupt_state_file_fails_closed) ... ERROR
+test_an_entry_that_names_the_digest_but_describes_another_configuration_is_refused (__main__.NodeAdmission.test_an_entry_that_names_the_digest_but_describes_another_configuration_is_refused) ... ERROR
+test_an_unregistered_or_superseded_configuration_is_refused (__main__.NodeAdmission.test_an_unregistered_or_superseded_configuration_is_refused) ... ERROR
+test_losing_every_cache_keeps_the_binding_and_the_pin_floor (__main__.NodeAdmission.test_losing_every_cache_keeps_the_binding_and_the_pin_floor) ... ERROR
+test_the_current_admission_starts_and_raises_the_high_water_mark (__main__.NodeAdmission.test_the_current_admission_starts_and_raises_the_high_water_mark) ... ERROR
+test_the_high_water_mark_refuses_rollback_and_fork_after_a_start (__main__.NodeAdmission.test_the_high_water_mark_refuses_rollback_and_fork_after_a_start) ... ERROR
+test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it (__main__.NodeAdmission.test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it) ... ERROR
+test_a_registered_manifest_starts_and_the_node_keeps_the_registry (__main__.PolicyNodeIntegration.test_a_registered_manifest_starts_and_the_node_keeps_the_registry) ... ERROR
+test_a_validator_checks_the_admission_in_its_certified_chain_domain (__main__.PolicyNodeIntegration.test_a_validator_checks_the_admission_in_its_certified_chain_domain) ... ERROR
+test_a_witness_checks_the_admission_in_its_pinned_domain (__main__.PolicyNodeIntegration.test_a_witness_checks_the_admission_in_its_pinned_domain) ... ERROR
+test_a_witness_seed_config_must_be_registered_too (__main__.PolicyNodeIntegration.test_a_witness_seed_config_must_be_registered_too) ... ERROR
+test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3 (__main__.PolicyNodeIntegration.test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3) ... ERROR
+test_the_registry_is_mandatory (__main__.PolicyNodeIntegration.test_the_registry_is_mandatory) ... ERROR
+test_dom01_a_fresh_key_is_accepted_in_its_certified_domain (__main__.RegistrationDomain.test_dom01_a_fresh_key_is_accepted_in_its_certified_domain) ... ERROR
+test_dom02_an_exact_re_registration_in_the_same_context_is_idempotent (__main__.RegistrationDomain.test_dom02_an_exact_re_registration_in_the_same_context_is_idempotent) ... ERROR
+test_dom03_the_same_key_in_another_domain_is_refused (__main__.RegistrationDomain.test_dom03_the_same_key_in_another_domain_is_refused) ... ERROR
+test_dom04_the_same_key_under_another_policy_is_refused (__main__.RegistrationDomain.test_dom04_the_same_key_under_another_policy_is_refused) ... ERROR
+test_dom05_a_renamed_endpoint_does_not_hide_a_reused_key (__main__.RegistrationDomain.test_dom05_a_renamed_endpoint_does_not_hide_a_reused_key) ... ERROR
+test_dom06_restoring_an_older_registry_cannot_reassign_a_key (__main__.RegistrationDomain.test_dom06_restoring_an_older_registry_cannot_reassign_a_key) ... ERROR
+test_dom07_a_registration_receipt_from_another_deployment_is_refused (__main__.RegistrationDomain.test_dom07_a_registration_receipt_from_another_deployment_is_refused) ... ERROR
+test_dom08_removing_the_domain_guard_is_detected (__main__.RegistrationDomain.test_dom08_removing_the_domain_guard_is_detected) ... ERROR
+test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION (__main__.RegistrationDomain.test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION)
+Reproduces the limit: two registries with no shared certification authority each bind the ... ERROR
+
+======================================================================
+ERROR: test_a_dry_run_applies_every_rule_and_keeps_nothing (__main__.Binding.test_a_dry_run_applies_every_rule_and_keeps_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 190, in test_a_dry_run_applies_every_rule_and_keeps_nothing
+    reg = writer(manifest("v1", 0, C.LEGACY)).registry()
+          ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_a_retired_key_is_never_authorized_again_and_keeps_its_policy (__main__.Binding.test_a_retired_key_is_never_authorized_again_and_keeps_its_policy)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 219, in test_a_retired_key_is_never_authorized_again_and_keeps_its_policy
+    w = writer(manifest("v1", 0, C.STRICT))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_a_torsion_variant_is_the_same_key (__main__.Binding.test_a_torsion_variant_is_the_same_key)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 210, in test_a_torsion_variant_is_the_same_key
+    w = writer(manifest("v1", 0, C.LEGACY, legacy_keys))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_generations_only_grow_and_policies_never_fall (__main__.Binding.test_generations_only_grow_and_policies_never_fall)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 232, in test_generations_only_grow_and_policies_never_fall
+    w = writer(manifest("v1", 1, C.STRICT))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_one_key_one_policy_in_both_directions (__main__.Binding.test_one_key_one_policy_in_both_directions)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 174, in test_one_key_one_policy_in_both_directions
+    w = writer(legacy)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_strict_admission_applies_to_strict_entries (__main__.Binding.test_strict_admission_applies_to_strict_entries)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 253, in test_strict_admission_applies_to_strict_entries
+    self.assertEqual(code(lambda: admission(cfg, forced_admit([], cfg, sig_policy=C.STRICT))), "KEY_NOT_ADMITTED")
+                     ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 118, in code
+    fn()
+    ~~^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 253, in <lambda>
+    self.assertEqual(code(lambda: admission(cfg, forced_admit([], cfg, sig_policy=C.STRICT))), "KEY_NOT_ADMITTED")
+                                                 ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 128, in forced_admit
+    body = dict(admit_body(seq, prev, cfg), **change)
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_the_chain_is_signed_ordered_and_linked (__main__.Binding.test_the_chain_is_signed_ordered_and_linked)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 257, in test_the_chain_is_signed_ordered_and_linked
+    env = writer(*cfgs).envelopes
+          ~~~~~~^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_the_migration_path_is_fresh_keys_at_a_new_generation (__main__.Binding.test_the_migration_path_is_fresh_keys_at_a_new_generation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 183, in test_the_migration_path_is_fresh_keys_at_a_new_generation
+    w = writer(manifest("v1", 0, C.LEGACY), manifest("v1", 1, C.STRICT))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted) (value=None)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 244, in test_the_policy_is_never_missing_unknown_or_defaulted
+    self.assertEqual(code(lambda: admission(cfg, forced_admit([], cfg, sig_policy=value))), expected)
+                     ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 118, in code
+    fn()
+    ~~^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 244, in <lambda>
+    self.assertEqual(code(lambda: admission(cfg, forced_admit([], cfg, sig_policy=value))), expected)
+                                                 ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 128, in forced_admit
+    body = dict(admit_body(seq, prev, cfg), **change)
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted) (value='')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 244, in test_the_policy_is_never_missing_unknown_or_defaulted
+    self.assertEqual(code(lambda: admission(cfg, forced_admit([], cfg, sig_policy=value))), expected)
+                     ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 118, in code
+    fn()
+    ~~^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 244, in <lambda>
+    self.assertEqual(code(lambda: admission(cfg, forced_admit([], cfg, sig_policy=value))), expected)
+                                                 ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 128, in forced_admit
+    body = dict(admit_body(seq, prev, cfg), **change)
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted) (value='WOVEN-ED25519-STRICT-2')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 244, in test_the_policy_is_never_missing_unknown_or_defaulted
+    self.assertEqual(code(lambda: admission(cfg, forced_admit([], cfg, sig_policy=value))), expected)
+                     ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 118, in code
+    fn()
+    ~~^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 244, in <lambda>
+    self.assertEqual(code(lambda: admission(cfg, forced_admit([], cfg, sig_policy=value))), expected)
+                                                 ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 128, in forced_admit
+    body = dict(admit_body(seq, prev, cfg), **change)
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_the_policy_is_never_missing_unknown_or_defaulted (__main__.Binding.test_the_policy_is_never_missing_unknown_or_defaulted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 245, in test_the_policy_is_never_missing_unknown_or_defaulted
+    env = forced_admit([], cfg)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 128, in forced_admit
+    body = dict(admit_body(seq, prev, cfg), **change)
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_the_same_key_under_the_same_policy_may_serve_many_subjects (__main__.Binding.test_the_same_key_under_the_same_policy_may_serve_many_subjects)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 201, in test_the_same_key_under_the_same_policy_may_serve_many_subjects
+    w = writer(manifest("v1", 0, C.STRICT, keys), manifest("v2", 0, C.STRICT, keys),
+               seed_config("wit1", 0, C.STRICT, keys))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_two_witnesses_of_one_configuration_cannot_share_a_key (__main__.Binding.test_two_witnesses_of_one_configuration_cannot_share_a_key)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 216, in test_two_witnesses_of_one_configuration_cannot_share_a_key
+    self.assertEqual(code(lambda: writer(manifest("v1", 0, C.LEGACY, keys))), "DUPLICATE_KEY")
+                     ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 118, in code
+    fn()
+    ~~^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 216, in <lambda>
+    self.assertEqual(code(lambda: writer(manifest("v1", 0, C.LEGACY, keys))), "DUPLICATE_KEY")
+                                  ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_values_of_the_wrong_type_are_refused_with_a_stable_code (__main__.Binding.test_values_of_the_wrong_type_are_refused_with_a_stable_code)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 272, in test_values_of_the_wrong_type_are_refused_with_a_stable_code
+    env = writer(manifest("v1", 0, C.LEGACY)).envelopes
+          ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_a_protocol_2_generation_is_recovered_only_when_unambiguous (__main__.Historical.test_a_protocol_2_generation_is_recovered_only_when_unambiguous)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 374, in test_a_protocol_2_generation_is_recovered_only_when_unambiguous
+    w = writer(manifest("v1", 0, C.LEGACY, keys))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='repin_allowed')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 641, in breach
+    env = forced_admit(writer(legacy0).envelopes, reuse)
+                       ~~~~~~^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='raw_key_binding')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 656, in breach
+    env = forced_admit(writer(manifest("v1", 0, C.LEGACY, lk)).envelopes, strict)
+                       ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='retired_reuse_allowed')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 659, in breach
+    w = writer(manifest("v1", 0, C.STRICT))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='stale_generation_allowed')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 667, in breach
+    w = writer(manifest("v1", 1, C.STRICT))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='downgrade_allowed')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 671, in breach
+    w = writer(manifest("v1", 0, C.STRICT))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='duplicate_key_allowed')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 678, in breach
+    return code(lambda: admission(cfg, forced_admit([], cfg), mutation=mutation)) == "OK"
+           ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 118, in code
+    fn()
+    ~~^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 678, in <lambda>
+    return code(lambda: admission(cfg, forced_admit([], cfg), mutation=mutation)) == "OK"
+                                       ~~~~~~~~~~~~^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 128, in forced_admit
+    body = dict(admit_body(seq, prev, cfg), **change)
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_entry_signature')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 681, in breach
+    env = json.loads(json.dumps(writer(legacy0).envelopes))
+                                ~~~~~~^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_chain_link')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 687, in breach
+    env = writer(legacy0).envelopes + [R.sign_entry(admit_body(1, "ab" * 32, cfg), SEED)]
+          ~~~~~~^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_registration')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 691, in breach
+    env = writer(legacy0).envelopes
+          ~~~~~~^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='stale_config_allowed')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 694, in breach
+    env = writer(legacy0, manifest("v1", 1, C.STRICT)).envelopes
+          ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='retired_config_allowed')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 698, in breach
+    w = writer(cfg)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_head_pin')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 703, in breach
+    w = writer(cfg)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_high_water')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 708, in breach
+    w = writer(cfg)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='ambiguous_generation_resolved')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 716, in breach
+    w = writer(manifest("v1", 0, C.LEGACY, keys), manifest("v1", 1, C.LEGACY, keys))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='policy_defaulted')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 721, in breach
+    base = writer(legacy0).envelopes
+           ~~~~~~^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='skip_fork_check')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 732, in breach
+    pinned = writer(cfg, manifest("v2", 0, C.STRICT, {x: kpub(f"{x}-forka") for x in WITS}))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='strict_key_admission_skipped')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 739, in breach
+    return sites(mutation, "KEY_NOT_ADMITTED", [lambda: replay(forced_admit([], cfg, sig_policy=C.STRICT), mutation)])
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 878, in sites
+    got = [refusal(c) for c in cases]
+           ~~~~~~~^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 863, in refusal
+    fn()
+    ~~^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 739, in <lambda>
+    return sites(mutation, "KEY_NOT_ADMITTED", [lambda: replay(forced_admit([], cfg, sig_policy=C.STRICT), mutation)])
+                                                               ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 128, in forced_admit
+    body = dict(admit_body(seq, prev, cfg), **change)
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='foreign_authority_accepted')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 743, in breach
+    env = [R.sign_entry(admit_body(0, R.GENESIS_PREV, cfg), kseed("rogue authority"))]
+                        ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='seq_unchecked')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 746, in breach
+    env = writer(legacy0).envelopes
+          ~~~~~~^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='shape_unchecked')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 750, in breach
+    env = writer(legacy0).envelopes
+          ~~~~~~^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='undecodable_key_bound')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 803, in breach
+    return sites(mutation, "KEY_UNDECODABLE", [
+        lambda: R.fingerprint(bytes(31), mutation),                                    # not 32 bytes
+        lambda: replay(forced_admit([], legacy0, keys=pairs), mutation),               # not a curve point
+    ], ["not 32 bytes", undecodable_key().hex()[:16]])
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 878, in sites
+    got = [refusal(c) for c in cases]
+           ~~~~~~~^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 863, in refusal
+    fn()
+    ~~^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 805, in <lambda>
+    lambda: replay(forced_admit([], legacy0, keys=pairs), mutation),               # not a curve point
+                   ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 128, in forced_admit
+    body = dict(admit_body(seq, prev, cfg), **change)
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='mismatch_unchecked')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 809, in breach
+    env = forced_admit([], manifest("v1", 0, C.STRICT, {w: kpub(f"{w}-mismatch") for w in WITS}), config_digest=cfg.digest())
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 128, in forced_admit
+    body = dict(admit_body(seq, prev, cfg), **change)
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='unknown_retire_allowed')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 812, in breach
+    env = writer(legacy0).envelopes
+          ~~~~~~^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='double_retire_allowed')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 816, in breach
+    w = writer(legacy0)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='pin_ignored')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 822, in breach
+    env = writer(cfg).envelopes
+          ~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='state_failure_ignored')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 829, in breach
+    env = writer(cfg).envelopes
+          ~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_every_mutation_has_a_scenario (__main__.Mutations.test_every_mutation_has_a_scenario) (mutation='unbound_key_defaulted')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 889, in test_every_mutation_has_a_scenario
+    self.assertFalse(breach(None, name), "the check holds")
+                     ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 842, in breach
+    reg = replay(writer(manifest("v1", 0, C.LEGACY, keys)).envelopes, mutation)
+                 ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_a_configuration_with_a_key_retired_since_is_refused (__main__.NodeAdmission.test_a_configuration_with_a_key_retired_since_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 318, in test_a_configuration_with_a_key_retired_since_is_refused
+    w = writer(cfg)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_a_corrupt_state_file_fails_closed (__main__.NodeAdmission.test_a_corrupt_state_file_fails_closed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 361, in test_a_corrupt_state_file_fails_closed
+    env = writer(cfg).envelopes
+          ~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_an_entry_that_names_the_digest_but_describes_another_configuration_is_refused (__main__.NodeAdmission.test_an_entry_that_names_the_digest_but_describes_another_configuration_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 305, in test_an_entry_that_names_the_digest_but_describes_another_configuration_is_refused
+    env = forced_admit([], manifest("v1", 0, C.STRICT, other), config_digest=cfg.digest())
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 128, in forced_admit
+    body = dict(admit_body(seq, prev, cfg), **change)
+                ~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 76, in admit_body
+    return R.admit_body(seq, prev, cfg, domain)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: admit_body() takes 3 positional arguments but 4 were given
+
+======================================================================
+ERROR: test_an_unregistered_or_superseded_configuration_is_refused (__main__.NodeAdmission.test_an_unregistered_or_superseded_configuration_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 311, in test_an_unregistered_or_superseded_configuration_is_refused
+    env = writer(cfg0, cfg1).envelopes
+          ~~~~~~^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_losing_every_cache_keeps_the_binding_and_the_pin_floor (__main__.NodeAdmission.test_losing_every_cache_keeps_the_binding_and_the_pin_floor)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 345, in test_losing_every_cache_keeps_the_binding_and_the_pin_floor
+    w = writer(manifest("v0", 0, C.LEGACY, {x: kpub(f"{x}-old") for x in WITS}), cfg)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_the_current_admission_starts_and_raises_the_high_water_mark (__main__.NodeAdmission.test_the_current_admission_starts_and_raises_the_high_water_mark)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 294, in test_the_current_admission_starts_and_raises_the_high_water_mark
+    env = writer(cfg).envelopes
+          ~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_the_high_water_mark_refuses_rollback_and_fork_after_a_start (__main__.NodeAdmission.test_the_high_water_mark_refuses_rollback_and_fork_after_a_start)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 333, in test_the_high_water_mark_refuses_rollback_and_fork_after_a_start
+    w = writer(cfg)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it (__main__.NodeAdmission.test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 324, in test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it
+    w = writer(cfg, manifest("v2", 0, C.STRICT, {x: kpub(f"{x}-v2") for x in WITS}))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_a_registered_manifest_starts_and_the_node_keeps_the_registry (__main__.PolicyNodeIntegration.test_a_registered_manifest_starts_and_the_node_keeps_the_registry)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 554, in test_a_registered_manifest_starts_and_the_node_keeps_the_registry
+    node = self.start(pnt.validator_sidecar(pnt.cutover_chain(), self.man))
+                      ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_policy_node.py", line 219, in validator_sidecar
+    env = list((registry or registry_with(man)).envelopes)
+                            ~~~~~~~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_policy_node.py", line 203, in registry_with
+    w.admit(cfg, domain)
+    ~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_a_validator_checks_the_admission_in_its_certified_chain_domain (__main__.PolicyNodeIntegration.test_a_validator_checks_the_admission_in_its_certified_chain_domain)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 587, in test_a_validator_checks_the_admission_in_its_certified_chain_domain
+    elsewhere = pnt.registry_with(self.man, domain="woven.other")
+  File "<repo>/verification/test_ed25519_strict_policy_node.py", line 203, in registry_with
+    w.admit(cfg, domain)
+    ~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_a_witness_checks_the_admission_in_its_pinned_domain (__main__.PolicyNodeIntegration.test_a_witness_checks_the_admission_in_its_pinned_domain)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 603, in test_a_witness_checks_the_admission_in_its_pinned_domain
+    side = pnt.witness_sidecar(sc)
+  File "<repo>/verification/test_ed25519_strict_policy_node.py", line 233, in witness_sidecar
+    env = list((registry or registry_with(sc)).envelopes) if sc else None
+                            ~~~~~~~~~~~~~^^^^
+  File "<repo>/verification/test_ed25519_strict_policy_node.py", line 203, in registry_with
+    w.admit(cfg, domain)
+    ~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_a_witness_seed_config_must_be_registered_too (__main__.PolicyNodeIntegration.test_a_witness_seed_config_must_be_registered_too)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 575, in test_a_witness_seed_config_must_be_registered_too
+    side = pnt.witness_sidecar(sc)
+  File "<repo>/verification/test_ed25519_strict_policy_node.py", line 233, in witness_sidecar
+    env = list((registry or registry_with(sc)).envelopes) if sc else None
+                            ~~~~~~~~~~~~~^^^^
+  File "<repo>/verification/test_ed25519_strict_policy_node.py", line 203, in registry_with
+    w.admit(cfg, domain)
+    ~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3 (__main__.PolicyNodeIntegration.test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 621, in test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3
+    other = writer(manifest("w9", 0, C.STRICT)).envelopes
+            ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_the_registry_is_mandatory (__main__.PolicyNodeIntegration.test_the_registry_is_mandatory)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 558, in test_the_registry_is_mandatory
+    other = writer(manifest("w9", 0, C.STRICT)).envelopes
+            ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_dom01_a_fresh_key_is_accepted_in_its_certified_domain (__main__.RegistrationDomain.test_dom01_a_fresh_key_is_accepted_in_its_certified_domain)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 424, in test_dom01_a_fresh_key_is_accepted_in_its_certified_domain
+    w = writer(self.cfg_a)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_dom02_an_exact_re_registration_in_the_same_context_is_idempotent (__main__.RegistrationDomain.test_dom02_an_exact_re_registration_in_the_same_context_is_idempotent)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 430, in test_dom02_an_exact_re_registration_in_the_same_context_is_idempotent
+    w = writer(self.cfg_a)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_dom03_the_same_key_in_another_domain_is_refused (__main__.RegistrationDomain.test_dom03_the_same_key_in_another_domain_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 446, in test_dom03_the_same_key_in_another_domain_is_refused
+    w = writer(self.cfg_a)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_dom04_the_same_key_under_another_policy_is_refused (__main__.RegistrationDomain.test_dom04_the_same_key_under_another_policy_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 467, in test_dom04_the_same_key_under_another_policy_is_refused
+    w = writer(self.cfg_a)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_dom05_a_renamed_endpoint_does_not_hide_a_reused_key (__main__.RegistrationDomain.test_dom05_a_renamed_endpoint_does_not_hide_a_reused_key)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 473, in test_dom05_a_renamed_endpoint_does_not_hide_a_reused_key
+    w = writer(self.cfg_a)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_dom06_restoring_an_older_registry_cannot_reassign_a_key (__main__.RegistrationDomain.test_dom06_restoring_an_older_registry_cannot_reassign_a_key)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 482, in test_dom06_restoring_an_older_registry_cannot_reassign_a_key
+    w = writer(self.cfg_a, manifest("v2", 0, C.STRICT, domain_keys("domA-2")))
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_dom07_a_registration_receipt_from_another_deployment_is_refused (__main__.RegistrationDomain.test_dom07_a_registration_receipt_from_another_deployment_is_refused)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 501, in test_dom07_a_registration_receipt_from_another_deployment_is_refused
+    w = writer(self.cfg_a)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_dom08_removing_the_domain_guard_is_detected (__main__.RegistrationDomain.test_dom08_removing_the_domain_guard_is_detected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 518, in test_dom08_removing_the_domain_guard_is_detected
+    self.assertFalse(breach(None, "domain_rebind_allowed"))
+                     ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 647, in breach
+    env = forced_admit(writer(manifest("v1", 0, C.STRICT, keys)).envelopes, cfg_b, domain=DOM_B)
+                       ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+ERROR: test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION (__main__.RegistrationDomain.test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION)
+Reproduces the limit: two registries with no shared certification authority each bind the
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 525, in test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION
+    wa = writer(self.cfg_a)
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 112, in writer
+    w.admit(cfg)
+    ~~~~~~~^^^^^
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 72, in admit
+    return super().admit(cfg, domain)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^
+TypeError: RegistryWriter.admit() takes 2 positional arguments but 3 were given
+
+======================================================================
+FAIL: test_the_scenarios_cover_exactly_the_mutations (__main__.Mutations.test_the_scenarios_cover_exactly_the_mutations)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>/verification/test_ed25519_strict_key_registry.py", line 896, in test_the_scenarios_cover_exactly_the_mutations
+    self.assertEqual(named, set(R.MUTATIONS))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Items in the first set but not the second:
+'domain_rebind_allowed'
+
+----------------------------------------------------------------------
+Ran 41 tests in 0.743s
+
+FAILED (failures=1, errors=66)

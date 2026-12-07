@@ -25,11 +25,23 @@ test_the_current_admission_starts_and_raises_the_high_water_mark (__main__.NodeA
 test_the_high_water_mark_refuses_rollback_and_fork_after_a_start (__main__.NodeAdmission.test_the_high_water_mark_refuses_rollback_and_fork_after_a_start) ... ok
 test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it (__main__.NodeAdmission.test_the_registry_cannot_be_older_than_the_pin_or_fork_from_it) ... ok
 test_a_registered_manifest_starts_and_the_node_keeps_the_registry (__main__.PolicyNodeIntegration.test_a_registered_manifest_starts_and_the_node_keeps_the_registry) ... ok
+test_a_validator_checks_the_admission_in_its_certified_chain_domain (__main__.PolicyNodeIntegration.test_a_validator_checks_the_admission_in_its_certified_chain_domain) ... ok
+test_a_witness_checks_the_admission_in_its_pinned_domain (__main__.PolicyNodeIntegration.test_a_witness_checks_the_admission_in_its_pinned_domain) ... ok
 test_a_witness_seed_config_must_be_registered_too (__main__.PolicyNodeIntegration.test_a_witness_seed_config_must_be_registered_too) ... ok
 test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3 (__main__.PolicyNodeIntegration.test_the_cli_refuses_an_unregistered_manifest_with_exit_status_3) ... ok
 test_the_registry_is_mandatory (__main__.PolicyNodeIntegration.test_the_registry_is_mandatory) ... ok
+test_dom01_a_fresh_key_is_accepted_in_its_certified_domain (__main__.RegistrationDomain.test_dom01_a_fresh_key_is_accepted_in_its_certified_domain) ... ok
+test_dom02_an_exact_re_registration_in_the_same_context_is_idempotent (__main__.RegistrationDomain.test_dom02_an_exact_re_registration_in_the_same_context_is_idempotent) ... ok
+test_dom03_the_same_key_in_another_domain_is_refused (__main__.RegistrationDomain.test_dom03_the_same_key_in_another_domain_is_refused) ... ok
+test_dom04_the_same_key_under_another_policy_is_refused (__main__.RegistrationDomain.test_dom04_the_same_key_under_another_policy_is_refused) ... ok
+test_dom05_a_renamed_endpoint_does_not_hide_a_reused_key (__main__.RegistrationDomain.test_dom05_a_renamed_endpoint_does_not_hide_a_reused_key) ... ok
+test_dom06_restoring_an_older_registry_cannot_reassign_a_key (__main__.RegistrationDomain.test_dom06_restoring_an_older_registry_cannot_reassign_a_key) ... ok
+test_dom07_a_registration_receipt_from_another_deployment_is_refused (__main__.RegistrationDomain.test_dom07_a_registration_receipt_from_another_deployment_is_refused) ... ok
+test_dom08_removing_the_domain_guard_is_detected (__main__.RegistrationDomain.test_dom08_removing_the_domain_guard_is_detected) ... ok
+test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION (__main__.RegistrationDomain.test_dom09_independent_registries_cannot_enforce_uniqueness_LIMITATION)
+Reproduces the limit: two registries with no shared certification authority each bind the ... ok
 
 ----------------------------------------------------------------------
-Ran 30 tests in 6.711s
+Ran 41 tests in 8.504s
 
 OK

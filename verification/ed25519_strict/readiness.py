@@ -182,14 +182,15 @@ def _bound(m: Any, rec: C.EndpointRecord, ch: Challenge, req: Dict[str, Any],
 
 
 def assess(m: Any, manifest: C.WitnessClusterManifest, registry: R.KeyPolicyRegistry, challenges: Sequence[Challenge],
-           evidence: Sequence[Evidence], strict: StrictVerdict, mutation: Optional[str] = None) -> Report:
-    """The readiness verdict on a candidate STRICT-1 manifest. Raises on a static failure."""
+           evidence: Sequence[Evidence], strict: StrictVerdict, *, domain: str, mutation: Optional[str] = None) -> Report:
+    """The readiness verdict on a candidate STRICT-1 manifest, to be admitted into the registration
+    domain `domain`. Raises on a static failure."""
     assert mutation is None or mutation in MUTATIONS, mutation
     if manifest.sig_policy != STRICT and mutation != "skip_policy_check":
         raise ReadinessError("NOT_STRICT", f"{manifest.sig_policy}: readiness is for STRICT-1 manifests")
     manifest.validate()
     if mutation != "skip_registry_check":
-        registry.check_admissible(manifest)
+        registry.check_admissible(manifest, domain)
     digest = manifest.digest()
     expected = {e.witness_id for e in manifest.endpoints}
     per: Dict[str, List[Challenge]] = {w: [] for w in expected}

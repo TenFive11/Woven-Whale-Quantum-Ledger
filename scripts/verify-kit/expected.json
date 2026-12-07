@@ -846,23 +846,23 @@
     },
     {
       "id": "strict_key_registry",
-      "title": "verification/test_ed25519_strict_key_registry.py (final M3 ruling 2: immutable key-policy binding, start-up admission, replay analysis)",
+      "title": "verification/test_ed25519_strict_key_registry.py (final M3 ruling 2: immutable key-policy binding, start-up admission, replay analysis; M3-AUTH-DOMAIN: the registration domain, DOM-01 to DOM-09)",
       "mode": "all",
       "needs": [],
       "per_interpreter": false,
       "expect": [
         {
-          "re": "^Ran 30 tests",
+          "re": "^Ran 41 tests",
           "source": {
             "path": "docs/research/probes/m3-key-policy/suite.out",
-            "line": 33
+            "line": 45
           }
         },
         {
           "line": "OK",
           "source": {
             "path": "docs/research/probes/m3-key-policy/suite.out",
-            "line": 35
+            "line": 47
           }
         }
       ]
