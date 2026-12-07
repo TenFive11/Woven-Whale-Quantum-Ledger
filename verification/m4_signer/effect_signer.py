@@ -94,7 +94,8 @@ MUTATIONS: Dict[str, str] = {
 # counts every refusal it meets):
 # - "mutation:<name>": a planted mutation disables it and the search detects it;
 # - "probe:<case>": docs/research/m4-effect-signer/redundant_guards.py removes it and the complete
-#   three-round search finds no violation (redundant within the model; kept as defence in depth);
+#   three-round search finds no violation of the ten checks: a surviving mutant, not proof of
+#   redundancy (README section 2.2.1 classifies each one); the guard is kept;
 # - "unreached:<reason>": never raised in the unmutated search, for the reason given (Argued).
 GUARDS: Dict[str, Tuple[str, ...]] = {
     "DOWN": ("unreached:the search offers a process that is down only a restart",),

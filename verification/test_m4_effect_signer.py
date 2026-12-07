@@ -22,7 +22,8 @@ What is tested (verification/m4_signer/):
 - Every refusal site of the signer is classified in m4_signer.effect_signer.GUARDS, and the suite
   checks the inventory against the source: a planted mutation (MUTATIONS) that the search detects
   with its expected code, a case of docs/research/m4-effect-signer/redundant_guards.py (the guard
-  removed, the complete search finds nothing: redundant within the model), or unreached (the
+  removed, the complete search finds no violation: a surviving mutant, not proof of redundancy;
+  README section 2.2.1 classifies each), or unreached (the
   complete unmutated search never raises it, checked against the search's refusal counts). The
   monitor keeps its own quarantine bit and step lookup. python3 -O gives the same counts and
   verdicts (the model raises exceptions; it has no assert).

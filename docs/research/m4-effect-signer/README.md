@@ -29,7 +29,7 @@ is not a proof for unbounded rounds or values.
 | `redundant_guards.py`, `redundant-guards.out` | The search with each probe-classified guard removed (section 2.2.1) |
 
 Run: `python3 -I verification/test_m4_effect_signer.py`, from a temporary directory. It takes
-about 3 minutes on 4 CPUs. The model has no `assert`, so `python3 -O` gives the same results; the suite
+about 5 minutes on 4 CPUs. The model has no `assert`, so `python3 -O` gives the same results; the suite
 checks this. The suite is not in CI: hosted CI is billing-blocked (Gate C), and adding a job is
 outside this task.
 
@@ -225,58 +225,89 @@ The probe (Measured: `redundant-guards.out`) works on copies of `effect_signer.p
 searches an unmodified copy (the control), then removes one probe-classified guard at a time and
 runs the complete three-round search with the monitor unchanged. The repository's files are not
 touched. The runs go one after another, because the largest need most of the memory of a 16 GB
-machine. Each run writes one JSON record: the configuration, the hash of the modified copy,
-distinct and generated states, queue exhaustion, the ten checks applied, the violations, every
-refusal count and the exit status.
+machine. The removed refusal is replaced by a call that records the pass. For each step that
+reaches it, the probe counts whether the step then completes (a transition the guard used to
+refuse) or a later guard refuses it. Each run writes one JSON record. Its fields are listed in
+the probe's docstring; they include the hashes of the modified copy and of the monitor's files,
+and `sys.flags.optimize`.
 
 A planted mutation is killed when the search finds its expected violation. A probe case that
-finds none is a surviving mutant. Its survival can mean genuine redundancy, overlapping
-enforcement by a retained guard, restricted reachability within the bounds, or a check that does
-not look at what the guard protects. The evidence has these classes:
+finds none is a surviving mutant. Survival can mean genuine redundancy, overlapping enforcement
+by a retained guard, restricted reachability within the bounds, or a check that does not look at
+what the guard protects. The probe keeps four outcomes apart, and they are never collapsed into
+one mutation score:
 
-| Evidence | Classification |
-|---|---|
-| Four guard-removal searches and the control ran to queue exhaustion | Measured |
-| None of the ten monitor checks found a violation in them | Measured, within the bounds: one validator, one height, rounds {0, 1, 2}, values {A, B} |
-| The four guards are redundant under the modelled assumptions | Argued, per guard below; not proved |
-| The four guards are redundant in a runtime implementation | Not established |
-| Removing these guards from a runtime is safe | Not established. No runtime protection may be removed on this evidence |
-| M4 suite | 27 of 27 pass (`green.out`) |
-| Repository checks (`npm run check`) | 125 of 125 pass |
-| Contract review | d3a99a5 approved; this change pending |
+| Outcome | Meaning | Cases |
+|---|---|---|
+| Detected mutant | the removal or mutation gives a violation of a named check | the 35 planted mutations; `intent_stage` (REFINEMENT), now the mutation `intent_stage_unchecked` |
+| Vacuous | the removed guard is never exercised | ROUND_NOT_ABOVE_LOCK and PRECOMMIT_UNLOCK_ROUND, the probe cases of 333d14a; both are now unreached |
+| Behaviourally redundant within the explored configuration | no transition is enabled and no state is added: a later guard refuses every step | PRECOMMIT_UNLOCK_PREVOTE_MISMATCH, NOTHING_TO_RELEASE |
+| Invariant-preserving survivor | behaviour changes (new transitions and states) and the ten checks still hold | NIL_WITH_PROOF, PRECOMMIT_WITH_PROOF |
+
+The two vacuous controls of 333d14a are not part of any detection count. They are kept as
+evidence of a coverage limit: the probe cases removed guards that the search never reaches.
 
 All runs: rounds {0, 1, 2}, values {A, B}, no mutation, the ten checks of `search.CHECKS`. Generated
 states are the initial state plus one per edge, duplicates included.
 
-| Guard removed | Its refusals in the control | Distinct states | Generated states | Queue exhausted | Checks | Violations | Exit | Time | Refusal counts against the control | Copy SHA-256 (prefix) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| none (control) |  | 976,560 | 6,179,385 | yes | 10 | none | 0 | 85 s | none | `60c4311d95c5` |
-| NIL_WITH_PROOF | 33,024 | 7,531,224 | 47,525,757 | yes | 10 | none | 0 | 678 s | 21 codes change; the states grow | `f5da9556d017` |
-| PRECOMMIT_WITH_PROOF | 146,448 | 15,788,544 | 98,153,217 | yes | 10 | none | 0 | 1516 s | 21 codes change; the states grow | `21f264ccb3b2` |
-| PRECOMMIT_UNLOCK_PREVOTE_MISMATCH | 1,952 | 976,560 | 6,179,385 | yes | 10 | none | 0 | 102 s | PRECOMMIT_UNLOCK_ROUND +1,952: exactly the removed guard's refusals | `73d44406f07d` |
-| NOTHING_TO_RELEASE | 128,728 | 976,560 | 6,179,385 | yes | 10 | none | 0 | 98 s | NOT_RELEASABLE +128,728: exactly the removed guard's refusals | `45548301a1d6` |
+| Guard removed | Its refusals in the control | Distinct states | Against the control | Generated states | Queue exhausted | Violations | Exit | Time | Steps reaching the removed refusal | Then completed (newly enabled) | Then refused by a later guard | Copy SHA-256 (prefix) | Outcome |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| none (control) | | 976,560 | | 6,179,385 | yes | none | 0 | 107 s | | | | `1177d69f2ca0` | control |
+| NIL_WITH_PROOF | 33,024 | 7,531,224 | +6,554,664 | 47,525,757 | yes | none | 0 | 857 s | 124,896 | 124,896 | 0 | `2adff885bb9a` | invariant-preserving survivor |
+| PRECOMMIT_WITH_PROOF | 146,448 | 15,788,544 | +14,811,984 | 98,153,217 | yes | none | 0 | 1866 s | 917,568 | 484,992 | 432,576 | `1c84bf28b348` | invariant-preserving survivor |
+| PRECOMMIT_UNLOCK_PREVOTE_MISMATCH | 1,952 | 976,560 | +0 | 6,179,385 | yes | none | 0 | 117 s | 1,952 | 0 | 1,952 | `93850d137aa6` | behaviourally redundant within the explored configuration |
+| NOTHING_TO_RELEASE | 128,728 | 976,560 | +0 | 6,179,385 | yes | none | 0 | 105 s | 128,728 | 0 | 128,728 | `f5a524a5df69` | behaviourally redundant within the explored configuration |
 
-Per guard, the retained mechanisms the survival rests on (Argued) and what the model does not
+Every record has `python_optimize` 0 and the same monitor hashes, equal to the repository's
+`search.py` (`bba9b14057dd`), `abstract_core.py` (`ee8ce416153b`) and `receipts.py`
+(`96d683043e6b`). The control's copy hash equals the repository's `effect_signer.py`, and its
+refusal counts equal `summary.json`. A case can reach the removed refusal more often than the
+control refuses there, because the removal adds states.
+
+The evidence classes:
+
+| Claim | Classification |
+|---|---|
+| The four guard-removal searches and the control ran to queue exhaustion | Measured |
+| None of the ten monitored checks is violated in them | Measured, within the explored configuration: one validator, one height, rounds {0, 1, 2}, values {A, B} |
+| Removing NIL_WITH_PROOF or PRECOMMIT_WITH_PROOF enlarges the reachable states | Measured |
+| The ten checks do not cover canonical vote form | Argued, by inspection of the monitor's source |
+| For PRECOMMIT_UNLOCK_PREVOTE_MISMATCH and NOTHING_TO_RELEASE, a retained guard refuses every step the removed one refused | Measured: no transition is enabled, no state is added, and the refusal shift is exact |
+| Why that retained guard covers it (the reasons below) | Argued |
+| The four guards are redundant in general | Not established |
+| Removing any of these guards from a runtime is safe | Not established. No runtime protection is removed on this evidence |
+
+All four preserve the ten monitored invariants within the explored configuration. That is weaker
+than redundancy, and the README makes no claim of redundancy for the two survivors whose
+behaviour changes.
+
+Per guard, the retained mechanisms (Argued unless marked Measured) and what the model does not
 show:
-- **NIL_WITH_PROOF.** Removing it changes the reachable states: the signer then records Nil
-  prevotes that carry an unlock round. No check reads that round. `HonestPrevoteNil` takes none,
-  so REFINEMENT cannot see it, and the only reader in the signer is the precommit unlock branch,
-  which requires the own prevote to be the value (PRECOMMIT_UNLOCK_PREVOTE_MISMATCH). The
-  survival therefore rests on a check that does not discriminate canonical form, plus that
-  retained guard. In a runtime the unlock round is part of the signed bytes that other nodes
-  read; the model has no such reader.
-- **PRECOMMIT_WITH_PROOF.** The same pattern. Precommits that carry an unlock round become
-  reachable, no action of the core takes one, and nothing reads it. A check that does not
-  discriminate canonical form; the runtime note above applies.
-- **PRECOMMIT_UNLOCK_PREVOTE_MISMATCH.** The reachable states do not change; PRECOMMIT_UNLOCK_ROUND
-  refuses the same steps instead (overlapping enforcement, visible in the refusal counts). With
-  two values, an own prevote that is not the value is Nil or the locked value; neither carries an
-  unlock round (NIL_WITH_PROOF, PROOF_FOR_LOCKED_VALUE), so the range check fails. This rests on
-  the bound of two values (restricted reachability): with a third value it is not argued.
-- **NOTHING_TO_RELEASE.** The reachable states do not change; NOT_RELEASABLE refuses the same
-  steps instead (overlapping enforcement, visible in the refusal counts). With nothing pending
-  the stage is empty, because release, restart and the initial state clear both together, so the
-  stage is never SEALED.
+- **NIL_WITH_PROOF: a coverage gap in the formal specification.** Removing it adds reachable
+  states and enables 124,896 steps the guard refused (Measured): the signer records Nil prevotes
+  that carry an unlock round. None of the ten
+  checks limits that round. `HonestPrevoteNil` takes none, so REFINEMENT cannot see it, and ALPHA
+  does not compare it. SLOT_UNIQUE, ONE_OP_PER_SEQ, RESUME_LOST and UNBACKED compare whole
+  operations, the unlock round included, but none limits its value. The only reader in the
+  signer is the precommit unlock branch, which requires the own prevote to be the value
+  (PRECOMMIT_UNLOCK_PREVOTE_MISMATCH). The guard does constrain the signer; the survival shows
+  that the monitor does not establish canonical vote form. In a runtime the unlock round is part
+  of the signed bytes that other nodes read, and the model has no such reader.
+- **PRECOMMIT_WITH_PROOF: the same gap.** Precommits that carry an unlock round become reachable
+  (Measured: of 917,568 steps that reach the removed refusal, 484,992 complete and 432,576 are
+  refused by a later guard). No action of the core takes one, and no check limits it.
+- **PRECOMMIT_UNLOCK_PREVOTE_MISMATCH.** PRECOMMIT_UNLOCK_ROUND refuses every step the removed
+  guard refused (Measured). Why: with two values, an own prevote that is not the value is Nil or
+  the locked value. Neither carries an unlock round (NIL_WITH_PROOF, PROOF_FOR_LOCKED_VALUE), so
+  the range check fails. This rests on the bound of two values; with a third value it is not
+  argued.
+- **NOTHING_TO_RELEASE.** NOT_RELEASABLE refuses every step the removed guard refused
+  (Measured). Why: with nothing pending the stage is empty, because release, restart and the
+  initial state clear both together, so the stage is never SEALED.
+
+Canonical vote form is a separate qualification obligation (see `.claude/state.json`). The ten
+checks stay fixed for this campaign, so that every case is compared with the same monitor; no
+eleventh check is added to it.
 
 These are statements about the model. Enforcement in an implementation is a separate question:
 the guards stay in the signer as defence in depth, and a target implementation must keep them.
@@ -435,6 +466,16 @@ From the pinned reference (Argued, by reading `architecture-preparation.md` sect
      (41 minutes, exit 0).
 
    The corrected interpretation is in claim c171; claims c168 to c170 are not edited.
+9. The contract review of 293d55a found two lines that still called a surviving guard "redundant
+   within the model" (the GUARDS comment in `effect_signer.py` and the suite's docstring). The
+   owner ruled on the same point: all four survivors preserve the monitored invariants within the
+   explored configuration, and redundancy is a stronger property. Both lines and the README now
+   say so. The probe also counts, per case, the steps that reach the removed refusal and whether
+   each then completes, and records the baseline, the state delta, the guard's trigger count, the
+   monitor's hashes and the optimisation flag. It classifies each case into one of four kinds,
+   kept apart. NIL_WITH_PROOF and PRECOMMIT_WITH_PROOF are recorded as a coverage gap in the
+   formal specification (canonical vote form), which is a separate obligation; the ten checks
+   were not changed. Claim c172 records the correction; c171 is not edited.
 
 ## 5. What it is not
 
