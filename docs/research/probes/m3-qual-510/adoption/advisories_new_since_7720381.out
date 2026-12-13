@@ -1,0 +1,27 @@
+# advisory files changed in crates/ between 7720381 and 9af89d8dc6de67777f9d58b78106c8add835ea2b
+A crates/ark-crypto-primitives/RUSTSEC-2026-0664.md not-in-lock
+A crates/aws-smithy-json/RUSTSEC-2026-0661.md not-in-lock
+A crates/compress-tools/RUSTSEC-2026-0658.md not-in-lock
+A crates/datadog-opentelemetry/RUSTSEC-2026-0660.md not-in-lock
+A crates/gotatun/RUSTSEC-2026-0663.md not-in-lock
+A crates/lettre/RUSTSEC-2026-0665.md not-in-lock
+A crates/lettre/RUSTSEC-2026-0666.md not-in-lock
+A crates/lettre/RUSTSEC-2026-0667.md not-in-lock
+A crates/lettre/RUSTSEC-2026-0668.md not-in-lock
+A crates/lettre/RUSTSEC-2026-0669.md not-in-lock
+A crates/ordered_hash_map/RUSTSEC-2026-0670.md not-in-lock
+A crates/oxml/RUSTSEC-2026-0672.md not-in-lock
+A crates/p521/RUSTSEC-2026-0662.md not-in-lock
+A crates/pqcrypto-falcon/RUSTSEC-2026-0651.md not-in-lock
+A crates/pqcrypto-mldsa/RUSTSEC-2026-0657.md not-in-lock
+M crates/sequoia-openpgp/RUSTSEC-2026-0610.md not-in-lock
+A crates/serde_json/RUSTSEC-2026-0649.md not-in-lock
+A crates/serde_json/RUSTSEC-2026-0650.md not-in-lock
+A crates/serde_json/RUSTSEC-2026-0659.md not-in-lock
+A crates/starship/RUSTSEC-2026-0652.md not-in-lock
+A crates/starship/RUSTSEC-2026-0653.md not-in-lock
+A crates/starship/RUSTSEC-2026-0654.md not-in-lock
+A crates/starship/RUSTSEC-2026-0655.md not-in-lock
+A crates/starship/RUSTSEC-2026-0656.md not-in-lock
+A crates/static-alloc/RUSTSEC-2026-0671.md not-in-lock
+# 25 files, 0 for crates in the lock (56 package names)

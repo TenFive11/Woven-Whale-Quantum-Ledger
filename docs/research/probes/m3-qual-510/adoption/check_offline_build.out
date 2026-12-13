@@ -1,0 +1,52 @@
+== vendoring the locked sources into a temp dir
+vendored 53 crates
+== temp CARGO_HOME with source replacement
+== temp copy of kernel/ (without target/)
+== cargo build --locked --offline --release -p woven-witness
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling typenum v1.20.1
+   Compiling cfg-if v1.0.5
+   Compiling zeroize v1.9.1
+   Compiling cc v1.11.2
+   Compiling semver v1.0.28
+   Compiling libc v0.2.191
+   Compiling rustc_version v0.4.1
+   Compiling const-oid v0.10.3
+   Compiling curve25519-dalek v5.1.0
+   Compiling hybrid-array v0.4.15
+   Compiling subtle v2.6.1
+   Compiling vcpkg v0.2.15
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling cpufeatures v0.3.1
+   Compiling pkg-config v0.3.34
+   Compiling getrandom v0.2.17
+   Compiling ring v0.17.14
+   Compiling signature v3.0.0
+   Compiling digest v0.11.3
+   Compiling libsqlite3-sys v0.39.1
+   Compiling untrusted v0.9.0
+   Compiling ed25519 v3.0.0
+   Compiling sha2 v0.11.1
+   Compiling rustls-pki-types v1.16.0
+   Compiling rustls v0.23.46
+   Compiling ed25519-dalek v3.0.0
+   Compiling woven-witness v0.1.0 (/tmp/tmp.PtXivuojrg/kernel/woven-witness)
+   Compiling fallible-iterator v0.3.0
+   Compiling bitflags v2.13.2
+   Compiling once_cell v1.21.4
+   Compiling smallvec v1.16.5
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling woven-kernel v0.1.0 (/tmp/tmp.PtXivuojrg/kernel/woven-kernel)
+   Compiling rustls-webpki v0.103.17
+   Compiling rusqlite v0.41.1
+    Finished `release` profile [optimized] target(s) in 42.79s
+== built b81173f9fa5c28c29dd3c9b65f5d1e8b5dd6b9acaded0a6bf4c34e65afad0f1e  woven-witness
+sqlite_version=3.54.1
+sqlite_source_id=2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76
+sqlite_compile_options=ATOMIC_INTRINSICS=1,COMPILER=gcc-13.3.0,DEFAULT_AUTOVACUUM,DEFAULT_CACHE_SIZE=-2000,DEFAULT_FILE_FORMAT=4,DEFAULT_FOREIGN_KEYS,DEFAULT_JOURNAL_SIZE_LIMIT=-1,DEFAULT_MMAP_SIZE=0,DEFAULT_PAGE_SIZE=4096,DEFAULT_PCACHE_INITSZ=20,DEFAULT_RECURSIVE_TRIGGERS,DEFAULT_SECTOR_SIZE=4096,DEFAULT_SYNCHRONOUS=2,DEFAULT_WAL_AUTOCHECKPOINT=1000,DEFAULT_WAL_SYNCHRONOUS=2,DEFAULT_WORKER_THREADS=0,DIRECT_OVERFLOW_READ,ENABLE_API_ARMOR,ENABLE_COLUMN_METADATA,ENABLE_DBSTAT_VTAB,ENABLE_FTS3,ENABLE_FTS3_PARENTHESIS,ENABLE_FTS5,ENABLE_LOAD_EXTENSION,ENABLE_RTREE,ENABLE_STAT4,HAVE_ISNAN,MALLOC_SOFT_LIMIT=1024,MAX_ATTACHED=10,MAX_COLUMN=2000,MAX_COMPOUND_SELECT=500,MAX_DEFAULT_PAGE_SIZE=8192,MAX_EXPR_DEPTH=1000,MAX_FUNCTION_ARG=1000,MAX_LENGTH=1000000000,MAX_LIKE_PATTERN_LENGTH=50000,MAX_MMAP_SIZE=0x7fff0000,MAX_PAGE_COUNT=0xfffffffe,MAX_PAGE_SIZE=65536,MAX_SCHEMA=10000000,MAX_SQL_LENGTH=1000000000,MAX_TRIGGER_DEPTH=1000,MAX_VARIABLE_NUMBER=32766,MAX_VDBE_OP=250000000,MAX_WORKER_THREADS=8,MUTEX_PTHREADS,SOUNDEX,SYSTEM_MALLOC,TEMP_STORE=1,THREADSAFE=1,USE_URI
+rustls=0.23.46
+ring=0.17.14
+rustc=rustc 1.97.0 (2d8144b78 2026-07-07)
+# exit 0

@@ -184,10 +184,10 @@
       "per_interpreter": false,
       "expect": [
         {
-          "line": "clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.0.0)",
+          "line": "clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.1.0)",
           "source": {
-            "path": "docs/research/probes/m3-boundary/kernel_regression.out",
-            "line": 54
+            "path": "docs/research/probes/m3-qual-510/adoption/check_backend.out",
+            "line": 4
           }
         }
       ]

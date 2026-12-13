@@ -1,0 +1,13 @@
+diff --git a/kernel/Cargo.toml b/kernel/Cargo.toml
+index 859ff9d..99d0431 100644
+--- a/kernel/Cargo.toml
++++ b/kernel/Cargo.toml
+@@ -7,7 +7,7 @@ ed25519-dalek = "=3.0.0"
+ # M3-07: the strict boundary's admission predicates (decompress, is_torsion_free, IsIdentity,
+ # Scalar::from_canonical_bytes). Already locked through ed25519-dalek; no default features, so this
+ # edge adds no package and no feature (docs/research/m3/dependency-review.md).
+-curve25519-dalek = { version = "=5.0.0", default-features = false }
++curve25519-dalek = { version = "=5.1.0", default-features = false }
+ sha2 = "=0.11.1"
+ rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
+ rusqlite = { version = "=0.41.1", default-features = false, features = ["bundled"] }

@@ -1,0 +1,5 @@
+flags <repo>/kernel/.cargo/config.toml build.rustflags: --cfg curve25519_dalek_backend="serial"
+flags <repo>/.cargo/config.toml build.rustflags: --cfg curve25519_dalek_backend="serial"
+build curve25519-dalek 5.1.0: backend serial
+clean: backend serial for 1 of 1 resolved curve25519-dalek copies (5.1.0)
+# exit 0

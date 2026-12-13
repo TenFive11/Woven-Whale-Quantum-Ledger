@@ -1,0 +1,4 @@
+read 1621 advisories
+RUSTSEC-2026-0620 curve25519-dalek 5.0.0
+affected 1 findings in 53 packages, db 9af89d8dc6de67777f9d58b78106c8add835ea2b
+# exit 1

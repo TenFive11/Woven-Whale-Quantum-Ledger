@@ -18,8 +18,8 @@ crypto-common v0.2.2
 curve25519-dalek feature "digest"
 curve25519-dalek feature "precomputed-tables"
 curve25519-dalek feature "zeroize"
-curve25519-dalek v5.0.0
-curve25519-dalek v5.0.0 (*)
+curve25519-dalek v5.1.0
+curve25519-dalek v5.1.0 (*)
 digest feature "alloc"
 digest feature "block-api"
 digest feature "block-api" (*)

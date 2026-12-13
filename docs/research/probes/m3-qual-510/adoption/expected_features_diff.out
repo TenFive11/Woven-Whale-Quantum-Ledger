@@ -1,0 +1,9 @@
+diff --git a/kernel/expected_features.txt b/kernel/expected_features.txt
+index 1cebb51..7bcc9f7 100644
+--- a/kernel/expected_features.txt
++++ b/kernel/expected_features.txt
+@@ -21,2 +21,2 @@ curve25519-dalek feature "zeroize"
+-curve25519-dalek v5.0.0
+-curve25519-dalek v5.0.0 (*)
++curve25519-dalek v5.1.0
++curve25519-dalek v5.1.0 (*)

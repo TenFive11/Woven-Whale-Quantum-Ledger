@@ -89,16 +89,17 @@ Every first-party crate root (and `woven-witness/build.rs`) is `#![forbid(unsafe
   `rust-version = "1.97"`. Run cargo from `kernel/` so the toolchain file applies (from the repo
   root, use `cargo +1.97.0 ... --manifest-path kernel/Cargo.toml`).
 - Direct dependencies: `ed25519-dalek = "=3.0.0"` and `sha2 = "=0.11.1"` (M1);
-  `curve25519-dalek = "=5.0.0"` (default features off; M3-07: already locked through ed25519-dalek,
+  `curve25519-dalek = "=5.1.0"` (default features off; M3-07: already locked through ed25519-dalek,
   so it adds no package and no feature; `docs/research/m3/dependency-review.md`);
   `rustls = "=0.23.46"` (default features off; `ring` and `std`) and `rusqlite = "=0.41.1"`
   (default features off; `bundled`) for `woven-witness`. `ring` is locked at 0.17.14 and comes
   in through `rustls`. Nothing else.
 - The release profile uses `panic = "abort"`.
 - curve25519-dalek backend `serial` (`.cargo/config.toml`), by the owner's ruling SEC-EX-2026-001
-  of 2026-11-30: the locked curve25519-dalek 5.0.0 is affected by RUSTSEC-2026-0620 (AVX-512
-  backend scalar multiplication, x86_64, patched in 5.1.0). Until a patched release is admitted,
-  AVX-512 and native-CPU builds (`target-cpu=native`, `avx512*` target features,
+  of 2026-11-30: curve25519-dalek 5.0.0 is affected by RUSTSEC-2026-0620 (AVX-512 backend scalar
+  multiplication, x86_64, patched in 5.1.0). The lock now holds 5.1.0 (Gate B, 2026-12-13,
+  `docs/research/probes/m3-qual-510/adoption/`), but only the serial backend is qualified, so the
+  ruling stays in force: AVX-512 and native-CPU builds (`target-cpu=native`, `avx512*` target features,
   `curve25519_dalek_backend="avx512"`) are forbidden. Setting `RUSTFLAGS`,
   `CARGO_ENCODED_RUSTFLAGS` or target `rustflags` replaces the config's flags, and the backend
   checks then fail. Cargo reads config files from the working directory and its parents, not

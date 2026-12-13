@@ -1,0 +1,34 @@
+   Compiling curve25519-dalek v5.1.0
+   Compiling ed25519-dalek v3.0.0
+   Compiling woven-kernel v0.1.0 (<repo>/kernel/woven-kernel)
+   Compiling woven-witness v0.1.0 (<repo>/kernel/woven-witness)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 38.23s
+     Running tests/policy.rs (target/debug/deps/policy-bb85dbd67130331b)
+
+running 1 test
+test features_match_record ... FAILED
+
+failures:
+
+---- features_match_record stdout ----
+
+thread 'features_match_record' (1265) panicked at woven-witness/tests/policy.rs:110:5:
+feature tree differs from expected_features.txt
+extra: [
+    "curve25519-dalek v5.1.0",
+    "curve25519-dalek v5.1.0 (*)",
+]
+missing: [
+    "curve25519-dalek v5.0.0",
+    "curve25519-dalek v5.0.0 (*)",
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    features_match_record
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `-p woven-witness --test policy`
+# exit 101
