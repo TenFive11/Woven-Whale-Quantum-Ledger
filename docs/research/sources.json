@@ -213,5 +213,10 @@
     "title": "Owner's second review of 2026-12-07 (two pasted documents, the stricter applies): Gate A accepted through 7eb4026 within one registry; the witness-key granularity ruling (keys per deployment, witness, validator, generation and policy; the P5 shared-seed fixture retained as a research exception); Gate B held; Gate C billing-blocked; recorded with status",
     "url": "docs/research/m3-int/gate-a-acceptance-2026-12-07.md",
     "kind": "repo"
+  },
+  "repo:m3-gate-b-adoption-2026-12-13": {
+    "title": "Gate B adoption record of curve25519-dalek 5.1.0 (2026-12-13): age gate, advisory and registry checks, failing-first feature record, serial backend, offline build, full kit from a clean clone and hosted CI status, with logs",
+    "url": "docs/research/probes/m3-qual-510/adoption/README.md",
+    "kind": "repo"
   }
 }

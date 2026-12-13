@@ -62,13 +62,35 @@ The logs replace the checkout path with `<repo>`.
 
 ## 4. Full kit from a clean clone
 
-Pending. `scripts/verify-kit/run-kit.sh --out /var/tmp/vkit-out-a3dabda`, full mode, on a fresh
-clone at `a3dabda` (`git status --porcelain` clean), started 2026-12-13T06:55:05Z; its preflight
-reported `checksums: 20 of 20 files match expected.json`. This section is replaced with the result.
+Measured. `scripts/verify-kit/run-kit.sh --out /var/tmp/vkit-out-a3dabda`, full mode, on a fresh
+clone at `a3dabda` (source workspace `/var/tmp/woven-gateb`; `git status --porcelain` clean before
+and after), 2026-12-13T06:55:05Z to 08:30:01Z on 4 CPUs:
+**PASS 50, FAIL 0, SKIPPED 0, REPRODUCED**; 20 of 20 checksums match `expected.json`;
+`SHA256SUMS` verified (`sha256sum -c`). Records: `../../verify-kit/full-run-a3dabda.out`,
+`full-run-a3dabda-preflight.out`, `full-run-a3dabda-SHA256SUMS`.
+
+The steps that bear on the adopted lock, from those records and the run's logs:
+
+| Step | Result |
+|---|---|
+| `check_lock_age` | 53 registry packages, none too new (07:00:56Z) |
+| `check_backend` | serial for 1 of 1 copies (5.1.0), for a build in `kernel/` and one at the root |
+| `check_offline_build` | vendored 53 crates, release build and `--build-info`, exit 0 |
+| `kernel_test`, `kernel_test_barriers` | ok; `kernel_test`: 222 passed, 0 failed, 2 ignored |
+| `kernel_clippy`, `kernel_clippy_barriers` | `-D warnings`, exit 0 |
+| `m1_parity` (two interpreters) | 22,120 compared, 0 disagreements |
+| `m1_mutants`, `strict_faults` | 7 of 7 and 15 of 15 caught at their intended comparisons |
+| `strict_rust` and the other strict-policy suites | pass |
+
+In the dry run (`../README.md` section 2.5) the same tests gave 221 passed and 1 failed, the
+failure being `features_match_record` before its record was regenerated; with the record
+regenerated it passes, so 222 of 222 run tests pass on the adopted lock. The kit covers Gate A
+(the registration-domain controls) and 5.1.0 together on one commit, as section 3 of the Gate A
+acceptance asks.
 
 ## 5. Hosted CI (read-only)
 
-Pushed `a3dabda`. Every workflow that ran ended in `failure` with 0 steps; the job annotation
-reads "The job was not started because recent account payments have failed or your spending
-limit needs to be increased." Gate C stays BILLING_BLOCKED. Hosted CI is not evidence for this
-candidate, and the kit never reports it.
+Pushed `a3dabda` and `3332cff`. On `a3dabda`, 5 workflows, 9 jobs: every job ended in `failure` with
+0 steps, and the job annotation reads "The job was not started because recent account payments
+have failed or your spending limit needs to be increased." `3332cff` shows the same. Gate C stays
+BILLING_BLOCKED. Hosted CI is not evidence for this candidate, and the kit never reports it.

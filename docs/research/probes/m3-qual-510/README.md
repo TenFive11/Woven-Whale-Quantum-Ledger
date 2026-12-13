@@ -190,6 +190,9 @@ after 2026-11-29T06:38:12Z, at **2026-12-13T06:38:12Z**. It is not bypassed.
 
 ## 3. Adoption, after the gate (not done)
 
+Done on 2026-12-13 (Gate B), at `a3dabda`: `adoption/README.md`. The steps below are kept as
+written.
+
 1. Confirm the gate passes: `python3 -I kernel/check_lock_age.py` on the 5.1.0 lock, exit 0.
 2. Refresh the advisory-db and run `check_advisories.py` on the 5.1.0 lock. It must be clean, and
    any advisory newer than 7720381 must be reviewed.

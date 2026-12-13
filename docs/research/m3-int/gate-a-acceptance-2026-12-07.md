@@ -104,6 +104,15 @@ After it clears: repeat the advisory review, land `=5.1.0`, `Cargo.lock` and
 mutations under 5.1.0 are already recorded (`../probes/m3-qual-510/README.md` section 2.4).
 Then run one full kit, from a clean copy, on a candidate that contains both Gate A and 5.1.0.
 
+**Outcome (2026-12-13, added).** The gate cleared at 06:38:12Z and Gate B ran from 06:45Z. On
+`a3dabda`: the lock-age check passes for all 53 registry packages; the advisory review against a
+freshly fetched advisory-db (`9af89d8`) is clean, and no advisory added since `7720381` names a
+crate in the lock; crates.io gives the recorded checksum, not yanked; `features_match_record`
+failed first on the 2 version lines and passes after regeneration; the backend is serial; and the
+full kit from a clean clone is PASS 50, FAIL 0, SKIPPED 0, REPRODUCED. Hosted CI: 9 jobs not
+started (billing), so Gate C stays BILLING_BLOCKED. Record:
+`../probes/m3-qual-510/adoption/README.md`.
+
 ## 4. Gate C and the closure register
 
 Gate C stays BILLING_BLOCKED, NOT EXECUTED. Hosted CI on 7eb4026: 9 jobs not started (the billing
