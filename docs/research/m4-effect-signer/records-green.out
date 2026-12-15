@@ -1,0 +1,21 @@
+# python3 -I verification/test_m4_probe_records.py -v, from a temp dir, at 12aa7ab plus this change, 2026-12-15
+test_four_outcomes_are_kept_apart (__main__.Committed.test_four_outcomes_are_kept_apart) ... ok
+test_monitor_has_ten_checks (__main__.Committed.test_monitor_has_ten_checks) ... ok
+test_readme_table_matches_the_records (__main__.Committed.test_readme_table_matches_the_records) ... ok
+test_records_are_complete_and_consistent (__main__.Committed.test_records_are_complete_and_consistent) ... ok
+test_records_match_the_repository (__main__.Committed.test_records_match_the_repository) ... ok
+test_a_changed_quoted_monitor_hash_is_reported (__main__.NegativeControls.test_a_changed_quoted_monitor_hash_is_reported) ... ok
+test_a_changed_readme_cell_is_reported (__main__.NegativeControls.test_a_changed_readme_cell_is_reported) ... ok
+test_a_missing_readme_row_is_reported (__main__.NegativeControls.test_a_missing_readme_row_is_reported) ... ok
+test_a_missing_required_field_is_reported (__main__.NegativeControls.test_a_missing_required_field_is_reported) ... ok
+test_a_stale_copy_hash_is_reported (__main__.NegativeControls.test_a_stale_copy_hash_is_reported) ... ok
+test_a_stale_monitor_hash_is_reported (__main__.NegativeControls.test_a_stale_monitor_hash_is_reported) ... ok
+test_a_wrong_classification_is_reported (__main__.NegativeControls.test_a_wrong_classification_is_reported) ... ok
+test_a_wrong_derived_field_is_reported (__main__.NegativeControls.test_a_wrong_derived_field_is_reported) ... ok
+test_an_eleventh_check_is_reported (__main__.NegativeControls.test_an_eleventh_check_is_reported) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.017s
+
+OK
+# exit 0

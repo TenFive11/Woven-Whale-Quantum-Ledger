@@ -27,6 +27,8 @@ is not a proof for unbounded rounds or values.
 | `summary.json` | The recorded search result. The suite compares a fresh run with it |
 | `red.out`, `green.out` | The failing-first run (85b5831, before the model existed) and the passing run |
 | `redundant_guards.py`, `redundant-guards.out` | The search with each probe-classified guard removed (section 2.2.1) |
+| `verification/test_m4_probe_records.py` | 14 tests in under a second, reading only committed files: the section 2.2.1 probe table against `redundant-guards.out`, row by row; each record's required fields, derived counts and classification; the records' monitor and copy hashes against today's files, and the control's refusals against `summary.json`. Negative controls seed each kind of discrepancy |
+| `records-red.out`, `records-green.out` | Its failing-first run (the checks applied to the 293d55a records and README) and its passing run |
 
 Run: `python3 -I verification/test_m4_effect_signer.py`, from a temporary directory. It takes
 about 5 minutes on 4 CPUs. The model has no `assert`, so `python3 -O` gives the same results; the suite
@@ -476,6 +478,16 @@ From the pinned reference (Argued, by reading `architecture-preparation.md` sect
    kept apart. NIL_WITH_PROOF and PRECOMMIT_WITH_PROOF are recorded as a coverage gap in the
    formal specification (canonical vote form), which is a separate obligation; the ten checks
    were not changed. Claim c172 records the correction; c171 is not edited.
+10. The contract review of 12aa7ab (APPROVE) noted that nothing checked the section 2.2.1 table
+    against `redundant-guards.out`, or the records' fields, hashes and classification; the
+    reviewer compared them by hand. The owner asked for a test (2026-12-15).
+    `verification/test_m4_probe_records.py` checks them from the committed files without
+    rerunning the probe. Failing first (`records-red.out`): applied to the 293d55a records and
+    README, it reports 5 record problems (no `monitor_sha256` or `python_optimize`), 6 repository
+    problems (no monitor hashes; the control's copy hash is not today's `effect_signer.py`) and 8
+    README problems. On the committed files: 14 of 14 (`records-green.out`). While being written,
+    its README check raised `KeyError` on a record without a field instead of reporting it; that
+    was fixed before the green run.
 
 ## 5. What it is not
 
@@ -497,3 +509,10 @@ From the pinned reference (Argued, by reading `architecture-preparation.md` sect
 - **The receipt preimage is a research construction.** The provisioning check is not enforced
   anywhere.
 - **No production claim.** Production NO-GO.
+
+## 6. Status
+
+The owner accepted M4 on 2026-12-15, for the research model at 12aa7ab: research only, under
+RESEARCH_GO / ENGINEERING_GO / PRODUCTION_NO_GO. The branch stays unmerged and on hold; canonical
+vote form stays a separate open obligation; no runtime guard is removed. M3 stays the sole
+promotion priority.

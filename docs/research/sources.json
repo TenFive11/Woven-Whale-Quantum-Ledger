@@ -223,5 +223,10 @@
     "title": "Owner's qualification of the M4 guard-removal probe (2026-12-07): a complete search without a violation is a surviving mutant, not a kill; model-level redundancy is not runtime redundancy; no runtime protection is removed on this evidence; the per-case records and evidence classes are in README section 2.2.1",
     "url": "docs/research/m4-effect-signer/README.md",
     "kind": "repo"
+  },
+  "owner:m4-acceptance-2026-12-15": {
+    "title": "Owner's M4 verdict of 2026-12-15 (relayed from another session with the user's Allow): M4 research model at 12aa7ab accepted, research only, production NO-GO, unmerged and on hold, canonical vote form a separate open obligation; asks for a test of the README 2.2.1 table and the probe records against the committed records; nothing else approved; recorded with status",
+    "url": "docs/research/m4-effect-signer/README.md",
+    "kind": "repo"
   }
 }

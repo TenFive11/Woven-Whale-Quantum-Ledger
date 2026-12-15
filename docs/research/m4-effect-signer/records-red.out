@@ -1,0 +1,22 @@
+# verification/test_m4_probe_records.py checks applied to the records and README at 293d55a (before the owner's fields), 2026-12-15
+records: 5 problems
+   control: missing run fields ['monitor_sha256', 'python_optimize']
+   nil_with_proof: missing run fields ['monitor_sha256', 'python_optimize']
+   precommit_with_proof: missing run fields ['monitor_sha256', 'python_optimize']
+   precommit_unlock_mismatch: missing run fields ['monitor_sha256', 'python_optimize']
+   nothing_to_release: missing run fields ['monitor_sha256', 'python_optimize']
+repository: 6 problems
+   control: monitor hashes differ from today's monitor files (the records are stale: rerun the probe)
+   nil_with_proof: monitor hashes differ from today's monitor files (the records are stale: rerun the probe)
+   precommit_with_proof: monitor hashes differ from today's monitor files (the records are stale: rerun the probe)
+   precommit_unlock_mismatch: monitor hashes differ from today's monitor files (the records are stale: rerun the probe)
+   nothing_to_release: monitor hashes differ from today's monitor files (the records are stale: rerun the probe)
+   control: copy hash differs from today's effect_signer.py (stale records)
+readme: 8 problems
+   README row control: the record has no 'guard_passes'
+   README row nil_with_proof: the record has no 'guard_trigger_count'
+   README row precommit_with_proof: the record has no 'guard_trigger_count'
+   README row precommit_unlock_mismatch: the record has no 'guard_trigger_count'
+   README row nothing_to_release: the record has no 'guard_trigger_count'
+   README: monitor hash of search.py not quoted as `search.py` (``)
+# exit 0
