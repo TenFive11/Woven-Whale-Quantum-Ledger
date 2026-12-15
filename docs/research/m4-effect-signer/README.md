@@ -28,7 +28,7 @@ is not a proof for unbounded rounds or values.
 | `red.out`, `green.out` | The failing-first run (85b5831, before the model existed) and the passing run |
 | `redundant_guards.py`, `redundant-guards.out` | The search with each probe-classified guard removed (section 2.2.1) |
 | `verification/test_m4_probe_records.py` | 14 tests in under a second, reading only committed files: the section 2.2.1 probe table against `redundant-guards.out`, row by row; each record's required fields, derived counts and classification; the records' monitor and copy hashes against today's files, and the control's refusals against `summary.json`. Negative controls seed each kind of discrepancy |
-| `records-red.out`, `records-green.out` | Its failing-first run (the checks applied to the 293d55a records and README) and its passing run |
+| `records_red.py`, `records-red.out`, `records-green.out` | Its failing-first run (`records_red.py` applies the checks to the 293d55a records and README and lists every problem) and its passing run |
 
 Run: `python3 -I verification/test_m4_effect_signer.py`, from a temporary directory. It takes
 about 5 minutes on 4 CPUs. The model has no `assert`, so `python3 -O` gives the same results; the suite

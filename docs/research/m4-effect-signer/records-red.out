@@ -1,4 +1,4 @@
-# verification/test_m4_probe_records.py checks applied to the records and README at 293d55a (before the owner's fields), 2026-12-15
+# python3 -I docs/research/m4-effect-signer/records_red.py verification <293d55a redundant-guards.out> <293d55a README.md>, from a temp dir, 2026-12-15
 records: 5 problems
    control: missing run fields ['monitor_sha256', 'python_optimize']
    nil_with_proof: missing run fields ['monitor_sha256', 'python_optimize']
@@ -19,4 +19,6 @@ readme: 8 problems
    README row precommit_unlock_mismatch: the record has no 'guard_trigger_count'
    README row nothing_to_release: the record has no 'guard_trigger_count'
    README: monitor hash of search.py not quoted as `search.py` (``)
+   README: monitor hash of abstract_core.py not quoted as `abstract_core.py` (``)
+   README: monitor hash of receipts.py not quoted as `receipts.py` (``)
 # exit 0
