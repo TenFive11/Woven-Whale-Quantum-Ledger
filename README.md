@@ -1,4 +1,7 @@
 # Woven-Whale-Quantum-Ledger
+
+**Author:** Joshua Endsley Klein (ORCID 0009-0005-3361-6930)
+
 Using consensus mechanisms and formulas to ‘weave’ a ‘tapestry/cloth’ of chains, informed by echolocation And the ‘time-bend’ of the whale cortex
 
 ## Layout
@@ -121,3 +124,30 @@ Each suite writes a JSON result file to the current directory. Do not run with `
 | `run_p3_p4_gate_suite.py` | Rev 2 P3/P4 gate (HMAC signer, in-process witnesses) | **Superseded** by the repaired suite and then rev 3; kept verbatim as a regression baseline. HMAC signer, no Ed25519. Nothing is claimed for it. |
 
 Disposition for all suites: `RESEARCH_GO_PRODUCTION_NO_GO`. Gates G2, P2–P7 stay open (see Scope above).
+
+## License
+
+Free for research and non-commercial use, with attribution. See `LICENSE.md` (Master IP and Unified License Policy, v2) and `COMMERCIAL-LICENSE.md`.
+
+Any commercial use needs a paid commercial license from Joshua Endsley Klein (ORCID 0009-0005-3361-6930). Businesses under $1,000,000 yearly revenue pay $5,000 a year plus 3% of revenue derived from the work; larger companies pay $15,000 a year plus 5%. The yearly fee is paid through the PayPal links in `COMMERCIAL-LICENSE.md`, and the percentage is billed by yearly invoice. All payments go to Triple Dog Dare LLC DBA Thunk.
+
+Inquiries: my.name.is.tru3@gmail.com
+
+## Proof
+
+The repository snapshot tar at commit a62796e and its per-file SHA-256 list are stamped. The per-file list covers the snapshot as it stood then; the license files were updated on December 29, 2026 after that snapshot.
+
+| Stamped file | SHA-256 | Bitcoin blocks |
+| --- | --- | --- |
+| `WOVEN_WHALE_PER_FILE_SHA256SUMS.txt` | `e3514925f3a97107ad331337b460650e7edd827f1658c29d1859c1bb4e04f516` | 982111, 982113, 982146 |
+| `Woven-Whale-Quantum-Ledger_TenFive11_HEAD_a62796e4c5cc726f0d7bf0c7c06213e8fa2f97e1.tar` | `6d017b5b17bbe000910bf87c218451b07bcfbb815f7d82d71f53110901c87a88` | 982111, 982113, 982146 |
+| `Woven-Whale-Quantum-Ledger__COMMERCIAL-LICENSE.md` | `77d5e57b94a1809a4ae838d620d189af40b45f00ec4d54cc38a0c7444a85eee3` | pending confirmation |
+| `Woven-Whale-Quantum-Ledger__LICENSE.md` | `59ea288cdabc41a68e471838a36de4baf891c72c697beb1f3e45f49c0cc4372d` | pending confirmation |
+
+Per-file check against the stamped snapshot list (1038 files): 1037 files are unchanged since the snapshot. Changed since the snapshot: `LICENSE.md`. `COMMERCIAL-LICENSE.md` was added on December 29, 2026.
+
+The Bitcoin OpenTimestamps proof files (`.ots`) are in `proofs/` as Base64 text copies. `proofs/PROOFS.md` lists them and explains how to restore and verify them.
+
+## Zenodo
+
+Zenodo DOI: [10.5281/zenodo.25759683](https://doi.org/10.5281/zenodo.25759683)
