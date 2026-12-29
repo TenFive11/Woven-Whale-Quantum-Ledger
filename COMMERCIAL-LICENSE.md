@@ -1,21 +1,21 @@
 # COMMERCIAL LICENSE
 
 **Effective:** December 29, 2026
-**Goes with:** "Master IP & Unified License Policy — v2" (LICENSE.md), which stays in place unchanged.
+**Goes with:** "Master IP & Unified License Policy — v2" (LICENSE.md), which stays in place.
 
 ---
 
 ## 1. What stays the same from v2
 
-- **Owner:** 10 5 11 owns 100% of this work.
-- **Succession:** the v2 succession terms are unchanged. Upon deactivation of 10 5 11, 100% of the IP and commercial licensing rights flow to 15 18 11, and 100% of the creative content legacy income streams flow to 6 18.
+- **Owner:** Joshua Endsley Klein (ORCID `0009-0005-3361-6930`) owns 100% of this work.
+- **Succession:** the v2 succession terms are unchanged. Upon deactivation of Joshua Endsley Klein, 100% of the IP and commercial licensing rights flow to 15 18 11, and 100% of the creative content legacy income streams flow to 6 18.
 - **Build Freely, Have Fun:** research, building, experimentation, study, and personal non-commercial projects stay **free, at $0 cost, with attribution**, under `PolyForm-Noncommercial-1.0.0` for code (and `CC-BY-NC-SA-4.0` for text, manuscripts, essays, audio, and visual art).
-- **Carve-outs stay as in v2:** `BallotSplit.sol` keeps its byte-identical `MIT` SPDX header. **Brigade v30** stays Proprietary / All Rights Reserved.
+- **Carve-outs stay as in v2:** `BallotSplit.sol` keeps its byte-identical `MIT` SPDX header. **Brigade v30** is covered by this commercial license: research and non-commercial use is free, and commercial use is licensed under the tiers below.
 - **Make Money, You Pay:** any commercial use, and any commercial use that happens because of this work, needs a paid commercial license. This document sets out what that license costs and how it works.
 
 ## 2. Who needs a commercial license
 
-You need a paid commercial license if you use the work (AQP, Woven-Whale-Quantum-Ledger, failover-standby-cron, or related code) in any of these ways:
+You need a paid commercial license if you use the work (AQP, Woven-Whale-Quantum-Ledger, failover-standby-cron, RGT, Colony, Brigade v30, or related code) in any of these ways:
 
 - in or for a business, including internal business use;
 - in a product or service that is sold, licensed, or earns money, including advertising, subscriptions, fees, or paid access;
