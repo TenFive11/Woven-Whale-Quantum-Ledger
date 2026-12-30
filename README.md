@@ -1,5 +1,8 @@
 # Woven-Whale-Quantum-Ledger
 
+> **UNDER CONSTRUCTION — ACTIVE DEVELOPMENT**
+> This repository is unfinished and actively under construction. Functioning modules are included and are still being wired together, verified, and integrated into the full architecture. APIs, module boundaries, and build targets remain subject to change.
+
 **Author:** Joshua Endsley Klein (ORCID 0009-0005-3361-6930)
 
 Using consensus mechanisms and formulas to ‘weave’ a ‘tapestry/cloth’ of chains, informed by echolocation And the ‘time-bend’ of the whale cortex
@@ -125,13 +128,21 @@ Each suite writes a JSON result file to the current directory. Do not run with `
 
 Disposition for all suites: `RESEARCH_GO_PRODUCTION_NO_GO`. Gates G2, P2–P7 stay open (see Scope above).
 
-## License
+## License & Commercial Pricing (Tier B)
 
-Free for research and non-commercial use, with attribution. See `LICENSE.md` (Master IP and Unified License Policy, v2) and `COMMERCIAL-LICENSE.md`.
+- **Non-Commercial Research & Personal Use:** Free ($0) with attribution under `PolyForm-Noncommercial-1.0.0` (code) and `CC-BY-NC-SA-4.0` (text/media). See `LICENSE.md`.
+- **Commercial License (Tier B):**
+  - **Commercial:** $15,000 USD
+  - **Enterprise:** $45,000 USD
+  - **OEM Floor:** $80,000 USD
+  - **Flat Annual Maintenance:** $8,000 USD / year (Commercial) / $20,000 USD / year (Enterprise)
+  - **Gross-% Royalties:** None (0%)
+  - **Discounting:** None — **Hard No-Discounting Clause** applies.
 
-Any commercial use needs a paid commercial license from Joshua Endsley Klein (ORCID 0009-0005-3361-6930). Businesses under $1,000,000 yearly revenue pay $5,000 a year plus 3% of revenue derived from the work; larger companies pay $15,000 a year plus 5%. The yearly fee is paid through the PayPal links in `COMMERCIAL-LICENSE.md`, and the percentage is billed by yearly invoice. All payments go to Triple Dog Dare LLC DBA Thunk.
+All commercial licenses are payable to **Triple Dog Dare LLC (EIN 41-4980815) DBA Thunk** via PayPal (`thunk23@gmail.com`) or commercial invoice. See `COMMERCIAL-LICENSE.md` for full terms.
 
-Inquiries: my.name.is.tru3@gmail.com
+- **Licensing Inquiries:** `joshua.endsley.klein@gmail.com`
+- **Author & Publications:** Joshua Endsley Klein — [joshuaendsleyklein.substack.com](https://joshuaendsleyklein.substack.com) | ORCID [0009-0005-3361-6930](https://orcid.org/0009-0005-3361-6930)
 
 ## Proof
 
