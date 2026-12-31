@@ -139,9 +139,16 @@ Disposition for all suites: `RESEARCH_GO_PRODUCTION_NO_GO`. Gates G2, P2–P7 st
   - **Gross-% Royalties:** In addition to the license fee and any annual maintenance or OEM maintenance fee, every commercial licensee (Commercial, Enterprise, and OEM / Redistribution) shall pay Triple Dog Dare LLC DBA Thunk a royalty of 3% of gross revenue derived from the licensed work if the licensee's total annual revenue is under $1,000,000 USD, or 5% if the licensee's total annual revenue is $1,000,000 USD or more. Royalties are invoiced yearly by the Licensor. The Licensee must keep accurate records and report its derived revenue to the Licensor annually, and the Licensor may audit these records once a year on reasonable notice. Research and non-commercial use remain free ($0).
   - **Discounting:** None — **Hard No-Discounting Clause** applies.
 
-All commercial licenses are payable to **Triple Dog Dare LLC (EIN 41-4980815) DBA Thunk** via PayPal (`thunk23@gmail.com`) or commercial invoice. See `COMMERCIAL-LICENSE.md` for full terms.
+**[Buy a license](https://www.paypal.com/ncp/payment/PLB-R55JJVJY5G5X)** — **Commercial: $15,000 USD** / **Enterprise: $45,000 USD** / **OEM: $80,000 USD**.
 
-- **Licensing Inquiries:** `joshua.endsley.klein@gmail.com`
+The PayPal pay link above is the way to buy. Buyers must enter their legal company name at checkout. Checkout accepts PayPal, Venmo, Apple Pay, and debit or credit cards. Prices may rise with demand; the price at checkout applies.
+
+For yearly maintenance fees and yearly revenue royalties, a PayPal invoice is issued automatically by **Triple Dog Dare LLC DBA thunk inc.** Licensing and payment are fully automated, with no negotiation and no calls.
+
+Questions: joshua.endsley.klein@gmail.com (replies not guaranteed)
+
+All commercial license fees, maintenance payments, and revenue royalties are payable to **Triple Dog Dare LLC (EIN 41-4980815) DBA Thunk**. See `COMMERCIAL-LICENSE.md` for full terms.
+
 - **Author & Publications:** Joshua Endsley Klein — [joshuaendsleyklein.substack.com](https://joshuaendsleyklein.substack.com) | ORCID [0009-0005-3361-6930](https://orcid.org/0009-0005-3361-6930)
 
 ## Proof
