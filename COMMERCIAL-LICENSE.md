@@ -19,20 +19,20 @@
 
 | License Type | Scope | License Fee | Flat Annual Maintenance | Gross-% Royalties |
 | --- | --- | --- | --- | --- |
-| **Commercial License** | Single commercial entity / product line | **$15,000 USD** | **$8,000 USD / year** | **None (0%)** |
-| **Enterprise License** | Organization-wide commercial deployment across affiliates/teams | **$45,000 USD** | **$20,000 USD / year** | **None (0%)** |
-| **OEM / Redistribution License** | Embedding, white-labeling, or redistributing in third-party commercial products | **$80,000 USD floor** (custom contract above floor) | Negotiated per OEM schedule | **None (0%)** |
+| **Commercial License** | Single commercial entity / product line | **$15,000 USD** | **$8,000 USD / year** | **3% / 5%** |
+| **Enterprise License** | Organization-wide commercial deployment across affiliates/teams | **$45,000 USD** | **$20,000 USD / year** | **3% / 5%** |
+| **OEM / Redistribution License** | Embedding, white-labeling, or redistributing in third-party commercial products | **$80,000 USD floor** (custom contract above floor) | Negotiated per OEM schedule | **3% / 5%** |
 
-- **No Gross-% Royalties:** Gross-revenue percentage royalties have been permanently eliminated in favor of predictable, flat annual maintenance tiers (**$8,000 USD / year** Commercial / **$20,000 USD / year** Enterprise).
+- **Revenue Royalties:** In addition to the license fee and any annual maintenance or OEM maintenance fee, every commercial licensee (Commercial, Enterprise, and OEM / Redistribution) shall pay Triple Dog Dare LLC DBA Thunk a royalty of 3% of gross revenue derived from the licensed work if the licensee's total annual revenue is under $1,000,000 USD, or 5% if the licensee's total annual revenue is $1,000,000 USD or more. Royalties are invoiced yearly by the Licensor. The Licensee must keep accurate records and report its derived revenue to the Licensor annually, and the Licensor may audit these records once a year on reasonable notice. Research and non-commercial use remain free ($0).
 - **Annual Maintenance:** Covers updates, patches, and commercial compliance notices for each 12-month renewal period.
 
 ## 3. Hard No-Discounting Clause
 
-**All listed license fees, OEM floors, and flat annual maintenance fees are firm and non-negotiable.** Triple Dog Dare LLC DBA Thunk does not grant discounts, promotional reductions, rebates, startup waivers, or off-schedule pricing for commercial licenses. Any commercial use without payment in full at the published schedule is unlicensed infringement.
+**All listed license fees, OEM floors, flat annual maintenance fees, and revenue royalties are firm and non-negotiable.** Triple Dog Dare LLC DBA Thunk does not grant discounts, promotional reductions, rebates, startup waivers, or off-schedule pricing for commercial licenses. Any commercial use without payment in full at the published schedule is unlicensed infringement.
 
 ## 4. How to License & Pay
 
-All commercial license fees and maintenance payments are payable to **Triple Dog Dare LLC (EIN 41-4980815) DBA Thunk** via:
+All commercial license fees, maintenance payments, and revenue royalties are payable to **Triple Dog Dare LLC (EIN 41-4980815) DBA Thunk** via:
 
 - **PayPal:** `thunk23@gmail.com`
 - **Commercial Invoice / Wire / ACH:** Issued directly by Triple Dog Dare LLC DBA Thunk upon request.
