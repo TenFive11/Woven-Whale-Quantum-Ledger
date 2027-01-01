@@ -2,7 +2,7 @@
 
 **Effective:** December 30, 2026
 **Sole IP Owner:** Joshua Endsley Klein (ORCID `0009-0005-3361-6930`)
-**Commercial Licensor:** Triple Dog Dare LLC (EIN 41-4980815) DBA Thunk
+**Commercial Licensor:** Triple Dog Dare LLC DBA Thunk
 
 ## Master Rule (Plain English)
 

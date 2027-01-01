@@ -2,7 +2,7 @@
 
 **Effective:** December 30, 2026
 **Author & Sole IP Owner:** Joshua Endsley Klein (ORCID `0009-0005-3361-6930`)
-**Licensor / Payee:** Triple Dog Dare LLC (EIN 41-4980815) DBA Thunk
+**Licensor / Payee:** Triple Dog Dare LLC DBA Thunk
 **Goes with:** `LICENSE.md`, which stays in place for non-commercial use.
 
 ---
@@ -44,7 +44,7 @@ For yearly maintenance fees and yearly revenue royalties, a PayPal invoice is is
 
 Questions: joshua.endsley.klein@gmail.com (replies not guaranteed)
 
-All commercial license fees, maintenance payments, and revenue royalties are payable to **Triple Dog Dare LLC (EIN 41-4980815) DBA Thunk**.
+All commercial license fees, maintenance payments, and revenue royalties are payable to **Triple Dog Dare LLC DBA Thunk**.
 
 - **Author & Publications:** [joshuaendsleyklein.substack.com](https://joshuaendsleyklein.substack.com)
 - **ORCID:** [0009-0005-3361-6930](https://orcid.org/0009-0005-3361-6930)

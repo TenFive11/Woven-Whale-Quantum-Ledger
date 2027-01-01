@@ -151,7 +151,7 @@ For yearly maintenance fees and yearly revenue royalties, a PayPal invoice is is
 
 Questions: joshua.endsley.klein@gmail.com (replies not guaranteed)
 
-All commercial license fees, maintenance payments, and revenue royalties are payable to **Triple Dog Dare LLC (EIN 41-4980815) DBA Thunk**. See `COMMERCIAL-LICENSE.md` for full terms.
+All commercial license fees, maintenance payments, and revenue royalties are payable to **Triple Dog Dare LLC DBA Thunk**. See `COMMERCIAL-LICENSE.md` for full terms.
 
 - **Author & Publications:** Joshua Endsley Klein — [joshuaendsleyklein.substack.com](https://joshuaendsleyklein.substack.com) | ORCID [0009-0005-3361-6930](https://orcid.org/0009-0005-3361-6930)
 
