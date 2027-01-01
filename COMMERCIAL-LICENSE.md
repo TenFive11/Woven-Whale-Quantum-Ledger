@@ -32,13 +32,15 @@
 
 ## 4. How to License & Pay
 
-**[Buy a license](https://www.paypal.com/ncp/payment/PLB-R55JJVJY5G5X)** — **Commercial: $15,000 USD** / **Enterprise: $45,000 USD** / **OEM: $80,000 USD**.
+**[Buy Commercial: $15,000 USD](https://www.paypal.com/ncp/payment/PLB-WWAZH9T7C74E)** · **[Buy Enterprise: $45,000 USD](https://www.paypal.com/ncp/payment/PLB-NJBS4MNHBFC5)** · **[Buy OEM: $80,000 USD](https://www.paypal.com/ncp/payment/PLB-M5LV5FXPPJVU)**.
 
-The PayPal pay link above is the way to buy. Buyers must enter their legal company name at checkout. Checkout accepts PayPal, Venmo, Apple Pay, and debit or credit cards. Prices may rise with demand; the price at checkout applies.
+The PayPal pay links above are the way to buy. Buyers must enter their legal company name at checkout. Checkout accepts PayPal, Venmo, Apple Pay, and debit or credit cards. Prices may rise with demand; the price at checkout applies.
 
-At checkout, select Woven-Whale-Quantum-Ledger under Repo.
+At checkout, enter your legal company name and name the repository (Woven-Whale-Quantum-Ledger) in the memo.
 
-For yearly maintenance fees and yearly revenue royalties, a PayPal invoice is issued automatically by **Triple Dog Dare LLC DBA thunk inc.** Licensing and payment are fully automated, with no negotiation and no calls.
+For yearly maintenance fees and yearly revenue royalties, a PayPal invoice is issued automatically by **Triple Dog Dare LLC DBA Thunk.** Licensing and payment are fully automated, with no negotiation and no calls.
+
+**Enterprise Annual Maintenance ($20,000 USD / year):** [Pay Enterprise maintenance](https://www.paypal.com/ncp/payment/PLB-2V3ZFP88897E). **Commercial Annual Maintenance ($8,000 USD / year):** contact [joshua.endsley.klein@gmail.com](mailto:joshua.endsley.klein@gmail.com). Yearly revenue royalties are invoiced by PayPal.
 
 Questions: joshua.endsley.klein@gmail.com (replies not guaranteed)
 

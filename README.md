@@ -139,13 +139,15 @@ Disposition for all suites: `RESEARCH_GO_PRODUCTION_NO_GO`. Gates G2, P2–P7 st
   - **Gross-% Royalties:** In addition to the license fee and any annual maintenance or OEM maintenance fee, every commercial licensee (Commercial, Enterprise, and OEM / Redistribution) shall pay Triple Dog Dare LLC DBA Thunk a royalty of 3% of gross revenue derived from the licensed work if the licensee's total annual revenue is under $1,000,000 USD, or 5% if the licensee's total annual revenue is $1,000,000 USD or more. Royalties are invoiced yearly by the Licensor. The Licensee must keep accurate records and report its derived revenue to the Licensor annually, and the Licensor may audit these records once a year on reasonable notice. Research and non-commercial use remain free ($0).
   - **Discounting:** None — **Hard No-Discounting Clause** applies.
 
-**[Buy a license](https://www.paypal.com/ncp/payment/PLB-R55JJVJY5G5X)** — **Commercial: $15,000 USD** / **Enterprise: $45,000 USD** / **OEM: $80,000 USD**.
+**[Buy Commercial: $15,000 USD](https://www.paypal.com/ncp/payment/PLB-WWAZH9T7C74E)** · **[Buy Enterprise: $45,000 USD](https://www.paypal.com/ncp/payment/PLB-NJBS4MNHBFC5)** · **[Buy OEM: $80,000 USD](https://www.paypal.com/ncp/payment/PLB-M5LV5FXPPJVU)**.
 
-The PayPal pay link above is the way to buy. Buyers must enter their legal company name at checkout. Checkout accepts PayPal, Venmo, Apple Pay, and debit or credit cards. Prices may rise with demand; the price at checkout applies.
+The PayPal pay links above are the way to buy. Buyers must enter their legal company name at checkout. Checkout accepts PayPal, Venmo, Apple Pay, and debit or credit cards. Prices may rise with demand; the price at checkout applies.
 
-At checkout, select Woven-Whale-Quantum-Ledger under Repo.
+At checkout, enter your legal company name and name the repository (Woven-Whale-Quantum-Ledger) in the memo.
 
-For yearly maintenance fees and yearly revenue royalties, a PayPal invoice is issued automatically by **Triple Dog Dare LLC DBA thunk inc.** Licensing and payment are fully automated, with no negotiation and no calls.
+For yearly maintenance fees and yearly revenue royalties, a PayPal invoice is issued automatically by **Triple Dog Dare LLC DBA Thunk.** Licensing and payment are fully automated, with no negotiation and no calls.
+
+**Enterprise Annual Maintenance ($20,000 USD / year):** [Pay Enterprise maintenance](https://www.paypal.com/ncp/payment/PLB-2V3ZFP88897E). **Commercial Annual Maintenance ($8,000 USD / year):** contact [joshua.endsley.klein@gmail.com](mailto:joshua.endsley.klein@gmail.com). Yearly revenue royalties are invoiced by PayPal.
 
 Questions: joshua.endsley.klein@gmail.com (replies not guaranteed)
 
@@ -161,8 +163,8 @@ The repository snapshot tar at commit a62796e and its per-file SHA-256 list are 
 | --- | --- | --- |
 | `WOVEN_WHALE_PER_FILE_SHA256SUMS.txt` | `e3514925f3a97107ad331337b460650e7edd827f1658c29d1859c1bb4e04f516` | 982111, 982113, 982146 |
 | `Woven-Whale-Quantum-Ledger_TenFive11_HEAD_a62796e4c5cc726f0d7bf0c7c06213e8fa2f97e1.tar` | `6d017b5b17bbe000910bf87c218451b07bcfbb815f7d82d71f53110901c87a88` | 982111, 982113, 982146 |
-| `Woven-Whale-Quantum-Ledger__COMMERCIAL-LICENSE.md` | `77d5e57b94a1809a4ae838d620d189af40b45f00ec4d54cc38a0c7444a85eee3` | pending confirmation |
-| `Woven-Whale-Quantum-Ledger__LICENSE.md` | `59ea288cdabc41a68e471838a36de4baf891c72c697beb1f3e45f49c0cc4372d` | pending confirmation |
+| `Woven-Whale-Quantum-Ledger__COMMERCIAL-LICENSE.md` | `77d5e57b94a1809a4ae838d620d189af40b45f00ec4d54cc38a0c7444a85eee3` | 982187, 982191, 982210, 982224 |
+| `Woven-Whale-Quantum-Ledger__LICENSE.md` | `59ea288cdabc41a68e471838a36de4baf891c72c697beb1f3e45f49c0cc4372d` | 982187, 982191, 982210, 982224 |
 
 Per-file check against the stamped snapshot list (1038 files): 1037 files are unchanged since the snapshot. Changed since the snapshot: `LICENSE.md`. `COMMERCIAL-LICENSE.md` was added on December 29, 2026.
 
