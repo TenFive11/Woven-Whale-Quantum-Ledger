@@ -7,6 +7,14 @@
 
 Using consensus mechanisms and formulas to ‘weave’ a ‘tapestry/cloth’ of chains, informed by echolocation And the ‘time-bend’ of the whale cortex
 
+## Thunk Cloud hosted service and licenses
+
+Hosted service from **Triple Dog Dare LLC DBA Thunk**:
+
+- **Thunk Woven Whale Verification Cloud** — Conformance and regression checks for ledger witnesses. [Open the hosted service](https://thunk-woven.pages.dev/) · [Buy a license](https://thunk-woven.pages.dev/license)
+
+Hosted subscriptions are coming soon. Commercial licenses can be purchased now.
+
 ## Layout
 
 | Path | Contents |
@@ -145,7 +153,7 @@ The PayPal pay links above are the way to buy. Buyers must enter their legal com
 
 At checkout, enter your legal company name and name the repository (Woven-Whale-Quantum-Ledger) in the memo.
 
-For yearly maintenance fees and yearly revenue royalties, a PayPal invoice is issued automatically by **Triple Dog Dare LLC DBA Thunk.** Licensing and payment are fully automated, with no negotiation and no calls.
+Annual maintenance can be purchased through the [maintenance options](https://thunk-woven.pages.dev/license), or requested by emailing joshua.endsley.klein@gmail.com for a manual invoice. Yearly revenue royalties are invoiced manually by **Triple Dog Dare LLC DBA Thunk**.
 
 **Enterprise Annual Maintenance ($20,000 USD / year):** [Pay Enterprise maintenance](https://www.paypal.com/ncp/payment/PLB-2V3ZFP88897E). **Commercial Annual Maintenance ($8,000 USD / year):** contact [joshua.endsley.klein@gmail.com](mailto:joshua.endsley.klein@gmail.com). Yearly revenue royalties are invoiced by PayPal.
 
