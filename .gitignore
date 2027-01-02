@@ -23,3 +23,9 @@ woven_*_results.json
 # Python bytecode
 __pycache__/
 kernel/target/
+# EOS local state (global CLI; see docs/tooling/eos-setup.md). No eos/ code is committed.
+.eos-site/
+.eos-chat/
+.eos-board/
+.eos-local/
+**/.eos.lock

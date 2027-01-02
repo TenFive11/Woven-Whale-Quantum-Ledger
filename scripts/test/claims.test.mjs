@@ -94,6 +94,7 @@ describe("claims ledger", () => {
     assert.deepEqual(validateLedger(claims, sources), []);
     assert.deepEqual([...new Set(claims.map((c) => c.thread))].sort(), [
       "cpc-2026-11-25",
+      "eos",
       "iwsp",
       "loops",
       "merge-review",

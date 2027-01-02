@@ -28,6 +28,7 @@ Dual-axis (Warp × Weft) BFT lock-transfer protocol: a React lock-desk app, TLA+
 - `scripts/`: test reporter, CI gate scripts and the credential scan (`scripts/secret-scan.mjs`), with tests in `scripts/test/`.
   `scripts/package/`: build and verify scripts of the offline package and its Rust toolchain companion archive.
 - `.claude/state.json`: decisions, rejected approaches, open risks and next steps. It is loaded at session start.
+- `AGENTS.md`: the same rules for Codex, Cursor and Antigravity, plus EOS card coordination. EOS runs as a global CLI and user-level MCP server; no EOS code is committed here (AGPL). Setup and pins: `docs/tooling/eos-setup.md`.
 
 ## Task contract
 
@@ -76,3 +77,4 @@ The contract is gitignored and validated on every edit. Delete it when the task 
 - Record lasting decisions, rejected approaches (and why) and new risks in `.claude/state.json`. Set `updated` to today.
 - Model-checking claims need the config and the TLC result. "No violation within N minutes" is not "safe".
 - No secrets in the repo. Pin dependencies to exact versions that are at least two weeks old.
+- When the `eos` MCP server is available, claim a card before starting work and release it when done, as `AGENTS.md` describes. Its checks do not replace the contract's `done_when`.

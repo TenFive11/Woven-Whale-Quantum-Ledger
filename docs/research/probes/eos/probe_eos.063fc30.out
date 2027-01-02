@@ -1,0 +1,12 @@
+PASS P1 concurrent claim: winners=1 (want 1)
+PASS P2 cycle detected
+PASS P2b broken spec link detected
+PASS P3a no edit finding before the edit (baseline=0)
+PASS P3 edited decision detected
+PASS P4 non-loopback bind refused
+PASS P5a deleted card evidence flagged by stale --strict (exit 1)
+INFO P5b modified card evidence: stale --strict exit 0 (non-zero would mean hash-bound; 0 = existence check only)
+PASS P6 demo epics=16 cards=152 (want 16, 152)
+INFO P8 CLI status by a non-holder on a claimed card: exit 0, card now 'status: todo' 'agent: other' (refused would mean CLI-enforced lock)
+INFO P7 network-capable modules: eos_chat_store.py eos_control.py epic.py 
+PASS 8 FAIL 0
